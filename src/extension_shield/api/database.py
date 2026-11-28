@@ -106,9 +106,12 @@ def _promote_summary_fields(record: Dict[str, Any]) -> None:
     summary = record.get("summary")
     if not isinstance(summary, dict):
         return
-    for _field in ("scoring_v2", "report_view_model", "governance_bundle", "virustotal_analysis"):
-        if _field in summary:
-            record[_field] = summary.get(_field)
+    # Preserve distinct decision-bearing copies for scope checks and replay.
+    for field in ("scoring_v2", "report_view_model", "governance_bundle"):
+        if field in summary and record.get(field) is None:
+            record[field] = summary[field]
+    if "virustotal_analysis" in summary:
+        record["virustotal_analysis"] = summary["virustotal_analysis"]
 
 
 class Database:
@@ -1748,16 +1751,7 @@ class SupabaseDatabase:
                             row.pop("scanned_at", None)
                             row.pop("updated_at", None)
                             row.pop("created_at", None)
-                            summary = row.get("summary", {})
-                            if isinstance(summary, dict):
-                                if "scoring_v2" in summary:
-                                    row["scoring_v2"] = summary.get("scoring_v2")
-                                if "report_view_model" in summary:
-                                    row["report_view_model"] = summary.get("report_view_model")
-                                if "governance_bundle" in summary:
-                                    row["governance_bundle"] = summary.get("governance_bundle")
-                                if "virustotal_analysis" in summary:
-                                    row["virustotal_analysis"] = summary.get("virustotal_analysis")
+                            _promote_summary_fields(row)
                         except Exception as row_error:
                             print(f"Error processing row in get_recent_scans (Supabase): {row_error}")
                             continue

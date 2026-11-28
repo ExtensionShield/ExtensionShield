@@ -55,11 +55,14 @@ from extension_shield.api.payload_helpers import (
     build_publisher_disclosures,
     build_report_view_model_safe,
     governance_verdict_from_payload,
+    has_incomplete_decision_replay,
     ensure_consumer_insights,
     ensure_description_in_meta,
     ensure_name_in_payload,
     log_scan_results_return_shape,
     refresh_governance_decision,
+    project_scoped_scan_result,
+    sync_governance_decision_fields,
     upgrade_legacy_payload,
 )
 from extension_shield.governance.tool_adapters import SignalPackBuilder
@@ -801,6 +804,8 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         except Exception:
             db_manifest = {}
 
+    db_metadata = db_metadata if isinstance(db_metadata, dict) else {}
+    db_manifest = db_manifest if isinstance(db_manifest, dict) else {}
     db_chrome_stats = db_metadata.get("chrome_stats") or {}
     def _is_extension_id_like(s):
         if not s or not isinstance(s, str):
@@ -828,8 +833,8 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         "user_id": results.get("user_id"),
         "visibility": results.get("visibility"),
         "source": results.get("source"),
-        "metadata": results.get("metadata", {}),
-        "manifest": results.get("manifest", {}),
+        "metadata": db_metadata,
+        "manifest": db_manifest,
         "permissions_analysis": results.get("permissions_analysis", {}),
         "sast_results": results.get("sast_results", {}),
         "webstore_analysis": results.get("webstore_analysis", {}),
@@ -856,6 +861,12 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
     payload["report_view_model"] = results.get("report_view_model") or summary.get("report_view_model")
     payload["scoring_v2"] = results.get("scoring_v2") or summary.get("scoring_v2")
     payload["governance_bundle"] = results.get("governance_bundle") or summary.get("governance_bundle")
+    for field in (
+        "final_verdict", "governance_verdict", "final_authority", "final_reasons",
+        "decision_v2", "decision_authority", "decision_reasons_v2",
+    ):
+        if field in results:
+            payload[field] = results[field]
     return payload
 
 
@@ -986,7 +997,7 @@ def _refresh_scan_payload_with_store_metadata(
         metadata=merged_metadata,
         extension_id=extension_id,
         scan_id=extension_id,
-        governance_verdict=governance_verdict_from_payload(updated_payload),
+        decision_payload=updated_payload,
     )
     updated_payload["publisher_disclosures"] = build_publisher_disclosures(
         merged_metadata,
@@ -1017,6 +1028,7 @@ def _refresh_scan_payload_with_store_metadata(
     updated_payload = ensure_consumer_insights(updated_payload)
     ensure_description_in_meta(updated_payload)
     ensure_name_in_payload(updated_payload)
+    _apply_coherent_overall_risk(updated_payload)
     updated_payload["risk_and_signals"] = _extract_risk_and_signals(updated_payload)
 
     scan_results[extension_id] = sanitize_for_json(updated_payload)
@@ -1721,6 +1733,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "overall_confidence": scoring_result.overall_confidence,
                 "decision": scoring_result.decision.value,
                 "decision_reasons": scoring_result.reasons,
+                "coverage_review_reasons": scoring_result.coverage_review_reasons,
                 "insufficient_data": scoring_result.insufficient_data,
                 "decision_authority": scoring_result.decision_authority,
                 "hard_gates_triggered": scoring_result.hard_gates_triggered,
@@ -1769,7 +1782,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
                     metadata=metadata,
                     extension_id=extension_id,
                     scan_id=extension_id,
-                    governance_verdict=governance_verdict_from_payload(final_state),
+                    decision_payload=final_state,
                 ),
                 # V2 scoring - overall_security_score for backward compatibility
                 "overall_security_score": scoring_result.overall_score,
@@ -1799,6 +1812,8 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 ),
             }
 
+            sync_governance_decision_fields(raw_results)
+            _apply_coherent_overall_risk(raw_results)
             # Final sanitization pass to ensure JSON-serializability
             scan_results[extension_id] = sanitize_for_json(raw_results)
             logger.info("[TIMELINE] report_view_model_built → extension_id=%s, has_rvm=%s", extension_id, bool(scan_results[extension_id].get("report_view_model")))
@@ -1959,8 +1974,15 @@ def _coerce_int(value: Any) -> Optional[int]:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _coerce_score(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        return None
+    score = _coerce_int(value)
+    return score if score is not None and 0 <= score <= 100 else None
 
 
 def _build_scoring_v2_for_payload(payload: Dict[str, Any], extension_id: str) -> Dict[str, Any]:
@@ -2082,30 +2104,33 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
         if scoring_v2:
             payload["scoring_v2"] = scoring_v2
 
-    overall_score = (
-        _coerce_int((scoring_v2 or {}).get("overall_score"))
-        or _coerce_int(payload.get("overall_security_score"))
-        or _coerce_int(payload.get("security_score"))
-        or 0
-    )
+    overall_score = _coerce_score((scoring_v2 or {}).get("overall_score"))
+    if overall_score is None:
+        overall_score = _coerce_score(payload.get("overall_security_score"))
+    if overall_score is None:
+        overall_score = _coerce_score(payload.get("security_score"))
+    if overall_score is None:
+        overall_score = 0
 
-    security_score = _coerce_int((scoring_v2 or {}).get("security_score"))
+    security_score = _coerce_score((scoring_v2 or {}).get("security_score"))
     if security_score is None and isinstance((scoring_v2 or {}).get("security_layer"), dict):
-        security_score = _coerce_int((scoring_v2 or {}).get("security_layer", {}).get("score"))
+        security_score = _coerce_score((scoring_v2 or {}).get("security_layer", {}).get("score"))
     if security_score is None:
-        security_score = _coerce_int(payload.get("security_score")) or _coerce_int(payload.get("overall_security_score"))
+        security_score = _coerce_score(payload.get("security_score"))
+    if security_score is None:
+        security_score = _coerce_score(payload.get("overall_security_score"))
 
-    privacy_score = _coerce_int((scoring_v2 or {}).get("privacy_score"))
+    privacy_score = _coerce_score((scoring_v2 or {}).get("privacy_score"))
     if privacy_score is None and isinstance((scoring_v2 or {}).get("privacy_layer"), dict):
-        privacy_score = _coerce_int((scoring_v2 or {}).get("privacy_layer", {}).get("score"))
+        privacy_score = _coerce_score((scoring_v2 or {}).get("privacy_layer", {}).get("score"))
     if privacy_score is None:
-        privacy_score = _coerce_int(payload.get("privacy_score"))
+        privacy_score = _coerce_score(payload.get("privacy_score"))
 
-    governance_score = _coerce_int((scoring_v2 or {}).get("governance_score"))
+    governance_score = _coerce_score((scoring_v2 or {}).get("governance_score"))
     if governance_score is None and isinstance((scoring_v2 or {}).get("governance_layer"), dict):
-        governance_score = _coerce_int((scoring_v2 or {}).get("governance_layer", {}).get("score"))
+        governance_score = _coerce_score((scoring_v2 or {}).get("governance_layer", {}).get("score"))
     if governance_score is None:
-        governance_score = _coerce_int(payload.get("governance_score"))
+        governance_score = _coerce_score(payload.get("governance_score"))
 
     total_findings = 0
     if isinstance(scoring_v2, dict) and scoring_v2:
@@ -2967,6 +2992,17 @@ async def get_scan_status(extension_id: str) -> ScanStatusResponse:
     )
 
 
+def _read_persisted_scan_file(path: Path) -> Dict[str, Any]:
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            payload = json.load(stream)
+    except (OSError, ValueError, RecursionError):
+        raise HTTPException(status_code=422, detail="Stored scan result could not be read") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Stored scan result could not be read")
+    return payload
+
+
 @app.get("/api/scan/results/{identifier}")
 async def get_scan_results(identifier: str, http_request: Request):
     """
@@ -3004,15 +3040,19 @@ async def get_scan_results(identifier: str, http_request: Request):
                 requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
                 if not requester_id or payload.get("user_id") != requester_id:
                     raise HTTPException(status_code=404, detail="Scan results not found")
+            public_view = project_scoped_scan_result(payload)
+            if public_view is not None:
+                return public_view
             # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
-            payload = upgrade_legacy_payload(payload, extension_id)
+            payload = upgrade_legacy_payload(dict(payload), extension_id)
             payload = ensure_consumer_insights(payload)
             ensure_description_in_meta(payload)
             ensure_name_in_payload(payload)
             _apply_coherent_overall_risk(payload)
             # Add risk and signals mapping
             payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-            scan_results[extension_id] = payload
+            if not has_incomplete_decision_replay(payload):
+                scan_results[extension_id] = payload
             _attach_store_status(payload)
             log_scan_results_return_shape("memory", payload)
             if payload.get("error"):
@@ -3032,6 +3072,9 @@ async def get_scan_results(identifier: str, http_request: Request):
                 raise HTTPException(status_code=404, detail="Scan results not found")
         formatted_results = _hydrate_db_scan_result(results, identifier)
 
+        public_view = project_scoped_scan_result(results)
+        if public_view is not None:
+            return public_view
         # Track if we need to upgrade (legacy payload without scoring_v2/report_view_model)
         had_scoring_v2 = bool(formatted_results.get("scoring_v2"))
         had_report_view_model = bool(formatted_results.get("report_view_model"))
@@ -3044,13 +3087,17 @@ async def get_scan_results(identifier: str, http_request: Request):
         _apply_coherent_overall_risk(payload)
         # Add risk and signals mapping
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload  # Cache in memory
+        if not has_incomplete_decision_replay(payload):
+            scan_results[extension_id] = payload  # Cache in memory
 
         # Persist upgraded payload back to database (background, non-blocking)
         # Only if we actually computed new scoring_v2 or report_view_model
         now_has_scoring_v2 = bool(payload.get("scoring_v2"))
         now_has_report_view_model = bool(payload.get("report_view_model"))
-        if (now_has_scoring_v2 and not had_scoring_v2) or (now_has_report_view_model and not had_report_view_model):
+        if not has_incomplete_decision_replay(payload) and (
+            (now_has_scoring_v2 and not had_scoring_v2)
+            or (now_has_report_view_model and not had_report_view_model)
+        ):
             try:
                 db.update_scan_summary(
                     extension_id,
@@ -3078,41 +3125,35 @@ async def get_scan_results(identifier: str, http_request: Request):
     result_file = RESULTS_DIR / f"{extension_id}_results.json"
     if result_file.exists():
         logger.debug("[get_scan_results] File exists: %s", result_file)
-        try:
-            with open(result_file, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-            # Private reports: only the owning user may view
-            if payload.get("visibility") == "private":
-                requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
-                if not requester_id or payload.get("user_id") != requester_id:
-                    raise HTTPException(status_code=404, detail="Scan results not found")
-            # Upgrade legacy payload and ensure consumer_insights
-            payload = upgrade_legacy_payload(payload, extension_id)
-            payload = ensure_consumer_insights(payload)
-            ensure_description_in_meta(payload)
-            ensure_name_in_payload(payload)
-            _apply_coherent_overall_risk(payload)
-            # Add risk and signals mapping
-            payload["risk_and_signals"] = _extract_risk_and_signals(payload)
+        payload = _read_persisted_scan_file(result_file)
+        # Private reports: only the owning user may view
+        if payload.get("visibility") == "private":
+            requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
+            if not requester_id or payload.get("user_id") != requester_id:
+                raise HTTPException(status_code=404, detail="Scan results not found")
+        public_view = project_scoped_scan_result(payload)
+        if public_view is not None:
+            return public_view
+        # Upgrade legacy payload and ensure consumer_insights
+        payload = upgrade_legacy_payload(dict(payload), extension_id)
+        payload = ensure_consumer_insights(payload)
+        ensure_description_in_meta(payload)
+        ensure_name_in_payload(payload)
+        _apply_coherent_overall_risk(payload)
+        # Add risk and signals mapping
+        payload["risk_and_signals"] = _extract_risk_and_signals(payload)
+        if not has_incomplete_decision_replay(payload):
             scan_results[extension_id] = payload  # Cache in memory
-            # Persist upgraded payload to database so subsequent requests skip file I/O
+            # Persist upgraded payload to database so subsequent requests skip file I/O.
             try:
                 db.save_scan_result(payload)
             except Exception:
                 pass
-            _attach_store_status(payload)
-            log_scan_results_return_shape("file", payload)
-            if payload.get("error"):
-                payload["error"] = _sanitize_error_for_client(payload["error"])
-            return payload
-        except json.JSONDecodeError as e:
-            logger.error("[get_scan_results] JSON file is corrupted for %s: %s", extension_id, str(e))
-            # Delete the corrupted file
-            try:
-                result_file.unlink()
-                logger.debug("[get_scan_results] Deleted corrupted JSON file: %s", result_file)
-            except Exception as delete_err:
-                logger.debug("[get_scan_results] Failed to delete corrupted file: %s", str(delete_err))
+        _attach_store_status(payload)
+        log_scan_results_return_shape("file", payload)
+        if payload.get("error"):
+            payload["error"] = _sanitize_error_for_client(payload["error"])
+        return payload
     else:
         logger.debug("[get_scan_results] File does NOT exist: %s", result_file)
 
@@ -3131,6 +3172,7 @@ def _lookup_scan_result(
     extension_id: str,
     *,
     lightweight: bool = False,
+    requester_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Internal helper: look up a scan result via memory → DB → file.
@@ -3144,18 +3186,26 @@ def _lookup_scan_result(
     # 1. Memory cache (instant)
     payload = scan_results.get(extension_id)
     if payload is not None:
+        if not _can_view_scan_files(requester_id, payload):
+            return None
+        public_view = project_scoped_scan_result(payload)
+        if public_view is not None:
+            return public_view
         if lightweight:
+            payload = dict(payload)
+            refresh_governance_decision(payload)
             ensure_name_in_payload(payload)
             _apply_coherent_overall_risk(payload)
             payload["risk_and_signals"] = _extract_risk_and_signals(payload)
             return payload
-        payload = upgrade_legacy_payload(payload, extension_id)
+        payload = upgrade_legacy_payload(dict(payload), extension_id)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
         _apply_coherent_overall_risk(payload)
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload
+        if not has_incomplete_decision_replay(payload):
+            scan_results[extension_id] = payload
         return payload
 
     # 2. Database
@@ -3167,11 +3217,18 @@ def _lookup_scan_result(
     if db_row:
         resolved_id = db_row.get("extension_id") or extension_id
         formatted = _hydrate_db_scan_result(db_row, extension_id)
+        if not _can_view_scan_files(requester_id, formatted):
+            return None
+        public_view = project_scoped_scan_result(db_row)
+        if public_view is not None:
+            return public_view
         if lightweight:
+            refresh_governance_decision(formatted)
             ensure_name_in_payload(formatted)
             _apply_coherent_overall_risk(formatted)
             formatted["risk_and_signals"] = _extract_risk_and_signals(formatted)
-            scan_results[resolved_id] = formatted  # warm the memory cache
+            if not has_incomplete_decision_replay(formatted):
+                scan_results[resolved_id] = formatted  # warm the memory cache
             return formatted
         payload = upgrade_legacy_payload(formatted, resolved_id)
         payload = ensure_consumer_insights(payload)
@@ -3179,30 +3236,39 @@ def _lookup_scan_result(
         ensure_name_in_payload(payload)
         _apply_coherent_overall_risk(payload)
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[resolved_id] = payload
+        if not has_incomplete_decision_replay(payload):
+            scan_results[resolved_id] = payload
         return payload
 
     # 3. File fallback
     result_file = RESULTS_DIR / f"{extension_id}_results.json"
     if result_file.exists():
         try:
-            with open(result_file, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-        except (json.JSONDecodeError, OSError):
+            payload = _read_persisted_scan_file(result_file)
+        except HTTPException:
             return None
+        if not _can_view_scan_files(requester_id, payload):
+            return None
+        public_view = project_scoped_scan_result(payload)
+        if public_view is not None:
+            return public_view
         if lightweight:
+            payload = dict(payload)
+            refresh_governance_decision(payload)
             ensure_name_in_payload(payload)
             _apply_coherent_overall_risk(payload)
             payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-            scan_results[extension_id] = payload
+            if not has_incomplete_decision_replay(payload):
+                scan_results[extension_id] = payload
             return payload
-        payload = upgrade_legacy_payload(payload, extension_id)
+        payload = upgrade_legacy_payload(dict(payload), extension_id)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
         _apply_coherent_overall_risk(payload)
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload
+        if not has_incomplete_decision_replay(payload):
+            scan_results[extension_id] = payload
         return payload
 
     return None
@@ -3237,8 +3303,9 @@ async def batch_scan_results(req: BatchResultsRequest, request: Request):
             unique_ids.append(eid)
 
     results: Dict[str, Any] = {}
+    requester_id = getattr(request.state, "user_id", None)
     for ext_id in unique_ids:
-        payload = _lookup_scan_result(ext_id, lightweight=True)
+        payload = _lookup_scan_result(ext_id, lightweight=True, requester_id=requester_id)
         if payload is None:
             results[ext_id] = {"_st": "not_found"}
         else:
@@ -3279,7 +3346,7 @@ async def batch_scan_status(req: BatchStatusRequest, request: Request):
 
 
 @app.get("/api/scan/enforcement_bundle/{extension_id}")
-async def get_enforcement_bundle(extension_id: str):
+async def get_enforcement_bundle(extension_id: str, http_request: Request):
     """
     Get the governance enforcement bundle for an analyzed extension.
     
@@ -3304,20 +3371,24 @@ async def get_enforcement_bundle(extension_id: str):
     # Try loading from database if not in memory
     if not results:
         results = db.get_scan_result(extension_id)
-        if results:
-            scan_results[extension_id] = results
     
     # Try loading from file (fallback)
     if not results:
         result_file = RESULTS_DIR / f"{extension_id}_results.json"
         if result_file.exists():
-            with open(result_file, "r", encoding="utf-8") as f:
-                results = json.load(f)
-                scan_results[extension_id] = results
+            results = _read_persisted_scan_file(result_file)
     
     if not results:
         raise HTTPException(status_code=404, detail="Scan results not found")
     
+    if not _can_view_scan_files(getattr(http_request.state, "user_id", None), results):
+        raise HTTPException(status_code=404, detail="Scan results not found")
+    public_view = project_scoped_scan_result(results)
+    if public_view is not None:
+        results = public_view
+    else:
+        results = dict(results)
+        refresh_governance_decision(results)
     # Check if governance analysis was run
     governance_bundle = results.get("governance_bundle")
     
@@ -3343,14 +3414,14 @@ async def get_enforcement_bundle(extension_id: str):
     return {
         "extension_id": extension_id,
         "extension_name": results.get("extension_name"),
-        "verdict": results.get("governance_verdict"),
+        "verdict": governance_verdict_from_payload(results),
         "timestamp": results.get("timestamp"),
         "bundle": governance_bundle,
     }
 
 
 @app.get("/api/scan/report/{extension_id}")
-async def generate_pdf_report(extension_id: str) -> Response:
+async def generate_pdf_report(extension_id: str, http_request: Request) -> Response:
     """
     Generate a PDF security report for an analyzed extension.
 
@@ -3366,22 +3437,27 @@ async def generate_pdf_report(extension_id: str) -> Response:
     # Try database if not in memory
     if not results:
         results = db.get_scan_result(extension_id)
-        if results:
-            scan_results[extension_id] = results
 
     # Try filesystem if not in database
     if not results:
         results_file = RESULTS_DIR / f"{extension_id}_results.json"
         if results_file.exists():
-            with open(results_file, "r", encoding="utf-8") as f:
-                results = json.load(f)
-                scan_results[extension_id] = results
+            results = _read_persisted_scan_file(results_file)
 
     if not results:
         raise HTTPException(status_code=404, detail="Scan results not found")
 
+    if not _can_view_scan_files(getattr(http_request.state, "user_id", None), results):
+        raise HTTPException(status_code=404, detail="Scan results not found")
+
     # Generate PDF report
     try:
+        public_view = project_scoped_scan_result(results)
+        if public_view is not None:
+            results = public_view
+        else:
+            results = dict(results)
+            refresh_governance_decision(results)
         report_generator = ReportGenerator()
         if not report_generator.enabled:
             raise HTTPException(
@@ -3403,8 +3479,11 @@ async def generate_pdf_report(extension_id: str) -> Response:
                 "Content-Disposition": f'attachment; filename="{filename}"'
             }
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.warning("Could not render a scan PDF from persisted data")
+        raise HTTPException(status_code=422, detail="Scan report data could not be rendered")
 
 
 def _can_view_scan_files(request_user_id: str | None, results: dict[str, Any]) -> bool:
@@ -3711,10 +3790,13 @@ async def get_recent_scans(limit: int = 10, search: str = None):
 
         # Add risk_and_signals mapping to each scan.
         # If legacy recent rows are missing layer scores, backfill from full scan result dynamically.
-        for scan in recent:
+        for index, scan in enumerate(recent):
             try:
-                _refresh_recent_scan_verdict(scan)
-                scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
+                public_view = project_scoped_scan_result(scan)
+                if public_view is not None:
+                    public_view["risk_level"] = public_view["overall_risk"]
+                    recent[index] = public_view
+                    continue
                 mapping = _extract_risk_and_signals(scan)
                 signals = mapping.get("signals", {})
                 missing_layers = any(k not in signals for k in ("security", "privacy", "gov"))
@@ -3727,19 +3809,36 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         except Exception as e:
                             logger.warning(f"[get_recent_scans] Failed to fetch full scan for {extension_id}: {e}")
                             full_scan = None
-                        if isinstance(full_scan, dict):
+                        if _can_view_scan_files(None, full_scan):
+                            public_view = project_scoped_scan_result(full_scan)
+                            if public_view is not None:
+                                public_view["risk_level"] = public_view["overall_risk"]
+                                recent[index] = public_view
+                                continue
                             backfilled = _extract_risk_and_signals(full_scan)
                             if len(backfilled.get("signals", {})) > len(signals):
                                 mapping = backfilled
                             # Expose scoring_v2 on recent rows when available to keep frontend consistent.
                             if isinstance(full_scan.get("scoring_v2"), dict):
                                 scan["scoring_v2"] = full_scan.get("scoring_v2")
+                            if not scan.get("governance_bundle") and isinstance(
+                                full_scan.get("governance_bundle"), dict
+                            ):
+                                scan["governance_bundle"] = full_scan["governance_bundle"]
 
+                _refresh_recent_scan_verdict(scan)
+                scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
                 scan["risk_and_signals"] = mapping
             except Exception as e:
                 logger.error(f"[get_recent_scans] Error processing scan {scan.get('extension_id')}: {e}")
-                # Continue processing other scans even if one fails
-                scan["risk_and_signals"] = {"risk": 0, "signals": {}}
+                # Keep unverifiable cached content out of a successful feed response.
+                recent[index] = {
+                    "extension_id": scan.get("extension_id") if isinstance(scan, dict) else None,
+                    "final_verdict": "NEEDS_REVIEW",
+                    "final_reasons": ["Stored scan evidence is incomplete; manual review is required."],
+                    "risk_level": "medium",
+                    "risk_and_signals": {"risk": 0, "signals": {}},
+                }
 
         # Slim the list payload before returning. The scan-list view derives its badges
         # and findings from the top-level scoring_v2 / report_view_model / governance_bundle
@@ -3762,33 +3861,12 @@ async def get_recent_scans(limit: int = 10, search: str = None):
 def _refresh_recent_scan_verdict(scan: Dict[str, Any]) -> bool:
     """Keep recent-row verdicts aligned with the scan-results detail endpoint.
 
-    Never raises: a verdict-refresh failure (or a malformed/legacy governance_bundle
-    that is not a dict) must not bubble up and blank the row's risk/signals — the
-    caller only wants an aligned verdict, best-effort.
+    The recent endpoint provides a qualified response if projection fails.
     """
     if not isinstance(scan, dict):
         return False
 
-    try:
-        changed = refresh_governance_decision(scan)
-    except Exception as exc:  # malformed persisted bundle — degrade, don't crash the row
-        logger.warning(
-            "[recent] governance verdict refresh failed for %s: %s",
-            scan.get("extension_id"),
-            exc,
-        )
-        changed = False
-
-    gb = scan.get("governance_bundle")
-    decision = gb.get("decision") if isinstance(gb, dict) else None
-    final_verdict = decision.get("final_verdict") if isinstance(decision, dict) else None
-    if final_verdict:
-        scan["final_verdict"] = final_verdict
-        scan["governance_verdict"] = final_verdict
-        summary = scan.get("summary")
-        if isinstance(summary, dict):
-            summary["governance_verdict"] = final_verdict
-    return changed
+    return refresh_governance_decision(scan)
 
 
 @app.get("/api/diagnostic/scans", dependencies=[require_cloud_dep("telemetry")])

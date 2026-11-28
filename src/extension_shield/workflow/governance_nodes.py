@@ -38,7 +38,7 @@ from extension_shield.governance import (
     GovernanceScorecard,
 )
 from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
+from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.workflow.node_types import CLEANUP_NODE
 
@@ -353,16 +353,8 @@ def governance_node(state: dict) -> Command:
             if r.verdict == "NEEDS_REVIEW" and not getattr(r, "advisory", False)
         ]
 
-        org_cfg = state.get("org_policy") or {}
-        org_policy = (
-            OrgPolicy(
-                block_ids=set(org_cfg.get("block_ids", []) or []),
-                allow_ids=set(org_cfg.get("allow_ids", []) or []),
-            )
-            if org_cfg
-            else None
-        )
-
+        # Persist a baseline result. An authorized caller can evaluate its own
+        # policy separately against the baseline evidence and extension identity.
         final_decision = resolve_decision(
             extension_id=scoring_result.extension_id or "",
             overall_score=scoring_result.overall_score,
@@ -372,10 +364,10 @@ def governance_node(state: dict) -> Command:
             blocking_gates=blocking_gates,
             warning_gates=warning_gates,
             overall_confidence=scoring_result.overall_confidence,
-            insufficient_data=bool(getattr(scoring_result, "insufficient_data", False)),
+            insufficient_data=scoring_result.insufficient_data,
+            extra_review_reasons=scoring_result.coverage_review_reasons,
             baseline_block_reasons=baseline_block_reasons,
             baseline_review_reasons=baseline_review_reasons,
-            org_policy=org_policy,
         )
         final_verdict = final_decision.verdict.value
         logger.info(
@@ -404,7 +396,11 @@ def governance_node(state: dict) -> Command:
                 "gate_penalty": getattr(scoring_result, "gate_penalty", None),
                 "gate_reasons": getattr(scoring_result, "gate_reasons", None),
                 "coverage_cap_applied": getattr(scoring_result, "coverage_cap_applied", None),
-                "coverage_cap_reason": getattr(scoring_result, "coverage_cap_reason", None),
+                "coverage_cap_reason": scoring_result.coverage_cap_reason,
+                "coverage_review_reasons": scoring_result.coverage_review_reasons,
+                "insufficient_data": scoring_result.insufficient_data,
+                "insufficient_data_reason": scoring_result.insufficient_data_reason,
+                "decision_authority": scoring_result.decision_authority,
                 # Full layer breakdowns for transparency
                 "security_layer": scoring_result.security_layer.model_dump_for_api() if scoring_result.security_layer else None,
                 "privacy_layer": scoring_result.privacy_layer.model_dump_for_api() if scoring_result.privacy_layer else None,

@@ -22,6 +22,10 @@ def client():
 def sample_governance_bundle():
     """Create sample governance bundle."""
     return {
+        "scoring_v2": {
+            "overall_score": 89, "security_score": 89, "privacy_score": 89, "governance_score": 89,
+            "overall_confidence": 0.9, "gate_results": [], "coverage_cap_applied": False,
+        },
         "facts": {
             "scan_id": "test_ext_001",
             "manifest": {"name": "Test Extension"},
@@ -107,7 +111,8 @@ class TestEnforcementBundleEndpoint:
             assert data["extension_name"] == "Test Extension"
             assert data["verdict"] == "ALLOW"
             assert "bundle" in data
-            assert data["bundle"] == sample_governance_bundle
+            assert data["bundle"]["facts"] == sample_governance_bundle["facts"]
+            assert data["bundle"]["decision"]["final_verdict"] == "ALLOW"
         finally:
             # Cleanup
             scan_results.pop(ext_id, None)
@@ -223,6 +228,9 @@ class TestEnforcementBundleVerdicts:
                 "action_required": "Block installation" if verdict == "BLOCK" else None,
             }
             bundle["report"]["decision"]["verdict"] = verdict
+            bundle["scoring_v2"] = {
+                **bundle["scoring_v2"], "security_score": {"ALLOW": 89, "BLOCK": 20, "NEEDS_REVIEW": 65}[verdict],
+            }
             
             return {
                 "extension_id": ext_id,

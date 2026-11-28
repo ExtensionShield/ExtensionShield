@@ -370,6 +370,10 @@ class ScoringResult(BaseModel):
         default=None,
         description="Reason for coverage cap when coverage_cap_applied is True"
     )
+    coverage_review_reasons: List[str] = Field(
+        default_factory=list,
+        description="Explicit coverage reasons passed to the decision resolver",
+    )
     insufficient_data: bool = Field(
         default=False,
         description="True when analysis coverage is too low to clear the extension as safe"
@@ -541,6 +545,7 @@ class ScoringResult(BaseModel):
             # with freshly-scanned payloads (see ADR 0001).
             "decision_reasons": self.reasons,
             "overall_confidence": self.overall_confidence,
+            "coverage_review_reasons": self.coverage_review_reasons,
             "insufficient_data": self.insufficient_data,
             "decision_authority": self.decision_authority,
             "explanation": self.explanation,

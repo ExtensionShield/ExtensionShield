@@ -491,6 +491,7 @@ class ScoringEngine:
             gate_reasons=gate_reasons_list or None,
             coverage_cap_applied=coverage_cap_applied,
             coverage_cap_reason=coverage_cap_reason,
+            coverage_review_reasons=extra_review_reasons,
             overall_confidence=overall_confidence,
             insufficient_data=insufficient_data,
             insufficient_data_reason=insufficient_data_reason,

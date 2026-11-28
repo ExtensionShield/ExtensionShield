@@ -27,17 +27,11 @@ import os
 import sqlite3
 import sys
 
+from extension_shield.api.payload_helpers import contains_scoped_decision
 from extension_shield.governance.decision_refresh import (
     DECISION_VERSION,
     recompute_final_decision,
 )
-
-
-def _insufficient(container: dict, decision: dict) -> bool:
-    top_sv2 = container.get("scoring_v2") or {}
-    return bool(top_sv2.get("insufficient_data", False)) or bool(
-        decision.get("insufficient_data", False)
-    )
 
 
 def _refresh_container(container: dict, scan_id: str):
@@ -46,15 +40,20 @@ def _refresh_container(container: dict, scan_id: str):
     Returns (prev_verdict, new_verdict, refreshed_dict) or None when the bundle
     lacks the inputs to recompute (leave the stored verdict untouched).
     """
+    if contains_scoped_decision(container):
+        return None
     gb = container.get("governance_bundle")
     if not isinstance(gb, dict) or not isinstance(gb.get("decision"), dict):
         return None
     decision = gb["decision"]
     prev = decision.get("final_verdict")
+    scoring = container.get("scoring_v2")
     refreshed = recompute_final_decision(
-        gb, insufficient_data=_insufficient(container, decision), scan_id=scan_id
+        gb,
+        scoring_fallback=scoring if isinstance(scoring, dict) else None,
+        scan_id=scan_id,
     )
-    if not refreshed:
+    if not refreshed or refreshed.get("decision_version") != DECISION_VERSION:
         return None
     decision.update(refreshed)
     return prev, refreshed["final_verdict"], refreshed

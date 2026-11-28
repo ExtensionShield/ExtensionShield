@@ -44,7 +44,7 @@ CLEAN_VT = {
 SOFTENING = ["appears safe", "safe for general use", "low risk — appears safe"]
 
 
-def _build(governance_verdict=None, with_vt=True):
+def _build(governance_verdict=None, with_vt=True, governance_authority=None):
     manifest = {"manifest_version": 3, "name": "t", "version": "1.0"}
     analysis_results = {
         "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
@@ -60,6 +60,7 @@ def _build(governance_verdict=None, with_vt=True):
         scan_id="s1",
         skip_llm=True,
         governance_verdict=governance_verdict,
+        governance_authority=governance_authority,
     )
 
 
@@ -112,3 +113,13 @@ def test_governance_allow_never_downgrades_engine_review():
     stale/permissive governance verdict says ALLOW."""
     vm = _build(governance_verdict="ALLOW", with_vt=False)
     assert vm["scorecard"]["score_label"] != "LOW RISK"
+
+
+
+def test_explicit_org_exception_has_precedence_without_changing_numeric_score():
+    baseline = _build(with_vt=False)
+    allowed = _build("ALLOW", with_vt=False, governance_authority="org_allow_exception")
+
+    assert allowed["scorecard"]["score"] == baseline["scorecard"]["score"]
+    assert allowed["consumer_summary"]["verdict"] == "Allowed by organization policy exception."
+    assert "organization policy exception" in allowed["unified_summary"]["headline"]

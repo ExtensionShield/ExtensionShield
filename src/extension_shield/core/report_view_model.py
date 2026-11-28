@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.models import RiskLevel
 from extension_shield.core.summary_generator import SummaryGenerator
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
@@ -303,6 +304,9 @@ def build_consumer_summary(
     score_label = scorecard.get("score_label", "UNKNOWN")
     one_liner = scorecard.get("one_liner", "")
     final_verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
+    org_exception = (
+        final_verdict == "ALLOW" and (scoring_v2 or {}).get("decision_authority") == "org_allow_exception"
+    )
 
     # --- Verdict (max 12 words) ---
     # Authoritative verdict owns the headline; score label only decides tone for
@@ -311,6 +315,8 @@ def build_consumer_summary(
         verdict = "Blocked — do not install without review."
     elif final_verdict == "NEEDS_REVIEW":
         verdict = "Not safe yet — review unresolved risks before installing."
+    elif org_exception:
+        verdict = "Allowed by organization policy exception."
     elif score_label == "HIGH RISK":
         verdict = one_liner if one_liner and len(one_liner.split()) <= 12 else "High risk — avoid unless necessary."
     elif score_label == "MEDIUM RISK":
@@ -379,6 +385,8 @@ def build_consumer_summary(
         action_bullet = "Do not install without a manual security review."
     elif final_verdict == "NEEDS_REVIEW":
         action_bullet = "Do not treat as safe; review the flagged risks before installing."
+    elif org_exception:
+        action_bullet = "Follow the organization exception and review the technical findings."
     elif isinstance(what_to_watch, list) and what_to_watch:
         action_bullet = str(what_to_watch[0])
     elif score_label == "HIGH RISK":
@@ -430,6 +438,7 @@ def build_unified_consumer_summary(
     score = scorecard.get("score", 0)
     score_label = scorecard.get("score_label", "UNKNOWN")
     verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
+    authority = (scoring_v2 or {}).get("decision_authority")
     host_access = evidence.get("host_access_summary", {})
     capability_flags = evidence.get("capability_flags", {})
     
@@ -439,7 +448,7 @@ def build_unified_consumer_summary(
 
     # Retrieval/skip paths must not call the LLM (avoids network dependency and
     # latency). Use the deterministic, verdict-aware fallback directly.
-    if skip_llm:
+    if skip_llm or authority in {"org_block", "org_allow_exception"}:
         return _fallback_unified_consumer_summary(
             score=score,
             score_label=score_label,
@@ -449,6 +458,7 @@ def build_unified_consumer_summary(
             highlights=highlights,
             extension_name=ext_name,
             verdict=verdict,
+            authority=authority,
         )
 
     # Try LLM-powered generation first
@@ -675,6 +685,44 @@ def build_unified_consumer_summary(
         highlights=highlights,
         extension_name=ext_name,
         verdict=verdict,
+        authority=authority,
+    )
+
+
+def reconcile_cached_report_decision(
+    report_view_model: Dict[str, Any], verdict: str, authority: Optional[str]
+) -> None:
+    """Update cached verdict copy from existing report facts and the selected decision."""
+    scorecard = report_view_model.get("scorecard")
+    if not isinstance(scorecard, dict):
+        scorecard = report_view_model["scorecard"] = {}
+
+    score = scorecard.get("score")
+    score_label = scorecard.get("score_label", "UNKNOWN")
+    has_score = type(score) is int and 0 <= score <= 100
+    if has_score:
+        score_label = _map_score_label_from_risk_level(RiskLevel.from_score(score).value)
+    score_label = _reconcile_score_label(score_label, verdict)
+    scorecard["score_label"] = score_label
+    if verdict == "ALLOW" and authority == "org_allow_exception":
+        scorecard["one_liner"] = "Allowed by organization policy exception."
+    elif not has_score:
+        scorecard["score"] = None
+        scorecard["one_liner"] = {
+            "BLOCK": "The baseline security decision blocks this extension.",
+            "NEEDS_REVIEW": "The baseline security decision requires manual review.",
+            "ALLOW": "The persisted security checks passed.",
+        }[verdict]
+    else:
+        host_scope = _coerce_dict(report_view_model.get("meta")).get("host_scope_label", "UNKNOWN")
+        scorecard["one_liner"] = _fallback_executive_summary(
+            score=score, score_label=score_label, host_scope_label=host_scope
+        )["one_liner"]
+
+    context = {"decision": verdict, "decision_authority": authority}
+    report_view_model["consumer_summary"] = build_consumer_summary(report_view_model, context)
+    report_view_model["unified_summary"] = build_unified_consumer_summary(
+        report_view_model, context, skip_llm=True
     )
 
 
@@ -687,6 +735,7 @@ def _fallback_unified_consumer_summary(
     highlights: Dict[str, Any],
     extension_name: str,
     verdict: str = "UNKNOWN",
+    authority: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Deterministic fallback for unified consumer summary.
@@ -698,9 +747,14 @@ def _fallback_unified_consumer_summary(
     """
     host_scope = host_access.get("host_scope_label", "NONE")
 
+    org_exception = verdict == "ALLOW" and authority == "org_allow_exception"
+
     # Headline: authoritative verdict first, score label only as a fallback.
     if verdict == "BLOCK":
-        headline = f"Not safe — {extension_name} was blocked by automated security checks."
+        source = "organization policy" if authority == "org_block" else "automated security checks"
+        headline = f"Not safe — {extension_name} was blocked by {source}."
+    elif org_exception:
+        headline = f"{extension_name} is allowed by organization policy exception."
     elif verdict == "NEEDS_REVIEW":
         headline = f"Do not install yet — {extension_name} has unresolved risks that need review."
     elif score_label == "HIGH RISK":
@@ -731,7 +785,7 @@ def _fallback_unified_consumer_summary(
     
     if not tldr_parts:
         if verdict == "BLOCK":
-            tldr_parts.append("This extension was blocked by automated security checks and is not considered safe to install.")
+            tldr_parts.append(f"This extension was blocked by {source}.")
         elif verdict == "NEEDS_REVIEW":
             tldr_parts.append("This extension has unresolved risks that must be reviewed before it can be considered safe.")
         elif score_label == "LOW RISK":
@@ -790,9 +844,15 @@ def _fallback_unified_consumer_summary(
     
     # Recommendation: authoritative verdict first.
     if verdict == "BLOCK":
-        recommendation = "Do not install this extension without a manual security review; it was blocked by automated checks."
+        recommendation = (
+            "Follow the organization block policy."
+            if authority == "org_block"
+            else "Do not install without manual security review."
+        )
     elif verdict == "NEEDS_REVIEW":
         recommendation = "Do not treat this as safe yet — review the flagged risks before installing."
+    elif org_exception:
+        recommendation = "Follow the organization exception and review the technical findings."
     elif score_label == "HIGH RISK":
         recommendation = "Consider using an alternative extension with fewer permissions."
     elif score_label == "MEDIUM RISK":
@@ -1526,6 +1586,7 @@ def build_report_view_model(
     scan_id: str,
     skip_llm: bool = False,
     governance_verdict: Optional[str] = None,
+    governance_authority: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Build the production `report_view_model` dict for the frontend.
@@ -1569,18 +1630,13 @@ def build_report_view_model(
         getattr(scoring_result, "risk_level", None).value if getattr(scoring_result, "risk_level", None) else ""
     )
 
-    # The authoritative verdict (governance Decision Authority) — not the numeric
-    # score — owns the headline tone. Reconcile the score label up to the verdict
-    # so all downstream copy (executive summary, scorecard, consumer summaries)
-    # cannot soften a BLOCK/NEEDS_REVIEW into "review"/"appears safe". The score
-    # number itself is unchanged and still rendered. (Phase 1 follow-up.)
-    verdict = _normalize_verdict(getattr(scoring_result, "decision", None))
-    # D1: the engine's scoring decision deliberately omits the org-policy and
-    # baseline-governance BLOCK/NEEDS_REVIEW rungs (those are applied by the
-    # governance node). The consumer report must not soften an authoritative
-    # governance BLOCK/REVIEW into "appears safe", so escalate (never downgrade)
-    # to the more severe of (engine verdict, authoritative governance verdict).
-    verdict = _escalate_verdict(verdict, _normalize_verdict(governance_verdict))
+    engine_verdict = _normalize_verdict(getattr(scoring_result, "decision", None))
+    final_verdict = _normalize_verdict(governance_verdict)
+    if governance_authority and final_verdict != "UNKNOWN":
+        verdict = final_verdict
+    else:
+        # Older callers can supply a verdict without a Decision Authority source.
+        verdict = _escalate_verdict(engine_verdict, final_verdict)
     score_label = _reconcile_score_label(score_label, verdict)
 
     # -------------------------------------------------------------------------
@@ -1760,8 +1816,7 @@ def build_report_view_model(
         scoring_v2_for_insights = scoring_result.model_dump_for_api() if scoring_result else None
     except Exception:
         scoring_v2_for_insights = None
-    # D1: surface the escalated (engine ∨ governance) verdict to consumer insights
-    # so they cannot read a softer engine-only decision.
+    # Use the report's selected verdict for downstream projections.
     if isinstance(scoring_v2_for_insights, dict):
         scoring_v2_for_insights["decision"] = verdict
 
@@ -1828,7 +1883,11 @@ def build_report_view_model(
             "score": score,
             "score_label": score_label,
             "confidence": str(executive_summary.get("confidence") or "LOW"),
-            "one_liner": str(executive_summary.get("one_liner") or executive_summary.get("summary") or ""),
+            "one_liner": (
+                "Allowed by organization policy exception."
+                if verdict == "ALLOW" and governance_authority == "org_allow_exception"
+                else str(executive_summary.get("one_liner") or executive_summary.get("summary") or "")
+            ),
         },
         "highlights": {
             "why_this_score": why_this_score,
@@ -1881,11 +1940,10 @@ def build_report_view_model(
         scoring_v2_for_summary = scoring_result.model_dump_for_api() if scoring_result else None
     except Exception:
         scoring_v2_for_summary = None
-    # D1: the consumer/unified summaries derive their verdict from scoring_v2's
-    # decision; feed them the escalated (engine ∨ governance) verdict so an
-    # org/baseline-governance BLOCK/REVIEW is never softened to "appears safe".
+    # Feed the same verdict and authority into both summary builders.
     if isinstance(scoring_v2_for_summary, dict):
         scoring_v2_for_summary["decision"] = verdict
+        scoring_v2_for_summary["decision_authority"] = governance_authority
 
     report_view_model["consumer_summary"] = build_consumer_summary(
         report_view_model=report_view_model,

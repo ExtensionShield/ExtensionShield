@@ -23,7 +23,10 @@ from reportlab.platypus import (
 )
 from reportlab.lib.enums import TA_CENTER
 
-from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
+from extension_shield.utils.verdict_risk import (
+    coherent_risk_level_for_payload,
+    resolve_authoritative_decision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -201,26 +204,12 @@ class ReportGenerator:
 
     @staticmethod
     def _resolve_authoritative_verdict(scan_results: Dict) -> Dict[str, Any]:
-        """Extract the authoritative verdict/reasons from scan results.
-
-        Prefers the governance bundle's Decision Authority output
-        (``governance_bundle.decision.final_verdict`` / ``final_reasons``) and
-        falls back to the top-level ``governance_verdict``. Never derived from the
-        numeric score.
-        """
-        bundle = scan_results.get("governance_bundle") or {}
-        decision = bundle.get("decision") or {}
-        verdict = (
-            scan_results.get("final_verdict")
-            or scan_results.get("governance_verdict")
-            or decision.get("final_verdict")
-        )
-        reasons = decision.get("final_reasons") or []
-        authority = decision.get("final_authority")
+        """Read the governance decision and its own authority and reasons."""
+        decision = resolve_authoritative_decision(scan_results, include_scoring=False)
         return {
-            "verdict": (verdict or "").upper() or None,
-            "reasons": list(reasons) if isinstance(reasons, (list, tuple)) else [],
-            "authority": authority,
+            "verdict": decision.verdict if decision else None,
+            "reasons": list(decision.reasons) if decision else [],
+            "authority": decision.authority if decision else None,
         }
 
     def _create_verdict_section(self, scan_results: Dict) -> List:

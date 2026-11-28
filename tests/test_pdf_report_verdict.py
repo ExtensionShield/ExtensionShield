@@ -61,11 +61,10 @@ def _results(verdict, reasons, *, overall_score=92, risk_level="low"):
 
 class TestVerdictResolution:
     def test_resolve_prefers_bundle_decision(self):
-        info = ReportGenerator._resolve_authoritative_verdict(
-            _results("BLOCK", ["automation of a protected portal"])
-        )
-        assert info["verdict"] == "BLOCK"
-        assert info["reasons"] == ["automation of a protected portal"]
+        payload = _results("BLOCK", ["Gate evidence"])
+        payload.update(final_verdict="ALLOW", final_authority="score_pass", final_reasons=["Stale"])
+        info = ReportGenerator._resolve_authoritative_verdict(payload)
+        assert info == {"verdict": "BLOCK", "authority": "hard_gate", "reasons": ["Gate evidence"]}
 
     def test_resolve_falls_back_to_top_level(self):
         info = ReportGenerator._resolve_authoritative_verdict({"governance_verdict": "needs_review"})
