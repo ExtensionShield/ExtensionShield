@@ -10,7 +10,6 @@ from extension_shield.api import main
 from extension_shield.api.database import _promote_summary_fields
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 
-
 EXTENSION_ID = "fghijklmnopabcdefghijklmnopabcde"
 PRIVATE_REASON = "synthetic-private-policy-reason"
 
@@ -27,8 +26,10 @@ def _row(verdict, authority, gate_results, *, version="2.1.0", reason="Stored fi
         "gate_results": gate_results,
         "coverage_cap_applied": False,
     }
-    if any(isinstance(gate, dict) and gate.get("triggered") is True and gate.get("decision") == "BLOCK"
-           for gate in gate_results):
+    if any(
+        isinstance(gate, dict) and gate.get("triggered") is True and gate.get("decision") == "BLOCK"
+        for gate in gate_results
+    ):
         scoring["decision"] = "BLOCK"
     elif verdict == "NEEDS_REVIEW":
         scoring["decision"] = "NEEDS_REVIEW"
@@ -59,8 +60,10 @@ def _row(verdict, authority, gate_results, *, version="2.1.0", reason="Stored fi
         "final_authority": authority,
         "final_reasons": [reason],
         "governance_bundle": bundle,
-        "report_view_model": {"scorecard": {"score": 89, "one_liner": reason},
-                              "consumer_insights": {"text": reason}},
+        "report_view_model": {
+            "scorecard": {"score": 89, "one_liner": reason},
+            "consumer_insights": {"text": reason},
+        },
         "summary": {"summary": reason, "governance_bundle": deepcopy(bundle)},
     }
 
@@ -93,9 +96,18 @@ def _get(route, row, *, headers=None):
 @pytest.mark.parametrize("version", ["2.1.0", DECISION_VERSION])
 def test_public_org_exception_cannot_override_baseline_block(route, version):
     row = _row(
-        "ALLOW", "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Baseline finding"]}],
-        version=version, reason=PRIVATE_REASON,
+        "ALLOW",
+        "org_allow_exception",
+        [
+            {
+                "triggered": True,
+                "decision": "BLOCK",
+                "confidence": 1,
+                "reasons": ["Baseline finding"],
+            }
+        ],
+        version=version,
+        reason=PRIVATE_REASON,
     )
 
     payload, decision, body = _get(route, row, headers={"X-Organization-ID": "unrelated"})
@@ -110,7 +122,8 @@ def test_public_org_exception_cannot_override_baseline_block(route, version):
 @pytest.mark.parametrize("reasons", [[], 1])
 def test_incomplete_warning_neither_clears_nor_crashes(route, reasons):
     row = _row(
-        "NEEDS_REVIEW", "score_threshold",
+        "NEEDS_REVIEW",
+        "score_threshold",
         [{"triggered": True, "decision": "WARN", "confidence": 0.8, "reasons": reasons}],
     )
 
@@ -185,7 +198,8 @@ def test_contradictory_modern_coverage_and_legacy_indicators_require_review():
 
 def test_positive_baseline_block_survives_incomplete_gate_details_and_bad_scores():
     row = _row(
-        "ALLOW", "org_allow_exception",
+        "ALLOW",
+        "org_allow_exception",
         [{"triggered": True, "decision": "BLOCK", "confidence": "bad", "reasons": 1}],
         reason=PRIVATE_REASON,
     )
@@ -214,7 +228,8 @@ def test_verified_clean_baseline_does_not_inherit_stored_organization_block():
 def test_conflicting_scope_copies_cannot_use_clean_top_level_snapshot_to_clear():
     row = _row("ALLOW", "score_pass", [], version=DECISION_VERSION)
     scoped = _row(
-        "ALLOW", "org_allow_exception",
+        "ALLOW",
+        "org_allow_exception",
         [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
@@ -248,7 +263,8 @@ def test_incomplete_scoped_history_discards_report_copy_and_does_not_rewrite_cac
 
 def test_authenticated_unrelated_viewer_receives_only_baseline_and_pdf_copy():
     row = _row(
-        "ALLOW", "org_allow_exception",
+        "ALLOW",
+        "org_allow_exception",
         [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
@@ -297,8 +313,16 @@ def test_public_lookup_rejects_private_scan_before_projecting_policy(endpoint):
 def test_conflicting_baseline_bundles_do_not_erase_positive_block(route):
     row = _row("ALLOW", "score_pass", [], version=DECISION_VERSION)
     blocked = _row(
-        "BLOCK", "hard_gate",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Baseline finding"]}],
+        "BLOCK",
+        "hard_gate",
+        [
+            {
+                "triggered": True,
+                "decision": "BLOCK",
+                "confidence": 1,
+                "reasons": ["Baseline finding"],
+            }
+        ],
         version=DECISION_VERSION,
     )
     row["summary"] = blocked["summary"]
@@ -323,7 +347,9 @@ def test_malformed_result_file_is_rejected_without_deleting_it(tmp_path, endpoin
         db.get_scan_result.return_value = None
         client = TestClient(main.app, raise_server_exceptions=False)
         if endpoint == "batch":
-            response = client.post("/api/scan/batch-results", json={"extension_ids": [EXTENSION_ID]})
+            response = client.post(
+                "/api/scan/batch-results", json={"extension_ids": [EXTENSION_ID]}
+            )
             assert response.json()[EXTENSION_ID] == {"_st": "not_found"}
         else:
             response = client.get(f"/api/scan/{endpoint}/{EXTENSION_ID}")
@@ -334,8 +360,14 @@ def test_malformed_result_file_is_rejected_without_deleting_it(tmp_path, endpoin
 @pytest.mark.parametrize("route", ["detail", "batch", "enforcement"])
 def test_scoring_only_allow_cannot_clear_unreplayable_baseline(route):
     row = _row("ALLOW", "score_pass", [], version=DECISION_VERSION)
-    for key in ("final_verdict", "governance_verdict", "final_authority", "final_reasons",
-                "governance_bundle", "summary"):
+    for key in (
+        "final_verdict",
+        "governance_verdict",
+        "final_authority",
+        "final_reasons",
+        "governance_bundle",
+        "summary",
+    ):
         row.pop(key)
 
     _, decision, _ = _get(route, row)
@@ -355,8 +387,16 @@ def test_scope_marker_in_database_row_is_checked_before_hydration():
 def test_conflicting_copies_remain_qualified_on_repeated_reads():
     row = _row("ALLOW", "score_pass", [], version=DECISION_VERSION)
     blocked = _row(
-        "BLOCK", "hard_gate",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Baseline finding"]}],
+        "BLOCK",
+        "hard_gate",
+        [
+            {
+                "triggered": True,
+                "decision": "BLOCK",
+                "confidence": 1,
+                "reasons": ["Baseline finding"],
+            }
+        ],
     )
     row["summary"] = blocked["summary"]
     original = deepcopy(row)
@@ -373,8 +413,9 @@ def test_conflicting_copies_remain_qualified_on_repeated_reads():
         assert main.scan_results[EXTENSION_ID] == original
 
 
-@pytest.mark.parametrize("context", [{}, {"rulepacks": []}, {"rulepacks": [1]},
-                                     {"rulepacks": ["unknown-rulepack"]}])
+@pytest.mark.parametrize(
+    "context", [{}, {"rulepacks": []}, {"rulepacks": [1]}, {"rulepacks": ["unknown-rulepack"]}]
+)
 def test_missing_or_unavailable_baseline_rulepack_selection_requires_review(context):
     row = _row("ALLOW", "org_allow_exception", [], version=DECISION_VERSION)
     row.pop("summary")
@@ -388,7 +429,8 @@ def test_missing_or_unavailable_baseline_rulepack_selection_requires_review(cont
 @pytest.mark.parametrize("route", ["detail", "batch", "enforcement"])
 def test_database_promotion_preserves_scoped_copy_for_projection(route):
     row = _row(
-        "ALLOW", "org_allow_exception",
+        "ALLOW",
+        "org_allow_exception",
         [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
@@ -403,7 +445,8 @@ def test_database_promotion_preserves_scoped_copy_for_projection(route):
 @pytest.mark.parametrize("scorecard", [{"score": 89}, []])
 def test_incomplete_replay_replaces_cached_allow_copy(route, scorecard):
     row = _row(
-        "ALLOW", "score_pass",
+        "ALLOW",
+        "score_pass",
         [{"triggered": True, "decision": "WARN", "confidence": 0.8, "reasons": []}],
         version=DECISION_VERSION,
     )
@@ -417,7 +460,9 @@ def test_incomplete_replay_replaces_cached_allow_copy(route, scorecard):
     payload, decision, body = _get(route, row)
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert stale_headline not in body
-    assert payload["report_view_model"]["unified_summary"]["headline"].startswith("Do not install yet")
+    assert payload["report_view_model"]["unified_summary"]["headline"].startswith(
+        "Do not install yet"
+    )
 
 
 @pytest.mark.parametrize("route", ["detail", "batch", "enforcement", "recent"])
@@ -438,9 +483,11 @@ def test_scoped_decision_cannot_drop_recorded_insufficient_data(route):
 @pytest.mark.parametrize("scoring_location", ["top_level", "tagged_nested"])
 def test_scoped_partial_record_preserves_positive_gate(route, scoring_location):
     row = _row(
-        "ALLOW", "org_allow_exception",
+        "ALLOW",
+        "org_allow_exception",
         [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
-        version=DECISION_VERSION, reason=PRIVATE_REASON,
+        version=DECISION_VERSION,
+        reason=PRIVATE_REASON,
     )
     row.pop("summary")
     if scoring_location == "top_level":
@@ -455,3 +502,80 @@ def test_scoped_partial_record_preserves_positive_gate(route, scoring_location):
     assert decision["replay_status"] == "incomplete"
     assert "decision_version" not in decision
     assert PRIVATE_REASON not in body
+
+
+@pytest.mark.parametrize("route", ["detail", "batch", "enforcement", "recent"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("scoped", [False, True])
+def test_disputed_block_uses_adr_precedence_without_version_stamp(route, reverse, scoped):
+    threshold = _row("BLOCK", "score_threshold", [], version=DECISION_VERSION)
+    threshold["scoring_v2"]["security_score"] = 20
+    gate = _row(
+        "BLOCK",
+        "hard_gate",
+        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
+        version=DECISION_VERSION,
+    )
+    row, other = (gate, threshold) if reverse else (threshold, gate)
+    row["summary"]["governance_bundle"] = other["governance_bundle"]
+    if scoped:
+        row["organization_decision"] = {"final_verdict": "ALLOW", "final_reasons": [PRIVATE_REASON]}
+
+    _, decision, body = _get(route, row)
+    assert decision["final_verdict"] == "BLOCK"
+    assert decision["final_authority"] == "hard_gate"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+    assert PRIVATE_REASON not in body
+
+
+@pytest.mark.parametrize("route", ["detail", "batch", "recent", "enforcement"])
+@pytest.mark.parametrize("scope", ["baseline", "organization"])
+def test_incomplete_nested_snapshot_preserves_legacy_gate(route, scope):
+    row = _row(
+        "ALLOW",
+        "score_pass" if scope == "baseline" else "org_allow_exception",
+        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
+        version=DECISION_VERSION,
+    )
+    row.pop("summary")
+    row["governance_bundle"]["scoring_v2"] = {}
+
+    _, decision, _ = _get(route, row)
+    assert decision["final_verdict"] == "BLOCK"
+    assert decision["final_authority"] == "hard_gate"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize("route", ["detail", "batch", "recent"])
+@pytest.mark.parametrize("bundle", [None, "invalid", []])
+def test_missing_or_malformed_bundle_is_qualified_without_failing(route, bundle):
+    row = _row("ALLOW", "score_pass", [], version=DECISION_VERSION)
+    for key in (
+        "final_verdict",
+        "governance_verdict",
+        "final_authority",
+        "final_reasons",
+        "summary",
+    ):
+        row.pop(key)
+    row["scoring_v2"].pop("decision")
+    row["governance_bundle"] = bundle
+
+    _, decision, _ = _get(route, row)
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+def test_valid_snapshot_cannot_stamp_through_malformed_duplicate(scoped):
+    row = _row(
+        "ALLOW", "org_allow_exception" if scoped else "score_pass", [], version=DECISION_VERSION
+    )
+    row["summary"]["governance_bundle"] = "malformed"
+    _, decision, _ = _get("detail", row)
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision

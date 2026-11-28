@@ -7,19 +7,22 @@ completeness or authorize organization policy on a subsequent request.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, TypeVar
 
 from extension_shield.governance import RulesEngine
 from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
+from extension_shield.scoring.models import Decision
+from extension_shield.utils.verdict_risk import is_organization_authority
 
 logger = logging.getLogger(__name__)
 
 # Bump when the governance decision logic changes in a way that can alter a
 # stored verdict: rulepack `advisory` semantics, a rule's verdict, the resolve()
-# precedence chain, or this recompute. Rows whose stored decision_version differs
-# are refreshed on read (see api/payload_helpers.upgrade_legacy_payload).
+# precedence chain, or this recompute. Only complete replay receives this stamp.
 DECISION_VERSION = "2.1.1"
 
 _RULEPACKS_DIR = Path(__file__).parent / "rulepacks"
@@ -38,8 +41,11 @@ def _load_rulepacks() -> Tuple[List[Dict[str, Any]], List[str]]:
 
 _NUMERIC_SCORES = ("overall_score", "security_score", "privacy_score", "governance_score")
 _COVERAGE_FIELDS = (
-    "coverage_review_reasons", "coverage_cap_applied", "coverage_cap_reason",
-    "insufficient_data", "insufficient_data_reason",
+    "coverage_review_reasons",
+    "coverage_cap_applied",
+    "coverage_cap_reason",
+    "insufficient_data",
+    "insufficient_data_reason",
 )
 _INCOMPLETE_REASON = "Stored scan evidence is incomplete; manual review is required."
 _MISSING_WARNING_REASON = "A stored security or privacy warning requires manual review."
@@ -61,7 +67,7 @@ def _reason_list(value: Any) -> List[str]:
 
 def _validated_gates(
     scoring: Dict[str, Any],
-) -> Tuple[List[SimpleNamespace], List[SimpleNamespace], bool]:
+) -> Tuple[List[tuple[str, ...]], List[tuple[str, ...]], bool]:
     """Keep affirmative gate evidence even when its details cannot be replayed fully."""
     stored = scoring.get("gate_results")
     if not isinstance(stored, list):
@@ -89,9 +95,9 @@ def _validated_gates(
         if triggered:
             triggered_ids.append(gate.get("gate_id"))
         if verdict == "BLOCK":
-            blocking.append(SimpleNamespace(reasons=reasons))
+            blocking.append(tuple(reasons))
         elif verdict == "WARN":
-            warning.append(SimpleNamespace(reasons=reasons or [_MISSING_WARNING_REASON]))
+            warning.append(tuple(reasons or [_MISSING_WARNING_REASON]))
 
     recorded_ids = scoring.get("hard_gates_triggered")
     if "hard_gates_triggered" in scoring:
@@ -130,7 +136,9 @@ def _validated_coverage(
         if reason is not None and (not isinstance(reason, str) or not reason.strip()):
             complete = False
         if isinstance(reason, str) and reason.strip():
-            if state is not True or ("coverage_review_reasons" in coverage and reason not in reasons):
+            if state is not True or (
+                "coverage_review_reasons" in coverage and reason not in reasons
+            ):
                 complete = False
             if reason not in reasons:
                 reasons.append(reason)
@@ -144,12 +152,19 @@ def _validated_coverage(
         type(coverage.get(flag)) is bool for flag in ("coverage_cap_applied", "insufficient_data")
     ):
         complete = False
-    if reasons and coverage.get("coverage_cap_applied") is False and coverage.get("insufficient_data") is False:
+    if (
+        reasons
+        and coverage.get("coverage_cap_applied") is False
+        and coverage.get("insufficient_data") is False
+    ):
         complete = False
     return reasons, complete
 
 
-def _trusted_extension_matches(bundle: Dict[str, Any], scoring: Dict[str, Any], extension_id: Optional[str]) -> bool:
+def _trusted_extension_matches(bundle: dict, extension_id: str) -> bool:
+    scoring = bundle.get("scoring_v2")
+    if not isinstance(scoring, dict):
+        return False
     pack = bundle.get("signal_pack")
     explanation = scoring.get("explanation")
     persisted_ids = (
@@ -158,7 +173,226 @@ def _trusted_extension_matches(bundle: Dict[str, Any], scoring: Dict[str, Any], 
         explanation.get("extension_id") if isinstance(explanation, dict) else None,
     )
     identifiers = [value for value in persisted_ids if value is not None]
-    return bool(extension_id and identifiers) and all(value == extension_id for value in identifiers)
+    return bool(extension_id and identifiers) and all(
+        value == extension_id for value in identifiers
+    )
+
+
+def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], bool]:
+    facts = bundle.get("facts")
+    context = bundle.get("context")
+    store_listing = bundle.get("store_listing")
+    signals_obj = bundle.get("signals")
+    signals = signals_obj.get("signals") if isinstance(signals_obj, dict) else signals_obj
+    rulepack_ids = context.get("rulepacks") if isinstance(context, dict) else None
+    rules_complete = (
+        isinstance(facts, dict)
+        and isinstance(store_listing, dict)
+        and isinstance(rulepack_ids, list)
+        and bool(rulepack_ids)
+        and all(isinstance(item, str) and item.strip() for item in rulepack_ids)
+        and isinstance(signals, list)
+        and all(
+            isinstance(item, dict) and isinstance(item.get("type"), str) and item["type"].strip()
+            for item in signals
+        )
+    )
+    baseline_block_reasons: List[str] = []
+    baseline_review_reasons: List[str] = []
+    if rules_complete:
+        try:
+            rulepacks, load_errors = _load_rulepacks()
+            result = RulesEngine(rulepacks, load_errors=load_errors).evaluate(
+                scan_id=scan_id,
+                facts=facts,
+                signals=signals,
+                store_listing=store_listing,
+                context=context,
+            )
+            rules_complete = not load_errors
+            for rule in result.rule_results:
+                if rule.rulepack == "__engine__" or rule.explanation.startswith(
+                    "Error during evaluation:"
+                ):
+                    rules_complete = False
+                if not getattr(rule, "advisory", False):
+                    if rule.verdict == "BLOCK":
+                        baseline_block_reasons.append(rule.recommended_action or rule.explanation)
+                    elif rule.verdict == "NEEDS_REVIEW":
+                        baseline_review_reasons.append(rule.recommended_action or rule.explanation)
+        except Exception:
+            logger.warning("Could not replay persisted governance policy inputs")
+            rules_complete = False
+
+    return baseline_block_reasons, baseline_review_reasons, rules_complete
+
+
+@dataclass
+class _ReplayEvidence:
+    scores: dict[str, int]
+    confidence: float
+    blocking: list[tuple[str, ...]]
+    warnings: list[tuple[str, ...]]
+    coverage: list[str]
+    rule_blocks: list[str]
+    rule_reviews: list[str]
+    stored_gate_block: bool
+    require_review_to_clear: bool
+    insufficient_data: bool
+    complete: bool
+
+
+def _read_evidence(
+    bundle: dict, coverage_fallbacks: tuple[dict, ...], scan_id: str
+) -> _ReplayEvidence:
+    scoring = bundle.get("scoring_v2")
+    scoring = scoring if isinstance(scoring, dict) else {}
+    scores = {field: scoring.get(field) for field in _NUMERIC_SCORES}
+    confidence = scoring.get("overall_confidence")
+    scoring_verdict = scoring.get("decision")
+    block, warn, gates_complete = _validated_gates(scoring)
+    coverage = [
+        _validated_coverage(scoring, fallback) for fallback in (coverage_fallbacks or ({},))
+    ]
+    rule_blocks, rule_reviews, rules_complete = _validated_rules(bundle, scan_id)
+    stored = bundle.get("decision")
+    stored = stored if isinstance(stored, dict) else {}
+    recorded_insufficient = stored.get("insufficient_data")
+    stored_block = stored.get("final_verdict") == "BLOCK" and not is_organization_authority(
+        stored.get("final_authority")
+    )
+    stored_gate_block = stored_block and stored.get("final_authority") == "hard_gate"
+    if (
+        stored_block
+        and stored.get("final_authority") == "baseline_governance"
+        and not rules_complete
+    ):
+        rule_blocks.append("A stored baseline governance finding requires blocking.")
+    complete = (
+        all(valid_score(score) for score in scores.values())
+        and valid_confidence(confidence)
+        and ("decision" not in scoring or scoring_verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK"))
+        and gates_complete
+        and rules_complete
+        and coverage[0][1]
+        and all(item == coverage[0] for item in coverage)
+        and ("insufficient_data" not in stored or isinstance(recorded_insufficient, bool))
+    )
+    return _ReplayEvidence(
+        scores={field: score if valid_score(score) else 100 for field, score in scores.items()},
+        confidence=confidence if valid_confidence(confidence) else 0.0,
+        blocking=block,
+        warnings=warn,
+        coverage=_merge_values([reasons for reasons, _ in coverage]),
+        rule_blocks=rule_blocks,
+        rule_reviews=rule_reviews,
+        stored_gate_block=stored_gate_block and not block,
+        require_review_to_clear=(
+            scoring_verdict in ("BLOCK", "NEEDS_REVIEW") or recorded_insufficient is True
+        ),
+        insufficient_data=scoring.get("insufficient_data") is True,
+        complete=complete,
+    )
+
+
+_Reason = TypeVar("_Reason", str, tuple[str, ...])
+
+
+def _merge_values(groups: list[list[_Reason]]) -> list[_Reason]:
+    """Preserve a single snapshot's order and canonicalize conflicting copies."""
+    if all(group == groups[0] for group in groups):
+        return groups[0]
+    return sorted(set(chain.from_iterable(groups)))
+
+
+def _merge_gate_evidence(
+    groups: list[list[tuple[str, ...]]], legacy: list[list[tuple[str, ...]]]
+) -> tuple[list[tuple[str, ...]], bool]:
+    gates = _merge_values(groups)
+    additions = set(chain.from_iterable(legacy)) - set(gates)
+    if not additions:
+        return gates, False
+    return sorted(set(gates) | additions), True
+
+
+def replay_final_decision(
+    bundles: tuple[dict, ...],
+    *,
+    legacy_scoring: tuple[dict, ...] = (),
+    coverage_fallbacks: tuple[dict, ...] = (),
+    qualified: bool = False,
+    legacy_block: bool = False,
+    insufficient_data: bool = False,
+    org_policy: OrgPolicy | None = None,
+    extension_id: str = "",
+    scan_id: str = "recompute",
+) -> dict:
+    """Resolve jointly from validated baseline inputs using ADR 0001."""
+    records = [_read_evidence(bundle, coverage_fallbacks, scan_id) for bundle in bundles or ({},)]
+    coverage = _merge_values([record.coverage for record in records])
+    rule_blocks = _merge_values([record.rule_blocks for record in records])
+    legacy_gates = [_validated_gates(scoring) for scoring in legacy_scoring]
+    blocking, extra_blocks = _merge_gate_evidence(
+        [record.blocking for record in records], [blocks for blocks, _, _ in legacy_gates]
+    )
+    warnings, extra_warnings = _merge_gate_evidence(
+        [record.warnings for record in records], [warns for _, warns, _ in legacy_gates]
+    )
+    complete = (
+        not (qualified or extra_blocks or extra_warnings)
+        and records[0].complete
+        and all(record == records[0] for record in records)
+    )
+    if not blocking and any(record.stored_gate_block for record in records):
+        blocking = [("A stored baseline security gate requires blocking.",)]
+        complete = False
+
+    trusted_policy = None
+    if (
+        org_policy is not None
+        and bundles
+        and all(_trusted_extension_matches(bundle, extension_id) for bundle in bundles)
+    ):
+        trusted_policy = org_policy
+
+    inputs = dict(
+        extension_id=extension_id,
+        **{field: min(record.scores[field] for record in records) for field in _NUMERIC_SCORES},
+        blocking_gates=[SimpleNamespace(reasons=group) for group in blocking],
+        warning_gates=[SimpleNamespace(reasons=group) for group in warnings],
+        overall_confidence=min(record.confidence for record in records),
+        insufficient_data=insufficient_data or any(record.insufficient_data for record in records),
+        baseline_block_reasons=rule_blocks,
+        baseline_review_reasons=_merge_values([record.rule_reviews for record in records]),
+        extra_review_reasons=coverage if complete else [*coverage, _INCOMPLETE_REASON],
+        org_policy=trusted_policy,
+    )
+    final = resolve_decision(**inputs)
+    if final.verdict == Decision.NEEDS_REVIEW and not complete and legacy_block:
+        # Retain an explicit legacy baseline block when its evidence cannot be recovered.
+        inputs["baseline_block_reasons"] = ["A stored baseline finding requires blocking."]
+        final = resolve_decision(**inputs)
+    if final.authority == "score_pass" and any(
+        record.require_review_to_clear for record in records
+    ):
+        complete = False
+        inputs["extra_review_reasons"] = [*coverage, _INCOMPLETE_REASON]
+        final = resolve_decision(**inputs)
+
+    reasons = list(dict.fromkeys(final.reasons))
+    if (
+        not complete
+        and not is_organization_authority(final.authority)
+        and _INCOMPLETE_REASON not in reasons
+    ):
+        reasons.append(_INCOMPLETE_REASON)
+    return {
+        "final_verdict": final.verdict.value,
+        "final_authority": final.authority,
+        "final_reasons": reasons,
+        "insufficient_data": final.insufficient_data,
+        **({"decision_version": DECISION_VERSION} if complete else {"replay_status": "incomplete"}),
+    }
 
 
 def recompute_final_decision(
@@ -170,120 +404,16 @@ def recompute_final_decision(
     extension_id: Optional[str] = None,
     scan_id: str = "recompute",
 ) -> Optional[Dict[str, Any]]:
-    """Replay persisted baseline evidence.
-
-    Public callers use the defaults. Internal callers may supply policy already
-    selected for an authorized organization and a trusted extension identity.
-    The persisted decision or request claims cannot authorize an override.
-    Incomplete evidence can still justify BLOCK or review, without a version stamp.
-    """
+    """Replay one stored bundle, optionally with policy from a trusted caller."""
     if not isinstance(governance_bundle, dict):
         return None
-
-    sv2 = governance_bundle.get("scoring_v2")
-    if not isinstance(sv2, dict):
-        sv2 = {}
-    fallback = scoring_fallback if isinstance(scoring_fallback, dict) else {}
-    scores = {field: sv2[field] if valid_score(sv2.get(field)) else 100 for field in _NUMERIC_SCORES}
-    confidence = sv2.get("overall_confidence")
-    scores_complete = all(valid_score(sv2.get(field)) for field in _NUMERIC_SCORES)
-    confidence_complete = valid_confidence(confidence)
-    scoring_verdict_complete = "decision" not in sv2 or sv2["decision"] in ("ALLOW", "NEEDS_REVIEW", "BLOCK")
-
-    blocking_gates, warning_gates, gates_complete = _validated_gates(sv2)
-    coverage_reasons, coverage_complete = _validated_coverage(sv2, fallback)
-    facts = governance_bundle.get("facts")
-    context = governance_bundle.get("context")
-    store_listing = governance_bundle.get("store_listing")
-    signals_obj = governance_bundle.get("signals")
-    signals = signals_obj.get("signals") if isinstance(signals_obj, dict) else signals_obj
-    rulepack_ids = context.get("rulepacks") if isinstance(context, dict) else None
-    rules_complete = (
-        isinstance(facts, dict)
-        and isinstance(store_listing, dict)
-        and isinstance(rulepack_ids, list)
-        and bool(rulepack_ids)
-        and all(isinstance(item, str) and item.strip() for item in rulepack_ids)
-        and isinstance(signals, list)
-        and all(isinstance(item, dict) and isinstance(item.get("type"), str) and item["type"].strip()
-                for item in signals)
-    )
-    baseline_block_reasons: List[str] = []
-    baseline_review_reasons: List[str] = []
-    if rules_complete:
-        try:
-            rulepacks, load_errors = _load_rulepacks()
-            result = RulesEngine(rulepacks, load_errors=load_errors).evaluate(
-                scan_id=scan_id, facts=facts, signals=signals, store_listing=store_listing, context=context
-            )
-            rules_complete = not load_errors
-            for rule in result.rule_results:
-                if rule.rulepack == "__engine__" or rule.explanation.startswith("Error during evaluation:"):
-                    rules_complete = False
-                if not getattr(rule, "advisory", False):
-                    if rule.verdict == "BLOCK":
-                        baseline_block_reasons.append(rule.recommended_action or rule.explanation)
-                    elif rule.verdict == "NEEDS_REVIEW":
-                        baseline_review_reasons.append(rule.recommended_action or rule.explanation)
-        except Exception:
-            logger.warning("Could not replay persisted governance policy inputs")
-            rules_complete = False
-
-    stored = governance_bundle.get("decision")
-    stored = stored if isinstance(stored, dict) else {}
-    recorded_insufficient = stored.get("insufficient_data")
-    complete = all((
-        scores_complete, confidence_complete, scoring_verdict_complete,
-        gates_complete, coverage_complete, rules_complete,
-        "insufficient_data" not in stored or type(recorded_insufficient) is bool,
-    ))
-    if stored.get("final_verdict") == "BLOCK":
-        authority = stored.get("final_authority")
-        if authority == "hard_gate" and not blocking_gates:
-            blocking_gates.append(SimpleNamespace(reasons=["A stored baseline security gate requires blocking."]))
-            complete = False
-        if authority == "baseline_governance" and not rules_complete:
-            baseline_block_reasons.append("A stored baseline governance finding requires blocking.")
-    if not complete:
-        coverage_reasons.append(_INCOMPLETE_REASON)
-
-    trusted_policy = (
-        org_policy
-        if org_policy is not None and _trusted_extension_matches(governance_bundle, sv2, extension_id)
-        else None
-    )
-    decision_inputs = dict(
+    fallback = (scoring_fallback,) if isinstance(scoring_fallback, dict) else ()
+    return replay_final_decision(
+        (governance_bundle,),
+        legacy_scoring=fallback,
+        coverage_fallbacks=fallback,
+        insufficient_data=insufficient_data,
+        org_policy=org_policy,
         extension_id=extension_id or "",
-        **scores,
-        blocking_gates=blocking_gates,
-        warning_gates=warning_gates,
-        overall_confidence=confidence if confidence_complete else 0.0,
-        insufficient_data=insufficient_data or sv2.get("insufficient_data") is True,
-        extra_review_reasons=coverage_reasons,
-        baseline_block_reasons=baseline_block_reasons,
-        baseline_review_reasons=baseline_review_reasons,
-        org_policy=trusted_policy,
+        scan_id=scan_id,
     )
-    final = resolve_decision(**decision_inputs)
-    if final.authority == "score_pass" and (
-        sv2.get("decision") in ("BLOCK", "NEEDS_REVIEW") or recorded_insufficient is True
-    ):
-        # A contradictory scoring or coverage snapshot cannot prove a clean
-        # result. The stored insufficient-data bit also covers low confidence.
-        complete = False
-        coverage_reasons.append(_INCOMPLETE_REASON)
-        final = resolve_decision(**decision_inputs)
-    reasons = final.reasons
-    if not complete and _INCOMPLETE_REASON not in reasons and final.authority not in ("org_allow_exception", "org_block"):
-        reasons = [*reasons, _INCOMPLETE_REASON]
-    decision = {
-        "final_verdict": final.verdict.value,
-        "final_authority": final.authority,
-        "final_reasons": reasons,
-        "insufficient_data": final.insufficient_data,
-    }
-    if complete:
-        decision["decision_version"] = DECISION_VERSION
-    else:
-        decision["replay_status"] = "incomplete"
-    return decision

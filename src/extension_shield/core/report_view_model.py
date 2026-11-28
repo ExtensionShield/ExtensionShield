@@ -25,6 +25,7 @@ from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
 from extension_shield.scoring.humanize import LayerHumanizer
+from extension_shield.utils.verdict_risk import is_organization_authority
 
 # Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
 PERMISSION_TO_PLAIN = {
@@ -214,7 +215,7 @@ def _fallback_executive_summary(score: int, score_label: str, host_scope_label: 
         "HIGH RISK": "High risk — avoid unless necessary",
     }
     one_liner = label_to_tone.get(score_label, "Risk level unavailable")
-    
+
     # Force specific one-liner based on host scope if present
     if host_scope_label == "ALL_WEBSITES":
         if score_label == "LOW RISK":
@@ -246,7 +247,7 @@ def _fallback_executive_summary(score: int, score_label: str, host_scope_label: 
             "Some code patterns should be reviewed before trusting this extension.",
             "The extension has moderate trust signals on the Chrome Web Store.",
         ]
-    
+
     if host_scope_label == "ALL_WEBSITES":
         if score_label == "LOW RISK":
             why_this_score[0] = "It can run on all websites you visit."
@@ -255,7 +256,7 @@ def _fallback_executive_summary(score: int, score_label: str, host_scope_label: 
     elif host_scope_label in ("SINGLE_DOMAIN", "MULTI_DOMAIN"):
         scope = "a few specific sites" if host_scope_label == "MULTI_DOMAIN" else "one specific site"
         why_this_score[0] = f"Its access is limited to {scope}."
-    
+
     why_this_score = _ensure_len(why_this_score, 3)
 
     return {
@@ -272,6 +273,14 @@ def _fallback_executive_summary(score: int, score_label: str, host_scope_label: 
         "overall_risk_level": "unknown",
         "overall_security_score": int(score),
     }
+
+
+_ORG_ALLOW_HEADLINE = "Allowed by organization policy exception."
+_ORG_ALLOW_ACTION = "Follow the organization exception and review the technical findings."
+
+
+def _organization_exception(verdict: str, authority: Optional[str]) -> bool:
+    return verdict == "ALLOW" and authority == "org_allow_exception"
 
 
 def build_consumer_summary(
@@ -304,8 +313,8 @@ def build_consumer_summary(
     score_label = scorecard.get("score_label", "UNKNOWN")
     one_liner = scorecard.get("one_liner", "")
     final_verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
-    org_exception = (
-        final_verdict == "ALLOW" and (scoring_v2 or {}).get("decision_authority") == "org_allow_exception"
+    org_exception = _organization_exception(
+        final_verdict, (scoring_v2 or {}).get("decision_authority")
     )
 
     # --- Verdict (max 12 words) ---
@@ -316,7 +325,7 @@ def build_consumer_summary(
     elif final_verdict == "NEEDS_REVIEW":
         verdict = "Not safe yet — review unresolved risks before installing."
     elif org_exception:
-        verdict = "Allowed by organization policy exception."
+        verdict = _ORG_ALLOW_HEADLINE
     elif score_label == "HIGH RISK":
         verdict = one_liner if one_liner and len(one_liner.split()) <= 12 else "High risk — avoid unless necessary."
     elif score_label == "MEDIUM RISK":
@@ -386,7 +395,7 @@ def build_consumer_summary(
     elif final_verdict == "NEEDS_REVIEW":
         action_bullet = "Do not treat as safe; review the flagged risks before installing."
     elif org_exception:
-        action_bullet = "Follow the organization exception and review the technical findings."
+        action_bullet = _ORG_ALLOW_ACTION
     elif isinstance(what_to_watch, list) and what_to_watch:
         action_bullet = str(what_to_watch[0])
     elif score_label == "HIGH RISK":
@@ -423,32 +432,25 @@ def build_unified_consumer_summary(
     
     Falls back to deterministic summary if LLM fails.
     """
-    import json
-    import os
-    from langchain_core.prompts import PromptTemplate
-    from langchain_core.output_parsers import JsonOutputParser
-    from extension_shield.llm.prompts import get_prompts
-    from extension_shield.llm.clients.fallback import invoke_with_fallback
-
     scorecard = report_view_model.get("scorecard", {})
     evidence = report_view_model.get("evidence", {})
     layer_details = report_view_model.get("layer_details", {})
     highlights = report_view_model.get("highlights", {})
-    
+
     score = scorecard.get("score", 0)
     score_label = scorecard.get("score_label", "UNKNOWN")
     verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
     authority = (scoring_v2 or {}).get("decision_authority")
     host_access = evidence.get("host_access_summary", {})
     capability_flags = evidence.get("capability_flags", {})
-    
+
     # Build the name
     meta = report_view_model.get("meta", {})
     ext_name = extension_name or meta.get("name", "This extension")
 
     # Retrieval/skip paths must not call the LLM (avoids network dependency and
     # latency). Use the deterministic, verdict-aware fallback directly.
-    if skip_llm or authority in {"org_block", "org_allow_exception"}:
+    if skip_llm or is_organization_authority(authority):
         return _fallback_unified_consumer_summary(
             score=score,
             score_label=score_label,
@@ -461,17 +463,23 @@ def build_unified_consumer_summary(
             authority=authority,
         )
 
-    # Try LLM-powered generation first
+    import json
+    import os
+    from langchain_core.prompts import PromptTemplate
+    from langchain_core.output_parsers import JsonOutputParser
+    from extension_shield.llm.prompts import get_prompts
+    from extension_shield.llm.clients.fallback import invoke_with_fallback
+
     try:
         prompts = get_prompts("summary_generation")
         template_str = prompts.get("consumer_summary_unified")
-        
+
         if template_str:
             # Gather findings from all layers
             security_findings = []
             privacy_findings = []
             governance_findings = []
-            
+
             # From layer_details
             for layer_name, layer_data in layer_details.items():
                 if not isinstance(layer_data, dict):
@@ -483,7 +491,7 @@ def build_unified_consumer_summary(
                     privacy_findings.extend([p for p in key_points if p])
                 elif layer_name == "governance":
                     governance_findings.extend([p for p in key_points if p])
-            
+
             # From scoring factors (scoring_v2 uses security_layer, privacy_layer, governance_layer)
             # Map internal factor names to plain English so the LLM prompt
             # (and any deterministic fallback) never surfaces jargon.
@@ -528,7 +536,7 @@ def build_unified_consumer_summary(
                             finding = _humanize_factor_finding(factor)
                             if finding and finding not in findings_list:
                                 findings_list.append(finding)
-            
+
             # Permissions summary
             permissions_data = {
                 "all_permissions": [],
@@ -557,7 +565,7 @@ def build_unified_consumer_summary(
                 privacy_score = priv_layer.get("score")
                 governance_score = gov_layer.get("score")
                 decision = scoring_v2.get("decision")
-            
+
             # Log gathered findings for debugging
             logger.info(
                 "Unified summary LLM context: sec=%d findings, priv=%d findings, gov=%d findings",
@@ -620,22 +628,22 @@ def build_unified_consumer_summary(
                 privacy_findings_json=json.dumps(privacy_findings[:5], indent=2),
                 governance_findings_json=json.dumps(governance_findings[:5], indent=2),
             )
-            
+
             model_name = os.getenv("LLM_MODEL", "gpt-4o")
             model_parameters = {"temperature": 0.3, "max_tokens": 1024}
-            
+
             formatted_prompt = template.format_prompt()
             messages = formatted_prompt.to_messages()
-            
+
             response = invoke_with_fallback(
                 messages=messages,
                 model_name=model_name,
                 model_parameters=model_parameters,
             )
-            
+
             parser = JsonOutputParser()
             result = parser.parse(response.content if hasattr(response, "content") else str(response))
-            
+
             if isinstance(result, dict) and (result.get("headline") or result.get("narrative")):
                 # Prefer unified narrative; fall back to tldr+concerns+recommendation
                 headline = result.get("headline", "")
@@ -674,7 +682,7 @@ def build_unified_consumer_summary(
                 }
     except Exception as exc:
         logger.warning("LLM unified consumer summary failed, using fallback: %s", exc)
-    
+
     # Fallback: deterministic summary
     return _fallback_unified_consumer_summary(
         score=score,
@@ -704,8 +712,8 @@ def reconcile_cached_report_decision(
         score_label = _map_score_label_from_risk_level(RiskLevel.from_score(score).value)
     score_label = _reconcile_score_label(score_label, verdict)
     scorecard["score_label"] = score_label
-    if verdict == "ALLOW" and authority == "org_allow_exception":
-        scorecard["one_liner"] = "Allowed by organization policy exception."
+    if _organization_exception(verdict, authority):
+        scorecard["one_liner"] = _ORG_ALLOW_HEADLINE
     elif not has_score:
         scorecard["score"] = None
         scorecard["one_liner"] = {
@@ -747,7 +755,7 @@ def _fallback_unified_consumer_summary(
     """
     host_scope = host_access.get("host_scope_label", "NONE")
 
-    org_exception = verdict == "ALLOW" and authority == "org_allow_exception"
+    org_exception = _organization_exception(verdict, authority)
 
     # Headline: authoritative verdict first, score label only as a fallback.
     if verdict == "BLOCK":
@@ -763,26 +771,26 @@ def _fallback_unified_consumer_summary(
         headline = f"Review before installing — {extension_name} needs some attention."
     else:
         headline = f"{extension_name} appears safe for general use."
-    
+
     # Truncate headline to 100 chars
     if len(headline) > 100:
         headline = headline[:97] + "..."
-    
+
     # TL;DR based on findings
     tldr_parts = []
-    
+
     if host_scope == "ALL_WEBSITES":
         tldr_parts.append("This extension runs on all websites you visit.")
     elif host_scope == "MULTI_DOMAIN":
         tldr_parts.append("This extension runs on multiple specific websites.")
-    
+
     if capability_flags.get("can_read_cookies"):
         tldr_parts.append("It can read your cookies.")
     if capability_flags.get("can_read_history"):
         tldr_parts.append("It can see your browsing history.")
     if capability_flags.get("can_block_or_modify_network"):
         tldr_parts.append("It can see and modify your web traffic.")
-    
+
     if not tldr_parts:
         if verdict == "BLOCK":
             tldr_parts.append(f"This extension was blocked by {source}.")
@@ -794,11 +802,11 @@ def _fallback_unified_consumer_summary(
             tldr_parts.append("Some permissions and behaviors need review before installing.")
         else:
             tldr_parts.append("Several issues were found that may put your data at risk.")
-    
+
     tldr = " ".join(tldr_parts[:3])
     if len(tldr) > 300:
         tldr = tldr[:297] + "..."
-    
+
     # Strip internal IDs from user-facing text (belt-and-suspenders for LLM or
     # layer_details key_points that still contain raw identifiers).
     _jargon_replacements = {
@@ -835,13 +843,13 @@ def _fallback_unified_consumer_summary(
                         break
         if len(concerns) >= 3:
             break
-    
+
     # Fallback concerns from highlights
     if not concerns:
         why_this_score = highlights.get("why_this_score", [])
         if isinstance(why_this_score, list):
             concerns = [_sanitize_concern(str(r)) for r in why_this_score if r and str(r).strip()][:3]
-    
+
     # Recommendation: authoritative verdict first.
     if verdict == "BLOCK":
         recommendation = (
@@ -852,14 +860,14 @@ def _fallback_unified_consumer_summary(
     elif verdict == "NEEDS_REVIEW":
         recommendation = "Do not treat this as safe yet — review the flagged risks before installing."
     elif org_exception:
-        recommendation = "Follow the organization exception and review the technical findings."
+        recommendation = _ORG_ALLOW_ACTION
     elif score_label == "HIGH RISK":
         recommendation = "Consider using an alternative extension with fewer permissions."
     elif score_label == "MEDIUM RISK":
         recommendation = "Check the permissions carefully and avoid using on sensitive websites."
     else:
         recommendation = "Keep the extension updated and review after major version changes."
-    
+
     # Build a flowing narrative that weaves capabilities, concerns, and advice
     narrative_parts = [tldr]
     if concerns:
@@ -1872,7 +1880,12 @@ def build_report_view_model(
     report_view_model = {
         "meta": {
             "extension_id": extension_id,
-            "name": (manifest.get("name") or metadata.get("title") or metadata.get("name") or extension_id),
+            "name": (
+                manifest.get("name")
+                or metadata.get("title")
+                or metadata.get("name")
+                or extension_id
+            ),
             "version": manifest.get("version") or metadata.get("version") or "0.0.0",
             "description": (manifest.get("description") or metadata.get("description") or ""),
             "scan_id": scan_id or extension_id,
@@ -1884,9 +1897,11 @@ def build_report_view_model(
             "score_label": score_label,
             "confidence": str(executive_summary.get("confidence") or "LOW"),
             "one_liner": (
-                "Allowed by organization policy exception."
-                if verdict == "ALLOW" and governance_authority == "org_allow_exception"
-                else str(executive_summary.get("one_liner") or executive_summary.get("summary") or "")
+                _ORG_ALLOW_HEADLINE
+                if _organization_exception(verdict, governance_authority)
+                else str(
+                    executive_summary.get("one_liner") or executive_summary.get("summary") or ""
+                )
             ),
         },
         "highlights": {
@@ -1906,7 +1921,9 @@ def build_report_view_model(
         ],
         "privacy_snapshot": {
             "privacy_snapshot": str(privacy_compliance.get("privacy_snapshot") or ""),
-            "data_categories": _ensure_max_len(_coerce_list(privacy_compliance.get("data_categories")), 12),
+            "data_categories": _ensure_max_len(
+                _coerce_list(privacy_compliance.get("data_categories")), 12
+            ),
             "governance_checks": _coerce_list(privacy_compliance.get("governance_checks")),
             "compliance_notes": _coerce_list(privacy_compliance.get("compliance_notes")),
         },
@@ -1964,5 +1981,3 @@ def build_report_view_model(
     )
 
     return report_view_model
-
-

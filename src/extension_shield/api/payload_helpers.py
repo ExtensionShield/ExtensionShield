@@ -17,7 +17,7 @@ from extension_shield.core.report_view_model import (
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.governance.decision_refresh import (
-    recompute_final_decision,
+    replay_final_decision,
     valid_confidence,
     valid_score,
 )
@@ -177,63 +177,67 @@ def contains_scoped_decision(payload: Dict[str, Any]) -> bool:
     return False
 
 
-def _conservative_replay(
-    candidates: list[tuple[Dict[str, Any], Dict[str, Any]]],
-) -> tuple[Dict[str, Any], Dict[str, Any]]:
-    """Use the strictest replay and qualify conflicting or incomplete evidence."""
-    severity = {"BLOCK": 2, "NEEDS_REVIEW": 1, "ALLOW": 0}
-    selected, bundle = max(candidates, key=lambda pair: severity[pair[0]["final_verdict"]])
-    decision = dict(selected)
-    if any(
-        candidate["final_verdict"] != decision["final_verdict"] or "replay_status" in candidate
-        for candidate, _ in candidates
-    ):
-        decision.pop("decision_version", None)
-        decision["replay_status"] = "incomplete"
-    if any(candidate["final_verdict"] != decision["final_verdict"] for candidate, _ in candidates):
-        decision["final_reasons"] = [
-            *decision["final_reasons"], "Stored baseline decisions disagree."
-        ]
+def replay_scan_decision(
+    payload: dict,
+    *,
+    scoped: bool = False,
+    preserve_incomplete: bool = False,
+    scan_id: str = "recompute",
+) -> tuple[dict, dict]:
+    """Read persisted copies once for both ordinary and scope-redacted views."""
+    summary = _summary_dict(payload)
+    sources = (payload, summary)
+    copies = [source.get("governance_bundle") for source in sources]
+    bundles = [bundle for bundle in copies if isinstance(bundle, dict)]
+    if len(bundles) == 2 and bundles[0] == bundles[1]:
+        bundles.pop()
+    flat = [
+        source["scoring_v2"] for source in sources if isinstance(source.get("scoring_v2"), dict)
+    ]
+    coverage_fallbacks = tuple(
+        scoring
+        for scoring in flat
+        if not scoped or not contains_scoped_decision({"scoring_v2": scoring})
+    )
+    evidence = []
+    for bundle in bundles:
+        if not scoped:
+            evidence.append(bundle)
+            continue
+        safe = dict(bundle)
+        for field in ("facts", "context", "signals", "store_listing", "scoring_v2"):
+            if contains_scoped_decision({field: safe.get(field)}):
+                removed = safe.pop(field)
+                if field == "scoring_v2" and isinstance(removed, dict):
+                    flat.append(removed)
+        evidence.append(safe)
+
+    malformed_copy = any(copy is not None and not isinstance(copy, dict) for copy in copies)
+    qualified = malformed_copy or (
+        preserve_incomplete and any(has_incomplete_decision_replay(source) for source in sources)
+    )
+    legacy = resolve_authoritative_decision({**payload, "summary": summary}) if not scoped else None
+    decision = replay_final_decision(
+        tuple(evidence),
+        legacy_scoring=tuple(flat),
+        coverage_fallbacks=coverage_fallbacks,
+        qualified=qualified,
+        legacy_block=legacy is not None and legacy.verdict == "BLOCK",
+        scan_id=scan_id,
+    )
+    # The display retains the original scoring source. The replay above combines
+    # evidence without synthesizing or publishing replacement numeric scores.
+    bundle = dict(bundles[0]) if bundles else {}
+    if scoped and not isinstance(bundle.get("scoring_v2"), dict) and flat:
+        bundle["scoring_v2"] = flat[0]
     return decision, bundle
 
 
 def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Build a public view from persisted baseline inputs, without copying policy prose."""
+    """Build a public baseline view without copying policy prose."""
     if not contains_scoped_decision(payload):
         return None
-    summary = _summary_dict(payload)
-    bundles = [
-        bundle for bundle in (payload.get("governance_bundle"), summary.get("governance_bundle"))
-        if isinstance(bundle, dict)
-    ]
-    if len(bundles) == 2 and bundles[0] == bundles[1]:
-        bundles.pop()
-    flat_scoring = payload.get("scoring_v2")
-    if not isinstance(flat_scoring, dict):
-        flat_scoring = summary.get("scoring_v2")
-    fallback = None if contains_scoped_decision({"scoring_v2": flat_scoring}) else flat_scoring
-    candidates = []
-    gate_only_sources = []
-    for bundle in bundles or [{}]:
-        evidence = dict(bundle)
-        for field in ("facts", "context", "signals", "store_listing", "scoring_v2"):
-            if contains_scoped_decision({field: evidence.get(field)}):
-                scoped_input = evidence.pop(field)
-                if field == "scoring_v2" and isinstance(scoped_input, dict):
-                    gate_only_sources.append(scoped_input)
-        decision = recompute_final_decision(evidence, scoring_fallback=fallback)
-        candidates.append((decision, evidence))
-
-    # An incomplete nested snapshot cannot clear a positive baseline gate in
-    # a legacy copy. A scoring-only copy cannot establish a passing decision.
-    if isinstance(flat_scoring, dict) and any("replay_status" in item for item, _ in candidates):
-        gate_only_sources.append(flat_scoring)
-    for raw_scoring in gate_only_sources:
-        gate_evidence = {"scoring_v2": raw_scoring}
-        gate_decision = recompute_final_decision(gate_evidence)
-        if gate_decision["final_authority"] == "hard_gate":
-            candidates.append((gate_decision, gate_evidence))
-    decision, bundle = _conservative_replay(candidates)
+    decision, bundle = replay_scan_decision(payload, scoped=True, preserve_incomplete=True)
     message = {
         "BLOCK": "The baseline security decision blocks this extension.",
         "NEEDS_REVIEW": "The baseline security decision requires manual review.",
@@ -245,7 +249,7 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
 
     raw_scoring = bundle.get("scoring_v2")
     if not isinstance(raw_scoring, dict):
-        raw_scoring = fallback if isinstance(fallback, dict) else {}
+        raw_scoring = {}
     scoring = {
         field: raw_scoring[field]
         for field in ("overall_score", "security_score", "privacy_score", "governance_score")
@@ -310,51 +314,36 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
         return changed
 
     summary = _summary_dict(payload)
-    top_bundle = payload.get("governance_bundle")
-    summary_bundle = summary.get("governance_bundle")
-    bundle = top_bundle
-    if not resolve_authoritative_decision({"governance_bundle": bundle}, include_scoring=False):
-        if isinstance(summary_bundle, dict):
-            bundle = summary_bundle
-    previous_final = resolve_authoritative_decision(payload, include_scoring=False)
-    previous_scoring = resolve_authoritative_decision({**payload, "summary": summary})
+    previous = resolve_authoritative_decision(
+        {**payload, "summary": summary}, include_scoring=False
+    )
+    has_evidence = any(
+        source.get("governance_bundle") is not None or isinstance(source.get("scoring_v2"), dict)
+        for source in (payload, summary)
+    )
     changed = authority_changed = incomplete = False
-    if isinstance(bundle, dict) or previous_final is not None or previous_scoring is not None:
-        bundle = dict(bundle) if isinstance(bundle, dict) else {}
-        scoring = payload.get("scoring_v2")
-        if not isinstance(scoring, dict):
-            scoring = summary.get("scoring_v2")
-        candidates = [(recompute_final_decision(bundle, scoring_fallback=scoring), bundle)]
-        other = top_bundle if bundle == summary_bundle else summary_bundle
-        if isinstance(other, dict) and other != bundle:
-            candidates.append((recompute_final_decision(other, scoring_fallback=scoring), other))
-        refreshed, bundle = _conservative_replay(candidates)
-        bundle = dict(bundle)
-        selected = bundle.get("decision")
-        decision = dict(selected) if isinstance(selected, dict) else {}
-        incomplete = "replay_status" in refreshed
-        if incomplete:
-            # An uninterpretable legacy result can still retain an explicit
-            # baseline block. An old ALLOW is insufficient evidence.
-            previous_block = previous_final or previous_scoring
-            if previous_block and previous_block.verdict == "BLOCK" and refreshed["final_verdict"] != "BLOCK":
-                refreshed.update(final_verdict="BLOCK", final_authority=previous_block.authority,
-                                 final_reasons=list(previous_block.reasons) + refreshed["final_reasons"])
-            decision.pop("decision_version", None)
-        else:
-            decision.pop("replay_status", None)
-        changed = not previous_final or previous_final.verdict != refreshed["final_verdict"]
-        authority_changed = not previous_final or previous_final.authority != refreshed["final_authority"]
-        decision.update(refreshed)
+    if has_evidence or resolve_authoritative_decision({**payload, "summary": summary}):
+        final, bundle = replay_scan_decision(payload, preserve_incomplete=True)
+        stored = bundle.get("decision")
+        decision = dict(stored) if isinstance(stored, dict) else {}
+        decision.pop("decision_version", None)
+        decision.pop("replay_status", None)
+        decision.update(final)
         bundle["decision"] = decision
         payload["governance_bundle"] = bundle
         if summary:
-            # The same public decision must appear in the duplicate summary
-            # projection. Use a fresh copy of that container.
-            payload["summary"] = {**summary, "governance_bundle": bundle}
-    elif "governance_bundle" in payload:
-        payload["governance_bundle"] = None
-
+            # Keep each record's evidence for subsequent replays while exposing
+            # the same authoritative verdict in both public views.
+            summary_bundle = summary.get("governance_bundle")
+            summary_bundle = (
+                {**summary_bundle, "decision": decision}
+                if isinstance(summary_bundle, dict)
+                else bundle
+            )
+            payload["summary"] = {**summary, "governance_bundle": summary_bundle}
+        changed = previous is None or previous.verdict != final["final_verdict"]
+        authority_changed = previous is None or previous.authority != final["final_authority"]
+        incomplete = "replay_status" in final
     clean = finite_json_numbers(payload)
     payload.clear()
     payload.update(clean)

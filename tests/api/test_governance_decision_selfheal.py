@@ -45,8 +45,7 @@ def _payload(bundle):
             "scoring_v2": bundle["scoring_v2"]}
 
 
-def test_selfheal_corrects_stale_block_to_review():
-    # Advisory-only hygiene signals + clean V2 ALLOW: stale BLOCK -> ALLOW.
+def test_advisory_only_findings_do_not_prevent_a_verified_allow():
     payload = _payload(_bundle(signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
                                declared_categories=[], overall=89, stale_final="NEEDS_REVIEW"))
     changed = refresh_governance_decision(payload)
@@ -94,9 +93,7 @@ def test_no_governance_bundle_is_noop():
     assert refresh_governance_decision(None) is False
 
 
-def test_recent_scan_refresh_exposes_current_final_verdict():
-    from extension_shield.api import main
-
+def test_summary_bundle_replay_updates_all_final_aliases():
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
     scan = {
         "final_verdict": "NEEDS_REVIEW",
@@ -105,7 +102,7 @@ def test_recent_scan_refresh_exposes_current_final_verdict():
         "summary": {"governance_bundle": bundle, "governance_verdict": "NEEDS_REVIEW"},
     }
 
-    assert main._refresh_recent_scan_verdict(scan) is True
+    assert refresh_governance_decision(scan) is True
     assert scan["final_verdict"] == scan["governance_verdict"] == "ALLOW"
     assert scan["final_authority"] == scan["decision_authority"] == "score_pass"
     assert scan["final_reasons"] == scan["governance_bundle"]["decision"]["final_reasons"]
@@ -301,3 +298,52 @@ def test_complete_low_confidence_replay_preserves_its_deciding_authority():
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_authority"] == "low_confidence"
     assert decision["decision_version"] == DECISION_VERSION
+
+
+def test_successful_maintenance_replay_clears_old_incomplete_status():
+    from scripts.refresh_governance_decisions import _refresh_container
+
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="NEEDS_REVIEW")
+    bundle["decision"]["replay_status"] = "incomplete"
+
+    assert _refresh_container(_payload(bundle), "synthetic") is not None
+    assert bundle["decision"]["final_verdict"] == "ALLOW"
+    assert bundle["decision"]["decision_version"] == DECISION_VERSION
+    assert "replay_status" not in bundle["decision"]
+
+
+def test_incomplete_public_projection_cannot_stamp_itself_on_replay():
+    complete = _bundle(signals=[], declared_categories=[], overall=89, stale_final="ALLOW")
+    incomplete = copy.deepcopy(complete)
+    incomplete["scoring_v2"].pop("gate_results")
+    payload = _payload(incomplete)
+    payload["summary"] = {"governance_bundle": complete}
+
+    for _ in range(3):
+        refresh_governance_decision(payload)
+        decision = payload["governance_bundle"]["decision"]
+        assert decision["final_verdict"] == "NEEDS_REVIEW"
+        assert decision["replay_status"] == "incomplete"
+        assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(reverse):
+    gate = _bundle(signals=[], declared_categories=[], overall=89)
+    gate["scoring_v2"]["gate_results"] = [
+        {"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}
+    ]
+    threshold = _bundle(signals=[], declared_categories=[], overall=20)
+    top, summary = (gate, threshold) if reverse else (threshold, gate)
+    payload = _payload(top)
+    payload["summary"] = {"governance_bundle": summary}
+
+    refresh_governance_decision(payload)
+    first = copy.deepcopy(payload["governance_bundle"]["decision"])
+    assert first["final_authority"] == "hard_gate"
+    assert first["replay_status"] == "incomplete"
+    assert first["final_reasons"][0] == "Synthetic gate"
+    for _ in range(2):
+        assert refresh_governance_decision(payload) is False
+        assert payload["governance_bundle"]["decision"] == first
+        assert payload["summary"]["governance_bundle"]["decision"] == first
