@@ -40,14 +40,14 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@supabase/supabase-js": "^2.94.1",
-    "axios": "^1.12.2",
+    "axios": "^1.20.0",
     "framer-motion": "^12.34.0",
     "jszip": "^3.10.1",
     "monaco-editor": "^0.56.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-helmet-async": "^2.0.5",
-    "react-router-dom": "^7.9.4",
+    "react-router-dom": "^7.18.2",
     "recharts": "^3.7.0"
   },
   "devDependencies": {
