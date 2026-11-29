@@ -73,12 +73,12 @@
     "postcss": "^8.5.6",
     "prettier": "^3.4.2",
     "sass": "^1.97.2",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.18",
     "tailwindcss-animate": "^1.0.7",
-    "vite": "7.3.2",
-    "vitest": "^3.2.4"
+    "vite": "7.3.8",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "flat-cache": {
@@ -88,13 +88,19 @@
       "picomatch": "2.3.2"
     },
     "minimatch": {
-      "brace-expansion": "1.1.13"
+      "brace-expansion": "1.1.21"
     },
     "tinyglobby": {
       "picomatch": "4.0.4"
     },
     "vite": {
       "picomatch": "4.0.4"
+    },
+    "sass": {
+      "immutable": "5.1.8"
+    },
+    "eslint": {
+      "@humanfs/node": "0.16.8"
     }
   }
 }
