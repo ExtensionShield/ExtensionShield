@@ -77,6 +77,7 @@ def _no_softening(view_model):
 
 # --- pure helper -------------------------------------------------------------
 
+
 def test_escalate_verdict_is_severity_max():
     assert _escalate_verdict("ALLOW", "BLOCK") == "BLOCK"
     assert _escalate_verdict("BLOCK", "ALLOW") == "BLOCK"  # never downgrades
@@ -86,6 +87,7 @@ def test_escalate_verdict_is_severity_max():
 
 
 # --- governance escalates an engine ALLOW -----------------------------------
+
 
 def test_engine_allow_baseline_control():
     """Control: engine clears benign+clean-VT as ALLOW (LOW RISK) when no
@@ -108,12 +110,12 @@ def test_governance_review_escalates_consumer_verdict():
 
 # --- never downgrade ---------------------------------------------------------
 
+
 def test_governance_allow_never_downgrades_engine_review():
     """Engine NEEDS_REVIEW (no threat coverage) must stay at review even if a
     stale/permissive governance verdict says ALLOW."""
     vm = _build(governance_verdict="ALLOW", with_vt=False)
     assert vm["scorecard"]["score_label"] != "LOW RISK"
-
 
 
 def test_explicit_org_exception_has_precedence_without_changing_numeric_score():

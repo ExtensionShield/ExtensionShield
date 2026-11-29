@@ -76,6 +76,7 @@ def _build_what_it_can_do(
         elif "://" in str(h):
             try:
                 from urllib.parse import urlparse
+
                 parsed = urlparse(h.replace("*", "x"))
                 domain = parsed.netloc or parsed.path.split("/")[0] or "specific sites"
                 label = f"access {domain}"
@@ -201,7 +202,9 @@ def _summary_contradicts_label(text: str, score_label: str) -> bool:
     return False
 
 
-def _fallback_executive_summary(score: int, score_label: str, host_scope_label: str) -> Dict[str, Any]:
+def _fallback_executive_summary(
+    score: int, score_label: str, host_scope_label: str
+) -> Dict[str, Any]:
     """
     Deterministic executive summary fallback (no LLM).
 
@@ -252,9 +255,13 @@ def _fallback_executive_summary(score: int, score_label: str, host_scope_label: 
         if score_label == "LOW RISK":
             why_this_score[0] = "It can run on all websites you visit."
         else:
-            why_this_score[0] = "It runs on all websites, which gives it broad access to your browsing."
+            why_this_score[0] = (
+                "It runs on all websites, which gives it broad access to your browsing."
+            )
     elif host_scope_label in ("SINGLE_DOMAIN", "MULTI_DOMAIN"):
-        scope = "a few specific sites" if host_scope_label == "MULTI_DOMAIN" else "one specific site"
+        scope = (
+            "a few specific sites" if host_scope_label == "MULTI_DOMAIN" else "one specific site"
+        )
         why_this_score[0] = f"Its access is limited to {scope}."
 
     why_this_score = _ensure_len(why_this_score, 3)
@@ -327,11 +334,23 @@ def build_consumer_summary(
     elif org_exception:
         verdict = _ORG_ALLOW_HEADLINE
     elif score_label == "HIGH RISK":
-        verdict = one_liner if one_liner and len(one_liner.split()) <= 12 else "High risk — avoid unless necessary."
+        verdict = (
+            one_liner
+            if one_liner and len(one_liner.split()) <= 12
+            else "High risk — avoid unless necessary."
+        )
     elif score_label == "MEDIUM RISK":
-        verdict = one_liner if one_liner and len(one_liner.split()) <= 12 else "Some caution needed before using this extension."
+        verdict = (
+            one_liner
+            if one_liner and len(one_liner.split()) <= 12
+            else "Some caution needed before using this extension."
+        )
     elif score_label == "LOW RISK":
-        verdict = one_liner if one_liner and len(one_liner.split()) <= 12 else "Low risk — appears safe for general use."
+        verdict = (
+            one_liner
+            if one_liner and len(one_liner.split()) <= 12
+            else "Low risk — appears safe for general use."
+        )
     else:
         verdict = one_liner or "Risk level could not be determined."
 
@@ -423,13 +442,13 @@ def build_unified_consumer_summary(
 ) -> Dict[str, Any]:
     """
     Build a unified, LLM-powered consumer summary with plain English insights.
-    
+
     This is a simpler format than the old consumer_summary:
       - headline: One sentence takeaway (max 15 words)
       - tldr: 2-3 sentences explaining the situation
       - concerns: Top 3 specific concerns (deduplicated, plain English)
       - recommendation: One actionable sentence
-    
+
     Falls back to deterministic summary if LLM fails.
     """
     scorecard = report_view_model.get("scorecard", {})
@@ -521,7 +540,9 @@ def build_unified_consumer_summary(
                     if desc:
                         return f"{human_name}: {desc}"
                 severity = factor.get("severity", 0)
-                level = "Significant" if severity >= 0.7 else "Moderate" if severity >= 0.4 else "Minor"
+                level = (
+                    "Significant" if severity >= 0.7 else "Moderate" if severity >= 0.4 else "Minor"
+                )
                 return f"{level} findings in {human_name.lower()}"
 
             if scoring_v2:
@@ -544,10 +565,14 @@ def build_unified_consumer_summary(
                 "host_access": host_access.get("host_scope_label", "NONE"),
             }
             if manifest:
-                permissions_data["all_permissions"] = manifest.get("permissions", []) + manifest.get("host_permissions", [])
+                permissions_data["all_permissions"] = manifest.get(
+                    "permissions", []
+                ) + manifest.get("host_permissions", [])
             if analysis_results:
                 perm_analysis = analysis_results.get("permissions_analysis", {})
-                permissions_data["high_risk"] = perm_analysis.get("high_risk", []) or perm_analysis.get("highRiskPermissions", [])
+                permissions_data["high_risk"] = perm_analysis.get(
+                    "high_risk", []
+                ) or perm_analysis.get("highRiskPermissions", [])
 
             # What It Can Do – human-readable for Quick Summary (no duplication with modal)
             what_it_can_do = _build_what_it_can_do(manifest, analysis_results, host_access)
@@ -569,14 +594,14 @@ def build_unified_consumer_summary(
             # Log gathered findings for debugging
             logger.info(
                 "Unified summary LLM context: sec=%d findings, priv=%d findings, gov=%d findings",
-                len(security_findings), len(privacy_findings), len(governance_findings)
+                len(security_findings),
+                len(privacy_findings),
+                len(governance_findings),
             )
 
             # Merge all key findings for single aggregated prompt (SAST, engine, layer_details)
             all_key_findings = (
-                security_findings[:3]
-                + privacy_findings[:3]
-                + governance_findings[:3]
+                security_findings[:3] + privacy_findings[:3] + governance_findings[:3]
             )
             # Add hard gates in plain English (avoid raw gate IDs like "SENSITIVE_EXFIL")
             _gate_plain_names = {
@@ -642,7 +667,9 @@ def build_unified_consumer_summary(
             )
 
             parser = JsonOutputParser()
-            result = parser.parse(response.content if hasattr(response, "content") else str(response))
+            result = parser.parse(
+                response.content if hasattr(response, "content") else str(response)
+            )
 
             if isinstance(result, dict) and (result.get("headline") or result.get("narrative")):
                 # Prefer unified narrative; fall back to tldr+concerns+recommendation
@@ -654,20 +681,31 @@ def build_unified_consumer_summary(
 
                 # Validate tone matches score
                 text_to_check = (headline + " " + narrative + " " + tldr).lower()
-                if score_label == "LOW RISK" and any(x in text_to_check for x in ["high risk", "dangerous", "avoid"]):
+                if score_label == "LOW RISK" and any(
+                    x in text_to_check for x in ["high risk", "dangerous", "avoid"]
+                ):
                     raise ValueError("Summary contradicts LOW RISK score")
-                if score_label == "HIGH RISK" and any(x in text_to_check for x in ["safe", "low risk", "no concerns"]):
+                if score_label == "HIGH RISK" and any(
+                    x in text_to_check for x in ["safe", "low risk", "no concerns"]
+                ):
                     raise ValueError("Summary contradicts HIGH RISK score")
                 # The authoritative verdict overrides the score: a BLOCK/NEEDS_REVIEW
                 # extension must never be softened into review/safe wording.
                 if verdict == "BLOCK" and any(
                     x in text_to_check
-                    for x in ["appears safe", "safe for general use", "review before installing",
-                              "needs some attention", "moderate issues", "no concerns"]
+                    for x in [
+                        "appears safe",
+                        "safe for general use",
+                        "review before installing",
+                        "needs some attention",
+                        "moderate issues",
+                        "no concerns",
+                    ]
                 ):
                     raise ValueError("Summary contradicts BLOCK verdict")
                 if verdict == "NEEDS_REVIEW" and any(
-                    x in text_to_check for x in ["appears safe", "safe for general use", "no concerns"]
+                    x in text_to_check
+                    for x in ["appears safe", "safe for general use", "no concerns"]
                 ):
                     raise ValueError("Summary contradicts NEEDS_REVIEW verdict")
 
@@ -795,7 +833,9 @@ def _fallback_unified_consumer_summary(
         if verdict == "BLOCK":
             tldr_parts.append(f"This extension was blocked by {source}.")
         elif verdict == "NEEDS_REVIEW":
-            tldr_parts.append("This extension has unresolved risks that must be reviewed before it can be considered safe.")
+            tldr_parts.append(
+                "This extension has unresolved risks that must be reviewed before it can be considered safe."
+            )
         elif score_label == "LOW RISK":
             tldr_parts.append("No major concerns were found during the security scan.")
         elif score_label == "MEDIUM RISK":
@@ -848,7 +888,9 @@ def _fallback_unified_consumer_summary(
     if not concerns:
         why_this_score = highlights.get("why_this_score", [])
         if isinstance(why_this_score, list):
-            concerns = [_sanitize_concern(str(r)) for r in why_this_score if r and str(r).strip()][:3]
+            concerns = [_sanitize_concern(str(r)) for r in why_this_score if r and str(r).strip()][
+                :3
+            ]
 
     # Recommendation: authoritative verdict first.
     if verdict == "BLOCK":
@@ -858,7 +900,9 @@ def _fallback_unified_consumer_summary(
             else "Do not install without manual security review."
         )
     elif verdict == "NEEDS_REVIEW":
-        recommendation = "Do not treat this as safe yet — review the flagged risks before installing."
+        recommendation = (
+            "Do not treat this as safe yet — review the flagged risks before installing."
+        )
     elif org_exception:
         recommendation = _ORG_ALLOW_ACTION
     elif score_label == "HIGH RISK":
@@ -939,7 +983,12 @@ def _fallback_impact_from_capability_flags(
 
     high_data = any(
         flags.get(k)
-        for k in ["can_read_cookies", "can_read_history", "can_read_clipboard", "can_capture_screenshots"]
+        for k in [
+            "can_read_cookies",
+            "can_read_history",
+            "can_read_clipboard",
+            "can_capture_screenshots",
+        ]
     )
     if high_data:
         data_risk = "HIGH"
@@ -997,17 +1046,23 @@ def _fallback_impact_from_capability_flags(
     # ----------------------------
     # External sharing (evidence-based)
     # ----------------------------
-    has_external_evidence = bool(external_domains) or bool(network_evidence) or bool(has_externally_connectable)
+    has_external_evidence = (
+        bool(external_domains) or bool(network_evidence) or bool(has_externally_connectable)
+    )
     if not has_external_evidence:
         ext_bucket = _bucket("UNKNOWN", [], [])
     else:
         ext_bullets: List[str] = []
         if external_domains:
-            ext_bullets.append(f"Contacts external domains (examples: {', '.join(external_domains[:3])}).")
+            ext_bullets.append(
+                f"Contacts external domains (examples: {', '.join(external_domains[:3])})."
+            )
         if network_evidence:
             ext_bullets.append("Network-related code patterns were detected in scan evidence.")
         if has_externally_connectable:
-            ext_bullets.append("Accepts connections from external pages/apps (externally_connectable).")
+            ext_bullets.append(
+                "Accepts connections from external pages/apps (externally_connectable)."
+            )
 
         ext_mitigations = [
             "Review network endpoints and confirm they match the intended functionality.",
@@ -1192,7 +1247,13 @@ def build_consumer_insights(
             )
 
         # Stable sort: primary=contribution desc, then layer/name asc for determinism
-        top_drivers.sort(key=lambda d: (-_to_float(d.get("contribution")), str(d.get("layer")), str(d.get("name"))))
+        top_drivers.sort(
+            key=lambda d: (
+                -_to_float(d.get("contribution")),
+                str(d.get("layer")),
+                str(d.get("name")),
+            )
+        )
         top_drivers = top_drivers[:5]
     except Exception:
         top_drivers = []
@@ -1203,7 +1264,9 @@ def build_consumer_insights(
     host_scope_label = str(host.get("host_scope_label") or "UNKNOWN")
     is_broad_host = host_scope_label == "ALL_WEBSITES"
 
-    has_network = bool(domains) or bool(net_evidence) or bool(flags.get("can_connect_external_domains"))
+    has_network = (
+        bool(domains) or bool(net_evidence) or bool(flags.get("can_connect_external_domains"))
+    )
 
     # Scoring factors used for deterministic evidence + some classifications
     obfusc_factor = _find_factor("Obfuscation")
@@ -1212,7 +1275,9 @@ def build_consumer_insights(
 
     obfusc_present = False
     if isinstance(obfusc_factor, dict):
-        obfusc_present = _to_float(obfusc_factor.get("severity")) > 0.0 or bool(obfusc_factor.get("evidence_ids"))
+        obfusc_present = _to_float(obfusc_factor.get("severity")) > 0.0 or bool(
+            obfusc_factor.get("evidence_ids")
+        )
 
     days_since_update: Optional[int] = None
     if isinstance(maintenance_factor, dict):
@@ -1267,7 +1332,9 @@ def build_consumer_insights(
             if is_broad_host
             else f"Host access scope is {host_scope_label} (not all websites)."
         )
-        host_ev = _evidence_from_factors(["Manifest", "PermissionCombos"], contains_any=["broad_host_access", "all_urls"])
+        host_ev = _evidence_from_factors(
+            ["Manifest", "PermissionCombos"], contains_any=["broad_host_access", "all_urls"]
+        )
 
     safety_label.append(
         {
@@ -1287,23 +1354,39 @@ def build_consumer_insights(
             "id": "cookies",
             "title": "Can access cookies",
             "value": cookies_value,
-            "severity": "HIGH" if cookies_value == "YES" else ("MEDIUM" if cookies_value == "UNKNOWN" else "LOW"),
+            "severity": (
+                "HIGH"
+                if cookies_value == "YES"
+                else ("MEDIUM" if cookies_value == "UNKNOWN" else "LOW")
+            ),
             "why": (
                 "Has permission to access cookies on matching sites."
                 if cookies_value == "YES"
-                else ("No cookies permission detected." if cookies_value == "NO" else "Cookies capability was not available.")
+                else (
+                    "No cookies permission detected."
+                    if cookies_value == "NO"
+                    else "Cookies capability was not available."
+                )
             ),
-            "evidence_ids": _evidence_from_factors(["PermissionsBaseline", "PermissionCombos"], contains_any=["cookies"]),
+            "evidence_ids": _evidence_from_factors(
+                ["PermissionsBaseline", "PermissionCombos"], contains_any=["cookies"]
+            ),
         }
     )
 
     # History / Tabs
     history = flags.get("can_read_history")
     tabs = flags.get("can_read_tabs")
-    ht_value = "UNKNOWN" if history is None and tabs is None else ("YES" if (history or tabs) else "NO")
+    ht_value = (
+        "UNKNOWN" if history is None and tabs is None else ("YES" if (history or tabs) else "NO")
+    )
     if ht_value == "YES":
         ht_sev = "HIGH" if history else "MEDIUM"
-        ht_why = "Can access browsing history." if history else "Can access open tab context (e.g., URLs/titles)."
+        ht_why = (
+            "Can access browsing history."
+            if history
+            else "Can access open tab context (e.g., URLs/titles)."
+        )
     elif ht_value == "NO":
         ht_sev = "LOW"
         ht_why = "No history or tab-access capability detected."
@@ -1336,33 +1419,53 @@ def build_consumer_insights(
             "id": "page_modification",
             "title": "Can modify web pages",
             "value": page_mod_value,
-            "severity": "MEDIUM" if page_mod_value == "YES" else ("MEDIUM" if page_mod_value == "UNKNOWN" else "LOW"),
+            "severity": (
+                "MEDIUM"
+                if page_mod_value == "YES"
+                else ("MEDIUM" if page_mod_value == "UNKNOWN" else "LOW")
+            ),
             "why": (
                 "Can inject scripts or modify page content on matching sites."
                 if page_mod_value == "YES"
                 else (
-                    "No page-modification capability detected." if page_mod_value == "NO" else "Page modification capability was not available."
+                    "No page-modification capability detected."
+                    if page_mod_value == "NO"
+                    else "Page modification capability was not available."
                 )
             ),
-            "evidence_ids": _evidence_from_factors(["Manifest"], contains_any=["broad_host_access"]),
+            "evidence_ids": _evidence_from_factors(
+                ["Manifest"], contains_any=["broad_host_access"]
+            ),
         }
     )
 
     # External sharing
-    external_value = "UNKNOWN" if external_domains is None and network_evidence is None else ("YES" if has_network else "NO")
+    external_value = (
+        "UNKNOWN"
+        if external_domains is None and network_evidence is None
+        else ("YES" if has_network else "NO")
+    )
     safety_label.append(
         {
             "id": "external_sharing",
             "title": "Connects to external domains",
             "value": external_value,
-            "severity": "MEDIUM" if external_value == "YES" else ("MEDIUM" if external_value == "UNKNOWN" else "LOW"),
+            "severity": (
+                "MEDIUM"
+                if external_value == "YES"
+                else ("MEDIUM" if external_value == "UNKNOWN" else "LOW")
+            ),
             "why": (
                 f"External domains detected (examples: {', '.join(domains[:3])})."
                 if external_value == "YES" and domains
                 else (
                     "Network-related evidence was detected in scan results."
                     if external_value == "YES"
-                    else ("No external domain evidence was found." if external_value == "NO" else "External connectivity signals were not available.")
+                    else (
+                        "No external domain evidence was found."
+                        if external_value == "NO"
+                        else "External connectivity signals were not available."
+                    )
                 )
             ),
             "evidence_ids": _evidence_from_factors(["NetworkExfil", "DisclosureAlignment"]),
@@ -1413,7 +1516,9 @@ def build_consumer_insights(
             "value": pp_value,
             "severity": pp_sev,
             "why": pp_why,
-            "evidence_ids": _evidence_from_factors(["Webstore", "DisclosureAlignment"], contains_any=["no_privacy_policy"]),
+            "evidence_ids": _evidence_from_factors(
+                ["Webstore", "DisclosureAlignment"], contains_any=["no_privacy_policy"]
+            ),
         }
     )
 
@@ -1428,14 +1533,20 @@ def build_consumer_insights(
     else:
         ru_sev = "MEDIUM"
         ru_why = "Update recency was not available."
-    ru_ev = _evidence_from_factors(["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"])
+    ru_ev = _evidence_from_factors(
+        ["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"]
+    )
     safety_label.append(
         {
             "id": "recently_updated",
             "title": "Recently updated",
             "value": ru_value,
             "severity": ru_sev,
-            "why": (f"{ru_why} (days since update: {days_since_update})" if days_since_update is not None else ru_why),
+            "why": (
+                f"{ru_why} (days since update: {days_since_update})"
+                if days_since_update is not None
+                else ru_why
+            ),
             "evidence_ids": ru_ev,
         }
     )
@@ -1458,7 +1569,11 @@ def build_consumer_insights(
         known_good_set = set()
 
     analytics_domains = [d for d in domains if _domain_matches(d, analytics_set)]
-    unknown_domains = [d for d in domains if not _domain_matches(d, known_good_set) and not _domain_matches(d, analytics_set)]
+    unknown_domains = [
+        d
+        for d in domains
+        if not _domain_matches(d, known_good_set) and not _domain_matches(d, analytics_set)
+    ]
 
     # Scenario 1: cookies + broad + network
     if bool(flags.get("can_read_cookies")) and is_broad_host and has_network:
@@ -1471,7 +1586,9 @@ def build_consumer_insights(
                 "why": "Cookies access combined with broad site access and network connectivity increases the potential for sensitive data exposure.",
                 "evidence_ids": _dedupe_strs(
                     (
-                        _evidence_from_factors(["PermissionsBaseline", "PermissionCombos"], contains_any=["cookies"])
+                        _evidence_from_factors(
+                            ["PermissionsBaseline", "PermissionCombos"], contains_any=["cookies"]
+                        )
                         + host_ev
                         + _evidence_from_factors(["NetworkExfil"])
                     ),
@@ -1512,7 +1629,9 @@ def build_consumer_insights(
     # Scenario 3: analytics / unknown domains
     if analytics_domains or unknown_domains:
         sev = "MEDIUM" if unknown_domains else "LOW"
-        examples = analytics_domains[:2] + [d for d in unknown_domains[:2] if d not in analytics_domains]
+        examples = analytics_domains[:2] + [
+            d for d in unknown_domains[:2] if d not in analytics_domains
+        ]
         scenarios.append(
             {
                 "id": "analytics_or_unknown_domains",
@@ -1520,7 +1639,9 @@ def build_consumer_insights(
                 "severity": sev,
                 "summary": "Contacts external domains that may be used for analytics/telemetry or are not in a known-good allowlist.",
                 "why": (
-                    f"Detected external domains (examples: {', '.join(examples)})." if examples else "Detected external domains in scan results."
+                    f"Detected external domains (examples: {', '.join(examples)})."
+                    if examples
+                    else "Detected external domains in scan results."
                 ),
                 "evidence_ids": _evidence_from_factors(["NetworkExfil"]),
                 "mitigations": _ensure_max_len(
@@ -1543,7 +1664,11 @@ def build_consumer_insights(
                 "severity": "HIGH",
                 "summary": "Can capture page/tab content and also has external connectivity signals.",
                 "why": "Capture capabilities combined with network access can increase the risk of sensitive data being transmitted.",
-                "evidence_ids": _dedupe_strs(_evidence_from_factors(["CaptureSignals"]) + _evidence_from_factors(["NetworkExfil"]), max_len=25),
+                "evidence_ids": _dedupe_strs(
+                    _evidence_from_factors(["CaptureSignals"])
+                    + _evidence_from_factors(["NetworkExfil"]),
+                    max_len=25,
+                ),
                 "mitigations": _ensure_max_len(
                     [
                         "Use only when necessary and avoid sensitive workflows.",
@@ -1565,7 +1690,9 @@ def build_consumer_insights(
                 "summary": "Shows a combination of staleness, code obfuscation, and weak webstore trust signals.",
                 "why": "Extensions that are not maintained, are hard to inspect, and have weak store signals can be higher risk to keep installed.",
                 "evidence_ids": _dedupe_strs(
-                    _evidence_from_factors(["Maintenance", "Obfuscation", "Webstore", "DisclosureAlignment"]),
+                    _evidence_from_factors(
+                        ["Maintenance", "Obfuscation", "Webstore", "DisclosureAlignment"]
+                    ),
                     max_len=25,
                 ),
                 "mitigations": _ensure_max_len(
@@ -1624,7 +1751,9 @@ def build_report_view_model(
         extension_id=extension_id,
     )
 
-    user_count = metadata.get("user_count") or metadata.get("users") or signal_pack.webstore_stats.installs
+    user_count = (
+        metadata.get("user_count") or metadata.get("users") or signal_pack.webstore_stats.installs
+    )
     scoring_engine = ScoringEngine(weights_version="v1")
     scoring_result = scoring_engine.calculate_scores(
         signal_pack=signal_pack,
@@ -1635,7 +1764,9 @@ def build_report_view_model(
 
     score = int(getattr(scoring_result, "overall_score", 0) or 0)
     score_label = _map_score_label_from_risk_level(
-        getattr(scoring_result, "risk_level", None).value if getattr(scoring_result, "risk_level", None) else ""
+        getattr(scoring_result, "risk_level", None).value
+        if getattr(scoring_result, "risk_level", None)
+        else ""
     )
 
     engine_verdict = _normalize_verdict(getattr(scoring_result, "decision", None))
@@ -1682,7 +1813,9 @@ def build_report_view_model(
     executive_summary = (
         executive_summary_raw
         if isinstance(executive_summary_raw, dict) and executive_summary_raw
-        else _fallback_executive_summary(score=score, score_label=score_label, host_scope_label=host_scope_label)
+        else _fallback_executive_summary(
+            score=score, score_label=score_label, host_scope_label=host_scope_label
+        )
     )
 
     # ── Sanity gate: guard the EXACT text that will appear in scorecard.one_liner ──
@@ -1691,9 +1824,7 @@ def build_report_view_model(
     # Old DB summaries only have "summary" (not "one_liner"), so we must check both.
     if isinstance(executive_summary, dict):
         display_text = str(
-            executive_summary.get("one_liner")
-            or executive_summary.get("summary")
-            or ""
+            executive_summary.get("one_liner") or executive_summary.get("summary") or ""
         )
         if _summary_contradicts_label(display_text, score_label):
             logger.warning(
@@ -1706,7 +1837,9 @@ def build_report_view_model(
                 score=score, score_label=score_label, host_scope_label=host_scope_label
             )
 
-    impact_analysis_raw: Any = analysis_results.get("impact_analysis") or analysis_results.get("impactAnalysis")
+    impact_analysis_raw: Any = analysis_results.get("impact_analysis") or analysis_results.get(
+        "impactAnalysis"
+    )
     if not (isinstance(impact_analysis_raw, dict) and impact_analysis_raw) and not skip_llm:
         try:
             impact_analysis_raw = ImpactAnalyzer().generate(
@@ -1728,7 +1861,9 @@ def build_report_view_model(
         )
     )
 
-    privacy_compliance_raw: Any = analysis_results.get("privacy_compliance") or analysis_results.get("privacyCompliance")
+    privacy_compliance_raw: Any = analysis_results.get(
+        "privacy_compliance"
+    ) or analysis_results.get("privacyCompliance")
     if not (isinstance(privacy_compliance_raw, dict) and privacy_compliance_raw) and not skip_llm:
         try:
             privacy_compliance_raw = PrivacyComplianceAnalyzer().generate(
@@ -1766,11 +1901,15 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # Highlights: enforce list lengths and broad-access mention
     why_this_score = _ensure_len(
-        _coerce_list(executive_summary.get("why_this_score") or executive_summary.get("key_findings")),
+        _coerce_list(
+            executive_summary.get("why_this_score") or executive_summary.get("key_findings")
+        ),
         3,
     )
     what_to_watch = _ensure_max_len(
-        _coerce_list(executive_summary.get("what_to_watch") or executive_summary.get("recommendations")),
+        _coerce_list(
+            executive_summary.get("what_to_watch") or executive_summary.get("recommendations")
+        ),
         2,
     )
     if host_scope_label == "ALL_WEBSITES":
@@ -1792,7 +1931,9 @@ def build_report_view_model(
     ]:
         bucket = _coerce_dict(impact_analysis.get(bucket_id))
         if bucket_id == "external_sharing":
-            has_external_evidence = bool(external_domains) or bool(network_evidence) or bool(has_externally_connectable)
+            has_external_evidence = (
+                bool(external_domains) or bool(network_evidence) or bool(has_externally_connectable)
+            )
             if not has_external_evidence:
                 impact_cards.append(
                     {
@@ -1843,15 +1984,14 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # Gate results feed both the LLM generator and the deterministic fallback.
     gate_results = []
-    if scoring_result and hasattr(scoring_engine, '_last_gate_results'):
+    if scoring_result and hasattr(scoring_engine, "_last_gate_results"):
         gate_results = scoring_engine._last_gate_results or []
 
     # Prefer already-computed pipeline outputs to avoid duplicate LLM calls.
     # When skip_llm=True (retrieval path), never call the LLM - use the
     # deterministic fallback below.
-    layer_details_raw: Any = (
-        analysis_results.get("layer_details")
-        or analysis_results.get("layerDetails")
+    layer_details_raw: Any = analysis_results.get("layer_details") or analysis_results.get(
+        "layerDetails"
     )
     if not (isinstance(layer_details_raw, dict) and layer_details_raw) and not skip_llm:
         try:

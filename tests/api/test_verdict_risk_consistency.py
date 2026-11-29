@@ -70,7 +70,9 @@ def test_block_result_and_recent_risk_labels_are_not_safe():
     assert recent_response.status_code == 200
     assert result_response.json()["overall_risk"] not in {"low", "none"}
     assert recent_response.json()["recent"][0]["risk_level"] not in {"low", "none"}
-    assert result_response.json()["overall_risk"] == recent_response.json()["recent"][0]["risk_level"]
+    assert (
+        result_response.json()["overall_risk"] == recent_response.json()["recent"][0]["risk_level"]
+    )
 
 
 def test_needs_review_result_and_recent_risk_labels_are_at_least_medium():
@@ -100,10 +102,18 @@ def test_allow_low_risk_label_is_preserved():
     row["scoring_v2"]["decision"] = "ALLOW"
     row["governance_bundle"].update(
         scoring_v2={
-            **row["scoring_v2"], "security_score": 92, "privacy_score": 92, "governance_score": 92,
-            "overall_confidence": 0.9, "gate_results": [], "coverage_cap_applied": False,
+            **row["scoring_v2"],
+            "security_score": 92,
+            "privacy_score": 92,
+            "governance_score": 92,
+            "overall_confidence": 0.9,
+            "gate_results": [],
+            "coverage_cap_applied": False,
         },
-        facts={}, context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]}, signals=[], store_listing={"extraction": {"status": "ok"}},
+        facts={},
+        context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]},
+        signals=[],
+        store_listing={"extraction": {"status": "ok"}},
     )
 
     with patch("extension_shield.api.main.db") as mock_db:
@@ -127,19 +137,35 @@ def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_
 
     ext_id = "cdefghijklmnopabcdefghijklmnopac"
     row = _row(ext_id, "BLOCK", "medium")
-    row.update(final_verdict="ALLOW", governance_verdict="NEEDS_REVIEW",
-               decision_authority="score_pass", final_reasons=["stale alias"])
-    row["scoring_v2"].update(scoring_version=ScoringEngine.VERSION, security_score=86,
-                             privacy_score=86, governance_score=86, decision_authority="score_pass")
-    row["governance_bundle"]["decision"].update(decision_version=DECISION_VERSION,
-                                                 final_authority="hard_gate")
+    row.update(
+        final_verdict="ALLOW",
+        governance_verdict="NEEDS_REVIEW",
+        decision_authority="score_pass",
+        final_reasons=["stale alias"],
+    )
+    row["scoring_v2"].update(
+        scoring_version=ScoringEngine.VERSION,
+        security_score=86,
+        privacy_score=86,
+        governance_score=86,
+        decision_authority="score_pass",
+    )
+    row["governance_bundle"]["decision"].update(
+        decision_version=DECISION_VERSION, final_authority="hard_gate"
+    )
     row["governance_bundle"].update(
         scoring_v2={
-            **row["scoring_v2"], "overall_confidence": 0.9, "coverage_cap_applied": False,
-            "gate_results": [{"triggered": True, "decision": "BLOCK", "confidence": 1,
-                              "reasons": ["fixture"]}],
+            **row["scoring_v2"],
+            "overall_confidence": 0.9,
+            "coverage_cap_applied": False,
+            "gate_results": [
+                {"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["fixture"]}
+            ],
         },
-        facts={}, context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]}, signals=[], store_listing={"extraction": {"status": "ok"}},
+        facts={},
+        context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]},
+        signals=[],
+        store_listing={"extraction": {"status": "ok"}},
     )
     row["report_view_model"] = {"consumer_insights": {}}
     scan_results.pop(ext_id, None)
@@ -168,13 +194,27 @@ def test_risk_projection_preserves_zero_for_overall_and_layers():
     from extension_shield.api.main import _extract_risk_and_signals
 
     scored = {
-        "scoring_v2": {"overall_score": 0, "security_score": 0, "privacy_score": 0,
-                       "governance_score": 0},
-        "overall_security_score": 88, "security_score": 90, "privacy_score": 92,
+        "scoring_v2": {
+            "overall_score": 0,
+            "security_score": 0,
+            "privacy_score": 0,
+            "governance_score": 0,
+        },
+        "overall_security_score": 88,
+        "security_score": 90,
+        "privacy_score": 92,
         "governance_score": 93,
     }
-    legacy = {"scoring_v2": {"decision": "BLOCK"}, "overall_security_score": 0, "security_score": 90}
-    older_layer = {"scoring_v2": {"overall_score": 88}, "security_score": 0, "overall_security_score": 88}
+    legacy = {
+        "scoring_v2": {"decision": "BLOCK"},
+        "overall_security_score": 0,
+        "security_score": 90,
+    }
+    older_layer = {
+        "scoring_v2": {"overall_score": 88},
+        "security_score": 0,
+        "overall_security_score": 88,
+    }
 
     assert _extract_risk_and_signals(scored)["risk"] == 0
     assert _extract_risk_and_signals(scored)["signals"] == {"security": 0, "privacy": 0, "gov": 0}
@@ -191,14 +231,22 @@ def test_lightweight_batch_and_enforcement_lookup_replay_stale_coverage():
     ext_id = "defghijklmnopabcdefghijklmnopabc"
     row = _row(ext_id, "ALLOW", "low", score=80)
     row["scoring_v2"].update(
-        scoring_version=ScoringEngine.VERSION, security_score=90, privacy_score=90,
-        governance_score=90, decision="NEEDS_REVIEW", overall_confidence=0.9,
-        coverage_cap_applied=True, coverage_cap_reason="SAST coverage missing", gate_results=[],
+        scoring_version=ScoringEngine.VERSION,
+        security_score=90,
+        privacy_score=90,
+        governance_score=90,
+        decision="NEEDS_REVIEW",
+        overall_confidence=0.9,
+        coverage_cap_applied=True,
+        coverage_cap_reason="SAST coverage missing",
+        gate_results=[],
     )
     row["governance_bundle"].update(
         scoring_v2=deepcopy(row["scoring_v2"]),
         store_listing={"extraction": {"status": "ok"}},
-        facts={}, context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]}, signals=[],
+        facts={},
+        context={"rulepacks": ["ENTERPRISE_GOV_BASELINE"]},
+        signals=[],
     )
     row["governance_bundle"]["decision"].update(
         decision_version="2.1.0", final_authority="score_pass"

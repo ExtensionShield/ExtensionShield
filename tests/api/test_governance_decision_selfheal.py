@@ -7,6 +7,7 @@ the API never serves a stale verdict — even when scoring_v2 is already current
 (the two are versioned independently). This mirrors the scoring_version
 self-heal and is what /api/scan/trigger's cached path cannot do on its own.
 """
+
 import copy
 
 import pytest
@@ -16,8 +17,15 @@ from extension_shield.governance.decision_refresh import DECISION_VERSION, recom
 from extension_shield.scoring.decision import OrgPolicy
 
 
-def _bundle(*, signals, declared_categories, overall, security=90,
-            stale_final="BLOCK", decision_version=None):
+def _bundle(
+    *,
+    signals,
+    declared_categories,
+    overall,
+    security=90,
+    stale_final="BLOCK",
+    decision_version=None,
+):
     decision = {"final_verdict": stale_final, "final_authority": "stale", "final_reasons": []}
     if decision_version is not None:
         decision["decision_version"] = decision_version
@@ -31,23 +39,37 @@ def _bundle(*, signals, declared_categories, overall, security=90,
         "facts": {},
         "context": {"rulepacks": ["CWS_LIMITED_USE", "ENTERPRISE_GOV_BASELINE"]},
         "scoring_v2": {
-            "overall_score": overall, "security_score": security,
-            "privacy_score": 90, "governance_score": 90,
-            "overall_confidence": 0.85, "decision": "ALLOW",
-            "gate_results": [], "scoring_version": "2.0.0", "coverage_cap_applied": False,
+            "overall_score": overall,
+            "security_score": security,
+            "privacy_score": 90,
+            "governance_score": 90,
+            "overall_confidence": 0.85,
+            "decision": "ALLOW",
+            "gate_results": [],
+            "scoring_version": "2.0.0",
+            "coverage_cap_applied": False,
         },
         "decision": decision,
     }
 
 
 def _payload(bundle):
-    return {"extension_id": "selfhealtestextensionidxxxxxxxx", "governance_bundle": bundle,
-            "scoring_v2": bundle["scoring_v2"]}
+    return {
+        "extension_id": "selfhealtestextensionidxxxxxxxx",
+        "governance_bundle": bundle,
+        "scoring_v2": bundle["scoring_v2"],
+    }
 
 
 def test_advisory_only_findings_do_not_prevent_a_verified_allow():
-    payload = _payload(_bundle(signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
-                               declared_categories=[], overall=89, stale_final="NEEDS_REVIEW"))
+    payload = _payload(
+        _bundle(
+            signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
+            declared_categories=[],
+            overall=89,
+            stale_final="NEEDS_REVIEW",
+        )
+    )
     changed = refresh_governance_decision(payload)
     assert changed is True
     decision = payload["governance_bundle"]["decision"]
@@ -58,18 +80,25 @@ def test_advisory_only_findings_do_not_prevent_a_verified_allow():
 def test_selfheal_corrects_stale_block_from_downgraded_rule():
     # Dataflow + undeclared categories: old code hard-BLOCKed (R3 BLOCK), current
     # code reviews. Stale BLOCK must be refreshed to NEEDS_REVIEW.
-    payload = _payload(_bundle(signals=["DATAFLOW_TRACE"], declared_categories=[],
-                               overall=90, stale_final="BLOCK"))
+    payload = _payload(
+        _bundle(signals=["DATAFLOW_TRACE"], declared_categories=[], overall=90, stale_final="BLOCK")
+    )
     changed = refresh_governance_decision(payload)
     assert changed is True
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
 
 
 def test_current_baseline_with_complete_evidence_is_stable():
-    bundle = _bundle(signals=["HOST_PERMS_BROAD"], declared_categories=[], overall=89,
-                     stale_final="ALLOW", decision_version=DECISION_VERSION)
+    bundle = _bundle(
+        signals=["HOST_PERMS_BROAD"],
+        declared_categories=[],
+        overall=89,
+        stale_final="ALLOW",
+        decision_version=DECISION_VERSION,
+    )
     bundle["decision"].update(
-        final_authority="score_pass", final_reasons=["All checks passed. Overall score: 89/100"],
+        final_authority="score_pass",
+        final_reasons=["All checks passed. Overall score: 89/100"],
         insufficient_data=False,
     )
     payload = _payload(bundle)
@@ -81,8 +110,10 @@ def test_current_baseline_with_complete_evidence_is_stable():
 
 def test_missing_inputs_leaves_verdict_untouched():
     # No store_listing / scoring inputs -> decline to recompute, keep persisted.
-    payload = {"extension_id": "x", "governance_bundle": {
-        "decision": {"final_verdict": "BLOCK", "final_authority": "stale"}}}
+    payload = {
+        "extension_id": "x",
+        "governance_bundle": {"decision": {"final_verdict": "BLOCK", "final_authority": "stale"}},
+    }
     changed = refresh_governance_decision(payload)
     assert changed is False
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "BLOCK"
@@ -112,8 +143,13 @@ def test_summary_bundle_replay_updates_all_final_aliases():
 
 def test_legacy_coverage_cap_at_80_survives_cached_decision_refresh():
     reason = "SAST coverage missing; score capped at 80"
-    bundle = _bundle(signals=[], declared_categories=[], overall=80,
-                     stale_final="ALLOW", decision_version="2.1.0")
+    bundle = _bundle(
+        signals=[],
+        declared_categories=[],
+        overall=80,
+        stale_final="ALLOW",
+        decision_version="2.1.0",
+    )
     bundle["scoring_v2"].update(
         decision="NEEDS_REVIEW", coverage_cap_applied=True, coverage_cap_reason=reason
     )
@@ -151,7 +187,9 @@ def test_current_nested_coverage_takes_precedence_over_stale_top_level_cap():
     assert payload["governance_bundle"]["decision"]["decision_version"] == DECISION_VERSION
 
 
-@pytest.mark.parametrize("verdict,authority", [("BLOCK", "org_block"), ("ALLOW", "org_allow_exception")])
+@pytest.mark.parametrize(
+    "verdict,authority", [("BLOCK", "org_block"), ("ALLOW", "org_allow_exception")]
+)
 def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
     bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final=verdict)
     bundle["scoring_v2"]["coverage_review_reasons"] = ["Coverage limited"]
@@ -174,7 +212,9 @@ def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
         (False, False, "BLOCK", "hard_gate"),
     ],
 )
-def test_replay_with_supplied_org_policy_honors_resolver_precedence(block, allow, verdict, authority):
+def test_replay_with_supplied_org_policy_honors_resolver_precedence(
+    block, allow, verdict, authority
+):
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=80)
     bundle["signal_pack"] = {"extension_id": extension_id}
@@ -204,8 +244,10 @@ def test_cached_hard_gate_block_is_preserved_if_legacy_gate_records_are_missing(
     assert payload["final_authority"] == "hard_gate"
 
 
-@pytest.mark.parametrize("score,verdict", [(0, "BLOCK"), (29, "BLOCK"), (30, "NEEDS_REVIEW"),
-                                          (74, "NEEDS_REVIEW"), (75, "ALLOW")])
+@pytest.mark.parametrize(
+    "score,verdict",
+    [(0, "BLOCK"), (29, "BLOCK"), (30, "NEEDS_REVIEW"), (74, "NEEDS_REVIEW"), (75, "ALLOW")],
+)
 @pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
 def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict):
     bundle = _bundle(signals=[], declared_categories=[], overall=90)
@@ -218,7 +260,9 @@ def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict)
 
 def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
     bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
-    bundle["scoring_v2"].update(coverage_cap_applied=True, coverage_cap_reason="SAST coverage missing")
+    bundle["scoring_v2"].update(
+        coverage_cap_applied=True, coverage_cap_reason="SAST coverage missing"
+    )
     payload = _payload(bundle)
     payload["scoring_v2"] = {"coverage_review_reasons": []}
     payload["report_view_model"] = {
@@ -236,7 +280,10 @@ def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
 
 def test_refresh_prefers_valid_summary_bundle_over_incomplete_top_bundle():
     summary_bundle = _bundle(
-        signals=[], declared_categories=[], overall=89, stale_final="BLOCK",
+        signals=[],
+        declared_categories=[],
+        overall=89,
+        stale_final="BLOCK",
         decision_version=DECISION_VERSION,
     )
     summary_bundle["decision"]["final_authority"] = "hard_gate"
@@ -262,7 +309,10 @@ def test_local_refresh_uses_legacy_top_level_coverage_in_memory():
     bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
     payload = _payload(bundle)
     bundle["scoring_v2"].pop("coverage_cap_applied")
-    payload["scoring_v2"] = {"coverage_cap_applied": True, "coverage_cap_reason": "SAST coverage missing"}
+    payload["scoring_v2"] = {
+        "coverage_cap_applied": True,
+        "coverage_cap_reason": "SAST coverage missing",
+    }
 
     previous, updated, result = _refresh_container(payload, "synthetic")
 
@@ -279,7 +329,12 @@ def test_trusted_org_exception_outranks_a_legacy_hard_gate_block_without_gate_re
 
     policy = OrgPolicy(allow_ids={extension_id})
     for identity in (None, "unrelated-extension"):
-        assert recompute_final_decision(bundle, org_policy=policy, extension_id=identity)["final_verdict"] == "BLOCK"
+        assert (
+            recompute_final_decision(bundle, org_policy=policy, extension_id=identity)[
+                "final_verdict"
+            ]
+            == "BLOCK"
+        )
     result = recompute_final_decision(bundle, org_policy=policy, extension_id=extension_id)
 
     assert result["final_verdict"] == "ALLOW"

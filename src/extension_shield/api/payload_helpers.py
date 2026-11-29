@@ -112,7 +112,13 @@ def sync_governance_decision_fields(payload: Dict[str, Any]) -> None:
     )
     summary = payload.get("summary")
     if isinstance(summary, dict):
-        for key in ("final_verdict", "governance_verdict", "final_authority", "decision_authority", "final_reasons"):
+        for key in (
+            "final_verdict",
+            "governance_verdict",
+            "final_authority",
+            "decision_authority",
+            "final_reasons",
+        ):
             if key in summary:
                 summary[key] = payload[key]
 
@@ -259,7 +265,16 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
         scoring["overall_confidence"] = raw_scoring["overall_confidence"]
     view = {
         key: payload[key]
-        for key in ("extension_id", "extension_name", "slug", "url", "timestamp", "status", "visibility", "source")
+        for key in (
+            "extension_id",
+            "extension_name",
+            "slug",
+            "url",
+            "timestamp",
+            "status",
+            "visibility",
+            "source",
+        )
         if isinstance(payload.get(key), str)
     }
     score = scoring.get("overall_score")
@@ -274,8 +289,11 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
             "risk": score,
             "signals": {
                 key: scoring[field]
-                for key, field in (("security", "security_score"), ("privacy", "privacy_score"),
-                                   ("gov", "governance_score"))
+                for key, field in (
+                    ("security", "security_score"),
+                    ("privacy", "privacy_score"),
+                    ("gov", "governance_score"),
+                )
                 if field in scoring
             },
             "total_findings": 0,
@@ -369,11 +387,20 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
             reconcile_cached_report_decision(report, final.verdict, final.authority)
         except (AttributeError, TypeError, ValueError):
             payload.pop("report_view_model", None)
-            logger.warning("[UPGRADE] could not reconcile legacy report copy with the governance decision")
+            logger.warning(
+                "[UPGRADE] could not reconcile legacy report copy with the governance decision"
+            )
     if stale_copy:
         safe_summary = dict(_summary_dict(payload))
-        for key in ("one_liner", "recommendations", "report_view_model", "consumer_insights",
-                    "consumer_summary", "unified_summary", "consumerInsights"):
+        for key in (
+            "one_liner",
+            "recommendations",
+            "report_view_model",
+            "consumer_insights",
+            "consumer_summary",
+            "unified_summary",
+            "consumerInsights",
+        ):
             safe_summary.pop(key, None)
         safe_summary["summary"] = {
             "ALLOW": "Persisted baseline security checks passed.",
@@ -406,8 +433,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
     # when scoring_v2 is already current (the two are versioned independently).
     refresh_governance_decision(payload)
     has_scoring_v2_before = bool(
-        payload.get("scoring_v2")
-        or (payload.get("governance_bundle") or {}).get("scoring_v2")
+        payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
     )
     has_report_view_model_before = bool(payload.get("report_view_model"))
     report_view_model_before = payload.get("report_view_model")
@@ -463,7 +489,11 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             or {}
         )
         existing_version = (existing_scoring or {}).get("scoring_version")
-        if isinstance(existing_version, str) and existing_version and existing_version != ScoringEngine.VERSION:
+        if (
+            isinstance(existing_version, str)
+            and existing_version
+            and existing_version != ScoringEngine.VERSION
+        ):
             force_recompute = True
     except Exception:
         force_recompute = False
@@ -472,11 +502,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
     # have scoring_v2 and report_view_model. consumer_insights can be added by
     # ensure_consumer_insights() which is lightweight. Requiring consumer_insights here
     # caused 10-20s delays for scans that had scoring_v2/report_view_model but lacked it.
-    if (
-        has_scoring_v2_before
-        and has_report_view_model_before
-        and not force_recompute
-    ):
+    if has_scoring_v2_before and has_report_view_model_before and not force_recompute:
         payload["publisher_disclosures"] = build_publisher_disclosures(
             payload.get("metadata"), payload.get("governance_bundle")
         )
@@ -489,6 +515,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
         return payload
 
     import time as _time
+
     _upgrade_start = _time.monotonic()
     _UPGRADE_BUDGET_SECONDS = 5  # max wall-clock time for on-the-fly upgrade
 
@@ -577,7 +604,9 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             if _elapsed > _UPGRADE_BUDGET_SECONDS:
                 logger.warning(
                     "[UPGRADE] Skipping report_view_model build — budget exhausted (%.1fs > %ds) for extension_id=%s",
-                    _elapsed, _UPGRADE_BUDGET_SECONDS, extension_id,
+                    _elapsed,
+                    _UPGRADE_BUDGET_SECONDS,
+                    extension_id,
                 )
             else:
                 report_view_model = build_report_view_model_safe(
@@ -593,7 +622,9 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
                     payload["report_view_model"] = report_view_model
                     logger.info(
                         "[UPGRADE] Built report_view_model for extension_id=%s (force=%s, skip_llm=True, %.1fs)",
-                        extension_id, force_recompute, _time.monotonic() - _upgrade_start,
+                        extension_id,
+                        force_recompute,
+                        _time.monotonic() - _upgrade_start,
                     )
                     upgraded = True
 
@@ -636,8 +667,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             payload.get("metadata"), payload.get("governance_bundle")
         )
         final_has_scoring_v2 = bool(
-            payload.get("scoring_v2")
-            or (payload.get("governance_bundle") or {}).get("scoring_v2")
+            payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
         )
         final_has_report_view_model = bool(payload.get("report_view_model"))
         final_report_view_model = payload.get("report_view_model")
@@ -791,13 +821,23 @@ def ensure_name_in_payload(payload: Dict[str, Any]) -> None:
         manifest.get("name") if isinstance(manifest, dict) else None,
     ]
     resolved = next(
-        (n for n in candidates if n and isinstance(n, str) and n.strip()
-         and n.strip() != "Unknown" and not _is_i18n_placeholder(n) and not _is_extension_id(n)),
+        (
+            n
+            for n in candidates
+            if n
+            and isinstance(n, str)
+            and n.strip()
+            and n.strip() != "Unknown"
+            and not _is_i18n_placeholder(n)
+            and not _is_extension_id(n)
+        ),
         None,
     )
     if resolved:
         resolved = resolved.strip()
-        if not payload.get("extension_name") or payload["extension_name"] == payload.get("extension_id"):
+        if not payload.get("extension_name") or payload["extension_name"] == payload.get(
+            "extension_id"
+        ):
             payload["extension_name"] = resolved
         rvm = payload.get("report_view_model")
         if isinstance(rvm, dict):
@@ -821,12 +861,15 @@ def log_scan_results_return_shape(path: str, payload: Dict[str, Any]) -> None:
     report_view_model = payload.get("report_view_model")
     has_report_view_model = "report_view_model" in payload
     has_consumer_insights = bool(
-        isinstance(report_view_model, dict) and report_view_model.get("consumer_insights") is not None
+        isinstance(report_view_model, dict)
+        and report_view_model.get("consumer_insights") is not None
     )
     has_scoring_v2 = "scoring_v2" in payload
 
     rvm_type = type(report_view_model).__name__ if report_view_model is not None else None
-    rvm_keys = sorted(list(report_view_model.keys())) if isinstance(report_view_model, dict) else None
+    rvm_keys = (
+        sorted(list(report_view_model.keys())) if isinstance(report_view_model, dict) else None
+    )
 
     logger.info(
         "[DEBUG get_scan_results return_shape] path=%s keys=%s has_report_view_model=%s "

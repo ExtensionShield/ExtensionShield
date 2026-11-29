@@ -67,7 +67,9 @@ class TestVerdictResolution:
         assert info == {"verdict": "BLOCK", "authority": "hard_gate", "reasons": ["Gate evidence"]}
 
     def test_resolve_falls_back_to_top_level(self):
-        info = ReportGenerator._resolve_authoritative_verdict({"governance_verdict": "needs_review"})
+        info = ReportGenerator._resolve_authoritative_verdict(
+            {"governance_verdict": "needs_review"}
+        )
         assert info["verdict"] == "NEEDS_REVIEW"
 
     def test_resolve_none_when_absent(self):
@@ -89,17 +91,17 @@ class TestVerdictSection:
 
     def test_needs_review_section(self):
         gen = ReportGenerator()
-        text = _collect_text(gen._create_verdict_section(
-            _results("NEEDS_REVIEW", ["Insufficient analysis coverage"])
-        ))
+        text = _collect_text(
+            gen._create_verdict_section(
+                _results("NEEDS_REVIEW", ["Insufficient analysis coverage"])
+            )
+        )
         assert "NEEDS REVIEW" in text
         assert "Insufficient analysis coverage" in text
 
     def test_allow_section(self):
         gen = ReportGenerator()
-        text = _collect_text(gen._create_verdict_section(
-            _results("ALLOW", ["All checks passed"])
-        ))
+        text = _collect_text(gen._create_verdict_section(_results("ALLOW", ["All checks passed"])))
         assert "ALLOW" in text
 
     def test_missing_verdict_does_not_imply_pass(self):
@@ -183,7 +185,10 @@ class TestPdfDeepText:
     def test_block_appears_in_rendered_pdf(self):
         high_level = pytest.importorskip("pdfminer.high_level")
         import io
+
         gen = ReportGenerator()
-        pdf = gen.generate_pdf(_results("BLOCK", ["Visa-slot automation detected"], overall_score=92))
+        pdf = gen.generate_pdf(
+            _results("BLOCK", ["Visa-slot automation detected"], overall_score=92)
+        )
         text = high_level.extract_text(io.BytesIO(pdf))
         assert "BLOCK" in text

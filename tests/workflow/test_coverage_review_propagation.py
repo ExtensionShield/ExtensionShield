@@ -48,7 +48,13 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     assert decision["decision_version"] == DECISION_VERSION
     assert recompute_final_decision(bundle) == {
         key: decision[key]
-        for key in ("final_verdict", "final_authority", "final_reasons", "insufficient_data", "decision_version")
+        for key in (
+            "final_verdict",
+            "final_authority",
+            "final_reasons",
+            "insufficient_data",
+            "decision_version",
+        )
     }
 
 
@@ -75,5 +81,8 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
     scoring = bundle["scoring_v2"]
     assert scoring["overall_score"] == 65
     assert len(scoring["coverage_review_reasons"]) == 2
-    assert all(reason in bundle["decision"]["final_reasons"] for reason in scoring["coverage_review_reasons"])
+    assert all(
+        reason in bundle["decision"]["final_reasons"]
+        for reason in scoring["coverage_review_reasons"]
+    )
     assert recompute_final_decision(bundle)["final_reasons"] == bundle["decision"]["final_reasons"]

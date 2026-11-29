@@ -45,48 +45,56 @@ class ReportGenerator:
 
     def _setup_custom_styles(self):
         """Setup custom paragraph styles."""
-        self.styles.add(ParagraphStyle(
-            name='ReportTitle',
-            parent=self.styles['Heading1'],
-            fontSize=24,
-            spaceAfter=30,
-            alignment=TA_CENTER,
-            textColor=colors.HexColor('#1e40af'),
-        ))
-        self.styles.add(ParagraphStyle(
-            name='SectionHeader',
-            parent=self.styles['Heading2'],
-            fontSize=14,
-            spaceBefore=20,
-            spaceAfter=10,
-            textColor=colors.HexColor('#1f2937'),
-        ))
-        self.styles.add(ParagraphStyle(
-            name='BodyTextCustom',
-            parent=self.styles['Normal'],
-            fontSize=10,
-            spaceAfter=8,
-            leading=14,
-        ))
-        self.styles.add(ParagraphStyle(
-            name='SmallText',
-            parent=self.styles['Normal'],
-            fontSize=8,
-            textColor=colors.HexColor('#6b7280'),
-        ))
+        self.styles.add(
+            ParagraphStyle(
+                name="ReportTitle",
+                parent=self.styles["Heading1"],
+                fontSize=24,
+                spaceAfter=30,
+                alignment=TA_CENTER,
+                textColor=colors.HexColor("#1e40af"),
+            )
+        )
+        self.styles.add(
+            ParagraphStyle(
+                name="SectionHeader",
+                parent=self.styles["Heading2"],
+                fontSize=14,
+                spaceBefore=20,
+                spaceAfter=10,
+                textColor=colors.HexColor("#1f2937"),
+            )
+        )
+        self.styles.add(
+            ParagraphStyle(
+                name="BodyTextCustom",
+                parent=self.styles["Normal"],
+                fontSize=10,
+                spaceAfter=8,
+                leading=14,
+            )
+        )
+        self.styles.add(
+            ParagraphStyle(
+                name="SmallText",
+                parent=self.styles["Normal"],
+                fontSize=8,
+                textColor=colors.HexColor("#6b7280"),
+            )
+        )
 
     def _get_risk_color(self, risk_level: str) -> colors.Color:
         """Get color for risk level."""
         risk_colors = {
-            "high": colors.HexColor('#dc2626'),
-            "medium": colors.HexColor('#f59e0b'),
-            "low": colors.HexColor('#22c55e'),
-            "normal": colors.HexColor('#22c55e'),
-            "clean": colors.HexColor('#22c55e'),
-            "suspicious": colors.HexColor('#f59e0b'),
-            "malicious": colors.HexColor('#dc2626'),
+            "high": colors.HexColor("#dc2626"),
+            "medium": colors.HexColor("#f59e0b"),
+            "low": colors.HexColor("#22c55e"),
+            "normal": colors.HexColor("#22c55e"),
+            "clean": colors.HexColor("#22c55e"),
+            "suspicious": colors.HexColor("#f59e0b"),
+            "malicious": colors.HexColor("#dc2626"),
         }
-        return risk_colors.get(risk_level.lower(), colors.HexColor('#6b7280'))
+        return risk_colors.get(risk_level.lower(), colors.HexColor("#6b7280"))
 
     # -- Authoritative verdict ------------------------------------------------
     # The PDF MUST display the single authoritative verdict (BLOCK / NEEDS_REVIEW
@@ -95,9 +103,9 @@ class ReportGenerator:
     # from the score. See ADR 0001 and audit finding #14.
 
     _VERDICT_COLORS = {
-        "BLOCK": '#dc2626',
-        "NEEDS_REVIEW": '#f59e0b',
-        "ALLOW": '#22c55e',
+        "BLOCK": "#dc2626",
+        "NEEDS_REVIEW": "#f59e0b",
+        "ALLOW": "#22c55e",
     }
     _VERDICT_LABELS = {
         "BLOCK": "BLOCK — Do not install",
@@ -221,46 +229,61 @@ class ReportGenerator:
         if not verdict:
             # No governance verdict available (e.g. governance did not run). Be
             # explicit rather than implying a passing verdict.
-            elements.append(Paragraph(
-                "<b>Verdict:</b> Not available (governance decision did not run). "
-                "This report is informational only.",
-                self.styles['BodyTextCustom'],
-            ))
+            elements.append(
+                Paragraph(
+                    "<b>Verdict:</b> Not available (governance decision did not run). "
+                    "This report is informational only.",
+                    self.styles["BodyTextCustom"],
+                )
+            )
             elements.append(Spacer(1, 20))
             return elements
 
-        color = colors.HexColor(self._VERDICT_COLORS.get(verdict, '#6b7280'))
+        color = colors.HexColor(self._VERDICT_COLORS.get(verdict, "#6b7280"))
         label = self._VERDICT_LABELS.get(verdict, verdict)
 
         banner = Table(
-            [[Paragraph(
-                f"<b>{label}</b>",
-                ParagraphStyle('VerdictStyle', fontSize=18, textColor=colors.white,
-                               alignment=TA_CENTER, leading=22),
-            )]],
+            [
+                [
+                    Paragraph(
+                        f"<b>{label}</b>",
+                        ParagraphStyle(
+                            "VerdictStyle",
+                            fontSize=18,
+                            textColor=colors.white,
+                            alignment=TA_CENTER,
+                            leading=22,
+                        ),
+                    )
+                ]
+            ],
             colWidths=[6.5 * inch],
         )
-        banner.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, -1), color),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-            ('TOPPADDING', (0, 0), (-1, -1), 14),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 14),
-        ]))
+        banner.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), color),
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 14),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
+                ]
+            )
+        )
         elements.append(banner)
         elements.append(Spacer(1, 10))
 
         # Reasons that justify the verdict (from the Decision Authority).
         reasons = info["reasons"]
         if reasons:
-            elements.append(Paragraph("Why this verdict:", self.styles['BodyTextCustom']))
+            elements.append(Paragraph("Why this verdict:", self.styles["BodyTextCustom"]))
             for reason in reasons[:8]:
-                elements.append(Paragraph(f"  - {reason}", self.styles['SmallText']))
+                elements.append(Paragraph(f"  - {reason}", self.styles["SmallText"]))
         if info["authority"]:
             elements.append(Spacer(1, 4))
-            elements.append(Paragraph(
-                f"Deciding authority: {info['authority']}", self.styles['SmallText']
-            ))
+            elements.append(
+                Paragraph(f"Deciding authority: {info['authority']}", self.styles["SmallText"])
+            )
         elements.append(Spacer(1, 20))
         return elements
 
@@ -269,8 +292,8 @@ class ReportGenerator:
         elements = []
 
         # Title
-        elements.append(Paragraph("ExtensionShield", self.styles['ReportTitle']))
-        elements.append(Paragraph("Extension Risk Analysis Report", self.styles['Heading2']))
+        elements.append(Paragraph("ExtensionShield", self.styles["ReportTitle"]))
+        elements.append(Paragraph("Extension Risk Analysis Report", self.styles["Heading2"]))
         elements.append(Spacer(1, 20))
 
         # Extension info table
@@ -280,14 +303,18 @@ class ReportGenerator:
             ["Generated:", timestamp],
         ]
         info_table = Table(info_data, colWidths=[1.5 * inch, 5 * inch])
-        info_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('TEXTCOLOR', (0, 0), (0, -1), colors.HexColor('#6b7280')),
-            ('ALIGN', (0, 0), (0, -1), 'RIGHT'),
-            ('ALIGN', (1, 0), (1, -1), 'LEFT'),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
-        ]))
+        info_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 10),
+                    ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#6b7280")),
+                    ("ALIGN", (0, 0), (0, -1), "RIGHT"),
+                    ("ALIGN", (1, 0), (1, -1), "LEFT"),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
         elements.append(info_table)
         elements.append(Spacer(1, 30))
 
@@ -305,54 +332,75 @@ class ReportGenerator:
         score_color = self._get_risk_color(overall_risk)
 
         overall_data = [
-            [Paragraph(f"<b>{overall_score}</b>/100", ParagraphStyle(
-                'ScoreStyle',
-                fontSize=28,
-                textColor=score_color,
-                alignment=TA_CENTER,
-            ))],
-            [Paragraph("Overall Score", self.styles['SmallText'])],
+            [
+                Paragraph(
+                    f"<b>{overall_score}</b>/100",
+                    ParagraphStyle(
+                        "ScoreStyle",
+                        fontSize=28,
+                        textColor=score_color,
+                        alignment=TA_CENTER,
+                    ),
+                )
+            ],
+            [Paragraph("Overall Score", self.styles["SmallText"])],
         ]
 
         risk_data = [
-            [Paragraph(f"<b>{overall_risk.upper()}</b>", ParagraphStyle(
-                'RiskStyle',
-                fontSize=18,
-                textColor=score_color,
-                alignment=TA_CENTER,
-            ))],
-            [Paragraph("Overall Risk", self.styles['SmallText'])],
+            [
+                Paragraph(
+                    f"<b>{overall_risk.upper()}</b>",
+                    ParagraphStyle(
+                        "RiskStyle",
+                        fontSize=18,
+                        textColor=score_color,
+                        alignment=TA_CENTER,
+                    ),
+                )
+            ],
+            [Paragraph("Overall Risk", self.styles["SmallText"])],
         ]
 
         confidence_label = "N/A"
         if overall_confidence is not None:
             confidence_label = f"{round(overall_confidence * 100):d}%"
         confidence_data = [
-            [Paragraph(f"<b>{confidence_label}</b>", ParagraphStyle(
-                'ConfidenceStyle',
-                fontSize=18,
-                textColor=colors.HexColor('#1f2937'),
-                alignment=TA_CENTER,
-            ))],
-            [Paragraph("Confidence", self.styles['SmallText'])],
+            [
+                Paragraph(
+                    f"<b>{confidence_label}</b>",
+                    ParagraphStyle(
+                        "ConfidenceStyle",
+                        fontSize=18,
+                        textColor=colors.HexColor("#1f2937"),
+                        alignment=TA_CENTER,
+                    ),
+                )
+            ],
+            [Paragraph("Confidence", self.styles["SmallText"])],
         ]
 
         # Create side-by-side tables
-        combined_data = [[
-            Table(overall_data, colWidths=[2.0 * inch]),
-            Table(risk_data, colWidths=[2.0 * inch]),
-            Table(confidence_data, colWidths=[2.0 * inch]),
-        ]]
+        combined_data = [
+            [
+                Table(overall_data, colWidths=[2.0 * inch]),
+                Table(risk_data, colWidths=[2.0 * inch]),
+                Table(confidence_data, colWidths=[2.0 * inch]),
+            ]
+        ]
         combined_table = Table(combined_data, colWidths=[2.15 * inch, 2.15 * inch, 2.15 * inch])
-        combined_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-            ('BOX', (0, 0), (-1, 0), 1, colors.HexColor('#e5e7eb')),
-            ('INNERGRID', (0, 0), (-1, 0), 0.5, colors.HexColor('#e5e7eb')),
-            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f9fafb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 15),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 15),
-        ]))
+        combined_table.setStyle(
+            TableStyle(
+                [
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("BOX", (0, 0), (-1, 0), 1, colors.HexColor("#e5e7eb")),
+                    ("INNERGRID", (0, 0), (-1, 0), 0.5, colors.HexColor("#e5e7eb")),
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f9fafb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 15),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 15),
+                ]
+            )
+        )
 
         elements.append(combined_table)
 
@@ -360,25 +408,31 @@ class ReportGenerator:
         for layer in layers:
             score = self._coerce_int(layer.get("score"))
             layer_conf = self._coerce_float(layer.get("confidence"))
-            layer_rows.append([
-                str(layer.get("label") or "Unknown"),
-                str(score) if score is not None else "N/A",
-                str(layer.get("risk_level") or "unknown").upper(),
-                f"{round(layer_conf * 100):d}%" if layer_conf is not None else "N/A",
-            ])
+            layer_rows.append(
+                [
+                    str(layer.get("label") or "Unknown"),
+                    str(score) if score is not None else "N/A",
+                    str(layer.get("risk_level") or "unknown").upper(),
+                    f"{round(layer_conf * 100):d}%" if layer_conf is not None else "N/A",
+                ]
+            )
 
         layer_table = Table(layer_rows, colWidths=[2.1 * inch, 1.0 * inch, 1.4 * inch, 1.4 * inch])
-        layer_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f3f4f6')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e5e7eb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 7),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
-            ('ALIGN', (1, 1), (-1, -1), 'CENTER'),
-        ]))
+        layer_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 7),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                    ("ALIGN", (1, 1), (-1, -1), "CENTER"),
+                ]
+            )
+        )
         elements.append(Spacer(1, 12))
-        elements.append(Paragraph("Layer Overview", self.styles['SectionHeader']))
+        elements.append(Paragraph("Layer Overview", self.styles["SectionHeader"]))
         elements.append(layer_table)
         elements.append(Spacer(1, 20))
 
@@ -387,12 +441,12 @@ class ReportGenerator:
     def _create_executive_summary(self, summary: Dict) -> List:
         """Create executive summary section."""
         elements = []
-        elements.append(Paragraph("1. Executive Summary", self.styles['SectionHeader']))
+        elements.append(Paragraph("1. Executive Summary", self.styles["SectionHeader"]))
 
         summary_text = summary.get("summary", "No executive summary available.")
         # Clean up the text for ReportLab
-        summary_text = summary_text.replace('\n', '<br/>')
-        elements.append(Paragraph(summary_text, self.styles['BodyTextCustom']))
+        summary_text = summary_text.replace("\n", "<br/>")
+        elements.append(Paragraph(summary_text, self.styles["BodyTextCustom"]))
         elements.append(Spacer(1, 15))
 
         return elements
@@ -400,13 +454,16 @@ class ReportGenerator:
     def _create_virustotal_section(self, vt_analysis: Dict) -> List:
         """Create VirusTotal section."""
         elements = []
-        elements.append(Paragraph("2. VirusTotal Threat Intelligence", self.styles['SectionHeader']))
+        elements.append(
+            Paragraph("2. VirusTotal Threat Intelligence", self.styles["SectionHeader"])
+        )
 
         if not vt_analysis or not vt_analysis.get("enabled", True):
-            elements.append(Paragraph(
-                "VirusTotal analysis not available or disabled.",
-                self.styles['BodyTextCustom']
-            ))
+            elements.append(
+                Paragraph(
+                    "VirusTotal analysis not available or disabled.", self.styles["BodyTextCustom"]
+                )
+            )
             return elements
 
         summary = vt_analysis.get("summary", {})
@@ -423,38 +480,45 @@ class ReportGenerator:
             ],
         ]
         stats_table = Table(stats_data, colWidths=[1.5 * inch] * 4)
-        stats_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f3f4f6')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e5e7eb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 8),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
-        ]))
+        stats_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 8),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
         elements.append(stats_table)
         elements.append(Spacer(1, 10))
 
         # Threat level
         threat_color = self._get_risk_color(threat_level)
-        elements.append(Paragraph(
-            f"Threat Level: <b><font color='{threat_color.hexval()}'>{threat_level.upper()}</font></b>",
-            self.styles['BodyTextCustom']
-        ))
+        elements.append(
+            Paragraph(
+                f"Threat Level: <b><font color='{threat_color.hexval()}'>{threat_level.upper()}</font></b>",
+                self.styles["BodyTextCustom"],
+            )
+        )
 
         # Malware families
         families = summary.get("detected_families", [])
         if families:
-            elements.append(Paragraph(
-                f"Detected Families: {', '.join(families[:10])}",
-                self.styles['BodyTextCustom']
-            ))
+            elements.append(
+                Paragraph(
+                    f"Detected Families: {', '.join(families[:10])}", self.styles["BodyTextCustom"]
+                )
+            )
 
         # Recommendation
         recommendation = summary.get("recommendation", "")
         if recommendation:
             elements.append(Spacer(1, 5))
-            elements.append(Paragraph(recommendation, self.styles['SmallText']))
+            elements.append(Paragraph(recommendation, self.styles["SmallText"]))
 
         elements.append(Spacer(1, 15))
         return elements
@@ -462,13 +526,12 @@ class ReportGenerator:
     def _create_entropy_section(self, entropy_analysis: Dict) -> List:
         """Create entropy/obfuscation section."""
         elements = []
-        elements.append(Paragraph("3. Obfuscation Analysis", self.styles['SectionHeader']))
+        elements.append(Paragraph("3. Obfuscation Analysis", self.styles["SectionHeader"]))
 
         if not entropy_analysis:
-            elements.append(Paragraph(
-                "Entropy analysis not available.",
-                self.styles['BodyTextCustom']
-            ))
+            elements.append(
+                Paragraph("Entropy analysis not available.", self.styles["BodyTextCustom"])
+            )
             return elements
 
         summary = entropy_analysis.get("summary", {})
@@ -485,40 +548,48 @@ class ReportGenerator:
             ],
         ]
         stats_table = Table(stats_data, colWidths=[1.5 * inch] * 4)
-        stats_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f3f4f6')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e5e7eb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 8),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
-        ]))
+        stats_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 8),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
         elements.append(stats_table)
         elements.append(Spacer(1, 10))
 
         # Risk level
         risk_color = self._get_risk_color(overall_risk)
-        elements.append(Paragraph(
-            f"Obfuscation Risk: <b><font color='{risk_color.hexval()}'>{overall_risk.upper()}</font></b>",
-            self.styles['BodyTextCustom']
-        ))
+        elements.append(
+            Paragraph(
+                f"Obfuscation Risk: <b><font color='{risk_color.hexval()}'>{overall_risk.upper()}</font></b>",
+                self.styles["BodyTextCustom"],
+            )
+        )
 
         # High entropy files
         high_entropy_files = summary.get("high_entropy_files", [])
         if high_entropy_files:
-            elements.append(Paragraph("High Entropy Files:", self.styles['BodyTextCustom']))
+            elements.append(Paragraph("High Entropy Files:", self.styles["BodyTextCustom"]))
             for f in high_entropy_files[:5]:
-                elements.append(Paragraph(
-                    f"  - {f.get('file', 'Unknown')}: Entropy {f.get('entropy', 0):.2f}",
-                    self.styles['SmallText']
-                ))
+                elements.append(
+                    Paragraph(
+                        f"  - {f.get('file', 'Unknown')}: Entropy {f.get('entropy', 0):.2f}",
+                        self.styles["SmallText"],
+                    )
+                )
 
         # Recommendation
         recommendation = summary.get("recommendation", "")
         if recommendation:
             elements.append(Spacer(1, 5))
-            elements.append(Paragraph(recommendation, self.styles['SmallText']))
+            elements.append(Paragraph(recommendation, self.styles["SmallText"]))
 
         elements.append(Spacer(1, 15))
         return elements
@@ -526,14 +597,13 @@ class ReportGenerator:
     def _create_permissions_section(self, permissions_analysis: Dict) -> List:
         """Create permissions section."""
         elements = []
-        elements.append(Paragraph("4. Permissions Analysis", self.styles['SectionHeader']))
+        elements.append(Paragraph("4. Permissions Analysis", self.styles["SectionHeader"]))
 
         details = permissions_analysis.get("permissions_details", {})
         if not details:
-            elements.append(Paragraph(
-                "No permissions data available.",
-                self.styles['BodyTextCustom']
-            ))
+            elements.append(
+                Paragraph("No permissions data available.", self.styles["BodyTextCustom"])
+            )
             return elements
 
         # Permissions table. Tri-state (D4): True=reasonable, False=unreasonable,
@@ -551,21 +621,24 @@ class ReportGenerator:
             table_data.append([perm_name, reasonable_cell, risk])
 
         perm_table = Table(table_data, colWidths=[3 * inch, 1.5 * inch, 1 * inch])
-        perm_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f3f4f6')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e5e7eb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 6),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-        ]))
+        perm_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 9),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
         elements.append(perm_table)
 
         if len(details) > 15:
-            elements.append(Paragraph(
-                f"... and {len(details) - 15} more permissions",
-                self.styles['SmallText']
-            ))
+            elements.append(
+                Paragraph(f"... and {len(details) - 15} more permissions", self.styles["SmallText"])
+            )
 
         elements.append(Spacer(1, 15))
         return elements
@@ -573,7 +646,7 @@ class ReportGenerator:
     def _create_sast_section(self, sast_results: Dict) -> List:
         """Create SAST findings section."""
         elements = []
-        elements.append(Paragraph("5. SAST Findings", self.styles['SectionHeader']))
+        elements.append(Paragraph("5. SAST Findings", self.styles["SectionHeader"]))
 
         # The analyzer emits findings as {file_path: [semgrep_finding, ...]} under
         # the "sast_findings" key. Flatten to (file, finding) rows. Fall back to
@@ -582,24 +655,23 @@ class ReportGenerator:
         findings_by_file = sast_results.get("sast_findings")
         if isinstance(findings_by_file, dict):
             for file_path, file_findings in findings_by_file.items():
-                for f in (file_findings or []):
+                for f in file_findings or []:
                     findings.append((file_path, f))
         else:
-            legacy = (
-                sast_results.get("findings")
-                or sast_results.get("javascript_analysis")
-                or []
-            )
+            legacy = sast_results.get("findings") or sast_results.get("javascript_analysis") or []
             if isinstance(legacy, list):
                 for f in legacy:
-                    fp = f.get("file", f.get("path", "Unknown")) if isinstance(f, dict) else "Unknown"
+                    fp = (
+                        f.get("file", f.get("path", "Unknown"))
+                        if isinstance(f, dict)
+                        else "Unknown"
+                    )
                     findings.append((fp, f))
 
         if not findings:
-            elements.append(Paragraph(
-                "No security findings detected.",
-                self.styles['BodyTextCustom']
-            ))
+            elements.append(
+                Paragraph("No security findings detected.", self.styles["BodyTextCustom"])
+            )
             return elements
 
         # Findings table
@@ -614,42 +686,39 @@ class ReportGenerator:
                 or finding.get("severity")
                 or "medium"
             )
-            line_no = (
-                start.get("line")
-                or finding.get("line_number")
-                or finding.get("line")
-                or "-"
-            )
+            line_no = start.get("line") or finding.get("line_number") or finding.get("line") or "-"
             rule = (
-                finding.get("check_id")
-                or finding.get("pattern_name")
-                or finding.get("rule")
-                or "-"
+                finding.get("check_id") or finding.get("pattern_name") or finding.get("rule") or "-"
             )
             file_label = str(file_path or finding.get("file", "Unknown"))
-            table_data.append([
-                file_label[:30],
-                str(line_no),
-                str(severity).upper(),
-                str(rule)[:25],
-            ])
+            table_data.append(
+                [
+                    file_label[:30],
+                    str(line_no),
+                    str(severity).upper(),
+                    str(rule)[:25],
+                ]
+            )
 
         findings_table = Table(table_data, colWidths=[2 * inch, 0.6 * inch, 0.8 * inch, 2 * inch])
-        findings_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f3f4f6')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e5e7eb')),
-            ('TOPPADDING', (0, 0), (-1, -1), 5),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
-        ]))
+        findings_table.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ]
+            )
+        )
         elements.append(findings_table)
 
         if len(findings) > 20:
-            elements.append(Paragraph(
-                f"... and {len(findings) - 20} more findings",
-                self.styles['SmallText']
-            ))
+            elements.append(
+                Paragraph(f"... and {len(findings) - 20} more findings", self.styles["SmallText"])
+            )
 
         elements.append(Spacer(1, 15))
         return elements
@@ -657,16 +726,29 @@ class ReportGenerator:
     def _create_recommendations_section(self, summary: Dict) -> List:
         """Create recommendations section."""
         elements = []
-        elements.append(Paragraph("6. Recommendations", self.styles['SectionHeader']))
+        elements.append(Paragraph("6. Recommendations", self.styles["SectionHeader"]))
 
         recommendations = summary.get("recommendations", [])
         if recommendations:
             for rec in recommendations:
-                elements.append(Paragraph(f"- {rec}", self.styles['BodyTextCustom']))
+                elements.append(Paragraph(f"- {rec}", self.styles["BodyTextCustom"]))
         else:
-            elements.append(Paragraph("- Review all high-risk findings before installation", self.styles['BodyTextCustom']))
-            elements.append(Paragraph("- Verify the extension developer's reputation", self.styles['BodyTextCustom']))
-            elements.append(Paragraph("- Monitor extension behavior after installation", self.styles['BodyTextCustom']))
+            elements.append(
+                Paragraph(
+                    "- Review all high-risk findings before installation",
+                    self.styles["BodyTextCustom"],
+                )
+            )
+            elements.append(
+                Paragraph(
+                    "- Verify the extension developer's reputation", self.styles["BodyTextCustom"]
+                )
+            )
+            elements.append(
+                Paragraph(
+                    "- Monitor extension behavior after installation", self.styles["BodyTextCustom"]
+                )
+            )
 
         elements.append(Spacer(1, 30))
         return elements
@@ -674,14 +756,22 @@ class ReportGenerator:
     def _create_footer(self) -> List:
         """Create report footer."""
         elements = []
-        elements.append(Paragraph(
-            "Generated by ExtensionShield - Chrome Extension Security Analyzer",
-            ParagraphStyle('Footer', fontSize=9, textColor=colors.HexColor('#9ca3af'), alignment=TA_CENTER)
-        ))
-        elements.append(Paragraph(
-            "This report is for informational purposes only.",
-            ParagraphStyle('Footer2', fontSize=8, textColor=colors.HexColor('#9ca3af'), alignment=TA_CENTER)
-        ))
+        elements.append(
+            Paragraph(
+                "Generated by ExtensionShield - Chrome Extension Security Analyzer",
+                ParagraphStyle(
+                    "Footer", fontSize=9, textColor=colors.HexColor("#9ca3af"), alignment=TA_CENTER
+                ),
+            )
+        )
+        elements.append(
+            Paragraph(
+                "This report is for informational purposes only.",
+                ParagraphStyle(
+                    "Footer2", fontSize=8, textColor=colors.HexColor("#9ca3af"), alignment=TA_CENTER
+                ),
+            )
+        )
         return elements
 
     def generate_pdf(self, scan_results: Dict, output_path: Optional[str] = None) -> bytes:
@@ -696,7 +786,9 @@ class ReportGenerator:
             PDF content as bytes
         """
         # Extract data
-        extension_name = scan_results.get("extension_name", scan_results.get("metadata", {}).get("title", "Unknown Extension"))
+        extension_name = scan_results.get(
+            "extension_name", scan_results.get("metadata", {}).get("title", "Unknown Extension")
+        )
         extension_id = scan_results.get("extension_id", "Unknown")
         timestamp = scan_results.get("timestamp", datetime.now().isoformat())
         scoring_snapshot = self._extract_scoring_snapshot(scan_results)

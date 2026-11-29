@@ -9,6 +9,7 @@ These exercise the wiring that unit tests of the helpers cannot:
     user's daily deep-scan credit.
   * A failed rescan must not overwrite a previously-good cached report.
 """
+
 import copy
 import importlib
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -87,7 +88,7 @@ def test_recent_endpoint_selfheals_stale_verdict(client):
     row = {
         "extension_id": EXT_ID,
         "extension_name": "Dataflow Ext",
-        "governance_bundle": bundle,               # DB lifts summary.governance_bundle here
+        "governance_bundle": bundle,  # DB lifts summary.governance_bundle here
         "summary": {"governance_bundle": bundle},
         "scoring_v2": bundle["scoring_v2"],
     }
@@ -121,9 +122,11 @@ def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
     # freshness cutoff makes it stale.
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     consume = MagicMock()
-    with patch.object(main, "_fast_live_version_check", return_value=None), \
-         patch.object(main, "run_analysis_workflow", AsyncMock()), \
-         patch.object(main, "_consume_deep_scan", consume):
+    with (
+        patch.object(main, "_fast_live_version_check", return_value=None),
+        patch.object(main, "run_analysis_workflow", AsyncMock()),
+        patch.object(main, "_consume_deep_scan", consume),
+    ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     body = r.json()
@@ -137,9 +140,11 @@ def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
 def test_trigger_rescans_none_version_precutoff_row(client):
     # scoring_version=None: model_stale can NOT see this row; only cutoff_stale can.
     _seed_cached(PRE_CUTOFF, None)
-    with patch.object(main, "_fast_live_version_check", return_value=None), \
-         patch.object(main, "run_analysis_workflow", AsyncMock()), \
-         patch.object(main, "_consume_deep_scan", MagicMock()):
+    with (
+        patch.object(main, "_fast_live_version_check", return_value=None),
+        patch.object(main, "run_analysis_workflow", AsyncMock()),
+        patch.object(main, "_consume_deep_scan", MagicMock()),
+    ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     assert r.json()["already_scanned"] is False
@@ -150,8 +155,10 @@ def test_failed_refresh_cooldown_suppresses_repeat_rescan(client):
     # again on the next lookup — serve the preserved cached report instead.
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     main._note_failed_refresh(EXT_ID)
-    with patch.object(main, "_fast_live_version_check", return_value=None), \
-         patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
+    with (
+        patch.object(main, "_fast_live_version_check", return_value=None),
+        patch.object(main, "run_analysis_workflow", AsyncMock()) as rw,
+    ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     body = r.json()
@@ -163,16 +170,20 @@ def test_failed_refresh_cooldown_suppresses_repeat_rescan(client):
 def test_persist_scan_failure_records_cooldown_when_preserving():
     failed = {"extension_id": EXT_ID, "status": "failed"}
     good_row = {"extension_id": EXT_ID, "status": "completed"}
-    with patch.object(main.db, "get_scan_result", return_value=good_row), \
-         patch.object(main.db, "save_scan_result", MagicMock()):
+    with (
+        patch.object(main.db, "get_scan_result", return_value=good_row),
+        patch.object(main.db, "save_scan_result", MagicMock()),
+    ):
         main._persist_scan_failure(EXT_ID, failed)
     assert main._in_failed_refresh_cooldown(EXT_ID) is True
 
 
 def test_trigger_serves_postcutoff_cached_row_instantly(client):
     _seed_cached(POST_CUTOFF, ScoringEngine.VERSION)
-    with patch.object(main, "_fast_live_version_check", return_value=None), \
-         patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
+    with (
+        patch.object(main, "_fast_live_version_check", return_value=None),
+        patch.object(main, "run_analysis_workflow", AsyncMock()) as rw,
+    ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     body = r.json()
@@ -189,8 +200,10 @@ def test_persist_scan_failure_preserves_prior_good_result():
     failed = {"extension_id": EXT_ID, "status": "failed", "overall_security_score": 0}
     good_row = {"extension_id": EXT_ID, "status": "completed", "security_score": 80}
     save = MagicMock()
-    with patch.object(main.db, "get_scan_result", return_value=good_row), \
-         patch.object(main.db, "save_scan_result", save):
+    with (
+        patch.object(main.db, "get_scan_result", return_value=good_row),
+        patch.object(main.db, "save_scan_result", save),
+    ):
         main._persist_scan_failure(EXT_ID, failed)
     # The good result must NOT be overwritten with the failed placeholder...
     save.assert_not_called()
@@ -202,8 +215,10 @@ def test_persist_scan_failure_preserves_prior_good_result():
 def test_persist_scan_failure_stores_when_no_prior_result():
     failed = {"extension_id": EXT_ID, "status": "failed", "overall_security_score": 0}
     save = MagicMock()
-    with patch.object(main.db, "get_scan_result", return_value=None), \
-         patch.object(main.db, "save_scan_result", save):
+    with (
+        patch.object(main.db, "get_scan_result", return_value=None),
+        patch.object(main.db, "save_scan_result", save),
+    ):
         main._persist_scan_failure(EXT_ID, failed)
     # No prior good result -> the failure is recorded as before.
     save.assert_called_once()

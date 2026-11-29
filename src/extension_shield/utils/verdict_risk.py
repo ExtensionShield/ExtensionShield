@@ -30,8 +30,11 @@ def _details(verdict: Any, authority: Any, reasons: Any) -> VerdictDetails | Non
     return VerdictDetails(
         verdict=normalized,
         authority=authority if isinstance(authority, str) and authority.strip() else None,
-        reasons=tuple(reason for reason in reasons if isinstance(reason, str))
-        if isinstance(reasons, (list, tuple)) else (),
+        reasons=(
+            tuple(reason for reason in reasons if isinstance(reason, str))
+            if isinstance(reasons, (list, tuple))
+            else ()
+        ),
     )
 
 
@@ -48,21 +51,28 @@ def resolve_authoritative_decision(
     bundles = tuple(_mapping(source.get("governance_bundle")) for source in (payload, summary))
     decisions = tuple(_mapping(bundle.get("decision")) for bundle in bundles)
     scopes = (payload, summary, *decisions)
-    if any(is_organization_authority(source.get(key)) for source in scopes
-           for key in ("authority", "final_authority", "decision_authority")):
+    if any(
+        is_organization_authority(source.get(key))
+        for source in scopes
+        for key in ("authority", "final_authority", "decision_authority")
+    ):
         # The response boundary must replay scoped history before aliases are used.
         return None
     for bundle in bundles:
         decision = _mapping(bundle.get("decision"))
         final = _details(
-            decision.get("final_verdict"), decision.get("final_authority"), decision.get("final_reasons")
+            decision.get("final_verdict"),
+            decision.get("final_authority"),
+            decision.get("final_reasons"),
         )
         if final is not None:
             return final
 
     for source in (payload, summary):
         for alias in ("final_verdict", "governance_verdict"):
-            final = _details(source.get(alias), source.get("final_authority"), source.get("final_reasons"))
+            final = _details(
+                source.get(alias), source.get("final_authority"), source.get("final_reasons")
+            )
             if final is not None:
                 return final
 
@@ -77,7 +87,9 @@ def resolve_authoritative_decision(
             if final is not None:
                 return final
         return _details(
-            payload.get("decision_v2"), payload.get("decision_authority"), payload.get("decision_reasons_v2")
+            payload.get("decision_v2"),
+            payload.get("decision_authority"),
+            payload.get("decision_reasons_v2"),
         )
     return None
 
