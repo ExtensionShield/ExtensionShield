@@ -672,3 +672,21 @@ body:not(.dark) .theme-icon-dark { display: none; }
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.decision-score,
+.decision-caveat,
+.decision-details {
+  font-size: 11px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.decision-details summary {
+  cursor: pointer;
+}
+
+.decision-details ul {
+  margin: 4px 0 0;
+  padding-inline-start: 14px;
+  text-align: start;
+}

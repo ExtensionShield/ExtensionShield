@@ -1,7 +1,7 @@
 import React from 'react';
 import './SummaryPanel.scss';
 import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus } from '../../utils/normalizeScanResult';
-import { resolveDecisionAuthorityDisplay, POLICY_DECISION_LABEL } from '../../utils/reportDisplay';
+import { resolveDecisionAuthorityDisplay, resolveVerdictDisplay, POLICY_DECISION_LABEL } from '../../utils/reportDisplay';
 
 /**
  * SummaryPanel – consumer-friendly scan summary.
@@ -27,9 +27,8 @@ const SummaryPanel = ({
   const unifiedSummary = rawScanResult?.report_view_model?.unified_summary;
   const consumerSummary = rawScanResult?.report_view_model?.consumer_summary;
   // Fallback: highlights (keyPoints) and SAST/engine keyFindings for concerns
-  const { oneLiner, keyPoints } = normalizeHighlights(rawScanResult);
+  const { keyPoints } = normalizeHighlights(rawScanResult);
   const overallScore = Number.isFinite(scores?.overall?.score) ? Math.round(scores.overall.score) : null;
-  const overallBand = scores?.overall?.band || 'NA';
   const decision = scores?.decision || null;
   const overallConfidence = Number.isFinite(scores?.overall?.confidence)
     ? Math.round(scores.overall.confidence * 100)
@@ -90,18 +89,18 @@ const SummaryPanel = ({
 
   const hasUnifiedSummary = unifiedSummary && (unifiedSummary.headline || unifiedSummary.tldr);
   const hasConsumerSummary = consumerSummary && consumerSummary.verdict;
-  const hasLegacy = oneLiner || keyPoints.length > 0 || engineConcerns.length > 0 || findingsToShow.length > 0;
+  const hasLegacy = decision || keyPoints.length > 0 || engineConcerns.length > 0 || findingsToShow.length > 0;
   const hasAnySummary = hasUnifiedSummary || hasConsumerSummary || hasLegacy;
   const showPlaceholder = !hasAnySummary && (onViewRiskyPermissions || onViewNetworkDomains);
 
   const getDecisionBadge = () => {
-    if (!decision) return null;
     const badges = {
-      'ALLOW': { label: 'SAFE', icon: '✓', modifier: 'allow' },
-      'WARN': { label: 'REVIEW', icon: '⚡', modifier: 'warn' },
-      'BLOCK': { label: 'BLOCKED', icon: '✕', modifier: 'block' },
+      ALLOW: { label: 'ALLOW', icon: '✓', modifier: 'allow' },
+      NEEDS_REVIEW: { label: 'NEEDS REVIEW', icon: '⚡', modifier: 'warn' },
+      BLOCK: { label: 'BLOCK', icon: '✕', modifier: 'block' },
     };
-    const badge = badges[decision] || badges['WARN'];
+    const badge = badges[verdict.key];
+    if (!badge) return null;
     return (
       <span className={`decision-badge decision-badge--${badge.modifier}`}>
         <span className="badge-icon">{badge.icon}</span>
@@ -110,128 +109,24 @@ const SummaryPanel = ({
     );
   };
 
-  const getRiskHeadline = () => {
-    if (decision === 'BLOCK') {
-      return {
-        title: 'Blocked',
-        tone: 'bad',
-        detail: 'Blocked by automated checks. Do not install until a manual security review clears the findings.',
-      };
-    }
-    if (decision === 'WARN') {
-      return {
-        title: 'Needs Review',
-        tone: 'warn',
-        detail: 'This extension has unresolved risks or incomplete analysis coverage. Review the findings before installing.',
-      };
-    }
-    if (overallBand === 'GOOD') {
-      return {
-        title: 'Low Risk',
-        tone: 'good',
-        detail: 'The analyzed security, privacy, and governance layers did not surface major red flags.',
-      };
-    }
-    if (overallBand === 'BAD') {
-      return {
-        title: 'High Risk',
-        tone: 'bad',
-        detail: 'Multiple risk signals pushed this extension into the unsafe band. Do not install until the flagged issues are reviewed.',
-      };
-    }
-    if (overallBand === 'WARN') {
-      return {
-        title: 'Moderate Risk',
-        tone: 'warn',
-        detail: 'Some findings require review before this extension can be treated as trustworthy.',
-      };
-    }
-    return {
-      title: 'Risk Unclear',
-      tone: 'neutral',
-      detail: 'Not enough structured data is available to confidently classify this extension yet.',
-    };
-  };
-
-  const riskHeadline = getRiskHeadline();
-  // Coverage must never show "Full" when a key analyzer (SAST) did not run.
-  // resolveCoverage inspects insufficient_data, the coverage cap, and whether
-  // SAST actually ran — defaulting to Partial when it cannot confirm full coverage.
+  const verdict = resolveVerdictDisplay(decision);
+  const verdictTitle = {
+    ALLOW: 'Allowed',
+    NEEDS_REVIEW: 'Needs Review',
+    BLOCK: 'Blocked',
+  }[verdict.key];
   const coverage = resolveCoverage(rawScanResult);
-  // Store-listing provenance/trust (Edge-only, fabricated URL, missing metadata).
   const provenance = resolveProvenance(rawScanResult);
-
-  // The lead sentence must never contradict the authoritative verdict: a
-  // review/blocked verdict must not be paired with an LLM "appears safe" line.
-  const verdictIsClearlySafe = decision === 'ALLOW' || (!decision && overallBand === 'GOOD');
-  const candidateLead = [
-    unifiedSummary?.headline,
-    consumerSummary?.verdict,
-    oneLiner,
-  ].find((value) => typeof value === 'string' && value.trim());
-  const leadAssertsSafePattern = /\b(safe|no (?:major )?(?:issues|risks|concerns|red flags)|looks good|appears fine|trustworthy)\b/i;
-  const leadAssertsSafe = typeof candidateLead === 'string' && leadAssertsSafePattern.test(candidateLead);
-
-  // UX calibration: a REVIEW verdict with a high score must not read like a
-  // failure or hide behind vague LLM copy. Surface a plain, evidence-backed
-  // reason that bridges the score/verdict gap ("High score, but review because
-  // it runs on all websites / has obfuscated code / has a governance warning").
-  const buildReviewDrivers = () => {
-    const drivers = [];
-    const man = rawScanResult?.manifest || {};
-    const hosts = [
-      ...(Array.isArray(man.host_permissions) ? man.host_permissions : []),
-      ...((Array.isArray(man.content_scripts) ? man.content_scripts : [])
-        .flatMap((c) => (Array.isArray(c?.matches) ? c.matches : []))),
-    ];
-    const BROAD = ['<all_urls>', '*://*/*', 'http://*/*', 'https://*/*'];
-    if (hosts.some((h) => BROAD.includes(h))) {
-      drivers.push('it can run on every website you visit');
-    }
-    const secFactors = rawScanResult?.governance_bundle?.scoring_v2?.security_layer?.factors || [];
-    if (secFactors.some((f) => f?.name === 'Obfuscation' && (f.severity || 0) >= 0.4)) {
-      drivers.push('it contains obfuscated or minified code');
-    }
-    if (scores?.governance?.band && scores.governance.band !== 'GOOD') {
-      drivers.push('it has a governance/policy warning');
-    }
-    if (coverage.level !== 'full') {
-      drivers.push('automated code analysis did not fully run');
-    }
-    if (drivers.length === 0) {
-      const r = (Array.isArray(scores?.reasons) ? scores.reasons : [])
-        .find((x) => typeof x === 'string' && x.trim());
-      if (r) drivers.push(r.trim().replace(/\.$/, '').replace(/^([A-Z])/, (c) => c.toLowerCase()));
-    }
-    return drivers.slice(0, 2);
-  };
-
-  const reviewDrivers = decision === 'WARN' ? buildReviewDrivers() : [];
-  const calibratedReviewLead = (decision === 'WARN' && reviewDrivers.length > 0)
-    ? (overallScore !== null && overallScore >= 80
-        ? `High score (${overallScore}/100), but review recommended because ${reviewDrivers.join(' and ')}.`
-        : `Review recommended because ${reviewDrivers.join(' and ')}.`)
-    : null;
-
-  const summaryLead = calibratedReviewLead
-    || ((!candidateLead || (!verdictIsClearlySafe && leadAssertsSafe))
-      ? riskHeadline.detail
-      : candidateLead);
-
-  // Any short verdict-like line (headline / verdict / one-liner) must never
-  // assert safety when the authoritative verdict is not clearly safe. Returns
-  // null so the containing block is hidden, avoiding "Needs Review" + "appears
-  // safe" contradictions anywhere in the panel.
-  const verdictSafeText = (text) => {
-    if (typeof text !== 'string' || !text.trim()) return null;
-    if (verdictIsClearlySafe) return text;
-    return leadAssertsSafePattern.test(text) ? null : text;
-  };
+  const decisionReasons = scores?.reasons || [];
+  const primaryReason = decisionReasons[0];
+  const summaryLead = verdict.key === 'NEEDS_REVIEW' && primaryReason && overallScore !== null && overallScore >= 80
+    ? `High score (${overallScore}/100), but review recommended because ${primaryReason}.`
+    : primaryReason || verdict.body;
 
   const renderRiskCallout = () => (
-    <div className={`summary-risk-callout summary-risk-callout--${riskHeadline.tone}`}>
+    <div className={`summary-risk-callout summary-risk-callout--${verdict.tone}`}>
       <div className="summary-risk-copy">
-        <div className="summary-risk-kicker">{riskHeadline.title}</div>
+        <div className="summary-risk-kicker">{verdictTitle || 'Decision unavailable'}</div>
         <p className="summary-risk-text">{summaryLead}</p>
       </div>
       <div className="summary-risk-stats">
@@ -268,18 +163,13 @@ const SummaryPanel = ({
   // caveats, and the top decision reasons, deduped and capped.
   const whyReasons = (() => {
     const out = [];
-    // Lead the "why" with the plain review drivers so it is never empty for a
-    // non-safe verdict.
-    reviewDrivers.forEach((d) => out.push(`${d.charAt(0).toUpperCase()}${d.slice(1)}.`));
+    out.push(...decisionReasons);
     if (coverage.level === 'limited') {
       out.push('Limited analyzer coverage — key checks (including code analysis) did not run.');
     } else if (coverage.level === 'partial') {
-      out.push('Partial coverage — code analysis (SAST) did not run, so this is not a full clearance.');
+      out.push('Partial coverage — some analyzer evidence was unavailable or incomplete.');
     }
     provenance.notes.forEach((n) => out.push(n));
-    (Array.isArray(scores?.reasons) ? scores.reasons : [])
-      .filter((r) => typeof r === 'string' && r.trim())
-      .forEach((r) => out.push(r));
     const seen = new Set();
     return out
       .filter((r) => typeof r === 'string' && r.trim())
@@ -299,7 +189,7 @@ const SummaryPanel = ({
     if (whyReasons.length === 0 && analyzerStatus.length === 0) return null;
     return (
       <details className="summary-why">
-        <summary className="summary-why-summary">Why is this {riskHeadline.title}?</summary>
+        <summary className="summary-why-summary">{verdictTitle ? `Why is this ${verdictTitle}?` : 'Evidence limitations'}</summary>
         {whyReasons.length > 0 && (
           <ul className="summary-why-list">
             {whyReasons.map((reason, idx) => (
@@ -453,7 +343,7 @@ const SummaryPanel = ({
   }
 
   if (hasUnifiedSummary) {
-    const { headline, narrative, tldr, concerns = [], recommendation } = unifiedSummary;
+    const { narrative, tldr, concerns = [], recommendation } = unifiedSummary;
 
     // Prefer narrative when present – it weaves capabilities, concerns, and recommendation
     const hasNarrative = narrative && narrative.trim().length > 0;
@@ -471,13 +361,6 @@ const SummaryPanel = ({
 
         <div className="summary-content">
           {renderVerdictBlock()}
-          {/* Headline – short takeaway (never contradicts the verdict) */}
-          {verdictSafeText(headline) && (
-            <div className="summary-headline-wrapper">
-              <h3 className="summary-headline">{verdictSafeText(headline)}</h3>
-            </div>
-          )}
-
           {renderKeyFindings()}
 
           {hasNarrative && (
@@ -536,7 +419,7 @@ const SummaryPanel = ({
   }
 
   if (hasConsumerSummary) {
-    const { verdict, reasons = [], access, action } = consumerSummary;
+    const { reasons = [], access, action } = consumerSummary;
 
     return (
       <section className="summary-panel">
@@ -550,13 +433,6 @@ const SummaryPanel = ({
 
         <div className="summary-content">
           {renderVerdictBlock()}
-          {/* Verdict - the headline (never contradicts the authoritative verdict) */}
-          {verdictSafeText(verdict) && (
-            <div className="summary-verdict-wrapper">
-              <p className="summary-verdict">{verdictSafeText(verdict)}</p>
-            </div>
-          )}
-
           {renderKeyFindings()}
 
           {/* Reasons - why this score */}
@@ -636,13 +512,6 @@ const SummaryPanel = ({
 
       <div className="summary-content">
         {renderVerdictBlock()}
-        {/* One-liner summary (never contradicts the authoritative verdict) */}
-        {verdictSafeText(oneLiner) && (
-          <div className="summary-verdict-wrapper">
-            <p className="summary-verdict">{verdictSafeText(oneLiner)}</p>
-          </div>
-        )}
-
         {renderKeyFindings()}
 
         {/* Key Concerns – from SAST/engine when available, else report highlights */}

@@ -1,3 +1,8 @@
+"""Verify that coverage review reasons survive governance workflow and replay."""
+
+import json
+from pathlib import Path
+
 import pytest
 
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
@@ -10,8 +15,9 @@ from tests.scoring.utils import (
 )
 
 
-@pytest.fixture
-def synthetic_workflow(monkeypatch):
+@pytest.fixture(name="synthetic_workflow")
+def workflow_fixture(monkeypatch):
+    """Build a synthetic scan with incomplete analyzer coverage."""
     pack = make_min_signal_pack(scan_id="s1a-coverage", extension_id="synthetic-coverage")
     add_vt_detections(pack, malicious_count=0, total_engines=70)
     add_webstore_stats(
@@ -34,6 +40,7 @@ def synthetic_workflow(monkeypatch):
 
 
 def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflow):
+    """Keep the 80-point review decision aligned with the shared example."""
     _, state = synthetic_workflow
     bundle = governance_node(state).update["governance_bundle"]
 
@@ -43,6 +50,23 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     assert scoring["decision"] == "NEEDS_REVIEW"
     assert scoring["coverage_review_reasons"] == [scoring["coverage_cap_reason"]]
     decision = bundle["decision"]
+    example = json.loads(
+        (Path(__file__).parents[1] / "fixtures/consumer_verdicts.json").read_text()
+    )[0]
+    assert example["id"] == "coverage_at_80"
+    expected_scoring = example["payload"]["scoring_v2"]
+    for field in (
+        "overall_score",
+        "security_score",
+        "privacy_score",
+        "governance_score",
+        "overall_confidence",
+        "coverage_cap_applied",
+        "coverage_review_reasons",
+    ):
+        assert scoring[field] == expected_scoring[field]
+    expected_decision = example["payload"]["governance_bundle"]["decision"]
+    assert {key: decision[key] for key in expected_decision} == expected_decision
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_reasons"] == scoring["coverage_review_reasons"]
     assert decision["decision_version"] == DECISION_VERSION
@@ -59,6 +83,7 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
 
 
 def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(synthetic_workflow):
+    """Keep the baseline hard-gate block despite an untrusted policy claim."""
     pack, state = synthetic_workflow
     add_vt_detections(pack, malicious_count=5, total_engines=70)
     state["org_policy"] = {"allow_ids": [pack.extension_id]}
@@ -73,6 +98,7 @@ def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(
 
 
 def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflow):
+    """Preserve all coverage review reasons through cached decision replay."""
     pack, state = synthetic_workflow
     pack.sast.scan_error = True
 

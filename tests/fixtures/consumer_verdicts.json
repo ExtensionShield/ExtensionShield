@@ -1,0 +1,345 @@
+[
+  {
+    "id": "coverage_at_80",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 80,
+        "security_score": 95,
+        "privacy_score": 100,
+        "governance_score": 100,
+        "overall_confidence": 0.673,
+        "coverage_cap_applied": true,
+        "coverage_review_reasons": [
+          "SAST coverage missing; score capped at 80"
+        ],
+        "decision_reasons": [
+          "Stale score explanation"
+        ]
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "NEEDS_REVIEW",
+          "final_authority": "score_threshold",
+          "final_reasons": [
+            "SAST coverage missing; score capped at 80"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 80,
+      "verdict": "NEEDS_REVIEW",
+      "authority": "score_threshold",
+      "reasons": [
+        "SAST coverage missing; score capped at 80"
+      ]
+    },
+    "coverage": "partial"
+  },
+  {
+    "id": "stale_flat_allow",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 90,
+        "decision": "ALLOW",
+        "decision_authority": "score_pass",
+        "decision_reasons": [
+          "Stale scoring reason"
+        ]
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "BLOCK",
+          "final_authority": "hard_gate",
+          "final_reasons": [
+            "Hard security/privacy gate triggered"
+          ]
+        }
+      },
+      "final_verdict": "ALLOW",
+      "final_authority": "score_pass",
+      "final_reasons": [
+        "Stale alias"
+      ],
+      "decision_authority": "low_confidence"
+    },
+    "expected": {
+      "score": 90,
+      "verdict": "BLOCK",
+      "authority": "hard_gate",
+      "reasons": [
+        "Hard security/privacy gate triggered"
+      ]
+    }
+  },
+  {
+    "id": "high_number_without_verdict",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 95
+      }
+    },
+    "expected": {
+      "score": 95,
+      "verdict": null,
+      "authority": null,
+      "reasons": []
+    }
+  },
+  {
+    "id": "threshold_0",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 0
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "BLOCK",
+          "final_authority": "score_threshold",
+          "final_reasons": [
+            "Overall score 0/100 critically low"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 0,
+      "verdict": "BLOCK",
+      "authority": "score_threshold",
+      "reasons": [
+        "Overall score 0/100 critically low"
+      ]
+    },
+    "threshold": true
+  },
+  {
+    "id": "threshold_29",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 29
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "BLOCK",
+          "final_authority": "score_threshold",
+          "final_reasons": [
+            "Overall score 29/100 critically low"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 29,
+      "verdict": "BLOCK",
+      "authority": "score_threshold",
+      "reasons": [
+        "Overall score 29/100 critically low"
+      ]
+    },
+    "threshold": true
+  },
+  {
+    "id": "threshold_30",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 30
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "NEEDS_REVIEW",
+          "final_authority": "score_threshold",
+          "final_reasons": [
+            "Overall score 30/100 below threshold"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 30,
+      "verdict": "NEEDS_REVIEW",
+      "authority": "score_threshold",
+      "reasons": [
+        "Overall score 30/100 below threshold"
+      ]
+    },
+    "threshold": true
+  },
+  {
+    "id": "threshold_74",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 74
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "NEEDS_REVIEW",
+          "final_authority": "score_threshold",
+          "final_reasons": [
+            "Overall score 74/100 below threshold"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 74,
+      "verdict": "NEEDS_REVIEW",
+      "authority": "score_threshold",
+      "reasons": [
+        "Overall score 74/100 below threshold"
+      ]
+    },
+    "threshold": true
+  },
+  {
+    "id": "threshold_75",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 75
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "ALLOW",
+          "final_authority": "score_pass",
+          "final_reasons": [
+            "All checks passed. Overall score: 75/100"
+          ]
+        }
+      }
+    },
+    "expected": {
+      "score": 75,
+      "verdict": "ALLOW",
+      "authority": "score_pass",
+      "reasons": [
+        "All checks passed. Overall score: 75/100"
+      ]
+    },
+    "threshold": true
+  },
+  {
+    "id": "cached_different_build",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 85
+      },
+      "governance_bundle": {
+        "decision": {
+          "final_verdict": "ALLOW",
+          "final_authority": "score_pass",
+          "final_reasons": [
+            "All checks passed. Overall score: 85/100"
+          ]
+        }
+      },
+      "metadata": {
+        "version": "2.0.0"
+      }
+    },
+    "expected": {
+      "score": 85,
+      "verdict": "ALLOW",
+      "authority": "score_pass",
+      "reasons": [
+        "All checks passed. Overall score: 85/100"
+      ]
+    },
+    "installedVersion": "2.0.0"
+  },
+  {
+    "id": "legacy_summary_alias",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 79
+      },
+      "summary": {
+        "final_verdict": "NEEDS_REVIEW",
+        "final_authority": "score_threshold",
+        "final_reasons": [
+          "Legacy review reason"
+        ]
+      }
+    },
+    "expected": {
+      "score": 79,
+      "verdict": "NEEDS_REVIEW",
+      "authority": "score_threshold",
+      "reasons": [
+        "Legacy review reason"
+      ]
+    }
+  },
+  {
+    "id": "unprojected_org_record",
+    "payload": {
+      "extension_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension_name": "Synthetic Notes",
+      "manifest": {
+        "version": "1.2.0"
+      },
+      "scoring_v2": {
+        "overall_score": 92
+      },
+      "final_verdict": "ALLOW",
+      "final_authority": "org_allow_exception",
+      "final_reasons": [
+        "Synthetic private organization reason"
+      ]
+    },
+    "expected": {
+      "score": 92,
+      "verdict": null,
+      "authority": null,
+      "reasons": []
+    }
+  }
+]

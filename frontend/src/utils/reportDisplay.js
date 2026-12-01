@@ -24,11 +24,10 @@ export function normalizeVerdictKey(decision) {
 /**
  * Verdict-first hero copy. Single source of truth for the badge label, headline,
  * and body across the whole page. Copy is evidence-backed and never fear-based.
- * A missing/unknown verdict resolves conservatively to NEEDS_REVIEW so the page
- * can never imply "safe" without an explicit ALLOW.
+ * An unavailable decision has its own display state.
  */
 export function resolveVerdictDisplay(decision) {
-  const key = normalizeVerdictKey(decision) || 'NEEDS_REVIEW';
+  const key = normalizeVerdictKey(decision);
   switch (key) {
     case 'ALLOW':
       return {
@@ -37,8 +36,7 @@ export function resolveVerdictDisplay(decision) {
         tone: 'good',
         headline: 'Allowed based on current evidence.',
         body:
-          'We found no high-risk issues and had adequate analyzer visibility. ' +
-          'Continue to review permissions and updates over time.',
+          'The available evidence supports allowing this scanned build. Review permissions and updates over time.',
       };
     case 'BLOCK':
       return {
@@ -47,11 +45,9 @@ export function resolveVerdictDisplay(decision) {
         tone: 'bad',
         headline: 'Block recommended.',
         body:
-          'We found strong evidence of malicious or policy-breaking behavior. ' +
-          'Do not install this extension, or remove it if already installed.',
+          'The decision for this scan is to block. Review the reasons before using this extension.',
       };
     case 'NEEDS_REVIEW':
-    default:
       return {
         key: 'NEEDS_REVIEW',
         label: 'NEEDS REVIEW',
@@ -61,6 +57,14 @@ export function resolveVerdictDisplay(decision) {
           'We found issues that need your attention or had limited visibility into ' +
           'the extension. Review the findings and evidence before deciding to install ' +
           'or continue using it.',
+      };
+    default:
+      return {
+        key: null,
+        label: 'DECISION UNAVAILABLE',
+        tone: 'neutral',
+        headline: 'Decision unavailable.',
+        body: 'The API did not return a verdict for this scan. Review the available evidence.',
       };
   }
 }

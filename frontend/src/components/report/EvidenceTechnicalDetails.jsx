@@ -1,3 +1,4 @@
+import { readScanDecision, readScanLimitations } from '../../utils/scanDecision';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -292,6 +293,7 @@ function extractVirusTotalRows(raw) {
 }
 
 function extractGovernanceRows(raw) {
+  if (readScanLimitations(raw).scoped) return [];
   const bundle = raw?.governance_bundle || {};
   const ruleResults = [
     ...asArray(bundle.rule_results?.rule_results),
@@ -310,15 +312,15 @@ function extractGovernanceRows(raw) {
       action: cleanText(rule.recommended_action || rule.action_required || ''),
     }));
 
-  const decision = bundle.decision || bundle.report?.decision || raw?.decision;
+  const decision = readScanDecision(raw);
   if (!rows.length && decision) {
     rows.push({
       id: 'gov:decision',
-      rulepack: cleanText(decision.final_authority || 'Decision'),
-      ruleId: cleanText(decision.final_verdict || decision.verdict || 'Final verdict'),
-      verdict: cleanText(decision.final_verdict || decision.verdict || 'Review'),
-      reason: cleanText(asArray(decision.final_reasons)[0] || decision.rationale || ''),
-      action: cleanText(decision.action_required || ''),
+      rulepack: cleanText(decision.authority || 'Decision'),
+      ruleId: 'Final verdict',
+      verdict: decision.verdict,
+      reason: cleanText(decision.reasons.join(' · ')),
+      action: '',
     });
   }
   return rows;

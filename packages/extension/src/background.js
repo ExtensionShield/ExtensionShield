@@ -1,6 +1,8 @@
 /* ExtensionShield service worker — manages extension scanning in background */
 'use strict';
 
+importScripts('scan-decision.js');
+
 var API = 'https://extensionshield.com';
 var BATCH_DELAY_MS = 10000; // 6 triggers/min max; stay under API limit (VirusTotal-friendly)
 
@@ -81,12 +83,10 @@ async function scanExtension(extId) {
     var stored = {
       extensionId: extId,
       name: result.extension_name || result.metadata && (result.metadata.title || result.metadata.name) || result.manifest && result.manifest.name || extId,
-      score: extractScore(result),
-      riskLevel: extractRiskLevel(result),
-      findings: extractFindings(result),
+      ...ScanDecision.read(result),
       slug: result.slug || result.extension_slug,
       scanned: true,
-      scanDate: new Date().toISOString()
+      scanDate: result.timestamp || result.scanned_at || null
     };
     var obj = {};
     obj['es_scan_' + extId] = stored;
@@ -95,66 +95,6 @@ async function scanExtension(extId) {
   }
 
   return { extensionId: extId, scanned: false, error: result._st };
-}
-
-function extractScore(p) {
-  var r = p && p.risk_and_signals && p.risk_and_signals.risk;
-  if (typeof r === 'number') return Math.max(0, Math.min(100, Math.round(r)));
-  var v = p && p.scoring_v2 && p.scoring_v2.overall_score;
-  if (typeof v === 'number') return Math.max(0, Math.min(100, Math.round(v)));
-  var l = p && p.overall_security_score;
-  if (typeof l === 'number') return Math.max(0, Math.min(100, Math.round(l)));
-  return null;
-}
-
-function resolveAuthoritativeRiskLevel(p) {
-  var verdict = null;
-  if (p && p.final_verdict) verdict = p.final_verdict;
-  else if (p && p.governance_verdict) verdict = p.governance_verdict;
-  else if (p && p.governance_bundle && p.governance_bundle.decision && p.governance_bundle.decision.final_verdict) {
-    verdict = p.governance_bundle.decision.final_verdict;
-  } else if (p && p.scoring_v2 && p.scoring_v2.decision) {
-    verdict = p.scoring_v2.decision;
-  }
-
-  var normalized = verdict && String(verdict).toUpperCase();
-  if (normalized === 'BLOCK') return 'HIGH';
-  if (normalized === 'NEEDS_REVIEW') return 'MEDIUM';
-  return null;
-}
-
-function extractRiskLevel(p) {
-  var verdictRisk = resolveAuthoritativeRiskLevel(p);
-  if (verdictRisk) return verdictRisk;
-
-  if (p && p.risk_and_signals && typeof p.risk_and_signals.risk === 'number') {
-    var s = p.risk_and_signals.risk;
-    if (s >= 75) return 'LOW';
-    if (s >= 50) return 'MEDIUM';
-    return 'HIGH';
-  }
-  if (p && p.scoring_v2 && p.scoring_v2.risk_level) {
-    var rl = String(p.scoring_v2.risk_level).toUpperCase();
-    if (rl === 'CRITICAL') return 'HIGH';
-    if (rl === 'NONE') return 'LOW';
-    return rl;
-  }
-  var lr = p && (p.overall_risk || p.risk_level);
-  if (lr) {
-    var u = String(lr).toUpperCase();
-    if (u === 'CRITICAL') return 'HIGH';
-    if (u === 'NONE') return 'LOW';
-    return u;
-  }
-  return null;
-}
-
-function extractFindings(p) {
-  var t = p && p.risk_and_signals && p.risk_and_signals.total_findings;
-  if (typeof t === 'number') return t;
-  t = p && p.total_findings;
-  if (typeof t === 'number') return t;
-  return null;
 }
 
 async function batchScan(extensionIds, delayMs) {
@@ -189,7 +129,12 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         return await batchScan(msg.extensionIds, msg.delay);
       case 'getScanResult':
         var data = await chrome.storage.local.get('es_scan_' + msg.extensionId);
-        return data['es_scan_' + msg.extensionId] || null;
+        var scan = data['es_scan_' + msg.extensionId];
+        if (!ScanDecision.hasDecisionProjection(scan)) return null;
+        return {
+          ...scan,
+          versionCaveat: ScanDecision.versionCaveat(scan.scannedVersion, msg.installedVersion)
+        };
       default:
         return { error: 'Unknown action' };
     }

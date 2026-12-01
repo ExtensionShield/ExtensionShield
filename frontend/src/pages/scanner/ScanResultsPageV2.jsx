@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+import ReportDecisionDetails from "../../components/report/ReportDecisionDetails";
 import { Button } from "../../components/ui/button";
 import {
   DonutScore,
@@ -98,7 +99,7 @@ function getDisplayDescription(scanResults) {
     scanResults?.report_view_model?.scorecard?.one_liner,
     scanResults?.summary?.one_liner,
   ];
-  
+
   for (const raw of candidates) {
     if (
       raw &&
@@ -175,7 +176,7 @@ const ScanResultsPageV2 = () => {
     isOpen: false,
     file: null,
   });
-  
+
   // Evidence drawer state
   const [evidenceDrawer, setEvidenceDrawer] = useState({
     open: false,
@@ -292,7 +293,7 @@ const ScanResultsPageV2 = () => {
       setRawData(scanResults);
       const vm = normalizeScanResultSafe(scanResults);
       setViewModel(vm);
-      
+
       if (!vm) {
         setNormalizationError("Failed to normalize scan result data");
       } else {
@@ -493,7 +494,7 @@ const ScanResultsPageV2 = () => {
 
   // Extract all findings by layer from raw scan results (includes SAST, factors, gates, etc.)
   const findingsByLayer = extractFindingsByLayer(scanResults);
-  
+
   // Combine keyFindings with extracted findings, deduplicating by title
   const allSecurityFindings = [
     ...(keyFindings?.filter(f => f.layer === 'security') || []),
@@ -575,8 +576,8 @@ const ScanResultsPageV2 = () => {
     );
   }
 
-  const overallBand = scores?.overall?.band || scores?.security?.band || 'NA';
-  const overallScore = scores?.overall?.score ?? scores?.security?.score ?? 0;
+  const overallBand = scores?.decision ? scores?.overall?.band || 'NA' : 'NA';
+  const overallScore = scores?.overall?.score ?? null;
 
   const extensionName = meta?.name || null;
   const extensionSchema =
@@ -599,7 +600,7 @@ const ScanResultsPageV2 = () => {
     <SEOHead
       title={
         extensionName
-          ? `${extensionName} — Risk Score ${overallScore} Security Report | ExtensionShield`
+          ? `${extensionName} — ${overallScore === null ? "" : `Risk Score ${overallScore} · `}Security Report | ExtensionShield`
           : "Scan results"
       }
       description={
@@ -616,6 +617,7 @@ const ScanResultsPageV2 = () => {
   // The verdict (ALLOW / NEEDS_REVIEW / BLOCK) is the single source of truth for
   // the hero badge, headline, and body. Never "Safe" once review/block.
   const verdict = resolveVerdictDisplay(scores?.decision);
+  const scannedVersion = scanResults?.manifest?.version;
 
   // Only count evidence the EvidenceDrawer can actually open — i.e. IDs present in
   // the evidence index. IDs that cannot be resolved are never counted or shown.
@@ -862,7 +864,7 @@ const ScanResultsPageV2 = () => {
                   {meta?.version && (
                     <span className="ext-detail ext-detail-muted">
                       <span className="ext-detail-icon">🏷️</span>
-                      Version {meta.version}
+                      {scannedVersion ? 'Scanned version' : 'Listed version'} {meta.version}
                     </span>
                   )}
                   {meta?.scanTimestamp && (
@@ -1017,16 +1019,18 @@ const ScanResultsPageV2 = () => {
               </div>
 
               <div className="report-hero-verdict">
-                <DonutScore
-                  score={overallScore}
-                  band={overallBand}
-                  size={donutSize}
-                />
+                {overallScore === null ? (
+                  <p>Score unavailable</p>
+                ) : (
+                  <DonutScore score={overallScore} band={overallBand} size={donutSize} scoreOnly />
+                )}
               </div>
 
               <div className="report-hero-copy">
+                <span>{verdict.label}</span>
                 <h2 className="report-hero-headline">{verdict.headline}</h2>
                 <p className="report-hero-body">{verdict.body}</p>
+                <ReportDecisionDetails scores={scores} raw={scanResults} />
               </div>
             </div>
           </section>
@@ -1177,7 +1181,7 @@ const ScanResultsPageV2 = () => {
       </main>
 
       {/* Evidence Drawer - Global, mounted once */}
-      <EvidenceDrawer 
+      <EvidenceDrawer
         open={evidenceDrawer.open}
         evidenceIds={evidenceDrawer.evidenceIds}
         evidenceIndex={evidenceIndex || {}}

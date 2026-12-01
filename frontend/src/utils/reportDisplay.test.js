@@ -57,9 +57,9 @@ describe('resolveVerdictDisplay — verdict is the single source of truth', () =
     expect(`${v.label} ${v.headline} ${v.body}`).not.toMatch(/\bsafe\b/i);
   });
 
-  it('unknown/missing verdict falls back conservatively to NEEDS REVIEW (never ALLOW)', () => {
-    expect(resolveVerdictDisplay(null).key).toBe('NEEDS_REVIEW');
-    expect(resolveVerdictDisplay(undefined).key).toBe('NEEDS_REVIEW');
+  it('unknown/missing verdict stays unavailable', () => {
+    expect(resolveVerdictDisplay(null).key).toBeNull();
+    expect(resolveVerdictDisplay(undefined).headline).toBe('Decision unavailable.');
     expect(normalizeVerdictKey('nonsense')).toBeNull();
   });
 });
