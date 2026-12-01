@@ -26,6 +26,7 @@ Mode = Literal["oss", "cloud"]
 
 def _parse_mode() -> Mode:
     raw = os.environ.get("EXTSHIELD_MODE", "oss").strip().lower()
+    # Legacy deployment alias for cloud mode, independent of the retired offering.
     if raw in ("cloud", "enterprise"):
         return "cloud"
     return "oss"
@@ -47,7 +48,7 @@ class FeatureFlags:
     history_enabled: bool
     telemetry_enabled: bool
     community_queue_enabled: bool
-    enterprise_forms_enabled: bool
+    careers_enabled: bool
     # In OSS mode only: allow local metrics (pageview/event) stored in SQLite only. Default False.
     oss_telemetry_enabled: bool
 
@@ -63,7 +64,7 @@ def get_feature_flags() -> FeatureFlags:
         history_enabled=_flag("HISTORY_ENABLED", cloud),
         telemetry_enabled=_flag("TELEMETRY_ENABLED", cloud),
         community_queue_enabled=_flag("COMMUNITY_QUEUE_ENABLED", cloud),
-        enterprise_forms_enabled=_flag("ENTERPRISE_FORMS_ENABLED", cloud),
+        careers_enabled=_flag("CAREERS_ENABLED", _flag("ENTERPRISE_FORMS_ENABLED", cloud)),
         oss_telemetry_enabled=_flag("OSS_TELEMETRY_ENABLED", False),
     )
 
@@ -91,7 +92,7 @@ def is_feature_enabled(feature_name: str) -> bool:
     """
     Return True if the given cloud feature is enabled.
 
-    Recognized: auth, history, telemetry, community_queue, enterprise_forms.
+    Recognized: auth, history, telemetry, community_queue, careers.
     Unknown features are enabled only when mode is cloud.
     """
     flags = get_feature_flags()
@@ -100,7 +101,7 @@ def is_feature_enabled(feature_name: str) -> bool:
         "history": flags.history_enabled,
         "telemetry": flags.telemetry_enabled,
         "community_queue": flags.community_queue_enabled,
-        "enterprise_forms": flags.enterprise_forms_enabled,
+        "careers": flags.careers_enabled,
     }
     enabled = flag_map.get(feature_name)
     if enabled is None:
@@ -136,7 +137,7 @@ def require_cloud(feature_name: str) -> None:
         "history": flags.history_enabled,
         "telemetry": flags.telemetry_enabled,
         "community_queue": flags.community_queue_enabled,
-        "enterprise_forms": flags.enterprise_forms_enabled,
+        "careers": flags.careers_enabled,
     }
 
     enabled = flag_map.get(feature_name)
@@ -161,6 +162,7 @@ def require_cloud_dep(feature_name: str):
     Use at route or router level so enforcement is mechanical (no per-handler discipline).
     Example: dependencies=[require_cloud_dep("telemetry")]
     """
+
     def _dependency() -> None:
         require_cloud(feature_name)
 

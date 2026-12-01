@@ -382,7 +382,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For an internally built extension that has not been published, /scan/upload accepts a private CRX or ZIP for a pre-release audit. The scoring methodology is published at /research/methodology, which is the part you hand to an auditor who asks how the number was produced."
+          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For an internally built extension that has not been published, the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology, which is the part you hand to an auditor who asks how the number was produced."
         }
       ]
     },
@@ -634,10 +634,6 @@ export default {
     {
       "label": "Extension risk score",
       "to": "/extension-risk-score"
-    },
-    {
-      "label": "Enterprise",
-      "to": "/enterprise"
     }
   ]
 };

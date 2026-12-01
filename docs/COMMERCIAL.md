@@ -25,7 +25,7 @@ If ExtensionShield helps you, consider:
 
 ## Contact
 
-- **Contact:** support@extensionshield.com  
-- **Hosted option:** [ExtensionShield Cloud](https://extensionshield.com) (auth, history, telemetry, enterprise features — no self-hosting required)
+- **Contact:** support@extensionshield.com
+- **Hosted option:** [ExtensionShield Cloud](https://extensionshield.com) (auth, history, telemetry, community review — no self-hosting required)
 
 Back to [README](../README.md).

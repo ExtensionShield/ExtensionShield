@@ -25,7 +25,7 @@ def _oss_flags():
     f.history_enabled = False
     f.telemetry_enabled = False
     f.community_queue_enabled = False
-    f.enterprise_forms_enabled = False
+    f.careers_enabled = False
     f.oss_telemetry_enabled = False
     return f
 
@@ -37,7 +37,7 @@ def _cloud_flags():
     f.history_enabled = True
     f.telemetry_enabled = True
     f.community_queue_enabled = True
-    f.enterprise_forms_enabled = True
+    f.careers_enabled = True
     f.oss_telemetry_enabled = True
     return f
 
@@ -74,6 +74,7 @@ class TestOSSImportDoesNotInitSupabase:
         """GET /health with OSS flags returns 200 and mode=oss. No Supabase at import is proven by test_oss_mode_returns_sqlite_even_when_db_backend_supabase."""
         with patch("extension_shield.api.main.get_feature_flags", return_value=_oss_flags()):
             from extension_shield.api.main import app
+
             client = TestClient(app)
             r = client.get("/health")
         assert r.status_code == 200
@@ -90,13 +91,13 @@ class TestCloudRoutesReturn501WithCorrectDetail:
             ("get", "/api/telemetry/summary", {}, "telemetry"),
             ("get", "/api/user/karma", {}, "auth"),
             ("get", "/api/community/review-queue", {}, "community_queue"),
-            ("post", "/api/enterprise/pilot-request", {"json": {"name": "a", "email": "a@b.c"}}, "enterprise_forms"),
         ],
     )
     def test_cloud_route_returns_501_and_detail_shape(self, method, url, kwargs, expected_feature):
         with patch("extension_shield.utils.mode.get_feature_flags", return_value=_oss_flags()):
             with patch("extension_shield.api.main.get_feature_flags", return_value=_oss_flags()):
                 from extension_shield.api.main import app
+
                 client = TestClient(app)
                 r = getattr(client, method)(url, **kwargs)
         assert r.status_code == 501
@@ -120,9 +121,13 @@ class TestCloudModeRoutesNot501:
                 mock_settings.return_value = s
                 with patch("extension_shield.api.main.db") as mock_db:
                     mock_db.get_page_view_summary.return_value = {
-                        "days": 14, "by_day": {}, "by_path": {}, "rows": [],
+                        "days": 14,
+                        "by_day": {},
+                        "by_path": {},
+                        "rows": [],
                     }
                     from extension_shield.api.main import app
+
                     client = TestClient(app)
                     r = client.get(
                         "/api/telemetry/summary",

@@ -173,7 +173,7 @@ function main() {
     }
 
     writeFileSync(join(__dirname, '../public/sitemap.xml'), generateSitemap(seoRoutes), 'utf-8');
-    writeFileSync(join(__dirname, '../public/routes-manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
+    writeFileSync(join(__dirname, '../public/routes-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
     writeFileSync(join(__dirname, '../public/redirects.json'), JSON.stringify(REDIRECT_MAP, null, 2), 'utf-8');
 
     console.log('✅ Sitemap + route manifest generated from src/routes/routes.jsx');

@@ -124,7 +124,7 @@ const IsThisChromeExtensionSafePage = () => {
               <li><Link to="/chrome-extension-permissions">Chrome extension permissions explained</Link></li>
               <li><Link to="/research/methodology">How we score extensions</Link></li>
               <li><Link to="/research/case-studies">Case studies: real extension risks</Link></li>
-                            <li><Link to="/enterprise">Enterprise extension security</Link></li>
+                            <li><Link to="/extension-governance">Extension governance</Link></li>
             </ul>
           </div>
         </div>

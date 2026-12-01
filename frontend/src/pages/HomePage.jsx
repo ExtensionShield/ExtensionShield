@@ -31,16 +31,16 @@ const HONEY_SCAN = {
 /* ── FAQ: one array drives both the visible section and the FAQPage JSON-LD ─── */
 const FAQ_ITEMS = [
   {
-    question: "Can I scan a private CRX/ZIP?",
-    answer: "Yes. Any signed-in user can upload a private CRX or ZIP build for a pre-release audit. Sign in and go to Upload CRX/ZIP from the Scan menu.",
+    question: "Can I inspect a private CRX or ZIP file?",
+    answer: "Yes. Open the archive inspector from the Scan menu after signing in. For a full scan of a local CRX or ZIP, use the ExtensionShield CLI.",
   },
   {
     question: "What does the scan check?",
     answer: "The scan analyzes security (SAST, obfuscation, VirusTotal signals), privacy (permissions, host access, network endpoints), and governance (terms-of-service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior). You get evidence-linked findings to support your review.",
   },
   {
-    question: "Are my uploads private?",
-    answer: "Yes. Reports are private by default — scoped to your account and excluded from the public feed. You choose whether to share a report.",
+    question: "Where are archive files opened?",
+    answer: "The archive inspector opens files on your device. Its workspace stays in your browser.",
   },
   {
     question: "Does this help with Chrome Web Store policy risks?",
@@ -48,7 +48,7 @@ const FAQ_ITEMS = [
   },
   {
     question: "Is ExtensionShield just a Chrome extension scanner?",
-    answer: "The free scanner is the entry point. ExtensionShield is an open-source scanner with Security, Privacy, and Governance scoring, private CRX/ZIP audits, and evidence-backed decision support.",
+    answer: "ExtensionShield is an open-source scanner with Security, Privacy, and Governance scoring and evidence-backed reports.",
   },
   {
     question: "Is the extension scanner free?",
@@ -508,9 +508,8 @@ const HomePage = () => {
     "operatingSystem": "Web",
     "offers": [
       { "@type": "Offer", "price": "0", "priceCurrency": "USD", "description": "Free public extension scan by Chrome Web Store URL" },
-      { "@type": "Offer", "description": "Pro: private CRX/ZIP security audit and vulnerability scan" },
     ],
-    "description": "Open-source scanner for browser extension security, privacy, and governance. Scan Chrome Web Store extensions, audit private CRX/ZIP builds, and generate evidence-backed Security, Privacy, and Governance reports.",
+    "description": "Open-source scanner for browser extension security, privacy, and governance. Scan Chrome Web Store extensions and generate evidence-backed Security, Privacy, and Governance reports.",
     "url": "https://extensionshield.com/scan",
   };
 
@@ -1033,9 +1032,6 @@ const HomePage = () => {
               </p>
             </div>
           </section>
-
-          {/* Section 7 — For security teams CTA band: temporarily hidden.
-             The /enterprise route is still served by a minimal placeholder page. */}
 
         </div>
 

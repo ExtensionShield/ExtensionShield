@@ -985,8 +985,8 @@ export default function ScanUploadPage() {
     ? "Upload a private CRX or ZIP build"
     : "Sign in to upload a private CRX or ZIP build";
   const heroCopy = isAuthenticated
-    ? "Choose a build to inspect its files locally before scanning."
-    : "We never store your file. Scans are private and results are only visible to your account.";
+    ? "Choose a build to inspect its files in this browser."
+    : "Opening an archive keeps its files on your device.";
   const primaryButtonText = isParsing
     ? "Parsing build"
     : isAuthenticated
@@ -998,12 +998,12 @@ export default function ScanUploadPage() {
   return (
     <div className="scan-upload-page">
       <SEOHead
-        title="Private Extension Audit - Pre-release Chrome Extension Security Review | ExtensionShield"
-        description="Upload a CRX or ZIP for a pre-release Chrome extension security audit: static analysis, permissions review, policy checks, and evidence-backed findings. Private by default."
+        title="Inspect CRX and ZIP Files | ExtensionShield"
+        description="Open a Chrome extension CRX or ZIP archive and inspect its manifest and source files on your device."
         pathname="/scan/upload"
       />
 
-      <section className="scan-upload-hero" aria-label="Private extension audit">
+      <section className="scan-upload-hero" aria-label="Extension archive inspector">
         <div
           className={`scan-upload-hero-card ${isDragActive ? "scan-upload-hero-card--dragging" : ""}`}
           onDragEnter={handleDragEnter}

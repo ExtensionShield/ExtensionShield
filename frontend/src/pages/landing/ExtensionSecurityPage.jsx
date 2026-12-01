@@ -10,7 +10,7 @@ const ExtensionSecurityPage = () => {
     <>
       <SEOHead
         title="Browser Extension Security | Open-Source Extension Governance"
-        description="Browser extension security platform for pre-install risk assessment, private CRX/ZIP audits, and enterprise extension governance. Scan extensions before they reach users."
+        description="Open-source browser extension scanner for pre-install risk assessment and evidence-based governance."
         pathname="/extension-security"
         ogType="website"
         keywords="browser extension security, extension security audit, chrome extension security, browser extension security platform"
@@ -26,7 +26,7 @@ const ExtensionSecurityPage = () => {
           <header className="compare-header">
             <h1>Browser Extension Security</h1>
             <p>
-              ExtensionShield is an open-source browser extension security and governance platform for pre-install risk assessment, private build audits, and enterprise allow/block decisions.
+              ExtensionShield is an open-source scanner that provides evidence for pre-install risk assessments and extension policy decisions.
             </p>
           </header>
 
@@ -48,7 +48,7 @@ const ExtensionSecurityPage = () => {
 
             <h2>Pre-install security, not after-the-fact cleanup</h2>
             <p>
-              The safest extension decision happens before installation. ExtensionShield supports public Chrome Web Store scans, private CRX/ZIP audits for developers, and enterprise governance workflows for teams evaluating extensions before they become shadow IT.
+              The safest extension decision happens before installation. Scan Chrome Web Store extensions in the browser or use the CLI to scan a local CRX or ZIP before release.
             </p>
           </div>
 

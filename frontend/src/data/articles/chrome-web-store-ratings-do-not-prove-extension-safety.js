@@ -410,7 +410,7 @@ export default {
             },
             {
               "title": "Score it, then decide",
-              "text": "ExtensionShield scans a Chrome Web Store URL at /scan for a pre-install check, and a private CRX or ZIP at /scan/upload for a pre-release audit. Scores combine Security, Privacy, and Governance at roughly equal weight, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology and the core is open source."
+              "text": "ExtensionShield scans a Chrome Web Store URL at /scan for a pre-install check, and the CLI scans a local CRX or ZIP. Scores combine Security, Privacy, and Governance at roughly equal weight, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology and the core is open source."
             }
           ]
         },

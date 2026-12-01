@@ -27,7 +27,6 @@ vi.mock("../../services/realScanService", () => ({
     getDeepScanLimitStatus: vi.fn(),
     hasCachedResults: vi.fn(),
     checkScanStatus: vi.fn(),
-    uploadAndScan: vi.fn(),
   },
 }));
 

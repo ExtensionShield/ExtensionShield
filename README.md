@@ -92,7 +92,7 @@ history, telemetry dashboards, and community review queue are part of
 
 In **OSS mode**, you get the scanner, CLI, local SQLite storage, and report UI.
 In **Cloud mode**, hosted ExtensionShield adds auth, user history, telemetry/admin
-features, and community/enterprise workflows.
+features, and community workflows and Careers.
 
 ---
 
@@ -115,7 +115,7 @@ features, and community/enterprise workflows.
 ## **License & attribution**
 
 - **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>. The core is derived from ThreatXtension (MIT as declared in its README — see <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for the license basis).
-- **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>
+- **Cloud** (auth, Supabase, telemetry admin, community queue, the Careers form): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>
 
 **Acknowledgments & attribution**: ExtensionShield began as a derivative of
 <a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>,
