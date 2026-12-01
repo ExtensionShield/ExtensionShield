@@ -1,0 +1,9 @@
+{
+  "overall": 80,
+  "security": 95,
+  "privacy": 100,
+  "governance": 100,
+  "confidence": 0.673,
+  "verdict": "NEEDS_REVIEW",
+  "reason": "SAST coverage missing; score capped at 80"
+}

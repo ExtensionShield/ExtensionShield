@@ -101,11 +101,31 @@ describe('SummaryPanel', () => {
       />
     );
 
-    expect(screen.getByText('BLOCKED')).toBeInTheDocument();
+    expect(screen.getByText('BLOCK')).toBeInTheDocument();
     expect(screen.getByText('Blocked')).toBeInTheDocument();
-    expect(screen.getAllByText(/blocked by automated security checks/i)).toHaveLength(2);
+    expect(screen.getAllByText('Sensitive data may be sent to external servers.')).toHaveLength(2);
     expect(screen.getByText(/Why is this Blocked\?/i)).toBeInTheDocument();
     expect(screen.queryByText('High Risk')).toBeNull();
+  });
+
+  it('keeps cached scorecard copy out of the verdict and reason display', () => {
+    render(
+      <SummaryPanel
+        scores={{
+          overall: { score: 90, band: 'BAD' },
+          decision: 'BLOCK',
+          reasons: ['Canonical hard-gate reason'],
+        }}
+        rawScanResult={{
+          report_view_model: {
+            scorecard: { score_label: 'SAFE', one_liner: 'Stale score explanation' },
+          },
+        }}
+      />
+    );
+
+    expect(screen.queryByText('Stale score explanation')).toBeNull();
+    expect(screen.getAllByText('Canonical hard-gate reason').length).toBeGreaterThan(0);
   });
 
   it('renders summary-only finding evidence without placeholder wording', () => {
@@ -132,7 +152,7 @@ describe('SummaryPanel', () => {
     expect(screen.queryByText(/Evidence: summary only/i)).toBeNull();
   });
 
-  it('UX calibration: a high-score REVIEW shows a plain evidence-backed bridge, not a failure', () => {
+  it('high-score review uses the API reason ahead of other evidence', () => {
     render(
       <SummaryPanel
         scores={{
@@ -140,7 +160,7 @@ describe('SummaryPanel', () => {
           governance: { score: 60, band: 'WARN' },
           decision: 'WARN',
           insufficientData: false,
-          reasons: [],
+          reasons: ['SAST coverage missing; score capped at 80'],
         }}
         rawScanResult={{
           scoring_v2: { decision: 'NEEDS_REVIEW', overall_score: 89 },
@@ -150,10 +170,10 @@ describe('SummaryPanel', () => {
       />
     );
 
-    // Plain bridging reason: high score AND the concrete driver (broad host).
     const lead = screen.getByText(/High score \(89\/100\), but review recommended because/i);
     expect(lead).toBeInTheDocument();
-    expect(lead.textContent).toMatch(/run on every website/i);
+    expect(lead.textContent).toMatch(/SAST coverage missing/i);
+    expect(lead.textContent).not.toMatch(/run on every website/i);
     // Not harsh block language on a review.
     expect(screen.queryByText(/do not install/i)).toBeNull();
   });

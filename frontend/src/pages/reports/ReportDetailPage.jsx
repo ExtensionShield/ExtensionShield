@@ -1,3 +1,6 @@
+import ReportDecisionDetails from "../../components/report/ReportDecisionDetails";
+import { resolveVerdictDisplay } from "../../utils/reportDisplay";
+import { readScanLimitations } from "../../utils/scanDecision";
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
@@ -12,7 +15,7 @@ import TopDriversRow from "../../components/report/TopDriversRow";
 import { SummaryPanel, LayerModal, ReportScoreCard, EvidenceDrawer } from "../../components/report";
 import realScanService from "../../services/realScanService";
 import databaseService from "../../services/databaseService";
-import { resolveScanVerdict, resolveVerdictBadge } from "../../utils/signalMapper";
+import { resolveVerdictBadge } from "../../utils/signalMapper";
 import {
   normalizeScanResultSafe,
   isDevelopmentMode,
@@ -34,30 +37,10 @@ const badgeVariantForRisk = (risk) => {
   return "outline";
 };
 
-// The headline badge / one-liner must reflect the single authoritative verdict
-// (governance Decision Authority), never a score-derived label. (Audit Fix #3.)
-const decisionLabel = (decision) => {
-  const u = String(decision || "").toUpperCase();
-  if (u === "BLOCK") return "BLOCK";
-  if (u === "WARN" || u === "NEEDS_REVIEW") return "NEEDS REVIEW";
-  if (u === "ALLOW") return "ALLOW";
-  return null;
-};
-const decisionVariant = (decision) => {
-  const u = String(decision || "").toUpperCase();
-  if (u === "BLOCK") return "destructive";
-  if (u === "WARN" || u === "NEEDS_REVIEW") return "secondary";
-  if (u === "ALLOW") return "default";
-  return "outline";
-};
-const decisionOneLiner = (decision) => {
-  const u = String(decision || "").toUpperCase();
-  if (u === "BLOCK") return "This extension was blocked by automated security checks.";
-  if (u === "WARN" || u === "NEEDS_REVIEW") return "This extension requires manual review before use.";
-  return null;
-};
+const VERDICT_VARIANTS = { good: "default", warn: "secondary", bad: "destructive" };
+const VERDICT_COLORS = { good: "green", warn: "yellow", bad: "red" };
 
-const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf }) => {
+const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extensionId, onExportPdf }) => {
   const [mode, setMode] = useState("simple"); // simple | advanced
   const [layerModal, setLayerModal] = useState({ open: false, layer: null });
   const [evidenceDrawer, setEvidenceDrawer] = useState({ open: false, evidenceIds: [] });
@@ -87,22 +70,19 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
   // Re-normalize data for SummaryPanel/LayerModal if needed
   // Or just use what we have from ReportViewModel
   const factorsByLayer = report?.factorsByLayer || { security: [], privacy: [], governance: [] };
-  const scores = report?.scores || {
+  const scores = normalizedScores || {
     security: { score: report?.security_layer?.score, band: report?.security_layer?.risk_level },
     privacy: { score: report?.privacy_layer?.score, band: report?.privacy_layer?.risk_level },
     governance: { score: report?.governance_layer?.score, band: report?.governance_layer?.risk_level },
     overall: { score: report?.scorecard?.score, band: report?.scorecard?.score_label },
-    reasons: report?.scorecard?.reasons || []
+    reasons: []
   };
 
-  // Authoritative verdict for the headline badge / one-liner (falls back to the
-  // legacy score label only when no decision is available).
-  const authVerdictLabel = decisionLabel(scores?.decision);
-  const headlineOneLiner = decisionOneLiner(scores?.decision) || scorecard?.one_liner || "";
+  const verdict = resolveVerdictDisplay(scores?.decision);
 
   // Extract all findings by layer from raw scan results (includes SAST, factors, gates, etc.)
   const findingsByLayer = extractFindingsByLayer(rawScanResult);
-  
+
   // Combine keyFindings with extracted findings, deduplicating by title
   const dedupeFindings = (findings) => {
     const seen = new Set();
@@ -163,8 +143,8 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
               <span>{meta?.name || "Extension Report"}</span>
               <span style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
                 <Badge variant="outline">{extensionId}</Badge>
-                <Badge variant={authVerdictLabel ? decisionVariant(scores?.decision) : badgeVariantForRisk(scorecard?.score_label)}>
-                  {authVerdictLabel || scorecard?.score_label || "UNKNOWN"}
+                <Badge variant={VERDICT_VARIANTS[verdict.tone] || "outline"}>
+                  {verdict.label}
                 </Badge>
                 <Badge variant="outline">Confidence: {scorecard?.confidence || "UNKNOWN"}</Badge>
               </span>
@@ -173,11 +153,12 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
           <CardContent>
             <div style={{ display: "flex", gap: "1rem", alignItems: "baseline", flexWrap: "wrap" }}>
               <div style={{ fontSize: "2rem", fontWeight: 700 }}>
-                {Number.isFinite(scorecard?.score) ? scorecard.score : 0}
-                <span style={{ fontSize: "1rem", opacity: 0.7 }}>/100</span>
+                {Number.isFinite(scores?.overall?.score) ? `${scores.overall.score}/100` : "Score unavailable"}
               </div>
-              <div style={{ fontSize: "1rem", opacity: 0.9 }}>{headlineOneLiner}</div>
+              <div style={{ fontSize: "1rem", opacity: 0.9 }}>{verdict.body}</div>
             </div>
+
+            <ReportDecisionDetails scores={scores} raw={rawScanResult} />
 
             <div style={{ marginTop: "1rem", display: "flex", gap: "0.5rem" }}>
               <Button
@@ -200,7 +181,7 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
 
         {/* Standardized Summary Panel */}
         <div style={{ marginTop: "1rem" }}>
-          <SummaryPanel 
+          <SummaryPanel
             scores={scores}
             factorsByLayer={factorsByLayer}
             rawScanResult={rawScanResult}
@@ -214,21 +195,21 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
 
         {/* Layer Tiles Row */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "1rem", marginTop: "1rem" }}>
-          <ReportScoreCard 
+          <ReportScoreCard
             title="Security"
             score={scores.security?.score}
             band={scores.security?.band || 'NA'}
             contributors={factorsByLayer.security?.slice(0, 2)}
             onClick={() => openLayerModal('security')}
           />
-          <ReportScoreCard 
+          <ReportScoreCard
             title="Privacy"
             score={scores.privacy?.score}
             band={scores.privacy?.band || 'NA'}
             contributors={factorsByLayer.privacy?.slice(0, 2)}
             onClick={() => openLayerModal('privacy')}
           />
-          <ReportScoreCard 
+          <ReportScoreCard
             title="Governance"
             score={scores.governance?.score}
             band={scores.governance?.band || 'NA'}
@@ -367,7 +348,7 @@ const ReportViewModelDetail = ({ report, rawScanResult, extensionId, onExportPdf
         )}
 
         {/* Evidence Drawer */}
-        <EvidenceDrawer 
+        <EvidenceDrawer
           open={evidenceDrawer.open}
           evidenceIds={evidenceDrawer.evidenceIds}
           evidenceIndex={report?.evidenceIndex || {}}
@@ -433,9 +414,9 @@ const VersionHistorySection = ({ scanHistory }) => {
   const formatDate = (timestamp) => {
     if (!timestamp) return "Unknown";
     const date = new Date(timestamp);
-    return date.toLocaleDateString(undefined, { 
-      year: 'numeric', 
-      month: 'short', 
+    return date.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
@@ -474,7 +455,7 @@ const VersionHistorySection = ({ scanHistory }) => {
         <Clock size={18} />
         Version & Risk History
       </h3>
-      
+
       <div className="version-timeline">
         {scanHistory.map((scan, index) => {
           const isLatest = index === 0;
@@ -495,14 +476,14 @@ const VersionHistorySection = ({ scanHistory }) => {
                 <div className="marker-dot" />
                 {index < scanHistory.length - 1 && <div className="marker-line" />}
               </div>
-              
+
               <div className="version-content">
                 <div className="version-header">
                   <span className="version-badge">v{scan.version || 'Unknown'}</span>
                   {isLatest && <span className="latest-badge">Current</span>}
                   <span className="version-date">{formatDate(scan.timestamp)}</span>
                 </div>
-                
+
                 <div className="version-stats">
                   <div className={`score-pill ${verdictBadge.colorClass}`}>
                     <span className="score-value">{scan.score ?? '—'}</span>
@@ -547,7 +528,7 @@ const VersionHistorySection = ({ scanHistory }) => {
 const ReportDataUnavailable = ({ extensionId, rawData, error }) => {
   const [showRawJson, setShowRawJson] = useState(false);
   const isDevMode = isDevelopmentMode();
-  
+
   const handleCopyJson = () => {
     try {
       const jsonStr = JSON.stringify(rawData, null, 2);
@@ -557,32 +538,32 @@ const ReportDataUnavailable = ({ extensionId, rawData, error }) => {
       // console.error("Failed to copy JSON:", e); // prod: no console
     }
   };
-  
+
   return (
     <div className="report-data-unavailable">
       <div className="unavailable-icon">⚠️</div>
       <h2>Report Data Unavailable</h2>
       <p>We couldn't process the scan data for this extension.</p>
-      
+
       <div className="extension-id-display">
         <span className="label">Extension ID:</span>
         <code>{extensionId || "Unknown"}</code>
       </div>
-      
+
       {error && (
         <div className="error-message">
           <span className="label">Error:</span>
           <span>{error}</span>
         </div>
       )}
-      
+
       {isDevMode && rawData && (
         <div className="dev-tools">
           <div className="dev-tools-header">
             <span className="dev-label">🛠️ Developer Tools</span>
-            <Button 
-              variant="ghost" 
-              size="sm" 
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={handleCopyJson}
               className="copy-btn"
             >
@@ -590,15 +571,15 @@ const ReportDataUnavailable = ({ extensionId, rawData, error }) => {
               Copy JSON
             </Button>
           </div>
-          
-          <button 
+
+          <button
             className="toggle-raw-json"
             onClick={() => setShowRawJson(!showRawJson)}
           >
             {showRawJson ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             {showRawJson ? "Hide" : "Show"} Raw JSON
           </button>
-          
+
           {showRawJson && (
             <pre className="raw-json-display">
               {JSON.stringify(rawData, null, 2)}
@@ -657,14 +638,21 @@ const ReportDetailPage = () => {
     try {
       setIsLoading(true);
       setNormalizationError(null);
-      
+
       // Fetch raw data
       let rawResults = await databaseService.getScanResult(extId);
       if (!rawResults) {
         rawResults = await realScanService.getRealScanResults(extId);
       }
-      
-      // Store raw data for error display
+
+      if (readScanLimitations(rawResults).scoped) {
+        setRawScanData(null);
+        setScanResults(null);
+        setUiReportViewModel(null);
+        setReportViewModel(null);
+        setError("Decision unavailable for this scan.");
+        return;
+      }
       setRawScanData(rawResults);
 
       // Prefer backend UI payload when available
@@ -673,37 +661,37 @@ const ReportDetailPage = () => {
           ? rawResults.report_view_model
           : null;
       setUiReportViewModel(backendReportVM);
-      
+
       // Format for legacy compatibility
       let results = rawResults;
       if (results && !results.files) {
         results = realScanService.formatRealResults(results);
       }
       setScanResults(results);
-      
+
       // Try to normalize using safe normalizer (won't throw)
       const viewModel = normalizeScanResultSafe(rawResults);
       setReportViewModel(viewModel);
-      
+
       if (!viewModel) {
         setNormalizationError("Failed to normalize scan result data");
       }
-      
+
       // Build version history from current scan (in future, this could come from API)
       // For now, we show current version as the only entry
       const currentHistory = [{
         version: results?.version || results?.manifest?.version || 'Unknown',
-        score: results?.overall_security_score || results?.securityScore || 0,
+        score: viewModel?.scores?.overall?.score ?? null,
         timestamp: results?.timestamp,
         risk_level: results?.overall_risk || results?.riskLevel,
         // Authoritative verdict so the timeline label is verdict-driven,
         // not a score-band "LOW" for a capped NEEDS_REVIEW.
-        decision: resolveScanVerdict(rawResults),
+        decision: viewModel?.scores?.decision ?? null,
         permissions_count: results?.permissions?.length || 0,
         findings_count: results?.total_findings || results?.totalFindings || 0
       }];
       setVersionHistory(currentHistory);
-      
+
       setError(null);
     } catch (err) {
       setError("Failed to load report data");
@@ -722,13 +710,6 @@ const ReportDetailPage = () => {
       const baseURL = import.meta.env.VITE_API_URL || "";
       window.open(`${baseURL}/api/scan/report/${reportId}`, '_blank');
     }
-  };
-
-  const getTrustLevel = (score) => {
-    if (score >= 75) return { label: "Trusted", color: "green", icon: "✓" };
-    if (score >= 50) return { label: "Moderate", color: "yellow", icon: "!" };
-    if (score >= 30) return { label: "Caution", color: "orange", icon: "⚡" };
-    return { label: "Warning", color: "red", icon: "⚠" };
   };
 
   // Parse capabilities from permissions
@@ -812,7 +793,8 @@ const ReportDetailPage = () => {
         {reportSEOHead}
         <ReportViewModelDetail
           report={uiReportViewModel}
-          rawScanResult={scanResults}
+          normalizedScores={reportViewModel?.scores}
+          rawScanResult={rawScanData}
           extensionId={reportId}
           onExportPdf={handleExportPDF}
         />
@@ -849,7 +831,7 @@ const ReportDetailPage = () => {
             <div className="report-nav">
               <Link to="/scan/history" className="back-link">← Back to Scan History</Link>
             </div>
-            <ReportDataUnavailable 
+            <ReportDataUnavailable
               extensionId={reportId}
               rawData={rawScanData}
               error={normalizationError}
@@ -866,7 +848,9 @@ const ReportDetailPage = () => {
     );
   }
 
-  const trustLevel = getTrustLevel(scanResults?.securityScore || 0);
+  const verdict = resolveVerdictDisplay(reportViewModel.scores?.decision);
+  const trustColor = VERDICT_COLORS[verdict.tone] || 'neutral';
+  const overallScore = reportViewModel.scores?.overall?.score;
   const capabilities = getCapabilities(scanResults?.permissions);
   const highRiskCaps = capabilities.filter(c => c.risk === "high");
 
@@ -910,7 +894,7 @@ const ReportDetailPage = () => {
             <div className="hero-meta">
               <code className="extension-id">{reportId}</code>
               {scanResults?.version && <span className="version-badge">v{scanResults.version}</span>}
-              <button 
+              <button
                 className="info-trigger-inline"
                 onClick={() => setShowInfoPopup(!showInfoPopup)}
                 title="View extension details"
@@ -921,36 +905,28 @@ const ReportDetailPage = () => {
           </div>
 
           {/* Trust Score Card */}
-          <div className={`trust-card trust-${trustLevel.color}`}>
-            <div className={`trust-circle trust-${trustLevel.color}`}>
-              <span className="trust-number">{scanResults?.securityScore || 0}</span>
-              <span className="trust-max">/100</span>
+          <div className={`trust-card trust-${trustColor}`}>
+            <div className={`trust-circle trust-${trustColor}`}>
+              <span className="trust-number">{overallScore ?? "—"}</span>
+              {overallScore != null && <span className="trust-max">/100</span>}
             </div>
-            
+
             <div className="trust-details">
-              <span className={`trust-badge trust-${trustLevel.color}`}>
-                {trustLevel.icon} {trustLevel.label}
+              <span className={`trust-badge trust-${trustColor}`}>
+                {verdict.label}
               </span>
-              
-              <div className={`verdict-banner verdict-${trustLevel.color}`}>
-                <span className="verdict-icon">
-                  {scanResults?.securityScore >= 80 ? "✅" : scanResults?.securityScore >= 60 ? "⚠️" : "🚨"}
-                </span>
-                <span className="verdict-text">
-                  {scanResults?.securityScore >= 80 
-                    ? "Safe to use" 
-                    : scanResults?.securityScore >= 60 
-                      ? "Review recommended"
-                      : "Proceed with caution"}
-                </span>
+
+              <div className={`verdict-banner verdict-${trustColor}`}>
+                <span className="verdict-text">{verdict.body}</span>
               </div>
+              <ReportDecisionDetails scores={reportViewModel.scores} raw={rawScanData} />
             </div>
           </div>
 
           {/* Scan Meta */}
           <div className="scan-meta">
             <span className="scan-timestamp">
-              🕐 {scanResults?.timestamp 
+              🕐 {scanResults?.timestamp
                 ? new Date(scanResults.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
                 : 'Recently'}
             </span>
@@ -1022,7 +998,7 @@ const ReportDetailPage = () => {
                 </div>
               </CardContent>
             </Card>
-            
+
             {/* Quick Risk Indicators in Summary */}
             {(highRiskCaps.length > 0 || scanResults?.totalFindings > 0) && (
               <div className="risk-alerts">
@@ -1131,7 +1107,7 @@ const ReportDetailPage = () => {
 
           {/* History Tab */}
           <TabsContent value="history" className="tab-content">
-            <VersionHistorySection 
+            <VersionHistorySection
               currentVersion={scanResults?.version || scanResults?.manifest?.version}
               currentScore={scanResults?.securityScore || scanResults?.overall_security_score || 0}
               extensionId={reportId}
@@ -1147,7 +1123,7 @@ const ReportDetailPage = () => {
                 // never the score band: an 80-capped NEEDS_REVIEW must not read
                 // "Safe to Use. No immediate action required."
                 const finalVerdict =
-                  reportViewModel?.scores?.decision || resolveScanVerdict(rawScanData);
+                  reportViewModel?.scores?.decision;
                 if (finalVerdict === 'BLOCK') {
                   return (
                     <div className="action-card danger">
@@ -1164,8 +1140,8 @@ const ReportDetailPage = () => {
                     <div className="action-card success">
                       <span className="action-icon">✅</span>
                       <div className="action-text">
-                        <h4>Safe to Use</h4>
-                        <p>All checks passed. No immediate action required.</p>
+                        <h4>Allow</h4>
+                        <p>The available evidence supports allowing this scanned build.</p>
                       </div>
                     </div>
                   );

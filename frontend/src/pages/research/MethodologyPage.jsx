@@ -5,9 +5,11 @@ import DonutScore from "../../components/report/DonutScore";
 import { getBandFromScore } from "../../constants/riskBands";
 import { Dialog, DialogContent, DialogTrigger } from "../../components/ui/dialog";
 import { Info } from "lucide-react";
+import example from "./methodologyExample.json";
 import "./MethodologyPage.scss";
 
 const CANONICAL_DOMAIN = "https://extensionshield.com";
+const weightedExample = example.security * 0.34 + example.privacy * 0.33 + example.governance * 0.33;
 
 const breadcrumbSchema = {
   "@context": "https://schema.org",
@@ -52,16 +54,17 @@ const MethodologyPage = () => {
           <div className="aggregate-card">
             <div className="aggregate-header">
               <h2>Aggregate Risk Score</h2>
-              <p>All three dimensions combined into one actionable metric</p>
+              <p>The weighted score for a synthetic extension with incomplete code analysis</p>
             </div>
             <div className="aggregate-risk-display">
               <DonutScore
-                score={83}
-                band={getBandFromScore(83)}
+                score={example.overall}
+                band="WARN"
+                scoreOnly
                 size={280}
                 label="OVERALL"
               />
-              <span className="illustrative-label">Illustrative example</span>
+              <span className="illustrative-label">Synthetic example · {example.verdict.replaceAll("_", " ")}</span>
             </div>
             <div className="aggregate-formula">
               <div className="formula-item">
@@ -80,6 +83,18 @@ const MethodologyPage = () => {
               </div>
             </div>
           </div>
+
+          <p>
+            The layer scores are {example.security} for security, {example.privacy} for privacy,
+            and {example.governance} for governance. Their weighted sum is {weightedExample.toFixed(1)}. The engine caps
+            the overall score at {example.overall} because code analysis (SAST) did not run.
+            The API returns <strong>{example.verdict.replaceAll("_", " ")}</strong> with the reason
+            &ldquo;{example.reason}&rdquo; even though scoring confidence is
+            {" "}{(example.confidence * 100).toFixed(1)}%.
+            {" "}<a href="https://github.com/ExtensionShield/ExtensionShield/blob/master/tests/workflow/test_coverage_review_propagation.py">
+              Reproduce the example with the workflow test
+            </a>.
+          </p>
 
           {/* Section Divider */}
           <div className="methodology-divider">
@@ -160,7 +175,7 @@ const MethodologyPage = () => {
                 </div>
                 <div className="pipeline-right">
                   <div className="pipeline-dial-wrapper">
-                    <DonutScore score={88} band={getBandFromScore(88)} size={240} label="SECURITY" />
+                    <DonutScore score={example.security} band={getBandFromScore(example.security)} scoreOnly size={240} label="SECURITY" />
                   </div>
                 </div>
               </div>
@@ -199,7 +214,7 @@ const MethodologyPage = () => {
                 </div>
                 <div className="pipeline-right">
                   <div className="pipeline-dial-wrapper">
-                    <DonutScore score={72} band={getBandFromScore(72)} size={240} label="PRIVACY" />
+                    <DonutScore score={example.privacy} band={getBandFromScore(example.privacy)} scoreOnly size={240} label="PRIVACY" />
                   </div>
                 </div>
               </div>
@@ -240,7 +255,7 @@ const MethodologyPage = () => {
                 </div>
                 <div className="pipeline-right">
                   <div className="pipeline-dial-wrapper">
-                    <DonutScore score={52} band={getBandFromScore(52)} size={240} label="GOVERNANCE" />
+                    <DonutScore score={example.governance} band={getBandFromScore(example.governance)} scoreOnly size={240} label="GOVERNANCE" />
                   </div>
                 </div>
               </div>
@@ -253,17 +268,18 @@ const MethodologyPage = () => {
             <h2>From layers to a decision</h2>
             <p>
               The three layer scores are combined at the weights above into an overall score from
-              0&ndash;100, where <strong>higher is safer</strong>. Hard gates can then override that
-              number, so the overall score is not always the plain weighted sum.
+              0&ndash;100. Higher scores reflect fewer scored risk signals. Coverage caps and
+              score adjustments can change the weighted result. The backend makes a separate
+              decision using the score, gates, coverage, and applicable policy.
             </p>
 
             <h3>Hard gates</h3>
             <p>
-              A gate fires on a high-confidence signal and forces the verdict regardless of the
-              computed score. Five gates ship today:
+              A blocking gate can decide the verdict independently of the numeric score.
+              Warning gates contribute reasons for review. Five gates ship today:
             </p>
             <ul>
-              <li><strong>VT_MALWARE</strong> — a VirusTotal malware detection on the package hash forces BLOCK.</li>
+              <li><strong>VT_MALWARE</strong> — five or more antivirus engines flagging the package forces BLOCK. One to four detections trigger review.</li>
               <li><strong>CRITICAL_SAST</strong> — high-confidence critical static findings force BLOCK.</li>
               <li><strong>TOS_VIOLATION</strong> — an explicit terms-of-service prohibition plus matching code patterns forces BLOCK.</li>
               <li><strong>PURPOSE_MISMATCH</strong> — a stated purpose contradicted by credential-capture patterns raises WARN or BLOCK.</li>
@@ -272,11 +288,12 @@ const MethodologyPage = () => {
 
             <h3>Thresholds</h3>
             <p>
-              Absent a gate, the overall score decides: <strong>30 or below forces BLOCK</strong>,
-              <strong> below 75 forces NEEDS_REVIEW</strong>, and anything above that is ALLOW. An
-              otherwise-ALLOW result is downgraded to NEEDS_REVIEW when analyzer coverage is thin
-              (confidence below 0.5). Organization allow/block lists, where configured, take
-              precedence over every automated signal.
+              With no higher-priority policy or blocking gate, an overall or security score
+              <strong> below 30</strong> produces BLOCK. A score from 30 through 74, a warning
+              gate, or a coverage review reason produces NEEDS_REVIEW. An otherwise allowing
+              result still requires review if coverage is insufficient or confidence falls below
+              0.5. An overall and security score of at least 75 can produce ALLOW when nothing
+              else requires review. The server applies organization policy only in its authorized context.
             </p>
 
             <h3>What the score is not</h3>

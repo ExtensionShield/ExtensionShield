@@ -1,11 +1,11 @@
 /**
  * normalizeScanResult Tests & Runtime Assertions
- * 
+ *
  * This module provides:
  * 1. Jest-compatible test suites (when Jest/Vitest is configured)
  * 2. Runtime assertions that can be called directly
  * 3. Test fixtures for manual validation
- * 
+ *
  * To run runtime assertions in browser console:
  *   window.__runNormalizerAssertions()
  */
@@ -23,11 +23,11 @@ import {
 import type { RawScanResult, ReportViewModel } from './reportTypes';
 
 // Polyfill for environments without Jest
-const describe = typeof global !== 'undefined' && (global as Record<string, unknown>).describe 
+const describe = typeof global !== 'undefined' && (global as Record<string, unknown>).describe
   ? (global as Record<string, unknown>).describe as (name: string, fn: () => void) => void
   : (name: string, fn: () => void) => { /* no-op in non-test environments */ };
 const it = typeof global !== 'undefined' && (global as Record<string, unknown>).it
-  ? (global as Record<string, unknown>).it as (name: string, fn: () => void) => void  
+  ? (global as Record<string, unknown>).it as (name: string, fn: () => void) => void
   : (name: string, fn: () => void) => { /* no-op in non-test environments */ };
 const expect = typeof global !== 'undefined' && (global as Record<string, unknown>).expect
   ? (global as Record<string, unknown>).expect as (value: unknown) => {
@@ -237,14 +237,14 @@ describe('normalizeScanResult', () => {
 
     it('should normalize a complete raw result with scoring_v2', () => {
       const result = normalizeScanResult(completeRawResult);
-      
+
       // Meta
       expect(result.meta.extensionId).toBe('beepaenfejnphdgnkmccjcfiieihhogl');
       expect(result.meta.name).toBe('Check US Visa Slots - USVisaScheduling');
       expect(result.meta.version).toBe('4.6.6');
       expect(result.meta.users).toBe(70000);
       expect(result.meta.rating).toBe(4.6);
-      
+
       // Scores
       expect(result.scores.security.score).toBe(75);
       expect(result.scores.privacy.score).toBe(70);
@@ -254,16 +254,16 @@ describe('normalizeScanResult', () => {
       expect(result.scores.decision).toBe('ALLOW');
       // Score 74 in 50-74, so band is WARN (score-based, not decision-based)
       expect(result.scores.overall.band).toBe('WARN');
-      
+
       // Factors
       expect(result.factorsByLayer.security.length).toBeGreaterThan(0);
       expect(result.factorsByLayer.privacy.length).toBeGreaterThan(0);
-      
+
       // Evidence
       expect(Object.keys(result.evidenceIndex).length).toBe(2);
       expect(result.evidenceIndex['ev_001']).toBeDefined();
       expect(result.evidenceIndex['ev_001'].filePath).toBe('js/content.js');
-      
+
       // Permissions
       expect(result.permissions.apiPermissions).toContain('storage');
       expect(result.permissions.unreasonablePermissions).toContain('scripting');
@@ -333,20 +333,20 @@ describe('normalizeScanResult', () => {
 
     it('should handle legacy raw result without scoring_v2', () => {
       const result = normalizeScanResult(legacyRawResult);
-      
+
       expect(result.meta.extensionId).toBe('legacy123');
       expect(result.scores.overall.score).toBe(65);
       expect(result.scores.security.score).toBe(65); // Falls back to overall
       expect(result.scores.privacy.score).toBeNull();
       expect(result.scores.decision).toBeNull();
-      
+
       // Should pick up legacy key_findings
       expect(result.keyFindings.length).toBeGreaterThan(0);
     });
 
     it('should handle blocked extension with hard gates', () => {
       const result = normalizeScanResult(blockedRawResult);
-      
+
       expect(result.scores.decision).toBe('BLOCK');
       expect(result.scores.overall.band).toBe('BAD');
       expect(result.keyFindings.some(f => f.title === 'Flagged by antivirus engines')).toBe(true);
@@ -419,7 +419,7 @@ describe('normalizeScanResult', () => {
           // Empty analysis
         },
       };
-      
+
       const result = normalizeScanResult(sparse);
       expect(result.meta.extensionId).toBe('sparse123');
       expect(result.evidenceIndex).toEqual({});
@@ -486,7 +486,7 @@ describe('normalizeScanResult', () => {
     it('hasScoring should detect presence of scores', () => {
       const withScore = normalizeScanResult(completeRawResult);
       const withoutScore = createEmptyReportViewModel();
-      
+
       expect(hasScoring(withScore)).toBe(true);
       expect(hasScoring(withoutScore)).toBe(false);
     });
@@ -494,7 +494,7 @@ describe('normalizeScanResult', () => {
     it('hasScoringV2 should detect v2 scoring data', () => {
       const v2Result = normalizeScanResult(completeRawResult);
       const legacyResult = normalizeScanResult(legacyRawResult);
-      
+
       expect(hasScoringV2(v2Result)).toBe(true);
       expect(hasScoringV2(legacyResult)).toBe(false);
     });
@@ -527,7 +527,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       // High severity factor should be in findings
       expect(result.keyFindings.some(f => f.title === 'High')).toBe(true);
       // Low severity factor should not be (severity < 0.4)
@@ -545,7 +545,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       const sensitiveExfilFinding = result.keyFindings.find(f => f.title === 'Requests permissions that could send data externally');
       expect(sensitiveExfilFinding).toBeDefined();
       expect(sensitiveExfilFinding?.layer).toBe('privacy');
@@ -577,7 +577,7 @@ describe('normalizeScanResult', () => {
           ],
         },
       });
-      
+
       // Security tile should be BAD (from gate) even though score is 75 (GOOD)
       expect(result.scores.security.score).toBe(75); // Numeric score unchanged
       expect(result.scores.security.band).toBe('BAD'); // Band overridden by gate
@@ -594,7 +594,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       expect(result.keyFindings.length).toBeGreaterThan(0);
       expect(result.keyFindings[0].title).toBe('Extension passes all checks');
       expect(result.keyFindings[0].severity).toBe('low');
@@ -609,7 +609,7 @@ describe('normalizeScanResult', () => {
           permissions: ['storage', 'tabs', 'webRequest', 'clipboardRead'],
         },
       });
-      
+
       expect(result.permissions.highRiskPermissions).toContain('webRequest');
       expect(result.permissions.highRiskPermissions).toContain('clipboardRead');
       expect(result.permissions.highRiskPermissions).not.toContain('storage');
@@ -625,7 +625,7 @@ describe('normalizeScanResult', () => {
           },
         },
       });
-      
+
       expect(result.permissions.unreasonablePermissions).toContain('scripting');
     });
 
@@ -636,7 +636,7 @@ describe('normalizeScanResult', () => {
           host_permissions: ['<all_urls>', 'https://specific.com/*'],
         },
       });
-      
+
       expect(result.permissions.broadHostPatterns).toContain('<all_urls>');
       expect(result.permissions.broadHostPatterns?.length).toBe(1);
     });
@@ -645,7 +645,7 @@ describe('normalizeScanResult', () => {
   describe('evidence index building', () => {
     it('should extract evidence from governance_bundle.evidence_index', () => {
       const result = normalizeScanResult(completeRawResult);
-      
+
       expect(result.evidenceIndex['ev_001']).toBeDefined();
       expect(result.evidenceIndex['ev_001'].filePath).toBe('js/content.js');
       expect(result.evidenceIndex['ev_001'].lineStart).toBe(1);
@@ -657,7 +657,7 @@ describe('normalizeScanResult', () => {
         extension_id: 'test',
         governance_bundle: {},
       });
-      
+
       expect(result.evidenceIndex).toEqual({});
     });
   });
@@ -713,6 +713,7 @@ describe('normalizeScanResult - decision authority consistency', () => {
       extension_id: 'lowcov',
       insufficient_data: true,
       governance_verdict: 'NEEDS_REVIEW',
+      final_authority: 'insufficient_data',
       scoring_v2: {
         overall_score: 65,
         overall_confidence: 0.46,
@@ -821,7 +822,7 @@ describe('normalizeScanResult - layer band issue consistency', () => {
  */
 export function runRuntimeAssertions(): void {
   console.log('[normalizeScanResult] Running runtime assertions...');
-  
+
   // 1. Minimal input should not throw
   try {
     normalizeScanResult(minimalRawResult);
@@ -829,7 +830,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Minimal input failed:', e);
   }
-  
+
   // 2. Complete input should produce valid output
   try {
     const result = normalizeScanResult(completeRawResult);
@@ -839,7 +840,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Complete input failed:', e);
   }
-  
+
   // 3. Legacy input should work
   try {
     const result = normalizeScanResult(legacyRawResult);
@@ -848,7 +849,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Legacy input failed:', e);
   }
-  
+
   // 4. Safe variant should not throw
   try {
     normalizeScanResultSafe(null as unknown as RawScanResult);
@@ -857,7 +858,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Safe variant failed:', e);
   }
-  
+
   // 5. Empty model should be valid
   try {
     const empty = createEmptyReportViewModel('test');
@@ -866,7 +867,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Empty model failed:', e);
   }
-  
+
   console.log('[normalizeScanResult] Runtime assertions complete');
 }
 

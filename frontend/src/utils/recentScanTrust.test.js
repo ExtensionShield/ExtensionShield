@@ -169,13 +169,13 @@ describe('resolveCoverage — missing SAST never shows Full coverage', () => {
     expect(c.label).not.toBe('Full coverage');
   });
 
-  it('SAST confirmed ran (files_scanned > 0) + no cap -> Full coverage', () => {
+  it('credits confirmed code analysis without claiming full coverage', () => {
     const c = resolveCoverage({
       scoring_v2: { overall_score: 92, coverage_cap_applied: false, insufficient_data: false },
       sast_results: { files_scanned: 12, sast_findings: {} },
     });
     expect(c.level).toBe('full');
-    expect(c.label).toBe('Full coverage');
+    expect(c.label).toBe('Code analysis ran');
   });
 
   it('null raw -> Partial (never over-claims coverage)', () => {

@@ -1,9 +1,9 @@
 /**
  * Scanner Result Detail - Type Definitions
- * 
+ *
  * RawScanResult: Exact shape of the API payload (only fields that exist)
  * ReportViewModel: Normalized UI model derived from RawScanResult
- * 
+ *
  * Primary source: raw.scoring_v2 (ScoringEngine output)
  * Fallback: legacy fields only if scoring_v2 is missing
  */
@@ -291,6 +291,7 @@ export interface RawGovernanceDecision {
 export interface RawGovernanceBundle {
   signal_pack?: {
     evidence?: Record<string, RawEvidenceItem>;
+    sast?: { files_scanned?: number; scan_error?: boolean };
   };
   scoring_v2?: RawScoringV2;
   security_scorecard?: Record<string, unknown>;
@@ -504,7 +505,7 @@ export interface ScoresVM {
   privacy: ScoreVM;
   governance: ScoreVM;
   overall: ScoreVM;
-  /** Final cross-system verdict (prefers governance_verdict/final_verdict). */
+  /** Final verdict selected from the API decision record. */
   decision: Decision;
   reasons: string[];
   /** True when analysis coverage was too low to clear the extension as safe. */
@@ -693,4 +694,3 @@ export interface ReportViewModel {
   consumerInsights?: ConsumerInsights;
   publisherDisclosures?: PublisherDisclosuresVM;
 }
-

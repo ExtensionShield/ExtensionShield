@@ -15,7 +15,7 @@ import './DonutScore.scss';
  * - size?: number (default: 300)
  * - label?: string (e.g. "OVERALL") – shown above value when provided
  */
-const DonutScore = ({ score = 0, band = 'NA', size = 300, label }) => {
+const DonutScore = ({ score = 0, band = 'NA', size = 300, label, scoreOnly = false }) => {
   const clampedScore = Math.max(0, Math.min(100, score ?? 0));
   // Initialize to final score so first paint has correct layout (avoids 0→score shift on /research/methodology)
   const [animatedScore, setAnimatedScore] = useState(clampedScore);
@@ -85,7 +85,7 @@ const DonutScore = ({ score = 0, band = 'NA', size = 300, label }) => {
 
   const fillLength = (animatedScore / 100) * circumference;
 
-  const ariaLabel = `Risk score ${displayScore} out of 100. ${getStatusLabel()}. Scale: 0 to 49 is high risk, 50 to 74 is review, 75 to 100 is low risk.`;
+  const ariaLabel = scoreOnly ? `Score ${displayScore} out of 100` : `Risk score ${displayScore} out of 100. ${getStatusLabel()}. Scale: 0 to 49 is high risk, 50 to 74 is review, 75 to 100 is low risk.`;
 
   const segmentLength = (min, max) => ((max - min) / 100) * circumference;
   const redLen = segmentLength(0, 49);
@@ -185,14 +185,14 @@ const DonutScore = ({ score = 0, band = 'NA', size = 300, label }) => {
       <div className="donut-center">
         {label && <div className="donut-label">{label}</div>}
         <div className="donut-value">{displayScore}</div>
-        <span className={`donut-status-pill ${getStatusClass()}`}>
+        {!scoreOnly && <span className={`donut-status-pill ${getStatusClass()}`}>
           {band === 'GOOD' && (
             <svg className="donut-status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <polyline points="20 6 9 17 4 12" />
             </svg>
           )}
           {getStatusLabel()}
-        </span>
+        </span>}
       </div>
     </motion.div>
   );

@@ -1,4 +1,4 @@
-/* ExtensionShield – popup (self-contained, no service worker needed) */
+/* ExtensionShield popup */
 (function () {
   'use strict';
 
@@ -65,7 +65,7 @@
   }
 
   if (tabExtensions) {
-    tabExtensions.addEventListener('click', function () { 
+    tabExtensions.addEventListener('click', function () {
       chrome.permissions.contains({ permissions: ["management"] }, function(hasPerm) {
         if (!hasPerm) {
           chrome.permissions.request({ permissions: ["management"] }, function(granted) {
@@ -73,7 +73,7 @@
           });
         }
       });
-      switchTab('extensions'); 
+      switchTab('extensions');
     });
   }
   if (tabScanUrl) tabScanUrl.addEventListener('click', function () { switchTab('scanurl'); });
@@ -133,15 +133,7 @@
     extHtml += '<span class="ext-name" title="' + esc(data.name) + '">' + esc(data.name) + '</span>';
     extHtml += '</div>';
 
-    var rLevel = data.riskLevel || 'unknown';
-    var rCls = riskColorClass(rLevel);
-    var rText = riskDisplayLabel(rLevel);
-    var pillHtml;
-    if (data.status === 'scanning') {
-      pillHtml = '<span class="risk-pill r-scanning"><span class="pill-spinner"></span></span>';
-    } else {
-      pillHtml = '<span class="risk-pill ' + rCls + '">' + esc(rText) + '</span>';
-    }
+    var pillHtml = renderDecisionCell(data);
 
     var evHtml = '';
     if (data.status === 'scanning') {
@@ -155,7 +147,8 @@
     tr.innerHTML = '<td>' + extHtml + '</td><td style="text-align:center">' + pillHtml + '</td><td>' + evHtml + '</td>';
     scanResultRows.appendChild(tr);
 
-    tr.addEventListener('click', function () {
+    tr.addEventListener('click', function (event) {
+      if (event.target.closest('details')) return;
       var url = this.getAttribute('data-url');
       if (url) chrome.tabs.create({ url: url });
     });
@@ -193,7 +186,6 @@
     renderScanResult({
       name: extId,
       iconUrl: null,
-      riskLevel: null,
       status: 'scanning',
       findings: null,
       url: API + '/scan/results/' + encodeURIComponent(extId)
@@ -230,7 +222,7 @@
             if (p2._st === 'timeout') {
               setScanUrlMessage('Scan is taking longer. Check again soon.', 'error');
               renderScanResult({
-                name: extId, iconUrl: null, riskLevel: null,
+                name: extId, iconUrl: null,
                 status: 'timeout', findings: null,
                 url: API + '/scan/progress/' + encodeURIComponent(extId)
               });
@@ -256,18 +248,13 @@
   }
 
   function fromScanPayload(p, extId) {
-    var score = extractScore(p);
-    var riskLevel = extractRiskLevel(p);
-    if (!riskLevel && score != null) riskLevel = riskLevelFromScore(score);
     var name = (p && (p.extension_name || (p.metadata && (p.metadata.title || p.metadata.name)) || (p.manifest && p.manifest.name))) || extId;
     var iconUrl = extractIconUrl(p);
     return {
       id: extId,
       name: name,
       iconUrl: iconUrl,
-      score: score,
-      riskLevel: riskLevel,
-      findings: extractFindings(p),
+      ...ScanDecision.read(p),
       url: extractReportUrl(p, extId),
       status: p._st || 'ok'
     };
@@ -324,115 +311,38 @@
     return url32 || url48 || urlAny;
   }
 
-  function riskLevelFromScore(score) {
-    if (score == null) return null;
-    if (score >= 75) return 'LOW';
-    if (score >= 50) return 'MEDIUM';
-    return 'HIGH';
-  }
-
-  function riskDisplayLabel(level) {
-    if (!level) return '—';
-    var u = String(level).toUpperCase();
-    if (u === 'LOW' || u === 'NONE') return 'Safe';
-    if (u === 'MED' || u === 'MEDIUM' || u === 'MODERATE') return 'Review';
-    if (u === 'HIGH' || u === 'CRITICAL') return 'Not safe';
-    return level;
-  }
-
-  function riskColorClass(level) {
-    if (!level) return 'r-unk';
-    var u = String(level).toUpperCase();
-    if (u === 'LOW' || u === 'NONE') return 'r-safe';
-    if (u === 'MED' || u === 'MEDIUM') return 'r-med';
-    if (u === 'HIGH' || u === 'CRITICAL') return 'r-high';
-    if (u === 'MODERATE') return 'r-med';
-    return 'r-unk';
-  }
-
-  var SIGNAL_THRESHOLDS = { HIGH: 49, WARN: 74 };
-
-  function signalFromScore(score) {
-    if (score == null || isNaN(score)) return { level: 'unknown', label: '—' };
-    if (score <= SIGNAL_THRESHOLDS.HIGH) return { level: 'high', label: 'Not safe' };
-    if (score <= SIGNAL_THRESHOLDS.WARN) return { level: 'warn', label: 'Review' };
-    return { level: 'ok', label: 'Safe' };
-  }
-
-  function extractScore(p) {
-    var r = p && p.risk_and_signals && p.risk_and_signals.risk;
-    if (typeof r === 'number') return Math.max(0, Math.min(100, Math.round(r)));
-    var v = p && p.scoring_v2 && p.scoring_v2.overall_score;
-    if (typeof v === 'number') return Math.max(0, Math.min(100, Math.round(v)));
-    var l = p && p.overall_security_score;
-    if (typeof l === 'number') return Math.max(0, Math.min(100, Math.round(l)));
-    return null;
-  }
-
-  function extractSignals(p) {
-    var signals = { security: null, privacy: null, gov: null };
-    var ras = p && p.risk_and_signals && p.risk_and_signals.signals;
-    if (ras) {
-      if (typeof ras.security === 'number') signals.security = ras.security;
-      if (typeof ras.privacy === 'number') signals.privacy = ras.privacy;
-      if (typeof ras.gov === 'number') signals.gov = ras.gov;
-      return signals;
+  function renderDecisionCell(data) {
+    if (data.status === 'scanning') {
+      return '<span class="risk-pill r-scanning"><span class="pill-spinner"></span></span>';
     }
-    var v2 = p && p.scoring_v2;
-    if (v2) {
-      if (typeof v2.security_score === 'number') signals.security = v2.security_score;
-      if (typeof v2.privacy_score === 'number') signals.privacy = v2.privacy_score;
-      if (typeof v2.governance_score === 'number') signals.gov = v2.governance_score;
-    }
-    return signals;
-  }
+    var verdict = data.decision?.verdict;
+    var presentation = {
+      ALLOW: ['ALLOW', 'r-safe'],
+      NEEDS_REVIEW: ['NEEDS REVIEW', 'r-med'],
+      BLOCK: ['BLOCK', 'r-high']
+    };
+    var [label, color] = presentation[verdict] || ['Decision unavailable', 'r-unk'];
+    var caveat = ScanDecision.versionCaveat(data.scannedVersion, data.version);
+    var html = '<span class="risk-pill ' + (caveat ? 'r-unk' : color) + '">' + esc(label) + '</span>';
+    if (data.status !== 'ok') return html;
+    if (caveat) html += '<div class="decision-caveat">' + esc(caveat) + '</div>';
+    if (data.score != null) html += '<div class="decision-score">Score ' + data.score + '/100</div>';
 
-  function resolveAuthoritativeRiskLevel(p) {
-    var verdict = null;
-    if (p && p.final_verdict) verdict = p.final_verdict;
-    else if (p && p.governance_verdict) verdict = p.governance_verdict;
-    else if (p && p.governance_bundle && p.governance_bundle.decision && p.governance_bundle.decision.final_verdict) {
-      verdict = p.governance_bundle.decision.final_verdict;
-    } else if (p && p.scoring_v2 && p.scoring_v2.decision) {
-      verdict = p.scoring_v2.decision;
+    var coverageLabel = { limited: 'Limited coverage', partial: 'Partial coverage', full: 'Code analysis ran' };
+    var details = [
+      ...(data.decision?.authority ? ['Decision basis: ' + data.decision.authority.replace(/_/g, ' ')] : []),
+      ...(data.decision?.reasons || []),
+      ...(data.coverage?.reasons || []),
+      ...(data.coverage?.incomplete ? ['Stored decision evidence is incomplete.'] : [])
+    ].filter(Boolean);
+    // Keep the coverage status visible even when the detailed reasons are collapsed.
+    if (data.coverage) html += '<div class="decision-caveat">' + esc(coverageLabel[data.coverage.level]) + '</div>';
+    if (details.length) {
+      html += '<details class="decision-details"><summary>Decision details</summary><ul>'
+        + [...new Set(details)].map(function (detail) { return '<li>' + esc(detail) + '</li>'; }).join('')
+        + '</ul></details>';
     }
-
-    var normalized = verdict && String(verdict).toUpperCase();
-    if (normalized === 'BLOCK') return 'HIGH';
-    if (normalized === 'NEEDS_REVIEW') return 'MEDIUM';
-    return null;
-  }
-
-  function extractRiskLevel(p) {
-    var verdictRisk = resolveAuthoritativeRiskLevel(p);
-    if (verdictRisk) return verdictRisk;
-
-    if (p && p.risk_and_signals && typeof p.risk_and_signals.risk === 'number') {
-      return riskLevelFromScore(p.risk_and_signals.risk);
-    }
-    if (p && p.scoring_v2 && p.scoring_v2.risk_level) {
-      var rl = String(p.scoring_v2.risk_level).toUpperCase();
-      if (rl === 'CRITICAL') return 'HIGH';
-      if (rl === 'NONE') return 'LOW';
-      return rl;
-    }
-    var lr = p && (p.overall_risk || p.risk_level);
-    if (lr) {
-      var u = String(lr).toUpperCase();
-      if (u === 'CRITICAL') return 'HIGH';
-      if (u === 'NONE') return 'LOW';
-      return u;
-    }
-    var score = extractScore(p);
-    return riskLevelFromScore(score);
-  }
-
-  function extractFindings(p) {
-    var t = p && p.risk_and_signals && p.risk_and_signals.total_findings;
-    if (typeof t === 'number') return t;
-    t = p && p.total_findings;
-    if (typeof t === 'number') return t;
-    return null;
+    return html;
   }
 
   function extractReportUrl(p, extId) {
@@ -461,7 +371,7 @@
       chrome.storage.local.get([k], function (r) {
         if (chrome.runtime.lastError || !r[k] || !r[k].t) return resolve(null);
         if (Date.now() - r[k].t > CACHE_TTL) return resolve(null);
-        resolve(r[k].d);
+        resolve(ScanDecision.hasDecisionProjection(r[k].d) ? r[k].d : null);
       });
     });
   }
@@ -528,23 +438,12 @@
     var iconUrl = getIconUrl(ext);
 
     function fromPayload(p) {
-      var score = extractScore(p);
-      var riskLevel = extractRiskLevel(p);
-      if (!riskLevel && score != null) riskLevel = riskLevelFromScore(score);
-      var signals = extractSignals(p);
       return {
         id: id,
         name: ext.name || id,
         version: ver,
         iconUrl: iconUrl,
-        score: score,
-        riskLevel: riskLevel,
-        signals: {
-          security: signalFromScore(signals.security),
-          privacy: signalFromScore(signals.privacy),
-          governance: signalFromScore(signals.gov)
-        },
-        findings: extractFindings(p),
+        ...ScanDecision.read(p),
         url: extractReportUrl(p, id),
         status: p._st || 'ok'
       };
@@ -628,15 +527,7 @@
       extHtml += '<span class="ext-name" title="' + esc(d.name) + '">' + esc(d.name) + '</span>';
       extHtml += '</div>';
 
-      var rLevel = d.riskLevel || 'unknown';
-      var rCls = riskColorClass(rLevel);
-      var rText = riskDisplayLabel(rLevel);
-      var pillHtml;
-      if (d.status === 'scanning') {
-        pillHtml = '<span class="risk-pill r-scanning"><span class="pill-spinner"></span></span>';
-      } else {
-        pillHtml = '<span class="risk-pill ' + rCls + '">' + esc(rText) + '</span>';
-      }
+      var pillHtml = renderDecisionCell(d);
 
       var evHtml = '';
       if (d.status === 'scanning') {
@@ -659,7 +550,8 @@
   function bindRowClicks() {
     var clickable = rows.querySelectorAll('tr.row-clickable[data-url]');
     for (var j = 0; j < clickable.length; j++) {
-      clickable[j].addEventListener('click', function () {
+      clickable[j].addEventListener('click', function (event) {
+        if (event.target.closest('details')) return;
         var url = this.getAttribute('data-url');
         if (url) chrome.tabs.create({ url: url });
       });
@@ -722,12 +614,6 @@
           version: exts[k].version || '',
           iconUrl: getIconUrl(exts[k]),
           score: null,
-          riskLevel: null,
-          signals: {
-            security: { level: 'unknown', label: '—' },
-            privacy: { level: 'unknown', label: '—' },
-            governance: { level: 'unknown', label: '—' }
-          },
           findings: null,
           url: API + '/scan/results/' + encodeURIComponent(exts[k].id),
           status: 'scanning'
@@ -770,12 +656,7 @@
           results[extIdx] = {
             id: ext.id, name: ext.name || ext.id, version: ext.version || '',
             iconUrl: getIconUrl(ext),
-            score: null, riskLevel: null,
-            signals: {
-              security: { level: 'unknown', label: '—' },
-              privacy: { level: 'unknown', label: '—' },
-              governance: { level: 'unknown', label: '—' }
-            },
+            score: null,
             findings: null,
             url: API + '/scan/results/' + encodeURIComponent(ext.id),
             status: 'error'
