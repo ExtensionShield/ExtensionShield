@@ -14,7 +14,7 @@ on:
 jobs:
   seo-test:
     name: SEO Smoke Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
