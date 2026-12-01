@@ -5,7 +5,7 @@ This directory documents **cloud-only** components. The actual code lives in the
 ## What is Cloud (Proprietary)
 
 - **Supabase service logic**: Auth (JWT verification), Supabase-backed storage adapter, multi-tenant persistence.
-- **Cloud-only API routes**: History, user karma, telemetry summary, diagnostic scans, delete scan, clear all, community review queue, enterprise/careers forms.
+- **Cloud-only API routes**: History, user karma, telemetry summary, diagnostic scans, delete scan, clear all, community review queue, the Careers form.
 - **Scripts**: cloud-only migration runner and destructive/admin operations — proprietary, **not included in the OSS distribution** (used only when Cloud is enabled).
 
 Implementation locations:

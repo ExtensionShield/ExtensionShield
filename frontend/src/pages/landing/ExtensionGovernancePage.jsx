@@ -9,7 +9,7 @@ const governanceSchema = {
   "name": "ExtensionShield",
   "applicationCategory": "SecurityApplication",
   "operatingSystem": "Web",
-  "description": "Open-source browser extension scanner with a governance scoring layer (Security, Privacy, Governance) for pre-install risk assessment. Enterprise governance workflows are planned.",
+  "description": "Open-source browser extension scanner with a governance scoring layer (Security, Privacy, Governance) for pre-install risk assessment.",
   "url": "https://extensionshield.com/extension-governance"
 };
 
@@ -20,7 +20,7 @@ const ExtensionGovernancePage = () => {
     <>
       <SEOHead
         title="Extension Governance Platform | Browser Extension Compliance"
-        description="Browser extension scanner with a governance scoring layer for pre-install risk assessment, with evidence attached to each finding. Enterprise governance workflows are planned."
+        description="Browser extension scanner with a governance scoring layer for pre-install risk assessment, with evidence attached to each finding."
         pathname="/extension-governance"
         ogType="website"
         keywords="extension governance platform, browser extension compliance, extension governance, browser extension governance, extension policy"
@@ -37,7 +37,7 @@ const ExtensionGovernancePage = () => {
           <header className="compare-header">
             <h1>Extension Governance Platform</h1>
             <p>
-              ExtensionShield helps teams assess browser extensions before they reach production browsers: each scan produces a scored report across Security, Privacy, and Governance, with evidence attached to every finding to support a security review. Enterprise governance workflows are planned.
+              ExtensionShield helps teams assess browser extensions before they reach production browsers: each scan produces a scored report across Security, Privacy, and Governance, with evidence attached to every finding to support a security review.
             </p>
           </header>
 
@@ -51,14 +51,10 @@ const ExtensionGovernancePage = () => {
             <ul>
               <li><strong>Pre-install review:</strong> scan Chrome Web Store extensions before users install them.</li>
               <li><strong>Scored report:</strong> see Security, Privacy, and Governance findings to inform your own organizational policy.</li>
-              <li><strong>Private build audit:</strong> review CRX/ZIP builds before release or internal rollout.</li>
+              <li><strong>Local build review:</strong> inspect CRX or ZIP files in your browser or scan them with the CLI.</li>
               <li><strong>Re-review by re-scanning:</strong> re-scan an extension and review its current findings.</li>
               <li><strong>Evidence per finding:</strong> each finding includes evidence you can use to support a security review.</li>
             </ul>
-
-            <p>
-              Policy workflows, allow/block enforcement, fleet inventory, continuous monitoring, and audit-export are planned. See the <Link to="/enterprise">Enterprise page</Link> for what is on the roadmap.
-            </p>
 
             <h2>Browser extension compliance</h2>
             <p>
@@ -67,15 +63,14 @@ const ExtensionGovernancePage = () => {
           </div>
 
           <div className="compare-cta">
-            <Link to="/enterprise">Enterprise capabilities — planned</Link>
+            <Link to="/scan">Review an extension</Link>
           </div>
 
           <div className="compare-links">
             <h3>Related</h3>
             <ul>
               <li><Link to="/extension-risk-score">Extension risk score</Link></li>
-              <li><Link to="/extension-risk-score">Extension risk score</Link></li>
-              <li><Link to="/scan/upload">Private CRX/ZIP audit</Link></li>
+              <li><Link to="/scan/upload">Inspect a CRX or ZIP</Link></li>
               <li><Link to="/guides/chrome-extension-allowlist-policy">Chrome extension allowlist policy</Link></li>
             </ul>
           </div>

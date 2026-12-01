@@ -25,7 +25,7 @@ def _oss_flags():
     f.history_enabled = False
     f.telemetry_enabled = False
     f.community_queue_enabled = False
-    f.enterprise_forms_enabled = False
+    f.careers_enabled = False
     f.oss_telemetry_enabled = False
     return f
 
@@ -45,7 +45,8 @@ def client():
 @pytest.fixture(autouse=True)
 def force_oss_mode():
     """Ensure tests run with OSS mode unless overridden. Clear cache so env-based tests see fresh flags.
-    Patch both mode (for require_cloud_dep) and main (for health and other handlers that call get_feature_flags)."""
+    Patch both mode (for require_cloud_dep) and main (for health and other handlers that call get_feature_flags).
+    """
     reset_feature_flags_cache()
     mock = MagicMock(return_value=_oss_flags())
     with patch("extension_shield.utils.mode.get_feature_flags", mock):
@@ -107,9 +108,11 @@ class TestOSSModeCloudEndpointsReturn501:
             ("get", "/api/diagnostic/scans", {}),
             ("get", "/api/community/review-queue", {}),
             ("post", "/api/community/review-queue/claim", {"json": {"queue_item_id": "x"}}),
-            ("post", "/api/community/review-queue/vote", {"json": {"queue_item_id": "x", "vote": "up"}}),
-            ("post", "/api/enterprise/pilot-request", {"json": {"name": "a", "email": "a@b.c"}}),
-            # careers/apply: rate-limiter conflicts with TestClient; 501 covered by other endpoints
+            (
+                "post",
+                "/api/community/review-queue/vote",
+                {"json": {"queue_item_id": "x", "vote": "up"}},
+            ),
         ],
     )
     def test_cloud_endpoint_returns_501(self, client, method, url, kwargs):

@@ -17,7 +17,7 @@
  * Environment variables:
  *   BASE_URL - Base URL to test (default: https://extensionshield.com)
  *   LOCAL_URL - Local URL for testing (default: http://localhost:5173)
- *   TEST_PAGES - Comma-separated list of paths to test (default: /, /scan, /enterprise, etc.)
+ *   TEST_PAGES - Comma-separated list of paths to test (default: /, /scan, /scan/upload, etc.)
  *   SEO_SKIP_ROBOTS_TXT - If set, skip canonical domain robots.txt check (e.g. when prod differs)
  *   SEO_HEAD_WAIT_MS - Timeout for SEO head elements (default: 50000)
  *   SEO_PAGE_TIMEOUT_MS - Page default timeout (default: 55000)
@@ -39,7 +39,7 @@ const LOCAL_URL = process.env.LOCAL_URL || DEFAULT_LOCAL_URL;
 const DEFAULT_TEST_PAGES = [
   '/',
   '/scan',
-  '/enterprise',
+  '/scan/upload',
   '/glossary',
   '/research/methodology',
   '/research/case-studies'

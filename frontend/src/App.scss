@@ -272,11 +272,11 @@ body {
   border: none;
   background: none;
   font-family: inherit;
-  
+
   svg {
     transition: transform 0.2s ease;
   }
-  
+
   &.open svg {
     transform: rotate(180deg);
   }
@@ -460,12 +460,6 @@ body {
   border: 1px solid transparent;
   position: relative;
 
-  /* Add extra padding when upgrade badge or free badge is present */
-  &:has(.upgrade-badge-top),
-  &:has(.free-badge-top) {
-    padding-right: 5rem;
-  }
-
   &:hover {
     background: var(--theme-hover-bg);
     border-color: var(--extensionshield-border);
@@ -514,50 +508,10 @@ body {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
-  
+
   span {
     display: block;
   }
-}
-
-.upgrade-badge-top {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  display: inline-flex;
-  align-items: center;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(59, 130, 246, 0.15));
-  color: #22c55e;
-  border: 1px solid rgba(34, 197, 94, 0.25);
-  border-radius: 6px;
-  z-index: 1;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  pointer-events: none;
-}
-
-.free-badge-top {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  display: inline-flex;
-  align-items: center;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  background: linear-gradient(135deg, var(--color-info-bg), rgba(139, 92, 246, 0.15));
-  color: hsl(var(--color-info));
-  border: 1px solid var(--color-info-border);
-  border-radius: 6px;
-  z-index: 1;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  pointer-events: none;
 }
 
 .megamenu-desc {
@@ -585,11 +539,11 @@ body {
   border: none;
   background: none;
   font-family: inherit;
-  
+
   svg {
     transition: transform 0.2s ease;
   }
-  
+
   &.open svg {
     transform: rotate(180deg);
   }
@@ -748,20 +702,7 @@ body {
   line-height: 1.2;
 }
 
-.nav-dropdown-badge {
-  flex-shrink: 0;
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 0.15rem 0.4rem;
-  border-radius: 999px;
-  color: var(--extensionshield-accent);
-  border: 1px solid var(--extensionshield-accent);
-  background: transparent;
-  opacity: 0.95;
-}
-
-/* "Sign in" hint on auth-gated dropdown items (e.g. Private Build Audit) */
+/* "Sign in" hint on auth-gated dropdown items (e.g. the archive inspector) */
 .nav-dropdown-hint {
   flex-shrink: 0;
   font-size: 0.625rem;
@@ -775,21 +716,7 @@ body {
   text-transform: none;
 }
 
-/* Mobile equivalents of the badge + auth hint */
-.mobile-menu-badge {
-  display: inline-block;
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 0.1rem 0.4rem;
-  margin-left: 0.45rem;
-  border-radius: 999px;
-  color: var(--extensionshield-accent);
-  border: 1px solid var(--extensionshield-accent);
-  background: transparent;
-  vertical-align: middle;
-}
-
+/* Mobile auth hint */
 .mobile-menu-hint {
   display: inline-block;
   font-size: 0.625rem;
@@ -1731,7 +1658,7 @@ body {
   .header-mobile-toggle {
     width: 32px;
     height: 32px;
-    
+
     .hamburger-bar {
       width: 18px;
     }

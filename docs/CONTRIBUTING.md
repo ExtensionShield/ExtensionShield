@@ -292,7 +292,7 @@ make secrets-check
 
 By contributing to ExtensionShield, you agree that your contributions will be licensed under the MIT License (see [LICENSE](../LICENSE)).
 
-> **Note:** ExtensionShield is open-core. The core scanner is MIT; cloud features (auth, Supabase persistence, history, telemetry admin, community queue, enterprise forms) are proprietary. Contributions to the core are always welcome. See [OPEN_CORE_BOUNDARIES.md](OPEN_CORE_BOUNDARIES.md) for details.
+> **Note:** ExtensionShield is open-core. The core scanner is MIT; cloud features (auth, Supabase persistence, history, telemetry admin, community queue, the Careers form) are proprietary. Contributions to the core are always welcome. See [OPEN_CORE_BOUNDARIES.md](OPEN_CORE_BOUNDARIES.md) for details.
 
 ---
 

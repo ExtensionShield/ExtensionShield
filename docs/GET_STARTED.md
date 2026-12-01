@@ -137,7 +137,7 @@ Replace the URL with any Chrome Web Store extension detail page.
 | User karma / reputation         | —   | ✅    |
 | Community review queue          | —   | ✅    |
 | Telemetry admin dashboard       | —   | ✅    |
-| Enterprise pilot forms          | —   | ✅    |
+| Careers application form        | —   | ✅    |
 
 See [OPEN_CORE_BOUNDARIES.md](OPEN_CORE_BOUNDARIES.md) for how the boundary is enforced.
 

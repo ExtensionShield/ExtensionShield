@@ -13,7 +13,6 @@ const ScanProgressPage = React.lazy(() => import("../pages/scanner/ScanProgressP
 const ScanResultsPageV2 = React.lazy(() => import("../pages/scanner/ScanResultsPageV2"));
 const ScanHistoryPage = React.lazy(() => import("../pages/ScanHistoryPage"));
 const NotFoundPage = React.lazy(() => import("../pages/NotFoundPage"));
-const EnterprisePage = React.lazy(() => import("../pages/EnterprisePage"));
 const SettingsPage = React.lazy(() => import("../pages/SettingsPage"));
 const PrivacyPolicyPage = React.lazy(() => import("../pages/PrivacyPolicyPage"));
 const AuthCallbackPage = React.lazy(() => import("../pages/auth/AuthCallbackPage"));
@@ -64,7 +63,7 @@ const ThemeDebugPage = React.lazy(() => import("../pages/debug/ThemeDebugPage"))
 
 /**
  * Route Configuration
- * 
+ *
  * Each route object can have:
  * - path: string (required)
  * - element: React component (required)
@@ -102,8 +101,8 @@ export const routes = [
     path: "/scan/upload",
     element: <ScanUploadPage />,
     seo: {
-      title: "Scan a CRX File — Pre-release Chrome Extension Security Audit | ExtensionShield",
-      description: "Scan a CRX or ZIP file for a pre-release Chrome extension security audit: SAST, permissions, network indicators, and policy checks — with evidence for every finding. Private by default.",
+      title: "Inspect CRX and ZIP Files | ExtensionShield",
+      description: "Open a Chrome extension CRX or ZIP archive and inspect its manifest and source files on your device.",
       canonical: "/scan/upload"
     },
     priority: 0.8,
@@ -238,7 +237,7 @@ export const routes = [
     element: <ExtensionSecurityPage />,
     seo: {
       title: "Browser Extension Security | Open-Source Extension Governance",
-      description: "Browser extension security platform for pre-install risk assessment, private CRX/ZIP audits, and enterprise extension governance.",
+      description: "Open-source browser extension security scanner for pre-install risk assessment and evidence-based governance.",
       canonical: "/extension-security"
     },
     priority: 0.9,
@@ -290,22 +289,6 @@ export const routes = [
       canonical: "/careers/apply"
     },
     priority: 0.6,
-    changefreq: "monthly"
-  },
-
-  // ============ ENTERPRISE ROUTES ============
-  // Route preserved (200 response, sitemap entry kept) while the section is hidden
-  // from nav/footer/homepage. Content is minimal — see EnterprisePage.jsx.
-  {
-    path: "/enterprise",
-    element: <EnterprisePage />,
-    seo: {
-      noindex: true, // Placeholder for unshipped functionality — see EnterprisePage.jsx:8
-      title: "Enterprise (planned) | ExtensionShield",
-      description: "ExtensionShield is currently focused on open-source extension analysis. Enterprise capabilities are planned for the future.",
-      canonical: "/enterprise"
-    },
-    priority: 0.3,
     changefreq: "monthly"
   },
 
@@ -598,9 +581,9 @@ export const routes = [
  * Excludes dynamic routes, redirects, and non-SEO routes
  */
 export const getSitemapRoutes = () => {
-  return routes.filter(route => 
-    route.seo && 
-    !route.path.includes(":") && 
+  return routes.filter(route =>
+    route.seo &&
+    !route.path.includes(":") &&
     !route.path.includes("*")
   );
 };

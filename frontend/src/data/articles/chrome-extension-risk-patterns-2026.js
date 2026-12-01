@@ -501,7 +501,7 @@ export default {
             },
             {
               "title": "Re-scan on update",
-              "text": "Permission sets change between versions. /scan takes a Chrome Web Store URL for a pre-install check; /scan/upload takes a private CRX or ZIP build for a pre-release audit."
+              "text": "Permission sets change between versions. /scan takes a Chrome Web Store URL for a pre-install check; the CLI scans a local CRX or ZIP."
             }
           ]
         }

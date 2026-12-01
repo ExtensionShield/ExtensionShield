@@ -34,7 +34,7 @@ export async function trackPageView(pathname) {
 }
 
 /**
- * Log a custom event (e.g. enterprise_custom_extension_cta_click).
+ * Log a custom event (e.g. a scanner UI interaction).
  * No PII; fails silently.
  */
 export async function trackEvent(eventName) {
@@ -50,5 +50,3 @@ export async function trackEvent(eventName) {
     // Fail silently
   }
 }
-
-

@@ -411,7 +411,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "ExtensionShield's /scan/upload accepts a private CRX or ZIP build and runs a pre-release audit without publishing anything to the store; /scan takes a Chrome Web Store URL when you want to look at something already listed. Scores are computed across three layers — Security, Privacy and Governance — weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
+          "text": "The ExtensionShield CLI scans local CRX or ZIP builds before publication; /scan takes a Chrome Web Store URL when you want to look at something already listed. Scores are computed across three layers — Security, Privacy and Governance — weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
         },
         {
           "type": "p",
@@ -541,7 +541,7 @@ export default {
   ],
   "internalLinks": [
     {
-      "label": "Private CRX/ZIP audit",
+      "label": "Inspect a CRX or ZIP",
       "to": "/scan/upload"
     },
     {

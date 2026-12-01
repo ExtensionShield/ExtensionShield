@@ -133,26 +133,6 @@ class RealScanService {
     throw buildFetchError(response, body, "Failed to trigger scan");
   }
 
-  // Upload and scan a CRX/ZIP file
-  async uploadAndScan(file) {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const { response, body } = await fetchJson(`${this.baseURL}/api/scan/upload`, {
-      method: "POST",
-      headers: {
-        ...this.getRequestHeaders(),
-      },
-      body: formData,
-    });
-
-    if (response.ok) {
-      return body;
-    }
-
-    throw buildFetchError(response, body, "Failed to upload file");
-  }
-
   // Get real scan results from CLI analysis.
   // Single API: GET /api/scan/results/{extensionId} (URL from constants).
   // Returns payload as-is from backend (no legacy transformation).
@@ -350,7 +330,7 @@ class RealScanService {
 
         // Entropy/Obfuscation analysis
         entropyAnalysis: cliResults.entropy_analysis || null,
-        
+
         // V2 Scoring - preserve raw fields for normalizer
         security_score: cliResults.security_score,
         privacy_score: cliResults.privacy_score,
@@ -366,12 +346,12 @@ class RealScanService {
         governance_bundle: cliResults.governance_bundle,
         // Authoritative final verdict (single Decision Authority)
         governance_verdict: cliResults.governance_verdict,
-        
+
         // Preserve raw manifest and metadata for permissions
         manifest: cliResults.manifest,
         metadata: cliResults.metadata,
         permissions_analysis: cliResults.permissions_analysis,
-        
+
         // Timestamp
         timestamp: cliResults.timestamp,
       };
@@ -629,7 +609,7 @@ class RealScanService {
           citations: bundle.report?.citations || {},
         };
       }
-      
+
       // Fallback to old structure (backwards compatibility)
       return {
         scan_id: reportData.scan_id || reportData.extension_id,

@@ -1107,22 +1107,7 @@ def _refresh_scan_payload_with_store_metadata(
 
 
 # -----------------------------------------------------------------------------
-# Enterprise pilot request (placeholder, in-memory)
-# -----------------------------------------------------------------------------
-class EnterprisePilotRequest(BaseModel):
-    name: str
-    email: str
-    company: Optional[str] = None
-    notes: Optional[str] = None
-    interests: Optional[List[str]] = None
-    custom_extension_notes: Optional[str] = None
-
-
-enterprise_pilot_requests: list[Dict[str, Any]] = []
-
-
-# -----------------------------------------------------------------------------
-# Careers apply (in-memory + email via Resend)
+# Careers apply (optional email via Resend)
 # -----------------------------------------------------------------------------
 class CareersApplyRequest(BaseModel):
     """Request model for careers application form."""
@@ -1134,9 +1119,6 @@ class CareersApplyRequest(BaseModel):
     github_url: Optional[str] = Field(None, max_length=500)
     resume_link: Optional[str] = Field(None, max_length=1000)
     note: Optional[str] = Field(None, max_length=2000)
-
-
-careers_apply_submissions: list[Dict[str, Any]] = []
 
 
 def _send_careers_apply_email(item: Dict[str, Any]) -> None:
@@ -2561,96 +2543,21 @@ async def get_deep_scan_limit(http_request: Request):
     return _deep_scan_limit_status(rate_limit_key)
 
 
-def _send_enterprise_pilot_emails(item: Dict[str, Any]) -> None:
-    """Send confirmation email to the user (and optional notify team) via Resend. No-op if RESEND_API_KEY unset."""
-    api_key = os.getenv("RESEND_API_KEY", "").strip()
-    if not api_key or api_key.startswith("re_xxxx"):
-        return
-    from_email = os.getenv(
-        "ENTERPRISE_FROM_EMAIL", "ExtensionShield <onboarding@resend.dev>"
-    ).strip()
-    try:
-        import resend
-
-        resend.api_key = api_key
-        to_email = item.get("email")
-        name = item.get("name", "")
-        company = item.get("company", "")
-        notes = item.get("notes") or ""
-        subject = "We received your Enterprise Pilot request"
-        html = f"""
-        <p>Hi{(' ' + name) if name else ''},</p>
-        <p>Thanks for your interest in ExtensionShield Enterprise. We've received your pilot request for <strong>{company or 'your organization'}</strong>.</p>
-        <p>We'll review it and reach out to you soon.</p>
-        <p>— The ExtensionShield team</p>
-        """
-        if notes:
-            html += f"<p><em>Your note: {notes}</em></p>"
-        resend.Emails.send(
-            {
-                "from": from_email,
-                "to": [to_email],
-                "subject": subject,
-                "html": html,
-            }
-        )
-        notify_email = os.getenv("ENTERPRISE_NOTIFY_EMAIL", "").strip()
-        if notify_email and notify_email != to_email:
-            interests = item.get("interests") or []
-            custom_notes = (item.get("custom_extension_notes") or "").strip() or None
-            interests_str = ", ".join(interests) if interests else "—"
-            notify_html = f"<p>New pilot request from {name} &lt;{to_email}&gt;, company: {company or '—'}.</p><p>Interests: {interests_str}</p><p>Notes: {notes or '—'}</p>"
-            if custom_notes:
-                notify_html += f"<p><strong>Custom extension notes:</strong> {custom_notes}</p>"
-            resend.Emails.send(
-                {
-                    "from": from_email,
-                    "to": [notify_email],
-                    "subject": f"New Enterprise Pilot: {company or '—'} ({name})",
-                    "html": notify_html,
-                }
-            )
-    except Exception as e:
-        logger.warning("Enterprise pilot email send failed: %s", e)
-        # Do not fail the request; submission is already stored
-
-
-@app.post("/api/enterprise/pilot-request", dependencies=[require_cloud_dep("enterprise_forms")])
-async def create_enterprise_pilot_request(request: EnterprisePilotRequest, http_request: Request):
-    """Capture an Enterprise pilot request; optionally send confirmation email via Resend."""
-    user_id = _get_user_id(http_request)
-    now = datetime.now(timezone.utc).isoformat()
-    item = {
-        "received_at": now,
-        "user_id": user_id,
-        "name": request.name.strip(),
-        "email": request.email.strip(),
-        "company": (request.company or "").strip() or None,
-        "notes": (request.notes or "").strip() or None,
-        "interests": request.interests or [],
-        "custom_extension_notes": (request.custom_extension_notes or "").strip() or None,
-    }
-    enterprise_pilot_requests.append(item)
-    _send_enterprise_pilot_emails(item)
-    return {"ok": True, "received_at": now}
-
-
-@app.post("/api/careers/apply", dependencies=[require_cloud_dep("enterprise_forms")])
+@app.post("/api/careers/apply", dependencies=[require_cloud_dep("careers")])
 @_rate_limit("5/minute")
-async def create_careers_apply(request: CareersApplyRequest, http_request: Request):
+async def create_careers_apply(application: CareersApplyRequest, request: Request):
     """Accept careers application; send to team email via Resend (and optional confirmation to applicant)."""
     now = datetime.now(timezone.utc).isoformat()
     item = {
         "received_at": now,
-        "full_name": request.full_name.strip(),
-        "email": request.email.strip(),
-        "role_id": (request.role_id or "").strip() or None,
-        "linkedin_url": (request.linkedin_url or "").strip() or None,
-        "github_url": (request.github_url or "").strip() or None,
-        "resume_link": (request.resume_link or "").strip() or None,
-        "note": (request.note or "").strip() or None,
+        "full_name": application.full_name.strip(),
+        "email": application.email.strip(),
+        "role_id": (application.role_id or "").strip() or None,
+        "linkedin_url": (application.linkedin_url or "").strip() or None,
+        "github_url": (application.github_url or "").strip() or None,
+        "resume_link": (application.resume_link or "").strip() or None,
+        "note": (application.note or "").strip() or None,
     }
-    careers_apply_submissions.append(item)
     _send_careers_apply_email(item)
     return {"ok": True, "received_at": now}
 
@@ -3808,7 +3715,7 @@ async def track_pageview(event: PageViewEvent):
 @app.post("/api/telemetry/event")
 async def track_custom_event(event: CustomTelemetryEvent):
     """
-    Log a custom frontend event (e.g. enterprise_custom_extension_cta_click).
+    Log a custom frontend event (e.g. scanner UI interactions).
     In OSS: enabled only when OSS_TELEMETRY_ENABLED=true; local only (no outbound).
     No PII; fails silently if backend has no storage for events.
     When telemetry is not enabled, returns 200 with no-op so the UI does not break (fail open).
