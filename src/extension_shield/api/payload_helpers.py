@@ -3,16 +3,29 @@ Helper utilities that keep FastAPI endpoints lean by handling legacy payload upg
 report view model construction, and logging the shape of scan results.
 """
 
-import re
+import json
 import logging
+import math
+import re
 from typing import Any, Dict, Optional
 
 from extension_shield.core.report_view_model import (
     build_consumer_insights,
     build_report_view_model,
+    reconcile_cached_report_decision,
 )
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.governance.decision_refresh import (
+    replay_final_decision,
+    valid_confidence,
+    valid_score,
+)
+from extension_shield.utils.verdict_risk import (
+    coherent_risk_level,
+    is_organization_authority,
+    resolve_authoritative_decision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +35,7 @@ def build_publisher_disclosures(
     governance_bundle: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Build publisher_disclosures from CWS metadata for the extension card."""
-    meta = metadata or {}
+    meta = metadata if isinstance(metadata, dict) else {}
     store_listing = {}
     if governance_bundle and isinstance(governance_bundle.get("store_listing"), dict):
         store_listing = governance_bundle["store_listing"]
@@ -79,20 +92,35 @@ def build_publisher_disclosures(
 
 
 def governance_verdict_from_payload(payload: Optional[Dict[str, Any]]) -> Optional[str]:
-    """Extract the authoritative governance verdict from a scan payload (D1).
+    """Read the governance result using the shared decision-source precedence."""
+    decision = resolve_authoritative_decision(payload, include_scoring=False)
+    return decision.verdict if decision else None
 
-    Prefers governance_bundle['decision']['final_verdict'] (the Decision
-    Authority result that includes org-policy and baseline-governance rungs),
-    falling back to a top-level governance_verdict. Returns None when absent.
-    """
-    if not isinstance(payload, dict):
-        return None
-    bundle = payload.get("governance_bundle")
-    if isinstance(bundle, dict):
-        decision = bundle.get("decision")
-        if isinstance(decision, dict) and decision.get("final_verdict"):
-            return decision.get("final_verdict")
-    return payload.get("governance_verdict")
+
+def sync_governance_decision_fields(payload: Dict[str, Any]) -> None:
+    """Project the selected governance decision to the served compatibility fields."""
+    decision = resolve_authoritative_decision(payload, include_scoring=False)
+    if decision is None:
+        return
+
+    payload.update(
+        final_verdict=decision.verdict,
+        governance_verdict=decision.verdict,
+        final_authority=decision.authority,
+        decision_authority=decision.authority,
+        final_reasons=list(decision.reasons),
+    )
+    summary = payload.get("summary")
+    if isinstance(summary, dict):
+        for key in (
+            "final_verdict",
+            "governance_verdict",
+            "final_authority",
+            "decision_authority",
+            "final_reasons",
+        ):
+            if key in summary:
+                summary[key] = payload[key]
 
 
 def build_report_view_model_safe(
@@ -102,9 +130,10 @@ def build_report_view_model_safe(
     extension_id: str,
     scan_id: str,
     skip_llm: bool = False,
-    governance_verdict: Optional[str] = None,
+    decision_payload: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Safely build the report view model, returning an empty dict on failure."""
+    decision = resolve_authoritative_decision(decision_payload, include_scoring=False)
     try:
         return build_report_view_model(
             manifest=manifest,
@@ -113,65 +142,294 @@ def build_report_view_model_safe(
             extension_id=extension_id,
             scan_id=scan_id,
             skip_llm=skip_llm,
-            governance_verdict=governance_verdict,
+            governance_verdict=decision.verdict if decision else None,
+            governance_authority=decision.authority if decision else None,
         )
     except Exception as exc:
         logger.warning("Failed to build report_view_model, using empty dict: %s", exc)
         return {}
 
 
-def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
-    """Refresh a stale governance final_verdict in-place from the persisted bundle.
+def _summary_dict(payload: Dict[str, Any]) -> Dict[str, Any]:
+    summary = payload.get("summary")
+    if isinstance(summary, str):
+        try:
+            summary = json.loads(summary)
+        except ValueError:
+            return {}
+    return summary if isinstance(summary, dict) else {}
 
-    The governance decision (governance_bundle.decision) is stamped with a
-    decision_version. When that stamp is missing or differs from the current
-    DECISION_VERSION, the stored verdict predates a decision-logic change and is
-    recomputed deterministically from the bundle's own inputs (no re-download).
-    Mirrors the scoring_version self-heal for scoring_v2. Returns True if the
-    stored final_verdict changed.
+
+def contains_scoped_decision(payload: Dict[str, Any]) -> bool:
+    """Identify historical policy-bearing blobs before inspecting or serving copy."""
+    pending = [payload, _summary_dict(payload)]
+    seen = set()
+    while pending:
+        value = pending.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in ("authority", "final_authority", "decision_authority"):
+                    if is_organization_authority(child):
+                        return True
+                if key in ("organization_decision", "org_policy") and child:
+                    return True
+                if isinstance(child, (dict, list)):
+                    pending.append(child)
+        elif isinstance(value, list):
+            pending.extend(item for item in value if isinstance(item, (dict, list)))
+    return False
+
+
+def replay_scan_decision(
+    payload: dict,
+    *,
+    scoped: bool = False,
+    preserve_incomplete: bool = False,
+    scan_id: str = "recompute",
+) -> tuple[dict, dict]:
+    """Read persisted copies once for both ordinary and scope-redacted views."""
+    summary = _summary_dict(payload)
+    sources = (payload, summary)
+    copies = [source.get("governance_bundle") for source in sources]
+    bundles = [bundle for bundle in copies if isinstance(bundle, dict)]
+    if len(bundles) == 2 and bundles[0] == bundles[1]:
+        bundles.pop()
+    flat = [
+        source["scoring_v2"] for source in sources if isinstance(source.get("scoring_v2"), dict)
+    ]
+    coverage_fallbacks = tuple(
+        scoring
+        for scoring in flat
+        if not scoped or not contains_scoped_decision({"scoring_v2": scoring})
+    )
+    evidence = []
+    for bundle in bundles:
+        if not scoped:
+            evidence.append(bundle)
+            continue
+        safe = dict(bundle)
+        for field in ("facts", "context", "signals", "store_listing", "scoring_v2"):
+            if contains_scoped_decision({field: safe.get(field)}):
+                removed = safe.pop(field)
+                if field == "scoring_v2" and isinstance(removed, dict):
+                    flat.append(removed)
+        evidence.append(safe)
+
+    malformed_copy = any(copy is not None and not isinstance(copy, dict) for copy in copies)
+    qualified = malformed_copy or (
+        preserve_incomplete and any(has_incomplete_decision_replay(source) for source in sources)
+    )
+    legacy_block_authorities = frozenset(
+        legacy.authority
+        for source in sources
+        if (
+            legacy := resolve_authoritative_decision(
+                {**source, "summary": None}, include_scoring=not scoped
+            )
+        )
+        and legacy.verdict == "BLOCK"
+        and (
+            not scoped
+            or legacy.authority in ("baseline_governance", "hard_gate", "score_threshold")
+        )
+    )
+    decision = replay_final_decision(
+        tuple(evidence),
+        legacy_scoring=tuple(flat),
+        coverage_fallbacks=coverage_fallbacks,
+        qualified=qualified,
+        legacy_block_authorities=legacy_block_authorities,
+        scan_id=scan_id,
+    )
+    # The display retains the original scoring source. The replay above combines
+    # evidence without synthesizing or publishing replacement numeric scores.
+    bundle = dict(bundles[0]) if bundles else {}
+    if scoped and not isinstance(bundle.get("scoring_v2"), dict) and flat:
+        bundle["scoring_v2"] = flat[0]
+    return decision, bundle
+
+
+def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Build a public baseline view without copying policy prose."""
+    if not contains_scoped_decision(payload):
+        return None
+    decision, bundle = replay_scan_decision(payload, scoped=True, preserve_incomplete=True)
+    message = {
+        "BLOCK": "The baseline security decision blocks this extension.",
+        "NEEDS_REVIEW": "The baseline security decision requires manual review.",
+        "ALLOW": "The persisted baseline security checks passed.",
+    }[decision["final_verdict"]]
+    decision["final_reasons"] = [message]
+    if "replay_status" in decision:
+        decision["final_reasons"].append("Stored baseline evidence was incomplete or inconsistent.")
+
+    raw_scoring = bundle.get("scoring_v2")
+    if not isinstance(raw_scoring, dict):
+        raw_scoring = {}
+    scoring = {
+        field: raw_scoring[field]
+        for field in ("overall_score", "security_score", "privacy_score", "governance_score")
+        if valid_score(raw_scoring.get(field))
+    }
+    if valid_confidence(raw_scoring.get("overall_confidence")):
+        scoring["overall_confidence"] = raw_scoring["overall_confidence"]
+    view = {
+        key: payload[key]
+        for key in (
+            "extension_id",
+            "extension_name",
+            "slug",
+            "url",
+            "timestamp",
+            "status",
+            "visibility",
+            "source",
+        )
+        if isinstance(payload.get(key), str)
+    }
+    score = scoring.get("overall_score")
+    report = {"scorecard": {"score": score, "score_label": "MEDIUM RISK"}, "consumer_insights": {}}
+    reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
+    view.update(
+        governance_bundle={"decision": decision, "scoring_v2": scoring},
+        scoring_v2=scoring,
+        overall_security_score=score,
+        overall_risk=coherent_risk_level(decision["final_verdict"], "unknown"),
+        risk_and_signals={
+            "risk": score,
+            "signals": {
+                key: scoring[field]
+                for key, field in (
+                    ("security", "security_score"),
+                    ("privacy", "privacy_score"),
+                    ("gov", "governance_score"),
+                )
+                if field in scoring
+            },
+            "total_findings": 0,
+        },
+        report_view_model=report,
+        summary={"summary": message},
+    )
+    sync_governance_decision_fields(view)
+    return view
+
+
+def finite_json_numbers(value: Any) -> Any:
+    """Normalize non-finite numbers in an incomplete persisted response."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: finite_json_numbers(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [finite_json_numbers(child) for child in value]
+    return value
+
+
+def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
+    """Validate and project a baseline verdict on a response payload.
+
+    A version stamp does not vouch for the shape or scope of persisted inputs.
+    Cached replay is deterministic and uses no new scans.
     """
     if not isinstance(payload, dict):
         return False
-    gb = payload.get("governance_bundle")
-    if not isinstance(gb, dict):
-        return False
-    decision = gb.get("decision")
-    if not isinstance(decision, dict):
-        return False
+    scoped_view = project_scoped_scan_result(payload)
+    if scoped_view is not None:
+        changed = payload.get("final_verdict") != scoped_view["final_verdict"]
+        payload.clear()
+        payload.update(scoped_view)
+        return changed
 
-    from extension_shield.governance.decision_refresh import (
-        DECISION_VERSION,
-        recompute_final_decision,
+    summary = _summary_dict(payload)
+    previous = resolve_authoritative_decision(
+        {**payload, "summary": summary}, include_scoring=False
     )
-
-    if decision.get("decision_version") == DECISION_VERSION:
-        return False  # already current — no recompute
-
-    # Conservative insufficient-data input: the scoring engine's own flag if
-    # available, OR the previously-stored decision flag (so a prior review
-    # downgrade is never silently lost).
-    top_sv2 = payload.get("scoring_v2") or {}
-    insufficient = bool(top_sv2.get("insufficient_data", False)) or bool(
-        decision.get("insufficient_data", False)
+    has_evidence = any(
+        source.get("governance_bundle") is not None or isinstance(source.get("scoring_v2"), dict)
+        for source in (payload, summary)
     )
-
-    refreshed = recompute_final_decision(gb, insufficient_data=insufficient)
-    if not refreshed:
-        return False
-
-    prev = decision.get("final_verdict")
-    decision.update(refreshed)
-    changed = refreshed["final_verdict"] != prev
-    if changed:
-        logger.info(
-            "[UPGRADE] refreshed stale governance final_verdict %s -> %s "
-            "(decision_version -> %s) for extension_id=%s",
-            prev,
-            refreshed["final_verdict"],
-            refreshed["decision_version"],
-            payload.get("extension_id"),
+    changed = authority_changed = incomplete = False
+    if has_evidence or resolve_authoritative_decision({**payload, "summary": summary}):
+        final, bundle = replay_scan_decision(payload, preserve_incomplete=True)
+        stored = bundle.get("decision")
+        decision = dict(stored) if isinstance(stored, dict) else {}
+        decision.pop("decision_version", None)
+        decision.pop("replay_status", None)
+        decision.update(final)
+        bundle["decision"] = decision
+        payload["governance_bundle"] = bundle
+        if summary:
+            # Keep each record's evidence for subsequent replays while exposing
+            # the same authoritative verdict in both public views.
+            summary_bundle = summary.get("governance_bundle")
+            summary_bundle = (
+                {**summary_bundle, "decision": decision}
+                if isinstance(summary_bundle, dict)
+                else bundle
+            )
+            payload["summary"] = {**summary, "governance_bundle": summary_bundle}
+        changed = previous is None or previous.verdict != final["final_verdict"]
+        authority_changed = previous is None or previous.authority != final["final_authority"]
+        incomplete = "replay_status" in final
+    clean = finite_json_numbers(payload)
+    payload.clear()
+    payload.update(clean)
+    final = resolve_authoritative_decision(payload, include_scoring=False)
+    report = payload.get("report_view_model")
+    stale_copy = final is not None and (
+        changed
+        or authority_changed
+        or incomplete
+        or any(
+            isinstance(payload.get(key), str) and payload[key].strip().upper() != final.verdict
+            for key in ("final_verdict", "governance_verdict")
         )
+        or (final.authority and payload.get("decision_authority") not in (None, final.authority))
+    )
+    if stale_copy and isinstance(report, dict):
+        report.pop("consumer_insights", None)
+        report.pop("consumerInsights", None)
+        raw = report.get("raw")
+        if isinstance(raw, dict):
+            raw.pop("executive_summary", None)
+        try:
+            reconcile_cached_report_decision(report, final.verdict, final.authority)
+        except (AttributeError, TypeError, ValueError):
+            payload.pop("report_view_model", None)
+            logger.warning(
+                "[UPGRADE] could not reconcile legacy report copy with the governance decision"
+            )
+    if stale_copy:
+        safe_summary = dict(_summary_dict(payload))
+        for key in (
+            "one_liner",
+            "recommendations",
+            "report_view_model",
+            "consumer_insights",
+            "consumer_summary",
+            "unified_summary",
+            "consumerInsights",
+        ):
+            safe_summary.pop(key, None)
+        safe_summary["summary"] = {
+            "ALLOW": "Persisted baseline security checks passed.",
+            "BLOCK": "The baseline security decision blocks this extension.",
+            "NEEDS_REVIEW": "The baseline security decision requires manual review.",
+        }[final.verdict]
+        payload["summary"] = safe_summary
+
+    sync_governance_decision_fields(payload)
     return changed
+
+
+def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
+    bundle = payload.get("governance_bundle")
+    decision = bundle.get("decision") if isinstance(bundle, dict) else None
+    return isinstance(decision, dict) and decision.get("replay_status") == "incomplete"
 
 
 def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str) -> Dict[str, Any]:
@@ -188,8 +446,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
     # when scoring_v2 is already current (the two are versioned independently).
     refresh_governance_decision(payload)
     has_scoring_v2_before = bool(
-        payload.get("scoring_v2")
-        or (payload.get("governance_bundle") or {}).get("scoring_v2")
+        payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
     )
     has_report_view_model_before = bool(payload.get("report_view_model"))
     report_view_model_before = payload.get("report_view_model")
@@ -245,7 +502,11 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             or {}
         )
         existing_version = (existing_scoring or {}).get("scoring_version")
-        if isinstance(existing_version, str) and existing_version and existing_version != ScoringEngine.VERSION:
+        if (
+            isinstance(existing_version, str)
+            and existing_version
+            and existing_version != ScoringEngine.VERSION
+        ):
             force_recompute = True
     except Exception:
         force_recompute = False
@@ -254,11 +515,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
     # have scoring_v2 and report_view_model. consumer_insights can be added by
     # ensure_consumer_insights() which is lightweight. Requiring consumer_insights here
     # caused 10-20s delays for scans that had scoring_v2/report_view_model but lacked it.
-    if (
-        has_scoring_v2_before
-        and has_report_view_model_before
-        and not force_recompute
-    ):
+    if has_scoring_v2_before and has_report_view_model_before and not force_recompute:
         payload["publisher_disclosures"] = build_publisher_disclosures(
             payload.get("metadata"), payload.get("governance_bundle")
         )
@@ -271,6 +528,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
         return payload
 
     import time as _time
+
     _upgrade_start = _time.monotonic()
     _UPGRADE_BUDGET_SECONDS = 5  # max wall-clock time for on-the-fly upgrade
 
@@ -359,24 +617,29 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             if _elapsed > _UPGRADE_BUDGET_SECONDS:
                 logger.warning(
                     "[UPGRADE] Skipping report_view_model build — budget exhausted (%.1fs > %ds) for extension_id=%s",
-                    _elapsed, _UPGRADE_BUDGET_SECONDS, extension_id,
+                    _elapsed,
+                    _UPGRADE_BUDGET_SECONDS,
+                    extension_id,
                 )
             else:
-                report_view_model = build_report_view_model(
+                report_view_model = build_report_view_model_safe(
                     manifest=manifest,
                     analysis_results=analysis_results,
                     metadata=metadata,
                     extension_id=extension_id,
                     scan_id=extension_id,
                     skip_llm=True,
-                    governance_verdict=governance_verdict_from_payload(payload),
+                    decision_payload=payload,
                 )
-                payload["report_view_model"] = report_view_model
-                logger.info(
-                    "[UPGRADE] Built report_view_model for extension_id=%s (force=%s, skip_llm=True, %.1fs)",
-                    extension_id, force_recompute, _time.monotonic() - _upgrade_start,
-                )
-                upgraded = True
+                if report_view_model:
+                    payload["report_view_model"] = report_view_model
+                    logger.info(
+                        "[UPGRADE] Built report_view_model for extension_id=%s (force=%s, skip_llm=True, %.1fs)",
+                        extension_id,
+                        force_recompute,
+                        _time.monotonic() - _upgrade_start,
+                    )
+                    upgraded = True
 
         ensure_consumer_insights(payload)
 
@@ -417,8 +680,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
             payload.get("metadata"), payload.get("governance_bundle")
         )
         final_has_scoring_v2 = bool(
-            payload.get("scoring_v2")
-            or (payload.get("governance_bundle") or {}).get("scoring_v2")
+            payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
         )
         final_has_report_view_model = bool(payload.get("report_view_model"))
         final_report_view_model = payload.get("report_view_model")
@@ -454,6 +716,14 @@ def ensure_consumer_insights(payload: Dict[str, Any]) -> Dict[str, Any]:
         governance_bundle = payload.get("governance_bundle", {})
         if isinstance(governance_bundle, dict):
             scoring_v2 = governance_bundle.get("scoring_v2")
+
+    decision = resolve_authoritative_decision(payload, include_scoring=False)
+    if decision:
+        scoring_v2 = {
+            **(scoring_v2 if isinstance(scoring_v2, dict) else {}),
+            "decision": decision.verdict,
+            "decision_authority": decision.authority,
+        }
 
     capability_flags = None
     if isinstance(rvm.get("evidence"), dict):
@@ -564,13 +834,23 @@ def ensure_name_in_payload(payload: Dict[str, Any]) -> None:
         manifest.get("name") if isinstance(manifest, dict) else None,
     ]
     resolved = next(
-        (n for n in candidates if n and isinstance(n, str) and n.strip()
-         and n.strip() != "Unknown" and not _is_i18n_placeholder(n) and not _is_extension_id(n)),
+        (
+            n
+            for n in candidates
+            if n
+            and isinstance(n, str)
+            and n.strip()
+            and n.strip() != "Unknown"
+            and not _is_i18n_placeholder(n)
+            and not _is_extension_id(n)
+        ),
         None,
     )
     if resolved:
         resolved = resolved.strip()
-        if not payload.get("extension_name") or payload["extension_name"] == payload.get("extension_id"):
+        if not payload.get("extension_name") or payload["extension_name"] == payload.get(
+            "extension_id"
+        ):
             payload["extension_name"] = resolved
         rvm = payload.get("report_view_model")
         if isinstance(rvm, dict):
@@ -594,12 +874,15 @@ def log_scan_results_return_shape(path: str, payload: Dict[str, Any]) -> None:
     report_view_model = payload.get("report_view_model")
     has_report_view_model = "report_view_model" in payload
     has_consumer_insights = bool(
-        isinstance(report_view_model, dict) and report_view_model.get("consumer_insights") is not None
+        isinstance(report_view_model, dict)
+        and report_view_model.get("consumer_insights") is not None
     )
     has_scoring_v2 = "scoring_v2" in payload
 
     rvm_type = type(report_view_model).__name__ if report_view_model is not None else None
-    rvm_keys = sorted(list(report_view_model.keys())) if isinstance(report_view_model, dict) else None
+    rvm_keys = (
+        sorted(list(report_view_model.keys())) if isinstance(report_view_model, dict) else None
+    )
 
     logger.info(
         "[DEBUG get_scan_results return_shape] path=%s keys=%s has_report_view_model=%s "

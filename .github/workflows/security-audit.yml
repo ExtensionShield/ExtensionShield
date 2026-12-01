@@ -1,5 +1,5 @@
-# Security audits: pip-audit (Python), npm audit (frontend), gitleaks (secrets).
-# Fails CI on critical/high only for Python and npm; fails on any secret found.
+# Security audits for the Linux runtime image, CI dependencies, frontend, and secrets.
+# Blocks on Python audit findings or errors, high/critical npm findings, and leaked secrets.
 
 name: Security Audit
 
@@ -24,23 +24,69 @@ jobs:
       - name: Set up Python
         run: uv python install 3.11
 
-      - name: Install dependencies
-        run: uv sync --frozen
+      - name: Install frozen CI and development dependencies
+        run: uv sync --frozen --python 3.11 --no-install-project
 
-      - name: Install pip-audit
-        run: uv pip install pip-audit
+      # pip-audit does not report structured severity. Block on findings and
+      # audit errors instead of inferring severity from the report text.
+      - name: Audit the full Python CI environment
+        run: >-
+          uv tool run --isolated --python 3.11 --from pip-audit==2.10.1
+          pip-audit --strict --path .venv/lib/python3.11/site-packages
+          --format json --desc off --output "$RUNNER_TEMP/python-ci-audit.json"
 
-      # Fail only when pip-audit reports vulns and advisory text contains CRITICAL/HIGH (best-effort; pip-audit JSON has no severity yet)
-      - name: Run pip-audit (fail on critical/high only)
+      - name: Retain Python CI audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-ci-audit
+          path: ${{ runner.temp }}/python-ci-audit.json
+
+  audit-python-runtime:
+    name: pip-audit (Linux production image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Build the Linux production image
+        run: docker build --platform linux/amd64 --tag extensionshield:runtime-audit .
+
+      - name: Record installed Python distributions
         run: |
-          uv run pip-audit 2>&1 | tee audit.log || true
-          code=$?
-          if [ $code -eq 0 ]; then exit 0; fi
-          if grep -qiE '\b(CRITICAL|HIGH)\b' audit.log; then
-            echo "::error::Critical or high Python vulnerabilities found. Fix or add --ignore-vuln for acceptable ones."
-            exit 1
-          fi
-          echo "Only low/moderate (or no severity in output) - not failing CI."
+          docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' extensionshield:runtime-audit \
+            > "$RUNNER_TEMP/python-runtime-image.txt"
+          docker run --rm --network none --platform linux/amd64 \
+            --entrypoint /usr/local/bin/uv extensionshield:runtime-audit \
+            pip freeze --python /app/.venv/bin/python > "$RUNNER_TEMP/python-runtime-installed.txt"
+          # The local application has no package-index advisory record.
+          grep -Fvx -- '-e file:///app' "$RUNNER_TEMP/python-runtime-installed.txt" \
+            > "$RUNNER_TEMP/python-runtime-requirements.txt"
+
+      - name: Audit the installed Python runtime
+        run: >-
+          uv tool run --isolated --python 3.11 --from pip-audit==2.10.1
+          pip-audit --strict --no-deps --disable-pip
+          --requirement "$RUNNER_TEMP/python-runtime-requirements.txt"
+          --format json --desc off --output "$RUNNER_TEMP/python-runtime-audit.json"
+
+      - name: Retain Python runtime inventory and audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-runtime-audit
+          path: |
+            ${{ runner.temp }}/python-runtime-image.txt
+            ${{ runner.temp }}/python-runtime-installed.txt
+            ${{ runner.temp }}/python-runtime-requirements.txt
+            ${{ runner.temp }}/python-runtime-audit.json
 
   audit-frontend:
     name: npm audit (frontend)
@@ -54,7 +100,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 

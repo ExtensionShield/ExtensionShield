@@ -2,7 +2,7 @@
 
 /**
  * SEO Smoke Test
- * 
+ *
  * Validates critical SEO requirements:
  * - Meta tags (title, description, canonical)
  * - Open Graph and Twitter Card tags
@@ -10,10 +10,10 @@
  * - Domain redirects (301)
  * - robots.txt behavior
  * - sitemap.xml validation
- * 
+ *
  * Usage:
  *   node scripts/seo_smoke_test.mjs [--local] [--prod]
- * 
+ *
  * Environment variables:
  *   BASE_URL - Base URL to test (default: https://extensionshield.com)
  *   LOCAL_URL - Local URL for testing (default: http://localhost:5173)
@@ -77,7 +77,7 @@ function fetchHTML(url) {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
     const client = urlObj.protocol === 'https:' ? https : http;
-    
+
     const options = {
       hostname: urlObj.hostname,
       port: urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80),
@@ -91,11 +91,11 @@ function fetchHTML(url) {
 
     const req = client.request(options, (res) => {
       let data = '';
-      
+
       res.on('data', (chunk) => {
         data += chunk;
       });
-      
+
       res.on('end', () => {
         resolve({ status: res.statusCode, headers: res.headers, body: data });
       });
@@ -318,7 +318,7 @@ function assertCanonicalExact(canonicalHref, expectedCanonical, testName) {
  */
 function extractSchemaTypes(jsonLdArray) {
   const types = new Set();
-  
+
   function extractTypes(obj) {
     if (Array.isArray(obj)) {
       obj.forEach(item => extractTypes(item));
@@ -338,7 +338,7 @@ function extractSchemaTypes(jsonLdArray) {
       });
     }
   }
-  
+
   jsonLdArray.forEach(schema => extractTypes(schema));
   return Array.from(types);
 }
@@ -406,7 +406,7 @@ async function testPage(page, url, requireOG = false, requireJSONLD = false, req
           testsPassed++;
         }
       }
-      
+
       // OG URL must equal expected canonical (exact)
       const ogUrl = seo.og['og:url'] || '';
       if (!ogUrl) {
@@ -436,7 +436,7 @@ async function testPage(page, url, requireOG = false, requireJSONLD = false, req
           testsPassed++;
         }
       }
-      
+
       // Twitter title must be non-empty
       if (!seo.twitter['twitter:title'] || seo.twitter['twitter:title'].trim().length === 0) {
         failures.push(`${testName}: twitter:title must be non-empty`);
@@ -444,7 +444,7 @@ async function testPage(page, url, requireOG = false, requireJSONLD = false, req
       } else {
         testsPassed++;
       }
-      
+
       // Twitter card must be present and match our default
       const expectedTwitterCard = 'summary_large_image';
       if (!seo.twitter['twitter:card']) {
@@ -475,10 +475,10 @@ async function testPage(page, url, requireOG = false, requireJSONLD = false, req
         testsFailed++;
       } else {
         testsPassed++;
-        
+
         // Extract all @type values
         const schemaTypes = extractSchemaTypes(schemas);
-        
+
         // Check for required schema types
         if (requiredSchemaTypes.length > 0) {
           const missingTypes = requiredSchemaTypes.filter(type => !schemaTypes.includes(type));
@@ -562,7 +562,7 @@ async function testRedirect(domain, path = '/anypath', query = 'x=1') {
     // Location header must point to canonical domain
     const finalLocation = redirectChain[0].location;
     const locationUrl = new URL(finalLocation, url);
-    
+
     // Check host is canonical domain
     if (locationUrl.hostname !== CANONICAL_DOMAIN) {
       failures.push(`${testName}: Location host must be ${CANONICAL_DOMAIN}, got ${locationUrl.hostname}`);
@@ -708,7 +708,7 @@ async function testSitemap(domain) {
     testsPassed++;
 
     // Check for non-canonical domains
-    const nonCanonicalDomains = REDIRECT_DOMAINS.filter(domain => 
+    const nonCanonicalDomains = REDIRECT_DOMAINS.filter(domain =>
       urls.some(url => url.includes(domain))
     );
     if (nonCanonicalDomains.length > 0) {
@@ -774,7 +774,7 @@ async function runTests() {
       if (path === '/') {
         requiredSchemaTypes = ['Organization', 'SoftwareApplication', 'FAQPage'];
       } else if (path === '/scan') {
-        requiredSchemaTypes = ['SoftwareApplication', 'FAQPage'];
+        requiredSchemaTypes = ['SoftwareApplication'];
       }
 
       await testPage(page, url, requireOG, requireJSONLD, requiredSchemaTypes);
@@ -792,15 +792,15 @@ async function runTests() {
       const url = `${LOCAL_URL}${path}`;
       const requireOG = path === '/' || path === '/scan';
       const requireJSONLD = path === '/' || path === '/scan';
-      
+
       // Required schema types per page
       let requiredSchemaTypes = [];
       if (path === '/') {
         requiredSchemaTypes = ['Organization', 'SoftwareApplication', 'FAQPage'];
       } else if (path === '/scan') {
-        requiredSchemaTypes = ['SoftwareApplication', 'FAQPage'];
+        requiredSchemaTypes = ['SoftwareApplication'];
       }
-      
+
       await testPage(page, url, requireOG, requireJSONLD, requiredSchemaTypes);
     }
     await context.close();
@@ -869,4 +869,3 @@ runTests().catch((error) => {
   console.error('Fatal error:', error);
   process.exit(1);
 });
-

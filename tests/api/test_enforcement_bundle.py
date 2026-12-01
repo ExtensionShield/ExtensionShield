@@ -22,6 +22,15 @@ def client():
 def sample_governance_bundle():
     """Create sample governance bundle."""
     return {
+        "scoring_v2": {
+            "overall_score": 89,
+            "security_score": 89,
+            "privacy_score": 89,
+            "governance_score": 89,
+            "overall_confidence": 0.9,
+            "gate_results": [],
+            "coverage_cap_applied": False,
+        },
         "facts": {
             "scan_id": "test_ext_001",
             "manifest": {"name": "Test Extension"},
@@ -89,40 +98,43 @@ def sample_scan_result(sample_governance_bundle):
 
 class TestEnforcementBundleEndpoint:
     """Tests for the enforcement bundle API endpoint."""
-    
-    def test_get_enforcement_bundle_success(self, client, sample_scan_result, sample_governance_bundle):
+
+    def test_get_enforcement_bundle_success(
+        self, client, sample_scan_result, sample_governance_bundle
+    ):
         """Test successful retrieval of enforcement bundle."""
         ext_id = "abcdefghijklmnopqrstuvwxyzabcdef"
-        
+
         # Populate cache
         scan_results[ext_id] = sample_scan_result
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             data = response.json()
-            
+
             assert data["extension_id"] == ext_id
             assert data["extension_name"] == "Test Extension"
             assert data["verdict"] == "ALLOW"
             assert "bundle" in data
-            assert data["bundle"] == sample_governance_bundle
+            assert data["bundle"]["facts"] == sample_governance_bundle["facts"]
+            assert data["bundle"]["decision"]["final_verdict"] == "ALLOW"
         finally:
             # Cleanup
             scan_results.pop(ext_id, None)
-    
+
     def test_get_enforcement_bundle_not_found(self, client):
         """Test 404 when extension not found."""
         response = client.get("/api/scan/enforcement_bundle/nonexistent123456789012345678901")
-        
+
         assert response.status_code == 404
         assert "not found" in response.json()["detail"].lower()
-    
+
     def test_get_enforcement_bundle_no_governance_data(self, client):
         """Test 404 when governance bundle not available."""
         ext_id = "nogovdata12345678901234567890123"
-        
+
         # Scan result without governance data
         scan_results[ext_id] = {
             "extension_id": ext_id,
@@ -130,19 +142,19 @@ class TestEnforcementBundleEndpoint:
             "governance_bundle": None,
             "governance_error": None,
         }
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 404
             assert "not available" in response.json()["detail"].lower()
         finally:
             scan_results.pop(ext_id, None)
-    
+
     def test_get_enforcement_bundle_governance_error(self, client):
         """Test 500 when governance analysis failed without leaking internal details."""
         ext_id = "goverror12345678901234567890123456"
-        
+
         # Scan result with governance error
         scan_results[ext_id] = {
             "extension_id": ext_id,
@@ -150,34 +162,34 @@ class TestEnforcementBundleEndpoint:
             "governance_bundle": None,
             "governance_error": "Rules engine failed: invalid rulepack",
         }
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 500
             assert response.json()["detail"] == "Governance analysis failed. Please try again."
             assert "invalid rulepack" not in response.json()["detail"]
         finally:
             scan_results.pop(ext_id, None)
-    
+
     def test_enforcement_bundle_contains_all_fields(self, client, sample_scan_result):
         """Test that bundle contains all required fields."""
         ext_id = sample_scan_result["extension_id"]
         scan_results[ext_id] = sample_scan_result
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             data = response.json()
-            
+
             # Top-level fields
             assert "extension_id" in data
             assert "extension_name" in data
             assert "verdict" in data
             assert "timestamp" in data
             assert "bundle" in data
-            
+
             # Bundle contents
             bundle = data["bundle"]
             assert "facts" in bundle
@@ -190,18 +202,18 @@ class TestEnforcementBundleEndpoint:
             assert "decision" in bundle
         finally:
             scan_results.pop(ext_id, None)
-    
+
     def test_enforcement_bundle_decision_structure(self, client, sample_scan_result):
         """Test that decision has correct structure."""
         ext_id = sample_scan_result["extension_id"]
         scan_results[ext_id] = sample_scan_result
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             decision = response.json()["bundle"]["decision"]
-            
+
             assert "verdict" in decision
             assert "rationale" in decision
             assert "action_required" in decision
@@ -211,10 +223,11 @@ class TestEnforcementBundleEndpoint:
 
 class TestEnforcementBundleVerdicts:
     """Tests for different verdict types in enforcement bundle."""
-    
+
     @pytest.fixture
     def make_result_with_verdict(self, sample_governance_bundle):
         """Factory to create results with specific verdicts."""
+
         def _make(ext_id: str, verdict: str, rationale: str = "Test rationale"):
             bundle = sample_governance_bundle.copy()
             bundle["decision"] = {
@@ -223,7 +236,11 @@ class TestEnforcementBundleVerdicts:
                 "action_required": "Block installation" if verdict == "BLOCK" else None,
             }
             bundle["report"]["decision"]["verdict"] = verdict
-            
+            bundle["scoring_v2"] = {
+                **bundle["scoring_v2"],
+                "security_score": {"ALLOW": 89, "BLOCK": 20, "NEEDS_REVIEW": 65}[verdict],
+            }
+
             return {
                 "extension_id": ext_id,
                 "extension_name": f"Test Extension ({verdict})",
@@ -232,48 +249,49 @@ class TestEnforcementBundleVerdicts:
                 "governance_bundle": bundle,
                 "governance_report": bundle["report"],
             }
+
         return _make
-    
+
     def test_allow_verdict(self, client, make_result_with_verdict):
         """Test ALLOW verdict response."""
         ext_id = "allowext12345678901234567890123456"
         scan_results[ext_id] = make_result_with_verdict(ext_id, "ALLOW")
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             assert response.json()["verdict"] == "ALLOW"
         finally:
             scan_results.pop(ext_id, None)
-    
+
     def test_block_verdict(self, client, make_result_with_verdict):
         """Test BLOCK verdict response."""
         ext_id = "blockext12345678901234567890123456"
         scan_results[ext_id] = make_result_with_verdict(
             ext_id, "BLOCK", "Extension exhibits malicious behavior"
         )
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             data = response.json()
             assert data["verdict"] == "BLOCK"
             assert data["bundle"]["decision"]["action_required"] == "Block installation"
         finally:
             scan_results.pop(ext_id, None)
-    
+
     def test_needs_review_verdict(self, client, make_result_with_verdict):
         """Test NEEDS_REVIEW verdict response."""
         ext_id = "reviewxt12345678901234567890123456"
         scan_results[ext_id] = make_result_with_verdict(
             ext_id, "NEEDS_REVIEW", "Manual review required for sensitive permissions"
         )
-        
+
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             assert response.json()["verdict"] == "NEEDS_REVIEW"
         finally:
@@ -282,40 +300,42 @@ class TestEnforcementBundleVerdicts:
 
 class TestEnforcementBundleFromDatabase:
     """Tests for loading enforcement bundle from database."""
-    
+
     def test_load_from_database_fallback(self, client, sample_scan_result):
         """Test that database is used when memory cache misses."""
         ext_id = "dbfallback1234567890123456789012"
-        
+
         # Mock database call
         with patch("extension_shield.api.main.db") as mock_db:
             mock_db.get_scan_result.return_value = sample_scan_result
-            
+
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             # Should have called database
             mock_db.get_scan_result.assert_called_once_with(ext_id)
-            
+
             assert response.status_code == 200
-    
+
     def test_load_from_file_fallback(self, client, sample_scan_result, tmp_path):
         """Test that file is used when database misses."""
         ext_id = "filefallbk1234567890123456789012"
-        
+
         # Create temp file with results
         import json
         from pathlib import Path
-        
-        with patch("extension_shield.api.main.db") as mock_db, \
-             patch("extension_shield.api.main.RESULTS_DIR", tmp_path):
-            
+
+        with (
+            patch("extension_shield.api.main.db") as mock_db,
+            patch("extension_shield.api.main.RESULTS_DIR", tmp_path),
+        ):
+
             mock_db.get_scan_result.return_value = None
-            
+
             # Write result file
             result_file = tmp_path / f"{ext_id}_results.json"
             result_file.write_text(json.dumps(sample_scan_result))
-            
+
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            
+
             assert response.status_code == 200
             assert response.json()["verdict"] == "ALLOW"

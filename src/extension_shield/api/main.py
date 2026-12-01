@@ -16,6 +16,7 @@ from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if (_PROJECT_ROOT / ".env").exists():
     from dotenv import load_dotenv
+
     load_dotenv(_PROJECT_ROOT / ".env")
 
 import html as html_module
@@ -24,10 +25,20 @@ import logging
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone, timedelta
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Response, UploadFile, File, Request, Depends
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    BackgroundTasks,
+    Response,
+    UploadFile,
+    File,
+    Request,
+    Depends,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator
 import shutil
@@ -47,7 +58,12 @@ from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
 from extension_shield.api.supabase_auth import get_current_user_id as _get_current_user_id
 from extension_shield.core.config import get_settings
-from extension_shield.utils.mode import require_cloud, get_feature_flags, is_oss_telemetry_allowed, require_cloud_dep
+from extension_shield.utils.mode import (
+    require_cloud,
+    get_feature_flags,
+    is_oss_telemetry_allowed,
+    require_cloud_dep,
+)
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -55,11 +71,14 @@ from extension_shield.api.payload_helpers import (
     build_publisher_disclosures,
     build_report_view_model_safe,
     governance_verdict_from_payload,
+    has_incomplete_decision_replay,
     ensure_consumer_insights,
     ensure_description_in_meta,
     ensure_name_in_payload,
     log_scan_results_return_shape,
     refresh_governance_decision,
+    project_scoped_scan_result,
+    sync_governance_decision_fields,
     upgrade_legacy_payload,
 )
 from extension_shield.governance.tool_adapters import SignalPackBuilder
@@ -74,7 +93,6 @@ from extension_shield.utils.json_encoder import (
     safe_json_dump,
     sanitize_for_json,
 )
-
 
 # Request/response models and in-memory state live in shared.py to avoid
 # circular imports when route modules are split out.
@@ -112,8 +130,15 @@ def _init_sentry() -> None:
         from sentry_sdk.integrations.fastapi import FastApiIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
 
+        sensitive_headers = {
+            "authorization",
+            "cookie",
+            "x-admin-key",
+            "x-admin-rescan-token",
+        }
+
         def _before_send(event: dict, hint: dict) -> dict | None:
-            # Ensure request bodies and Authorization headers are never sent
+            # Exclude request bodies and credential headers from error telemetry.
             request = event.get("request") or {}
             if isinstance(request, dict):
                 request = dict(request)
@@ -121,10 +146,14 @@ def _init_sentry() -> None:
                 request.pop("cookies", None)
                 headers = request.get("headers")
                 if isinstance(headers, dict):
-                    headers = {k: v for k, v in headers.items() if k.lower() not in ("authorization", "cookie")}
+                    headers = {
+                        k: v for k, v in headers.items() if k.lower() not in sensitive_headers
+                    }
                     request["headers"] = headers
                 elif isinstance(headers, (list, tuple)):
-                    request["headers"] = [(k, v) for k, v in headers if k.lower() not in ("authorization", "cookie")]
+                    request["headers"] = [
+                        (k, v) for k, v in headers if k.lower() not in sensitive_headers
+                    ]
                 event["request"] = request
             return event
 
@@ -140,7 +169,7 @@ def _init_sentry() -> None:
         )
         logger.info("Sentry initialized (prod, SENTRY_DSN set)")
     except Exception as exc:
-        logger.warning("Sentry init skipped or failed: %s", exc)
+        logger.warning("Sentry init failed (%s)", type(exc).__name__)
 
 
 _init_sentry()
@@ -169,8 +198,10 @@ def _rate_limit(limit: str):
     """Return a limiter decorator if enabled, otherwise no-op."""
     if RATE_LIMIT_ENABLED and limiter:
         return limiter.limit(limit)
+
     def _noop(func):
         return func
+
     return _noop
 
 
@@ -234,58 +265,72 @@ async def global_exception_handler(request: Request, exc: Exception):
             },
         )
     error_str = str(exc).lower()
-    
+
     # Check for connection/network errors (external API down)
-    if any(keyword in error_str for keyword in [
-        "connection refused", "connection reset", "connection error",
-        "timeout", "network", "errno 61", "errno 111",
-        "name resolution", "dns", "unreachable"
-    ]):
+    if any(
+        keyword in error_str
+        for keyword in [
+            "connection refused",
+            "connection reset",
+            "connection error",
+            "timeout",
+            "network",
+            "errno 61",
+            "errno 111",
+            "name resolution",
+            "dns",
+            "unreachable",
+        ]
+    ):
         logger.error("Service connection error: %s", exc)
         return JSONResponse(
             status_code=503,
-            content={
-                "detail": SERVICE_UNAVAILABLE_MESSAGE,
-                "error_code": "SERVICE_UNAVAILABLE"
-            }
+            content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
         )
-    
+
     # Check for authentication/API key errors (don't expose API key info)
-    if any(keyword in error_str for keyword in [
-        "api key", "api_key", "apikey", "unauthorized", "authentication",
-        "invalid key", "sk-proj", "sk-"
-    ]):
+    if any(
+        keyword in error_str
+        for keyword in [
+            "api key",
+            "api_key",
+            "apikey",
+            "unauthorized",
+            "authentication",
+            "invalid key",
+            "sk-proj",
+            "sk-",
+        ]
+    ):
         logger.error("API authentication error: %s", exc)
         return JSONResponse(
             status_code=503,
-            content={
-                "detail": SERVICE_UNAVAILABLE_MESSAGE,
-                "error_code": "SERVICE_UNAVAILABLE"
-            }
+            content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
         )
-    
+
     # Check for external service errors (VirusTotal, ChromeStats, etc.)
-    if any(keyword in error_str for keyword in [
-        "virustotal", "chromestats", "chrome-stats", "rate limit",
-        "quota exceeded", "too many requests"
-    ]):
+    if any(
+        keyword in error_str
+        for keyword in [
+            "virustotal",
+            "chromestats",
+            "chrome-stats",
+            "rate limit",
+            "quota exceeded",
+            "too many requests",
+        ]
+    ):
         logger.error("External service error: %s", exc)
         return JSONResponse(
             status_code=503,
-            content={
-                "detail": SERVICE_UNAVAILABLE_MESSAGE,
-                "error_code": "SERVICE_UNAVAILABLE"
-            }
+            content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
         )
-    
+
     # For all other unhandled exceptions, log and return generic message
     logger.exception("Unhandled exception: %s", exc)
     return JSONResponse(
         status_code=500,
-        content={
-            "detail": SERVICE_UNAVAILABLE_MESSAGE,
-            "error_code": "INTERNAL_ERROR"
-        }
+        content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "INTERNAL_ERROR"},
     )
 
 
@@ -295,10 +340,12 @@ async def attach_user_context(request: Request, call_next):
     Best-effort auth context.
     If token is missing/invalid, user_id will be None.
     """
-    try:
-        request.state.user_id = _get_current_user_id(request)
-    except Exception:
-        request.state.user_id = None
+    request.state.user_id = None
+    if request.headers.get("authorization"):
+        try:
+            request.state.user_id = await run_in_threadpool(_get_current_user_id, request)
+        except Exception:
+            pass
     return await call_next(request)
 
 
@@ -306,18 +353,18 @@ async def attach_user_context(request: Request, call_next):
 async def domain_redirect_middleware(request: Request, call_next):
     """
     Redirect non-canonical domains to extensionshield.com.
-    
+
     This middleware handles:
     - extensionscanner.com -> extensionshield.com
     Note: extensionaudit.com will be added in the future.
-    
+
     Preserves path and query parameters.
     """
     host = request.headers.get("host", "").lower()
     canonical_domain = "extensionshield.com"
     # Note: extensionaudit.com will be added in the future
     non_canonical_domains = ["extensionscanner.com"]
-    
+
     # Check if this is a non-canonical domain
     if any(host.startswith(domain) for domain in non_canonical_domains):
         # Preserve path and query string
@@ -326,10 +373,10 @@ async def domain_redirect_middleware(request: Request, call_next):
         redirect_url = f"https://{canonical_domain}{path}"
         if query:
             redirect_url += f"?{query}"
-        
+
         # Return 301 permanent redirect
         return RedirectResponse(url=redirect_url, status_code=301)
-    
+
     return await call_next(request)
 
 
@@ -349,6 +396,7 @@ async def add_security_headers(request: Request, call_next):
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     # Note: CSP is now handled by CSPMiddleware (added below)
     return response
+
 
 # Configure CORS: prod requires explicit allowlist (no "*"); dev defaults to localhost
 _cors_env = os.getenv("CORS_ORIGINS", "").strip()
@@ -370,8 +418,12 @@ else:
     else:
         allowed_origins = [
             "http://localhost:5173",  # Vite dev server (default)
-            "http://localhost:5174",  "http://localhost:5175",  "http://localhost:5176",
-            "http://localhost:5177",  "http://localhost:3000",  "http://localhost:8007",
+            "http://localhost:5174",
+            "http://localhost:5175",
+            "http://localhost:5176",
+            "http://localhost:5177",
+            "http://localhost:3000",
+            "http://localhost:8007",
         ]
 print(f"CORS allowed origins: {allowed_origins}")
 app.add_middleware(
@@ -392,7 +444,9 @@ FRONTEND_PUBLIC_DIR = Path(__file__).parent.parent.parent.parent / "frontend" / 
 # Check if we're in development mode (when STATIC_DIR doesn't exist or is empty)
 _is_dev = not (STATIC_DIR.exists() and (STATIC_DIR / "index.html").exists())
 if _is_dev:
-    print(f"⚠️  CSP: Development mode detected (STATIC_DIR={STATIC_DIR}, exists={STATIC_DIR.exists()})")
+    print(
+        f"⚠️  CSP: Development mode detected (STATIC_DIR={STATIC_DIR}, exists={STATIC_DIR.exists()})"
+    )
 else:
     print(f"✅ CSP: Production mode detected (STATIC_DIR={STATIC_DIR}, index.html exists)")
 app.add_middleware(CSPMiddleware, is_dev=_is_dev)
@@ -444,6 +498,7 @@ deep_scan_usage: Dict[str, Dict[str, int]] = {}
 _last_deep_scan_at: Dict[str, datetime] = {}
 # Lock to prevent race conditions when multiple concurrent requests check/increment the same counter
 import threading as _threading
+
 _deep_scan_usage_lock = _threading.Lock()
 
 
@@ -469,7 +524,7 @@ def _get_user_id(request: Request) -> str:
 def _get_client_ip(request: Request) -> str:
     """
     Get the client's IP address for rate limiting anonymous users.
-    
+
     Relies on ProxyHeadersMiddleware to properly set request.client.host
     based on trusted reverse proxies, preventing header spoofing.
     """
@@ -481,14 +536,14 @@ def _get_client_ip(request: Request) -> str:
 def _get_rate_limit_key(request: Request) -> str:
     """
     Get the rate limit key for the request.
-    
+
     For authenticated users: use user_id (allows sharing limit across devices)
     For anonymous users: use IP address (prevents abuse)
     """
     authenticated_user_id = getattr(getattr(request, "state", None), "user_id", None)
     if authenticated_user_id:
         return f"user:{authenticated_user_id}"
-    
+
     # Use IP for anonymous users
     return f"ip:{_get_client_ip(request)}"
 
@@ -496,7 +551,7 @@ def _get_rate_limit_key(request: Request) -> str:
 def _require_admin_key(request: Request) -> None:
     """
     Verify X-Admin-Key header matches ADMIN_API_KEY.
-    
+
     Raises HTTPException(403) if:
     - Header is missing
     - Key doesn't match ADMIN_API_KEY
@@ -504,27 +559,15 @@ def _require_admin_key(request: Request) -> None:
     """
     settings = get_settings()
     admin_key = settings.admin_api_key
-    
+
     if not admin_key:
-        raise HTTPException(
-            status_code=403,
-            detail="Admin API key is not configured"
-        )
+        raise HTTPException(status_code=403, detail="Admin API key is not configured")
     provided_key = request.headers.get("X-Admin-Key") or request.headers.get("x-admin-key")
     if not provided_key:
-        raise HTTPException(
-            status_code=403,
-            detail="X-Admin-Key header is required"
-        )
-    
-    if not hmac.compare_digest(
-        provided_key.encode("utf-8"),
-        admin_key.encode("utf-8")
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Invalid admin API key"
-        )
+        raise HTTPException(status_code=403, detail="X-Admin-Key header is required")
+
+    if not hmac.compare_digest(provided_key.encode("utf-8"), admin_key.encode("utf-8")):
+        raise HTTPException(status_code=403, detail="Invalid admin API key")
 
 
 def _require_admin_or_telemetry_key(request: Request) -> None:
@@ -537,31 +580,18 @@ def _require_admin_or_telemetry_key(request: Request) -> None:
     telemetry_key = settings.telemetry_admin_key
     accepted = admin_key or telemetry_key
     if not accepted:
-        raise HTTPException(
-            status_code=403,
-            detail="Admin API key is not configured"
-        )
+        raise HTTPException(status_code=403, detail="Admin API key is not configured")
     provided = request.headers.get("X-Admin-Key") or request.headers.get("x-admin-key")
     if not provided:
-        raise HTTPException(
-            status_code=403,
-            detail="X-Admin-Key header is required"
-        )
+        raise HTTPException(status_code=403, detail="X-Admin-Key header is required")
     valid = (
-        (admin_key and hmac.compare_digest(
-            provided.encode("utf-8"),
-            admin_key.encode("utf-8")
-        )) or
-        (telemetry_key and hmac.compare_digest(
-            provided.encode("utf-8"),
-            telemetry_key.encode("utf-8")
-        ))
+        admin_key and hmac.compare_digest(provided.encode("utf-8"), admin_key.encode("utf-8"))
+    ) or (
+        telemetry_key
+        and hmac.compare_digest(provided.encode("utf-8"), telemetry_key.encode("utf-8"))
     )
     if not valid:
-        raise HTTPException(
-            status_code=403,
-            detail="Invalid admin API key"
-        )
+        raise HTTPException(status_code=403, detail="Invalid admin API key")
 
 
 def _anon_scan_cooldown_remaining(rate_limit_key: str) -> int:
@@ -589,7 +619,7 @@ def _deep_scan_limit_status(rate_limit_key: str) -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
     day_key = now.strftime("%Y-%m-%d")
     used = deep_scan_usage.get(rate_limit_key, {}).get(day_key, 0)
-    
+
     # In development/local, return unlimited
     if not settings.is_prod():
         return {
@@ -597,11 +627,17 @@ def _deep_scan_limit_status(rate_limit_key: str) -> Dict[str, Any]:
             "used": used,
             "remaining": 999999,
             "day_key": day_key,
-            "reset_at": (datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)).isoformat(),
+            "reset_at": (
+                datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)
+            ).isoformat(),
         }
-    
+
     # Anonymous (IP) = 1 scan/day; authenticated = 3 scans/day
-    limit = ANONYMOUS_DAILY_DEEP_SCAN_LIMIT if rate_limit_key.startswith("ip:") else DAILY_DEEP_SCAN_LIMIT
+    limit = (
+        ANONYMOUS_DAILY_DEEP_SCAN_LIMIT
+        if rate_limit_key.startswith("ip:")
+        else DAILY_DEEP_SCAN_LIMIT
+    )
     remaining = max(0, limit - used)
     reset_at = datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)
     return {
@@ -685,6 +721,7 @@ def _fast_live_version_check(extension_id: str, timeout_seconds: float = 2.0) ->
             return None
         # Use a short timeout so cached lookups return quickly
         import concurrent.futures
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
             fut = ex.submit(downloader._get_extension_details, extension_id)
             try:
@@ -801,11 +838,15 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         except Exception:
             db_manifest = {}
 
+    db_metadata = db_metadata if isinstance(db_metadata, dict) else {}
+    db_manifest = db_manifest if isinstance(db_manifest, dict) else {}
     db_chrome_stats = db_metadata.get("chrome_stats") or {}
+
     def _is_extension_id_like(s):
         if not s or not isinstance(s, str):
             return False
         return len(s.strip()) == 32 and all(c in "abcdefghijklmnop" for c in s.strip().lower())
+
     name_candidates = [
         results.get("extension_name"),
         db_metadata.get("title"),
@@ -814,7 +855,15 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         db_manifest.get("name"),
     ]
     resolved_extension_name = next(
-        (n for n in name_candidates if n and isinstance(n, str) and n.strip() and n.strip() != "Unknown" and not _is_extension_id_like(n)),
+        (
+            n
+            for n in name_candidates
+            if n
+            and isinstance(n, str)
+            and n.strip()
+            and n.strip() != "Unknown"
+            and not _is_extension_id_like(n)
+        ),
         results.get("extension_id") or identifier,
     )
 
@@ -828,8 +877,8 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         "user_id": results.get("user_id"),
         "visibility": results.get("visibility"),
         "source": results.get("source"),
-        "metadata": results.get("metadata", {}),
-        "manifest": results.get("manifest", {}),
+        "metadata": db_metadata,
+        "manifest": db_manifest,
         "permissions_analysis": results.get("permissions_analysis", {}),
         "sast_results": results.get("sast_results", {}),
         "webstore_analysis": results.get("webstore_analysis", {}),
@@ -853,9 +902,24 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
     }
     summary = results.get("summary") or {}
     summary = summary if isinstance(summary, dict) else {}
-    payload["report_view_model"] = results.get("report_view_model") or summary.get("report_view_model")
+    payload["report_view_model"] = results.get("report_view_model") or summary.get(
+        "report_view_model"
+    )
     payload["scoring_v2"] = results.get("scoring_v2") or summary.get("scoring_v2")
-    payload["governance_bundle"] = results.get("governance_bundle") or summary.get("governance_bundle")
+    payload["governance_bundle"] = results.get("governance_bundle") or summary.get(
+        "governance_bundle"
+    )
+    for field in (
+        "final_verdict",
+        "governance_verdict",
+        "final_authority",
+        "final_reasons",
+        "decision_v2",
+        "decision_authority",
+        "decision_reasons_v2",
+    ):
+        if field in results:
+            payload[field] = results[field]
     return payload
 
 
@@ -901,7 +965,9 @@ def _refresh_scan_payload_with_store_metadata(
     metadata = metadata if isinstance(metadata, dict) else {}
     refreshed_at = _parse_iso_datetime(metadata.get("webstore_refreshed_at"))
     if not force and refreshed_at:
-        age_seconds = (datetime.now(timezone.utc) - refreshed_at.astimezone(timezone.utc)).total_seconds()
+        age_seconds = (
+            datetime.now(timezone.utc) - refreshed_at.astimezone(timezone.utc)
+        ).total_seconds()
         if age_seconds < 12 * 60 * 60:
             return result
 
@@ -915,7 +981,9 @@ def _refresh_scan_payload_with_store_metadata(
         if isinstance(extracted_metadata, dict):
             live_metadata.update(extracted_metadata)
     except Exception as exc:
-        logger.warning("[STORE_REFRESH] Failed to fetch live metadata for %s: %s", extension_id, exc)
+        logger.warning(
+            "[STORE_REFRESH] Failed to fetch live metadata for %s: %s", extension_id, exc
+        )
 
     try:
         chromestats_details = ChromeStatsDownloader()._get_extension_details(extension_id)
@@ -932,7 +1000,9 @@ def _refresh_scan_payload_with_store_metadata(
             if not live_metadata.get("last_updated"):
                 live_metadata["last_updated"] = chromestats_details.get("lastUpdate")
     except Exception as exc:
-        logger.warning("[STORE_REFRESH] Failed to fetch chrome-stats details for %s: %s", extension_id, exc)
+        logger.warning(
+            "[STORE_REFRESH] Failed to fetch chrome-stats details for %s: %s", extension_id, exc
+        )
 
     if not live_metadata:
         return result
@@ -962,7 +1032,11 @@ def _refresh_scan_payload_with_store_metadata(
         updated_payload.get("extension_name"),
         merged_metadata.get("title"),
         merged_metadata.get("name"),
-        (merged_metadata.get("chrome_stats") or {}).get("name") if isinstance(merged_metadata.get("chrome_stats"), dict) else None,
+        (
+            (merged_metadata.get("chrome_stats") or {}).get("name")
+            if isinstance(merged_metadata.get("chrome_stats"), dict)
+            else None
+        ),
         (updated_payload.get("manifest") or {}).get("name"),
     ]
     updated_payload["extension_name"] = next(
@@ -986,7 +1060,7 @@ def _refresh_scan_payload_with_store_metadata(
         metadata=merged_metadata,
         extension_id=extension_id,
         scan_id=extension_id,
-        governance_verdict=governance_verdict_from_payload(updated_payload),
+        decision_payload=updated_payload,
     )
     updated_payload["publisher_disclosures"] = build_publisher_disclosures(
         merged_metadata,
@@ -1023,7 +1097,9 @@ def _refresh_scan_payload_with_store_metadata(
     try:
         db.save_scan_result(scan_results[extension_id])
     except Exception as exc:
-        logger.warning("[STORE_REFRESH] Failed to persist refreshed metadata for %s: %s", extension_id, exc)
+        logger.warning(
+            "[STORE_REFRESH] Failed to persist refreshed metadata for %s: %s", extension_id, exc
+        )
 
     result["payload"] = scan_results[extension_id]
     result["refreshed"] = True
@@ -1068,12 +1144,16 @@ def _send_careers_apply_email(item: Dict[str, Any]) -> None:
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     if not api_key or api_key.startswith("re_xxxx"):
         return
-    from_email = os.getenv("CAREERS_FROM_EMAIL", os.getenv("ENTERPRISE_FROM_EMAIL", "ExtensionShield <onboarding@resend.dev>")).strip()
+    from_email = os.getenv(
+        "CAREERS_FROM_EMAIL",
+        os.getenv("ENTERPRISE_FROM_EMAIL", "ExtensionShield <onboarding@resend.dev>"),
+    ).strip()
     to_careers = os.getenv("CAREERS_NOTIFY_EMAIL", "careers@extensionshield.com").strip()
     if not to_careers:
         return
     try:
         import resend
+
         resend.api_key = api_key
 
         def esc(s: Optional[str]) -> str:
@@ -1106,27 +1186,35 @@ def _send_careers_apply_email(item: Dict[str, Any]) -> None:
             html += f"<p><strong>Note:</strong><br/>{note}</p>"
         html += "<p>— ExtensionShield Careers</p>"
 
-        resend.Emails.send({
-            "from": from_email,
-            "to": [to_careers],
-            "subject": subject,
-            "html": html,
-        })
+        resend.Emails.send(
+            {
+                "from": from_email,
+                "to": [to_careers],
+                "subject": subject,
+                "html": html,
+            }
+        )
 
         # Optional confirmation to applicant
-        confirm_to = os.getenv("CAREERS_CONFIRM_TO_APPLICANT", "true").strip().lower() in ("1", "true", "yes")
+        confirm_to = os.getenv("CAREERS_CONFIRM_TO_APPLICANT", "true").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
         if confirm_to and email:
             confirm_html = f"""
             <p>Hi {full_name},</p>
             <p>Thanks for applying to ExtensionShield. We've received your application and will review it shortly.</p>
             <p>— The ExtensionShield team</p>
             """
-            resend.Emails.send({
-                "from": from_email,
-                "to": [email],
-                "subject": "We received your ExtensionShield application",
-                "html": confirm_html,
-            })
+            resend.Emails.send(
+                {
+                    "from": from_email,
+                    "to": [email],
+                    "subject": "We received your ExtensionShield application",
+                    "html": confirm_html,
+                }
+            )
     except Exception as e:
         logger.warning("Careers apply email send failed: %s", e)
 
@@ -1136,6 +1224,7 @@ def _send_careers_apply_email(item: Dict[str, Any]) -> None:
 # -----------------------------------------------------------------------------
 class FeedbackReason(str, Enum):
     """Reasons for negative feedback on scan results."""
+
     FALSE_POSITIVE = "false_positive"
     FALSE_NEGATIVE = "false_negative"
     SCORE_OFF = "score_off"
@@ -1145,6 +1234,7 @@ class FeedbackReason(str, Enum):
 
 class FeedbackRequest(BaseModel):
     """Request model for scan result feedback."""
+
     scan_id: str
     helpful: bool
     reason: Optional[FeedbackReason] = None
@@ -1161,11 +1251,13 @@ class FeedbackRequest(BaseModel):
 
 class ReviewQueueClaimRequest(BaseModel):
     """Request body for claiming a review queue item."""
+
     queue_item_id: str
 
 
 class ReviewQueueVoteRequest(BaseModel):
     """Request body for voting (thumbs up/down) on a review queue item."""
+
     queue_item_id: str
     vote: str  # 'up' | 'down'
     note: Optional[str] = Field(None, max_length=500)
@@ -1372,6 +1464,7 @@ def extract_extension_id(url: str) -> Optional[str]:
     """Extract extension ID from Chrome Web Store URL. Returns only if it matches ^[a-z]{32}$."""
     import re
     from extension_shield.utils.extension import is_chrome_extension_id
+
     match = re.search(r"/detail/(?:[^/]+/)?([a-z]{32})", url)
     candidate = match.group(1) if match else None
     return candidate if candidate and is_chrome_extension_id(candidate) else None
@@ -1380,24 +1473,24 @@ def extract_extension_id(url: str) -> Optional[str]:
 def extract_icon_path(manifest: Dict[str, Any], extracted_path: Optional[str]) -> Optional[str]:
     """
     Extract icon path from manifest.json.
-    
+
     Returns the relative path to the icon file (e.g., "icons/128.png")
     based on manifest.json icons field, or None if not found.
-    
+
     Args:
         manifest: Parsed manifest.json dict
         extracted_path: Path to extracted extension directory (for validation)
-    
+
     Returns:
         Relative icon path (e.g., "icons/128.png") or None
     """
     if not manifest or not isinstance(manifest, dict):
         return None
-    
+
     icons = manifest.get("icons", {})
     if not icons or not isinstance(icons, dict):
         return None
-    
+
     # Get the largest icon (prefer 128, then 64, then 48, etc.)
     icon_sizes = ["128", "64", "48", "32", "16", "96", "256", "38", "19"]
     for size in icon_sizes:
@@ -1412,7 +1505,7 @@ def extract_icon_path(manifest: Dict[str, Any], extracted_path: Optional[str]) -
                 else:
                     # Return path even if we can't validate (for database storage)
                     return icon_path
-    
+
     return None
 
 
@@ -1457,6 +1550,7 @@ def _find_icon_path_on_disk(
     # 1) If manifest provides icon paths, try all of them (largest-first if keys are numeric).
     icons = (manifest or {}).get("icons") if isinstance(manifest, dict) else None
     if isinstance(icons, dict) and icons:
+
         def _key_to_int(k: Any) -> int:
             try:
                 return int(str(k))
@@ -1604,7 +1698,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
     """Run the analysis workflow in the background."""
     workflow_start = datetime.now()
     logger.info("[TIMELINE] scan_started → extension_id=%s, url=%s", extension_id, url)
-    
+
     try:
         # Update status
         scan_status[extension_id] = "running"
@@ -1640,7 +1734,11 @@ async def run_analysis_workflow(url: str, extension_id: str):
         # Run workflow
         logger.info("[TIMELINE] executing_workflow → extension_id=%s", extension_id)
         final_state = await graph.ainvoke(initial_state)
-        logger.info("[TIMELINE] workflow_completed → extension_id=%s, status=%s", extension_id, final_state.get("status"))
+        logger.info(
+            "[TIMELINE] workflow_completed → extension_id=%s, status=%s",
+            extension_id,
+            final_state.get("status"),
+        )
 
         # Store results
         if (
@@ -1661,7 +1759,11 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 manifest.get("name"),
             ]
             extension_name = next(
-                (n for n in _name_candidates if n and isinstance(n, str) and n.strip() and n.strip() != "Unknown"),
+                (
+                    n
+                    for n in _name_candidates
+                    if n and isinstance(n, str) and n.strip() and n.strip() != "Unknown"
+                ),
                 extension_id,
             )
 
@@ -1691,13 +1793,13 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 manifest=manifest,
                 extension_id=extension_id,
             )
-            
+
             # Determine user count for context-aware scoring
             user_count = signal_pack.webstore_stats.installs
             if user_count is None:
                 # Fallback to metadata if available
                 user_count = metadata.get("users") or metadata.get("user_count")
-            
+
             # Compute v2 scores
             logger.info("[TIMELINE] computing_scores → extension_id=%s", extension_id)
             scoring_engine = ScoringEngine(weights_version="v1")
@@ -1706,8 +1808,12 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 manifest=manifest,
                 user_count=user_count,
             )
-            logger.info("[TIMELINE] scores_computed → extension_id=%s, overall_score=%s", extension_id, scoring_result.overall_score)
-            
+            logger.info(
+                "[TIMELINE] scores_computed → extension_id=%s, overall_score=%s",
+                extension_id,
+                scoring_result.overall_score,
+            )
+
             # Build scoring_v2 payload for API response (include gate/override breakdown for QA)
             scoring_v2_payload = {
                 # Stamp the real engine version (not a stale "v2" literal): a
@@ -1721,6 +1827,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "overall_confidence": scoring_result.overall_confidence,
                 "decision": scoring_result.decision.value,
                 "decision_reasons": scoring_result.reasons,
+                "coverage_review_reasons": scoring_result.coverage_review_reasons,
                 "insufficient_data": scoring_result.insufficient_data,
                 "decision_authority": scoring_result.decision_authority,
                 "hard_gates_triggered": scoring_result.hard_gates_triggered,
@@ -1728,7 +1835,9 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "explanation": scoring_result.explanation,
             }
             if scoring_result.insufficient_data_reason is not None:
-                scoring_v2_payload["insufficient_data_reason"] = scoring_result.insufficient_data_reason
+                scoring_v2_payload["insufficient_data_reason"] = (
+                    scoring_result.insufficient_data_reason
+                )
             if scoring_result.base_overall is not None:
                 scoring_v2_payload["base_overall"] = scoring_result.base_overall
             if scoring_result.gate_penalty is not None:
@@ -1757,7 +1866,9 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "summary": final_state.get("executive_summary") or {},
                 "impact_analysis": analysis_results.get("impact_analysis") or {},
                 "privacy_compliance": analysis_results.get("privacy_compliance") or {},
-                "extracted_path": _storage_relative_extracted_path(final_state.get("extension_dir")),
+                "extracted_path": _storage_relative_extracted_path(
+                    final_state.get("extension_dir")
+                ),
                 "extracted_files": extracted_files,
                 "icon_path": icon_path,  # Relative path to icon (e.g., "icons/128.png")
                 "icon_base64": icon_base64,  # Persisted icon bytes for environments with ephemeral storage
@@ -1765,11 +1876,14 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 # UI-first payload (production) - handle LLM failures gracefully
                 "report_view_model": build_report_view_model_safe(
                     manifest=manifest,
-                    analysis_results={**analysis_results, "executive_summary": final_state.get("executive_summary") or {}},
+                    analysis_results={
+                        **analysis_results,
+                        "executive_summary": final_state.get("executive_summary") or {},
+                    },
                     metadata=metadata,
                     extension_id=extension_id,
                     scan_id=extension_id,
-                    governance_verdict=governance_verdict_from_payload(final_state),
+                    decision_payload=final_state,
                 ),
                 # V2 scoring - overall_security_score for backward compatibility
                 "overall_security_score": scoring_result.overall_score,
@@ -1799,9 +1913,15 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 ),
             }
 
+            sync_governance_decision_fields(raw_results)
+            _apply_coherent_overall_risk(raw_results)
             # Final sanitization pass to ensure JSON-serializability
             scan_results[extension_id] = sanitize_for_json(raw_results)
-            logger.info("[TIMELINE] report_view_model_built → extension_id=%s, has_rvm=%s", extension_id, bool(scan_results[extension_id].get("report_view_model")))
+            logger.info(
+                "[TIMELINE] report_view_model_built → extension_id=%s, has_rvm=%s",
+                extension_id,
+                bool(scan_results[extension_id].get("report_view_model")),
+            )
 
             # Private upload: set user_id, visibility, source before save (so uploads are scoped and excluded from public feed)
             user_id = scan_user_ids.pop(extension_id, None)
@@ -1814,9 +1934,15 @@ async def run_analysis_workflow(url: str, extension_id: str):
             logger.info("[TIMELINE] saving_to_database → extension_id=%s", extension_id)
             save_success = db.save_scan_result(scan_results[extension_id])
             if not save_success:
-                logger.error("[TIMELINE] FAILED to save to database → extension_id=%s", extension_id)
+                logger.error(
+                    "[TIMELINE] FAILED to save to database → extension_id=%s", extension_id
+                )
             else:
-                logger.info("[TIMELINE] saved_to_database → extension_id=%s, success=%s", extension_id, save_success)
+                logger.info(
+                    "[TIMELINE] saved_to_database → extension_id=%s, success=%s",
+                    extension_id,
+                    save_success,
+                )
 
             # Save to user history (best-effort; anonymous scans are not saved)
             if user_id:
@@ -1832,26 +1958,50 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 with open(result_file, "w", encoding="utf-8") as f:
                     success = safe_json_dump(scan_results[extension_id], f, indent=2)
                 if success:
-                    logger.info("[TIMELINE] saved_to_file → extension_id=%s, file=%s", extension_id, result_file)
+                    logger.info(
+                        "[TIMELINE] saved_to_file → extension_id=%s, file=%s",
+                        extension_id,
+                        result_file,
+                    )
                 else:
-                    logger.warning("[TIMELINE] file_save_partial → extension_id=%s, file=%s", extension_id, result_file)
+                    logger.warning(
+                        "[TIMELINE] file_save_partial → extension_id=%s, file=%s",
+                        extension_id,
+                        result_file,
+                    )
             except Exception as file_error:
-                logger.error("[TIMELINE] file_save_failed → extension_id=%s, error=%s", extension_id, str(file_error))
+                logger.error(
+                    "[TIMELINE] file_save_failed → extension_id=%s, error=%s",
+                    extension_id,
+                    str(file_error),
+                )
                 # Don't fail the scan if file save fails - database is the primary storage
 
             # Mark completed only after DB (and file) save so GET /api/scan/results/:id returns 200
             scan_status[extension_id] = "completed"
             workflow_duration = (datetime.now() - workflow_start).total_seconds()
-            logger.info("[TIMELINE] scan_complete → extension_id=%s, duration=%.2fs", extension_id, workflow_duration)
+            logger.info(
+                "[TIMELINE] scan_complete → extension_id=%s, duration=%.2fs",
+                extension_id,
+                workflow_duration,
+            )
         else:
             scan_status[extension_id] = "failed"
-            logger.error("[TIMELINE] scan_failed → extension_id=%s, status=%s, error=%s", extension_id, final_state.get("status"), final_state.get("error"))
+            logger.error(
+                "[TIMELINE] scan_failed → extension_id=%s, status=%s, error=%s",
+                extension_id,
+                final_state.get("status"),
+                final_state.get("error"),
+            )
             # Use store metadata for name when download failed but we have extension_metadata from earlier node
             ext_meta = final_state.get("extension_metadata") or {}
             ext_meta = ext_meta if isinstance(ext_meta, dict) else {}
             resolved_name = (
-                ext_meta.get("title") or ext_meta.get("name")
-                or (ext_meta.get("chrome_stats") or {}).get("name") if isinstance(ext_meta.get("chrome_stats"), dict) else None
+                ext_meta.get("title")
+                or ext_meta.get("name")
+                or (ext_meta.get("chrome_stats") or {}).get("name")
+                if isinstance(ext_meta.get("chrome_stats"), dict)
+                else None
             ) or extension_id
             failed_payload = {
                 "extension_id": extension_id,
@@ -1874,60 +2024,87 @@ async def run_analysis_workflow(url: str, extension_id: str):
     except Exception as e:
         scan_status[extension_id] = "failed"
         import traceback
-        logger.error("[TIMELINE] workflow_exception → extension_id=%s, error=%s", extension_id, str(e))
-        logger.error("[TIMELINE] workflow_exception_traceback → extension_id=%s\n%s", extension_id, traceback.format_exc())
-        
+
+        logger.error(
+            "[TIMELINE] workflow_exception → extension_id=%s, error=%s", extension_id, str(e)
+        )
+        logger.error(
+            "[TIMELINE] workflow_exception_traceback → extension_id=%s\n%s",
+            extension_id,
+            traceback.format_exc(),
+        )
+
         # Check for errors and provide user-friendly messages
         # All error messages should be user-friendly and not expose internal API details
         error_str = str(e)
         error_code = 503  # Default to service unavailable
-        
+
         # User-friendly message for all service errors
         # Don't expose internal API details to users
         error_message = SERVICE_UNAVAILABLE_MESSAGE
-        
+
         # Check for specific error types for internal logging (but use friendly message for user)
-        if any(keyword in error_str.lower() for keyword in [
-            "sk-proj-", "invalid_api_key", "incorrect api key", "authentication",
-            "401", "api key", "apikey"
-        ]):
+        if any(
+            keyword in error_str.lower()
+            for keyword in [
+                "sk-proj-",
+                "invalid_api_key",
+                "incorrect api key",
+                "authentication",
+                "401",
+                "api key",
+                "apikey",
+            ]
+        ):
             error_code = 503
             logger.error("[WORKFLOW] API authentication error: %s", error_str)
-        elif any(keyword in error_str.lower() for keyword in [
-            "connection refused", "errno 61", "errno 111", "timeout", "connection error"
-        ]):
+        elif any(
+            keyword in error_str.lower()
+            for keyword in [
+                "connection refused",
+                "errno 61",
+                "errno 111",
+                "timeout",
+                "connection error",
+            ]
+        ):
             error_code = 503
             logger.error("[WORKFLOW] Connection error: %s", error_str)
-        elif any(keyword in error_str.lower() for keyword in [
-            "token_quota_reached", "quota", "403", "rate limit"
-        ]):
+        elif any(
+            keyword in error_str.lower()
+            for keyword in ["token_quota_reached", "quota", "403", "rate limit"]
+        ):
             error_code = 503
             logger.error("[WORKFLOW] Quota/rate limit error: %s", error_str)
-        elif any(keyword in error_str.lower() for keyword in [
-            "virustotal", "chromestats", "chrome-stats"
-        ]):
+        elif any(
+            keyword in error_str.lower()
+            for keyword in ["virustotal", "chromestats", "chrome-stats"]
+        ):
             error_code = 503
             logger.error("[WORKFLOW] External service error: %s", error_str)
         else:
             logger.error("[WORKFLOW] Unknown error: %s", error_str)
-        
+
         # Preserve a previously-good report instead of clobbering it with a failed
         # placeholder (matters for staleness rescans of now-unfetchable extensions).
-        _persist_scan_failure(extension_id, {
-            "extension_id": extension_id,
-            "extension_name": extension_id,
-            "url": url,
-            "status": "failed",
-            "error": _sanitize_error_for_client(error_message),
-            "error_code": error_code,
-            "metadata": {},
-            "manifest": {},
-            "overall_security_score": 0,
-            "overall_risk": "unknown",
-            "total_findings": 0,
-            "risk_distribution": {"high": 0, "medium": 0, "low": 0},
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        _persist_scan_failure(
+            extension_id,
+            {
+                "extension_id": extension_id,
+                "extension_name": extension_id,
+                "url": url,
+                "status": "failed",
+                "error": _sanitize_error_for_client(error_message),
+                "error_code": error_code,
+                "metadata": {},
+                "manifest": {},
+                "overall_security_score": 0,
+                "overall_risk": "unknown",
+                "total_findings": 0,
+                "risk_distribution": {"high": 0, "medium": 0, "low": 0},
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            },
+        )
 
 
 def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
@@ -1959,8 +2136,15 @@ def _coerce_int(value: Any) -> Optional[int]:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _coerce_score(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        return None
+    score = _coerce_int(value)
+    return score if score is not None and 0 <= score <= 100 else None
 
 
 def _build_scoring_v2_for_payload(payload: Dict[str, Any], extension_id: str) -> Dict[str, Any]:
@@ -2003,7 +2187,11 @@ def _build_scoring_v2_for_payload(payload: Dict[str, Any], extension_id: str) ->
             extension_id=extension_id,
         )
 
-        user_count = metadata.get("user_count") or metadata.get("users") or signal_pack.webstore_stats.installs
+        user_count = (
+            metadata.get("user_count")
+            or metadata.get("users")
+            or signal_pack.webstore_stats.installs
+        )
         scoring_engine = ScoringEngine(weights_version="v1")
         scoring_result = scoring_engine.calculate_scores(
             signal_pack=signal_pack,
@@ -2059,6 +2247,8 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
     Returns:
         {"risk": int, "signals": {"security": int, "privacy": int, "gov": int}, "total_findings": int}
     """
+    bundle = payload.get("governance_bundle")
+    bundle = bundle if isinstance(bundle, dict) else {}
     scoring_v2 = payload.get("scoring_v2")
     if not isinstance(scoring_v2, dict) or not scoring_v2:
         summary = payload.get("summary")
@@ -2071,8 +2261,8 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
             candidate = summary.get("scoring_v2")
             if isinstance(candidate, dict) and candidate:
                 scoring_v2 = candidate
-    if (not isinstance(scoring_v2, dict) or not scoring_v2) and isinstance(payload.get("governance_bundle"), dict):
-        candidate = payload.get("governance_bundle", {}).get("scoring_v2")
+    if not isinstance(scoring_v2, dict) or not scoring_v2:
+        candidate = bundle.get("scoring_v2")
         if isinstance(candidate, dict) and candidate:
             scoring_v2 = candidate
 
@@ -2082,30 +2272,35 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
         if scoring_v2:
             payload["scoring_v2"] = scoring_v2
 
-    overall_score = (
-        _coerce_int((scoring_v2 or {}).get("overall_score"))
-        or _coerce_int(payload.get("overall_security_score"))
-        or _coerce_int(payload.get("security_score"))
-        or 0
-    )
+    overall_score = _coerce_score((scoring_v2 or {}).get("overall_score"))
+    if overall_score is None:
+        overall_score = _coerce_score(payload.get("overall_security_score"))
+    if overall_score is None:
+        overall_score = _coerce_score(payload.get("security_score"))
+    if overall_score is None:
+        overall_score = 0
 
-    security_score = _coerce_int((scoring_v2 or {}).get("security_score"))
+    security_score = _coerce_score((scoring_v2 or {}).get("security_score"))
     if security_score is None and isinstance((scoring_v2 or {}).get("security_layer"), dict):
-        security_score = _coerce_int((scoring_v2 or {}).get("security_layer", {}).get("score"))
+        security_score = _coerce_score((scoring_v2 or {}).get("security_layer", {}).get("score"))
     if security_score is None:
-        security_score = _coerce_int(payload.get("security_score")) or _coerce_int(payload.get("overall_security_score"))
+        security_score = _coerce_score(payload.get("security_score"))
+    if security_score is None:
+        security_score = _coerce_score(payload.get("overall_security_score"))
 
-    privacy_score = _coerce_int((scoring_v2 or {}).get("privacy_score"))
+    privacy_score = _coerce_score((scoring_v2 or {}).get("privacy_score"))
     if privacy_score is None and isinstance((scoring_v2 or {}).get("privacy_layer"), dict):
-        privacy_score = _coerce_int((scoring_v2 or {}).get("privacy_layer", {}).get("score"))
+        privacy_score = _coerce_score((scoring_v2 or {}).get("privacy_layer", {}).get("score"))
     if privacy_score is None:
-        privacy_score = _coerce_int(payload.get("privacy_score"))
+        privacy_score = _coerce_score(payload.get("privacy_score"))
 
-    governance_score = _coerce_int((scoring_v2 or {}).get("governance_score"))
+    governance_score = _coerce_score((scoring_v2 or {}).get("governance_score"))
     if governance_score is None and isinstance((scoring_v2 or {}).get("governance_layer"), dict):
-        governance_score = _coerce_int((scoring_v2 or {}).get("governance_layer", {}).get("score"))
+        governance_score = _coerce_score(
+            (scoring_v2 or {}).get("governance_layer", {}).get("score")
+        )
     if governance_score is None:
-        governance_score = _coerce_int(payload.get("governance_score"))
+        governance_score = _coerce_score(payload.get("governance_score"))
 
     total_findings = 0
     if isinstance(scoring_v2, dict) and scoring_v2:
@@ -2132,7 +2327,9 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
                     contrib_num = 0.0
                 if sev_num <= 0 and contrib_num <= 0:
                     continue
-                factor_name = str(factor.get("name") or factor.get("id") or factor.get("key") or "unknown")
+                factor_name = str(
+                    factor.get("name") or factor.get("id") or factor.get("key") or "unknown"
+                )
                 combined_keys.add(f"{layer_key}:{factor_name}")
 
         gate_results = scoring_v2.get("gate_results", [])
@@ -2146,7 +2343,7 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
             total_findings = len(combined_keys)
 
     if total_findings == 0:
-        facts = payload.get("governance_bundle", {}).get("facts", {})
+        facts = bundle.get("facts", {})
         if isinstance(facts, dict):
             security_findings = facts.get("security_findings", {})
             if isinstance(security_findings, dict):
@@ -2294,7 +2491,7 @@ async def root():
 async def robots_txt(request: Request):
     """
     Dynamic robots.txt that varies by domain.
-    
+
     - extensionshield.com: Allow all, point to sitemap
     - extensionscanner.com: Disallow all (redirect domain)
     - Note: extensionaudit.com will be added in the future
@@ -2303,7 +2500,7 @@ async def robots_txt(request: Request):
     canonical_domain = "extensionshield.com"
     # Note: extensionaudit.com will be added in the future
     non_canonical_domains = ["extensionscanner.com"]
-    
+
     # Check if this is a non-canonical domain
     if any(host.startswith(domain) for domain in non_canonical_domains):
         # Disallow all for non-canonical domains
@@ -2321,7 +2518,7 @@ Disallow: /reports
 # Sitemap
 Sitemap: https://extensionshield.com/sitemap.xml
 """
-    
+
     return Response(
         content=robots_content,
         media_type="text/plain",
@@ -2369,9 +2566,12 @@ def _send_enterprise_pilot_emails(item: Dict[str, Any]) -> None:
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     if not api_key or api_key.startswith("re_xxxx"):
         return
-    from_email = os.getenv("ENTERPRISE_FROM_EMAIL", "ExtensionShield <onboarding@resend.dev>").strip()
+    from_email = os.getenv(
+        "ENTERPRISE_FROM_EMAIL", "ExtensionShield <onboarding@resend.dev>"
+    ).strip()
     try:
         import resend
+
         resend.api_key = api_key
         to_email = item.get("email")
         name = item.get("name", "")
@@ -2386,12 +2586,14 @@ def _send_enterprise_pilot_emails(item: Dict[str, Any]) -> None:
         """
         if notes:
             html += f"<p><em>Your note: {notes}</em></p>"
-        resend.Emails.send({
-            "from": from_email,
-            "to": [to_email],
-            "subject": subject,
-            "html": html,
-        })
+        resend.Emails.send(
+            {
+                "from": from_email,
+                "to": [to_email],
+                "subject": subject,
+                "html": html,
+            }
+        )
         notify_email = os.getenv("ENTERPRISE_NOTIFY_EMAIL", "").strip()
         if notify_email and notify_email != to_email:
             interests = item.get("interests") or []
@@ -2400,12 +2602,14 @@ def _send_enterprise_pilot_emails(item: Dict[str, Any]) -> None:
             notify_html = f"<p>New pilot request from {name} &lt;{to_email}&gt;, company: {company or '—'}.</p><p>Interests: {interests_str}</p><p>Notes: {notes or '—'}</p>"
             if custom_notes:
                 notify_html += f"<p><strong>Custom extension notes:</strong> {custom_notes}</p>"
-            resend.Emails.send({
-                "from": from_email,
-                "to": [notify_email],
-                "subject": f"New Enterprise Pilot: {company or '—'} ({name})",
-                "html": notify_html,
-            })
+            resend.Emails.send(
+                {
+                    "from": from_email,
+                    "to": [notify_email],
+                    "subject": f"New Enterprise Pilot: {company or '—'} ({name})",
+                    "html": notify_html,
+                }
+            )
     except Exception as e:
         logger.warning("Enterprise pilot email send failed: %s", e)
         # Do not fail the request; submission is already stored
@@ -2455,17 +2659,17 @@ async def create_careers_apply(request: CareersApplyRequest, http_request: Reque
 async def submit_feedback(feedback: FeedbackRequest, http_request: Request):
     """
     Submit feedback for a scan result.
-    
+
     Allows users to indicate whether a scan result was helpful, and optionally
     provide details about why it wasn't (false positive, score issues, etc.).
     """
     user_id = _get_user_id(http_request)
-    
+
     # If helpful=true, ignore reason/suggested_score/comment
     reason = None if feedback.helpful else (feedback.reason.value if feedback.reason else None)
     suggested_score = None if feedback.helpful else feedback.suggested_score
     comment = None if feedback.helpful else feedback.comment
-    
+
     # Save feedback to database (SQLite or Supabase)
     db.save_feedback(
         scan_id=feedback.scan_id,
@@ -2477,13 +2681,14 @@ async def submit_feedback(feedback: FeedbackRequest, http_request: Request):
         model_version=None,  # TODO: Extract from scan result metadata
         ruleset_version=None,  # TODO: Extract from scan result metadata
     )
-    
+
     return {"ok": True}
 
 
 # -----------------------------------------------------------------------------
 # Community review queue (Supabase only)
 # -----------------------------------------------------------------------------
+
 
 @app.get("/api/community/review-queue", dependencies=[require_cloud_dep("community_queue")])
 async def get_community_review_queue():
@@ -2499,7 +2704,11 @@ async def claim_community_review_item(body: ReviewQueueClaimRequest, http_reques
     if not isinstance(db, SupabaseDatabase):
         raise HTTPException(
             status_code=501,
-            detail={"error": "not_implemented", "feature": "community_queue", "mode": get_feature_flags().mode},
+            detail={
+                "error": "not_implemented",
+                "feature": "community_queue",
+                "mode": get_feature_flags().mode,
+            },
         )
     user_id = _get_user_id(http_request)
     ok = db.claim_review_queue_item(body.queue_item_id, user_id)
@@ -2514,7 +2723,11 @@ async def vote_community_review_item(body: ReviewQueueVoteRequest, http_request:
     if not isinstance(db, SupabaseDatabase):
         raise HTTPException(
             status_code=501,
-            detail={"error": "not_implemented", "feature": "community_queue", "mode": get_feature_flags().mode},
+            detail={
+                "error": "not_implemented",
+                "feature": "community_queue",
+                "mode": get_feature_flags().mode,
+            },
         )
     if body.vote not in ("up", "down"):
         raise HTTPException(status_code=400, detail="vote must be 'up' or 'down'")
@@ -2543,8 +2756,12 @@ async def _run_analysis_workflow_bounded(url: str, extension_id: str):
 
 
 @app.post("/api/scan/trigger")
-@_rate_limit("6/minute")  # Conservative for VirusTotal (3 keys); cached lookups return immediately without running scan
-async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTasks, request: Request):
+@_rate_limit(
+    "6/minute"
+)  # Conservative for VirusTotal (3 keys); cached lookups return immediately without running scan
+async def trigger_scan(
+    scan_request: ScanRequest, background_tasks: BackgroundTasks, request: Request
+):
     """
     Trigger a new extension scan.
 
@@ -2604,9 +2821,10 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
         # scoring engine, the cached result is stale and must be recomputed even
         # when the store version is unchanged. Safe/ungated (it only refreshes
         # our own scoring, no new external calls beyond a normal scan).
-        cached_scoring_version = (
-            (cached_payload.get("scoring_v2") or {}).get("scoring_version")
-            or ((cached_payload.get("governance_bundle") or {}).get("scoring_v2") or {}).get("scoring_version")
+        cached_scoring_version = (cached_payload.get("scoring_v2") or {}).get(
+            "scoring_version"
+        ) or ((cached_payload.get("governance_bundle") or {}).get("scoring_v2") or {}).get(
+            "scoring_version"
         )
         model_stale = (
             isinstance(cached_scoring_version, str)
@@ -2628,11 +2846,13 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
         _admin_token = os.getenv("RESCAN_ADMIN_TOKEN") or ""
         _req_token = request.headers.get("X-Admin-Rescan-Token", "") if request is not None else ""
         force_allowed = force_requested and (
-            (not _settings.is_prod())
-            or (bool(_admin_token) and _req_token == _admin_token)
+            (not _settings.is_prod()) or (bool(_admin_token) and _req_token == _admin_token)
         )
         if force_requested and not force_allowed:
-            logger.info("[FORCE_RESCAN] force ignored for %s (not permitted in this environment)", extension_id)
+            logger.info(
+                "[FORCE_RESCAN] force ignored for %s (not permitted in this environment)",
+                extension_id,
+            )
 
         # A previously FAILED/partial scan (e.g. rows the fresh-seed cutover left
         # behind) must be re-attempted rather than re-served — it is treated as a
@@ -2645,7 +2865,9 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
-        suppressed_by_cooldown = stale and not force_allowed and _in_failed_refresh_cooldown(extension_id)
+        suppressed_by_cooldown = (
+            stale and not force_allowed and _in_failed_refresh_cooldown(extension_id)
+        )
 
         if (not stale or suppressed_by_cooldown) and (not force_allowed):
             # Bump extension to top of recent scans (for both auth and anonymous users)
@@ -2663,7 +2885,9 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
             scan_status[extension_id] = "completed"
             logger.info(
                 "[CACHED_PATH] Returning cached results for %s (stale=%s, suppressed_by_cooldown=%s)",
-                extension_id, stale, suppressed_by_cooldown,
+                extension_id,
+                stale,
+                suppressed_by_cooldown,
             )
             return {
                 "message": "Cached results available",
@@ -2677,7 +2901,14 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
         system_refresh = stale and not force_allowed
         logger.info(
             "[CACHED_PATH] Rescan for %s (version_changed=%s, model_stale=%s [%s->%s], cutoff_stale=%s, force=%s, system_refresh=%s); starting deep rescan",
-            extension_id, version_changed, model_stale, cached_scoring_version, ScoringEngine.VERSION, cutoff_stale, force_allowed, system_refresh,
+            extension_id,
+            version_changed,
+            model_stale,
+            cached_scoring_version,
+            ScoringEngine.VERSION,
+            cutoff_stale,
+            force_allowed,
+            system_refresh,
         )
         logger.info(
             "[CACHED_PATH] Version change detected for %s (%s -> %s); starting deep rescan",
@@ -2730,7 +2961,7 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
     # This allows both authenticated and anonymous users to scan, with IP-based limits for anonymous
     rate_limit_key = _get_rate_limit_key(request)
     settings = get_settings()
-    
+
     # Enforce daily deep-scan limit - skip in development
     # Uses rate_limit_key (user_id for authenticated users, IP for anonymous)
     is_anonymous = rate_limit_key.startswith("ip:")
@@ -2792,9 +3023,7 @@ async def trigger_scan(scan_request: ScanRequest, background_tasks: BackgroundTa
 @app.post("/api/scan/upload")
 @_rate_limit("10/minute")
 async def upload_and_scan(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...)
+    request: Request, background_tasks: BackgroundTasks, file: UploadFile = File(...)
 ):
     """
     Upload a CRX/ZIP file and trigger analysis. Requires authentication in production.
@@ -2814,20 +3043,20 @@ async def upload_and_scan(
     # Validate file extension
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided")
-    
+
     # Sanitize filename to prevent path traversal attacks
     import os
+
     safe_filename = os.path.basename(file.filename)  # Remove any path components
     # Remove any remaining dangerous characters
     safe_filename = "".join(c for c in safe_filename if c.isalnum() or c in "._-")
     if not safe_filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
-    
+
     filename_lower = safe_filename.lower()
-    if not (filename_lower.endswith('.crx') or filename_lower.endswith('.zip')):
+    if not (filename_lower.endswith(".crx") or filename_lower.endswith(".zip")):
         raise HTTPException(
-            status_code=400,
-            detail="Invalid file type. Only .crx and .zip files are supported"
+            status_code=400, detail="Invalid file type. Only .crx and .zip files are supported"
         )
 
     # Validate file size before saving/analysis. Read with a bounded loop rather than
@@ -2836,19 +3065,21 @@ async def upload_and_scan(
 
     # Validate MIME type (additional security check)
     import mimetypes
+
     detected_mime, _ = mimetypes.guess_type(safe_filename)
     # Check content magic bytes for CRX (Chrome Extension) or ZIP
-    is_crx = file_content[:4] == b'Cr24'  # CRX v3 magic bytes
-    is_zip = file_content[:2] == b'PK'  # ZIP magic bytes
-    
+    is_crx = file_content[:4] == b"Cr24"  # CRX v3 magic bytes
+    is_zip = file_content[:2] == b"PK"  # ZIP magic bytes
+
     if not (is_crx or is_zip):
         raise HTTPException(
             status_code=400,
-            detail="Invalid file content. File does not appear to be a valid CRX or ZIP file"
+            detail="Invalid file content. File does not appear to be a valid CRX or ZIP file",
         )
 
     # Generate unique ID for uploaded file
     import uuid
+
     extension_id = str(uuid.uuid4())
 
     # Get rate limit key (user_id for authenticated, IP for anonymous)
@@ -2920,13 +3151,13 @@ async def get_scan_status(extension_id: str) -> ScanStatusResponse:
     # Only extract simple types (str, int, None) to prevent serialization problems
     error = None
     error_code = None
-    
+
     try:
         result = scan_results.get(extension_id, {})
     except Exception as e:
         logger.warning(f"[get_scan_status] Failed to access scan_results for {extension_id}: {e}")
         result = {}
-    
+
     try:
         error_val = result.get("error")
         # Ensure error is a string or None, not a complex object
@@ -2940,7 +3171,7 @@ async def get_scan_status(extension_id: str) -> ScanStatusResponse:
         # If there's any issue accessing error (e.g., circular reference), set to None
         logger.warning(f"[get_scan_status] Failed to extract error for {extension_id}: {e}")
         error = None
-    
+
     try:
         error_code_val = result.get("error_code")
         # Ensure error_code is an int or None
@@ -2967,6 +3198,19 @@ async def get_scan_status(extension_id: str) -> ScanStatusResponse:
     )
 
 
+def _read_persisted_scan_file(path: Path) -> Dict[str, Any]:
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            payload = json.load(stream)
+    except (OSError, ValueError, RecursionError):
+        raise HTTPException(
+            status_code=422, detail="Stored scan result could not be read"
+        ) from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Stored scan result could not be read")
+    return payload
+
+
 @app.get("/api/scan/results/{identifier}")
 async def get_scan_results(identifier: str, http_request: Request):
     """
@@ -2982,7 +3226,9 @@ async def get_scan_results(identifier: str, http_request: Request):
 
     # Resolve identifier to extension_id for memory/file lookups.
     # Accept Chrome extension ID (32 a-p) or upload scan ID (e.g. UUID).
-    extension_id = identifier if (_is_extension_id(identifier) or identifier in scan_results) else None
+    extension_id = (
+        identifier if (_is_extension_id(identifier) or identifier in scan_results) else None
+    )
 
     # Authorization: logged-in users may view any completed scan.
     # Only block if an *in-progress* scan belongs to a *different* user.
@@ -3004,15 +3250,19 @@ async def get_scan_results(identifier: str, http_request: Request):
                 requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
                 if not requester_id or payload.get("user_id") != requester_id:
                     raise HTTPException(status_code=404, detail="Scan results not found")
+            public_view = project_scoped_scan_result(payload)
+            if public_view is not None:
+                return public_view
             # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
-            payload = upgrade_legacy_payload(payload, extension_id)
+            payload = upgrade_legacy_payload(dict(payload), extension_id)
             payload = ensure_consumer_insights(payload)
             ensure_description_in_meta(payload)
             ensure_name_in_payload(payload)
             _apply_coherent_overall_risk(payload)
             # Add risk and signals mapping
             payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-            scan_results[extension_id] = payload
+            if not has_incomplete_decision_replay(payload):
+                scan_results[extension_id] = payload
             _attach_store_status(payload)
             log_scan_results_return_shape("memory", payload)
             if payload.get("error"):
@@ -3032,10 +3282,13 @@ async def get_scan_results(identifier: str, http_request: Request):
                 raise HTTPException(status_code=404, detail="Scan results not found")
         formatted_results = _hydrate_db_scan_result(results, identifier)
 
+        public_view = project_scoped_scan_result(results)
+        if public_view is not None:
+            return public_view
         # Track if we need to upgrade (legacy payload without scoring_v2/report_view_model)
         had_scoring_v2 = bool(formatted_results.get("scoring_v2"))
         had_report_view_model = bool(formatted_results.get("report_view_model"))
-        
+
         # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
         payload = upgrade_legacy_payload(formatted_results, extension_id)
         payload = ensure_consumer_insights(payload)
@@ -3044,23 +3297,31 @@ async def get_scan_results(identifier: str, http_request: Request):
         _apply_coherent_overall_risk(payload)
         # Add risk and signals mapping
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload  # Cache in memory
+        if not has_incomplete_decision_replay(payload):
+            scan_results[extension_id] = payload  # Cache in memory
 
         # Persist upgraded payload back to database (background, non-blocking)
         # Only if we actually computed new scoring_v2 or report_view_model
         now_has_scoring_v2 = bool(payload.get("scoring_v2"))
         now_has_report_view_model = bool(payload.get("report_view_model"))
-        if (now_has_scoring_v2 and not had_scoring_v2) or (now_has_report_view_model and not had_report_view_model):
+        if not has_incomplete_decision_replay(payload) and (
+            (now_has_scoring_v2 and not had_scoring_v2)
+            or (now_has_report_view_model and not had_report_view_model)
+        ):
             try:
                 db.update_scan_summary(
                     extension_id,
                     payload.get("scoring_v2"),
                     payload.get("report_view_model"),
                 )
-                logger.debug("[get_scan_results] Persisted upgraded payload to DB for %s", extension_id)
+                logger.debug(
+                    "[get_scan_results] Persisted upgraded payload to DB for %s", extension_id
+                )
             except Exception as persist_err:
-                logger.debug("[get_scan_results] Failed to persist upgraded payload: %s", persist_err)
-        
+                logger.debug(
+                    "[get_scan_results] Failed to persist upgraded payload: %s", persist_err
+                )
+
         _attach_store_status(payload)
         log_scan_results_return_shape("db", payload)
         if payload.get("error"):
@@ -3078,48 +3339,46 @@ async def get_scan_results(identifier: str, http_request: Request):
     result_file = RESULTS_DIR / f"{extension_id}_results.json"
     if result_file.exists():
         logger.debug("[get_scan_results] File exists: %s", result_file)
-        try:
-            with open(result_file, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-            # Private reports: only the owning user may view
-            if payload.get("visibility") == "private":
-                requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
-                if not requester_id or payload.get("user_id") != requester_id:
-                    raise HTTPException(status_code=404, detail="Scan results not found")
-            # Upgrade legacy payload and ensure consumer_insights
-            payload = upgrade_legacy_payload(payload, extension_id)
-            payload = ensure_consumer_insights(payload)
-            ensure_description_in_meta(payload)
-            ensure_name_in_payload(payload)
-            _apply_coherent_overall_risk(payload)
-            # Add risk and signals mapping
-            payload["risk_and_signals"] = _extract_risk_and_signals(payload)
+        payload = _read_persisted_scan_file(result_file)
+        # Private reports: only the owning user may view
+        if payload.get("visibility") == "private":
+            requester_id = getattr(getattr(http_request, "state", None), "user_id", None)
+            if not requester_id or payload.get("user_id") != requester_id:
+                raise HTTPException(status_code=404, detail="Scan results not found")
+        public_view = project_scoped_scan_result(payload)
+        if public_view is not None:
+            return public_view
+        # Upgrade legacy payload and ensure consumer_insights
+        payload = upgrade_legacy_payload(dict(payload), extension_id)
+        payload = ensure_consumer_insights(payload)
+        ensure_description_in_meta(payload)
+        ensure_name_in_payload(payload)
+        _apply_coherent_overall_risk(payload)
+        # Add risk and signals mapping
+        payload["risk_and_signals"] = _extract_risk_and_signals(payload)
+        if not has_incomplete_decision_replay(payload):
             scan_results[extension_id] = payload  # Cache in memory
-            # Persist upgraded payload to database so subsequent requests skip file I/O
+            # Persist upgraded payload to database so subsequent requests skip file I/O.
             try:
                 db.save_scan_result(payload)
             except Exception:
                 pass
-            _attach_store_status(payload)
-            log_scan_results_return_shape("file", payload)
-            if payload.get("error"):
-                payload["error"] = _sanitize_error_for_client(payload["error"])
-            return payload
-        except json.JSONDecodeError as e:
-            logger.error("[get_scan_results] JSON file is corrupted for %s: %s", extension_id, str(e))
-            # Delete the corrupted file
-            try:
-                result_file.unlink()
-                logger.debug("[get_scan_results] Deleted corrupted JSON file: %s", result_file)
-            except Exception as delete_err:
-                logger.debug("[get_scan_results] Failed to delete corrupted file: %s", str(delete_err))
+        _attach_store_status(payload)
+        log_scan_results_return_shape("file", payload)
+        if payload.get("error"):
+            payload["error"] = _sanitize_error_for_client(payload["error"])
+        return payload
     else:
         logger.debug("[get_scan_results] File does NOT exist: %s", result_file)
 
-    logger.error("[get_scan_results] No results found in memory, DB, or file for identifier=%s", identifier)
+    logger.error(
+        "[get_scan_results] No results found in memory, DB, or file for identifier=%s", identifier
+    )
     # When client sends X-Prefer-Soft-NotFound, return 200 + body to avoid console 404 noise from batch checks.
     if http_request.headers.get("X-Prefer-Soft-NotFound", "").lower() in ("1", "true", "yes"):
-        return JSONResponse(status_code=200, content={"_st": "not_found", "message": "Scan results not found"})
+        return JSONResponse(
+            status_code=200, content={"_st": "not_found", "message": "Scan results not found"}
+        )
     raise HTTPException(status_code=404, detail="Scan results not found")
 
 
@@ -3127,85 +3386,45 @@ async def get_scan_results(identifier: str, http_request: Request):
 # Batch endpoints for Chrome extension popup performance
 # ---------------------------------------------------------------------------
 
+
 def _lookup_scan_result(
     extension_id: str,
     *,
-    lightweight: bool = False,
+    requester_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """
-    Internal helper: look up a scan result via memory → DB → file.
-
-    When *lightweight* is True the expensive ``upgrade_legacy_payload`` step
-    is skipped — the caller only needs the score / risk-level for badge
-    rendering (used by the batch endpoint to stay fast).
-
-    Returns the payload dict or ``None`` if not found anywhere.
-    """
-    # 1. Memory cache (instant)
-    payload = scan_results.get(extension_id)
-    if payload is not None:
-        if lightweight:
-            ensure_name_in_payload(payload)
-            _apply_coherent_overall_risk(payload)
-            payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-            return payload
-        payload = upgrade_legacy_payload(payload, extension_id)
-        payload = ensure_consumer_insights(payload)
-        ensure_description_in_meta(payload)
-        ensure_name_in_payload(payload)
-        _apply_coherent_overall_risk(payload)
-        payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload
-        return payload
-
-    # 2. Database
-    try:
-        db_row = db.get_scan_result(extension_id)
-    except Exception:
-        db_row = None
-
-    if db_row:
-        resolved_id = db_row.get("extension_id") or extension_id
-        formatted = _hydrate_db_scan_result(db_row, extension_id)
-        if lightweight:
-            ensure_name_in_payload(formatted)
-            _apply_coherent_overall_risk(formatted)
-            formatted["risk_and_signals"] = _extract_risk_and_signals(formatted)
-            scan_results[resolved_id] = formatted  # warm the memory cache
-            return formatted
-        payload = upgrade_legacy_payload(formatted, resolved_id)
-        payload = ensure_consumer_insights(payload)
-        ensure_description_in_meta(payload)
-        ensure_name_in_payload(payload)
-        _apply_coherent_overall_risk(payload)
-        payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[resolved_id] = payload
-        return payload
-
-    # 3. File fallback
-    result_file = RESULTS_DIR / f"{extension_id}_results.json"
-    if result_file.exists():
+    """Read and project the lightweight batch response from memory, DB, or disk."""
+    result = scan_results.get(extension_id)
+    from_memory = result is not None
+    from_database = False
+    if not from_memory:
         try:
-            with open(result_file, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return None
-        if lightweight:
-            ensure_name_in_payload(payload)
-            _apply_coherent_overall_risk(payload)
-            payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-            scan_results[extension_id] = payload
-            return payload
-        payload = upgrade_legacy_payload(payload, extension_id)
-        payload = ensure_consumer_insights(payload)
-        ensure_description_in_meta(payload)
-        ensure_name_in_payload(payload)
-        _apply_coherent_overall_risk(payload)
-        payload["risk_and_signals"] = _extract_risk_and_signals(payload)
-        scan_results[extension_id] = payload
-        return payload
+            result = db.get_scan_result(extension_id)
+        except Exception:
+            result = None
+        from_database = bool(result)
+        if not from_database:
+            path = RESULTS_DIR / f"{extension_id}_results.json"
+            if not path.exists():
+                return None
+            try:
+                result = _read_persisted_scan_file(path)
+            except HTTPException:
+                return None
 
-    return None
+    if not _can_view_scan_files(requester_id, result):
+        return None
+    public_view = project_scoped_scan_result(result)
+    if public_view is not None:
+        return public_view
+
+    payload = _hydrate_db_scan_result(result, extension_id) if from_database else dict(result)
+    refresh_governance_decision(payload)
+    ensure_name_in_payload(payload)
+    _apply_coherent_overall_risk(payload)
+    payload["risk_and_signals"] = _extract_risk_and_signals(payload)
+    if not from_memory and not has_incomplete_decision_replay(payload):
+        scan_results[payload.get("extension_id") or extension_id] = payload
+    return payload
 
 
 @app.post("/api/scan/batch-results")
@@ -3237,8 +3456,9 @@ async def batch_scan_results(req: BatchResultsRequest, request: Request):
             unique_ids.append(eid)
 
     results: Dict[str, Any] = {}
+    requester_id = getattr(request.state, "user_id", None)
     for ext_id in unique_ids:
-        payload = _lookup_scan_result(ext_id, lightweight=True)
+        payload = _lookup_scan_result(ext_id, requester_id=requester_id)
         if payload is None:
             results[ext_id] = {"_st": "not_found"}
         else:
@@ -3279,10 +3499,10 @@ async def batch_scan_status(req: BatchStatusRequest, request: Request):
 
 
 @app.get("/api/scan/enforcement_bundle/{extension_id}")
-async def get_enforcement_bundle(extension_id: str):
+async def get_enforcement_bundle(extension_id: str, http_request: Request):
     """
     Get the governance enforcement bundle for an analyzed extension.
-    
+
     This endpoint returns the complete governance decisioning data including:
     - facts: Normalized security analysis data
     - evidence_index: Chain-of-custody evidence items
@@ -3291,36 +3511,40 @@ async def get_enforcement_bundle(extension_id: str):
     - context: Policy evaluation context
     - rule_results: Individual rule evaluation outcomes
     - report: Final governance decision and report
-    
+
     Args:
         extension_id: Chrome extension ID
-        
+
     Returns:
         Complete governance enforcement bundle
     """
     # Try memory first
     results = scan_results.get(extension_id)
-    
+
     # Try loading from database if not in memory
     if not results:
         results = db.get_scan_result(extension_id)
-        if results:
-            scan_results[extension_id] = results
-    
+
     # Try loading from file (fallback)
     if not results:
         result_file = RESULTS_DIR / f"{extension_id}_results.json"
         if result_file.exists():
-            with open(result_file, "r", encoding="utf-8") as f:
-                results = json.load(f)
-                scan_results[extension_id] = results
-    
+            results = _read_persisted_scan_file(result_file)
+
     if not results:
         raise HTTPException(status_code=404, detail="Scan results not found")
-    
+
+    if not _can_view_scan_files(getattr(http_request.state, "user_id", None), results):
+        raise HTTPException(status_code=404, detail="Scan results not found")
+    public_view = project_scoped_scan_result(results)
+    if public_view is not None:
+        results = public_view
+    else:
+        results = dict(results)
+        refresh_governance_decision(results)
     # Check if governance analysis was run
     governance_bundle = results.get("governance_bundle")
-    
+
     if governance_bundle is None:
         # Governance analysis was not run or failed
         governance_error = results.get("governance_error")
@@ -3331,26 +3555,25 @@ async def get_enforcement_bundle(extension_id: str):
                 governance_error,
             )
             raise HTTPException(
-                status_code=500,
-                detail="Governance analysis failed. Please try again."
+                status_code=500, detail="Governance analysis failed. Please try again."
             )
         raise HTTPException(
             status_code=404,
-            detail="Governance enforcement bundle not available. Analysis may be in progress."
+            detail="Governance enforcement bundle not available. Analysis may be in progress.",
         )
-    
+
     # Return the enforcement bundle with additional metadata
     return {
         "extension_id": extension_id,
         "extension_name": results.get("extension_name"),
-        "verdict": results.get("governance_verdict"),
+        "verdict": governance_verdict_from_payload(results),
         "timestamp": results.get("timestamp"),
         "bundle": governance_bundle,
     }
 
 
 @app.get("/api/scan/report/{extension_id}")
-async def generate_pdf_report(extension_id: str) -> Response:
+async def generate_pdf_report(extension_id: str, http_request: Request) -> Response:
     """
     Generate a PDF security report for an analyzed extension.
 
@@ -3366,45 +3589,56 @@ async def generate_pdf_report(extension_id: str) -> Response:
     # Try database if not in memory
     if not results:
         results = db.get_scan_result(extension_id)
-        if results:
-            scan_results[extension_id] = results
 
     # Try filesystem if not in database
     if not results:
         results_file = RESULTS_DIR / f"{extension_id}_results.json"
         if results_file.exists():
-            with open(results_file, "r", encoding="utf-8") as f:
-                results = json.load(f)
-                scan_results[extension_id] = results
+            results = _read_persisted_scan_file(results_file)
 
     if not results:
         raise HTTPException(status_code=404, detail="Scan results not found")
 
+    if not _can_view_scan_files(getattr(http_request.state, "user_id", None), results):
+        raise HTTPException(status_code=404, detail="Scan results not found")
+
     # Generate PDF report
     try:
+        public_view = project_scoped_scan_result(results)
+        if public_view is not None:
+            results = public_view
+        else:
+            results = dict(results)
+            refresh_governance_decision(results)
         report_generator = ReportGenerator()
         if not report_generator.enabled:
             raise HTTPException(
-                status_code=503,
-                detail="PDF generation is disabled. Install weasyprint to enable."
+                status_code=503, detail="PDF generation is disabled. Install weasyprint to enable."
             )
 
         pdf_bytes = report_generator.generate_pdf(results)
 
         # Get extension name for filename
-        extension_name = (results.get("metadata") or {}).get("title") or results.get("extension_name") or extension_id
-        safe_name = "".join(c for c in (extension_name or extension_id) if c.isalnum() or c in " -_")[:50]
+        extension_name = (
+            (results.get("metadata") or {}).get("title")
+            or results.get("extension_name")
+            or extension_id
+        )
+        safe_name = "".join(
+            c for c in (extension_name or extension_id) if c.isalnum() or c in " -_"
+        )[:50]
         filename = f"ExtensionShield_Report_{safe_name}.pdf"
 
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"'
-            }
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.warning("Could not render a scan PDF from persisted data")
+        raise HTTPException(status_code=422, detail="Scan report data could not be rendered")
 
 
 def _can_view_scan_files(request_user_id: str | None, results: dict[str, Any]) -> bool:
@@ -3436,7 +3670,7 @@ async def get_file_list(extension_id: str, http_request: Request) -> FileListRes
         scan_owner = scan_user_ids.get(extension_id)
         if scan_owner and scan_owner != user_id:
             raise HTTPException(status_code=403, detail="Access denied")
-    
+
     results = scan_results.get(extension_id)
     if not results:
         raise HTTPException(status_code=404, detail="Extension not found")
@@ -3453,7 +3687,9 @@ async def get_file_list(extension_id: str, http_request: Request) -> FileListRes
 
 
 @app.get("/api/scan/file/{extension_id}/{file_path:path}")
-async def get_file_content(extension_id: str, file_path: str, http_request: Request) -> FileContentResponse:
+async def get_file_content(
+    extension_id: str, file_path: str, http_request: Request
+) -> FileContentResponse:
     """
     Get content of a specific file from the extracted extension.
 
@@ -3470,7 +3706,7 @@ async def get_file_content(extension_id: str, file_path: str, http_request: Requ
         scan_owner = scan_user_ids.get(extension_id)
         if scan_owner and scan_owner != user_id:
             raise HTTPException(status_code=403, detail="Access denied")
-    
+
     results = scan_results.get(extension_id)
     if not results:
         raise HTTPException(status_code=404, detail="Extension not found")
@@ -3543,6 +3779,7 @@ async def get_statistics():
         "risk_distribution": risk_dist,
     }
 
+
 @app.post("/api/telemetry/pageview")
 async def track_pageview(event: PageViewEvent):
     """
@@ -3593,7 +3830,31 @@ async def telemetry_summary(request: Request, days: int = 14):
     try:
         return db.get_page_view_summary(days=days)
     except AttributeError:
-        return {"days": days, "start_day": None, "end_day": None, "by_day": {}, "by_path": {}, "rows": []}
+        return {
+            "days": days,
+            "start_day": None,
+            "end_day": None,
+            "by_day": {},
+            "by_path": {},
+            "rows": [],
+        }
+
+
+def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Serve the baseline for records whose cached decision has organization scope."""
+    rows = []
+    for row in history:
+        projected = project_scoped_scan_result(row) if isinstance(row, dict) else None
+        if projected is not None:
+            projected["security_score"] = projected["overall_security_score"]
+            projected["risk_level"] = projected["overall_risk"]
+            for flag in ("needs_rescan", "unavailable"):
+                if isinstance(row.get(flag), bool):
+                    projected[flag] = row[flag]
+            if row.get("rescan_reason") in ("not_scanned", "failed"):
+                projected["rescan_reason"] = row["rescan_reason"]
+        rows.append(row if projected is None else projected)
+    return {"history": rows, "total": len(rows)}
 
 
 @app.get("/api/history", dependencies=[require_cloud_dep("history")])
@@ -3613,10 +3874,10 @@ async def get_history(http_request: Request, limit: int = 50):
         if isinstance(db, SupabaseDatabase):
             raise HTTPException(status_code=401, detail="Sign in to view history")
         history = db.get_scan_history(limit=limit)
-        return {"history": history, "total": len(history)}
+        return _project_scan_history(history)
 
     history = db.get_user_scan_history(user_id=user_id, limit=limit)
-    return {"history": history, "total": len(history)}
+    return _project_scan_history(history)
 
 
 @app.get("/api/history/private", dependencies=[require_cloud_dep("history")])
@@ -3635,25 +3896,25 @@ async def get_private_history(http_request: Request, limit: int = 50):
         raise HTTPException(status_code=401, detail="Sign in to view private history")
 
     history = db.get_user_scan_history(user_id=user_id, limit=limit, private_only=True)
-    return {"history": history, "total": len(history)}
+    return _project_scan_history(history)
 
 
 @app.get("/api/user/karma", dependencies=[require_cloud_dep("auth")])
 async def get_user_karma(http_request: Request):
     """
     Get user's karma points and scan statistics.
-    
+
     Returns:
         User karma points, total scans, and timestamps
     """
     user_id = getattr(getattr(http_request, "state", None), "user_id", None)
     if not user_id:
         raise HTTPException(status_code=401, detail="Sign in to view karma")
-    
+
     if not isinstance(db, SupabaseDatabase):
         # SQLite fallback doesn't have karma tracking (Postgres only)
         return {"karma_points": 0, "total_scans": 0, "created_at": None, "updated_at": None}
-    
+
     karma = db.get_user_karma(user_id=user_id)
     return karma
 
@@ -3678,16 +3939,22 @@ async def get_recent_scans(limit: int = 10, search: str = None):
         logger.info(f"[get_recent_scans] Retrieved {len(recent)} scans from database")
 
         if len(recent) == 0:
-            logger.warning("[get_recent_scans] No scans found in database - checking if any scans exist with different status")
+            logger.warning(
+                "[get_recent_scans] No scans found in database - checking if any scans exist with different status"
+            )
             # Diagnostic: Check if scans exist but with wrong status
             try:
-                if hasattr(db, 'get_connection'):
+                if hasattr(db, "get_connection"):
                     # SQLite path
                     with db.get_connection() as conn:
                         cursor = conn.cursor()
-                        cursor.execute("SELECT COUNT(*) as total, status, COUNT(*) as count FROM scan_results GROUP BY status")
+                        cursor.execute(
+                            "SELECT COUNT(*) as total, status, COUNT(*) as count FROM scan_results GROUP BY status"
+                        )
                         status_counts = cursor.fetchall()
-                        logger.info(f"[get_recent_scans] Diagnostic - Status counts: {status_counts}")
+                        logger.info(
+                            f"[get_recent_scans] Diagnostic - Status counts: {status_counts}"
+                        )
             except Exception as diag_error:
                 logger.warning(f"[get_recent_scans] Diagnostic check failed: {diag_error}")
 
@@ -3705,16 +3972,21 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                     _cs.get("name"),
                     _manifest.get("name") if isinstance(_manifest, dict) else None,
                 ]
-                _resolved = next((n for n in _candidates if n and isinstance(n, str) and n.strip()), None)
+                _resolved = next(
+                    (n for n in _candidates if n and isinstance(n, str) and n.strip()), None
+                )
                 if _resolved:
                     scan["extension_name"] = _resolved.strip()
 
         # Add risk_and_signals mapping to each scan.
         # If legacy recent rows are missing layer scores, backfill from full scan result dynamically.
-        for scan in recent:
+        for index, scan in enumerate(recent):
             try:
-                _refresh_recent_scan_verdict(scan)
-                scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
+                public_view = project_scoped_scan_result(scan)
+                if public_view is not None:
+                    public_view["risk_level"] = public_view["overall_risk"]
+                    recent[index] = public_view
+                    continue
                 mapping = _extract_risk_and_signals(scan)
                 signals = mapping.get("signals", {})
                 missing_layers = any(k not in signals for k in ("security", "privacy", "gov"))
@@ -3725,21 +3997,44 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         try:
                             full_scan = db.get_scan_result(extension_id)
                         except Exception as e:
-                            logger.warning(f"[get_recent_scans] Failed to fetch full scan for {extension_id}: {e}")
+                            logger.warning(
+                                f"[get_recent_scans] Failed to fetch full scan for {extension_id}: {e}"
+                            )
                             full_scan = None
-                        if isinstance(full_scan, dict):
+                        if _can_view_scan_files(None, full_scan):
+                            public_view = project_scoped_scan_result(full_scan)
+                            if public_view is not None:
+                                public_view["risk_level"] = public_view["overall_risk"]
+                                recent[index] = public_view
+                                continue
                             backfilled = _extract_risk_and_signals(full_scan)
                             if len(backfilled.get("signals", {})) > len(signals):
                                 mapping = backfilled
                             # Expose scoring_v2 on recent rows when available to keep frontend consistent.
                             if isinstance(full_scan.get("scoring_v2"), dict):
                                 scan["scoring_v2"] = full_scan.get("scoring_v2")
+                            if not scan.get("governance_bundle") and isinstance(
+                                full_scan.get("governance_bundle"), dict
+                            ):
+                                scan["governance_bundle"] = full_scan["governance_bundle"]
 
+                refresh_governance_decision(scan)
+                scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
                 scan["risk_and_signals"] = mapping
             except Exception as e:
-                logger.error(f"[get_recent_scans] Error processing scan {scan.get('extension_id')}: {e}")
-                # Continue processing other scans even if one fails
-                scan["risk_and_signals"] = {"risk": 0, "signals": {}}
+                logger.error(
+                    f"[get_recent_scans] Error processing scan {scan.get('extension_id')}: {e}"
+                )
+                # Keep unverifiable cached content out of a successful feed response.
+                recent[index] = {
+                    "extension_id": scan.get("extension_id") if isinstance(scan, dict) else None,
+                    "final_verdict": "NEEDS_REVIEW",
+                    "final_reasons": [
+                        "Stored scan evidence is incomplete; manual review is required."
+                    ],
+                    "risk_level": "medium",
+                    "risk_and_signals": {"risk": 0, "signals": {}},
+                }
 
         # Slim the list payload before returning. The scan-list view derives its badges
         # and findings from the top-level scoring_v2 / report_view_model / governance_bundle
@@ -3759,38 +4054,6 @@ async def get_recent_scans(limit: int = 10, search: str = None):
         return {"recent": [], "db_backend": db_backend}
 
 
-def _refresh_recent_scan_verdict(scan: Dict[str, Any]) -> bool:
-    """Keep recent-row verdicts aligned with the scan-results detail endpoint.
-
-    Never raises: a verdict-refresh failure (or a malformed/legacy governance_bundle
-    that is not a dict) must not bubble up and blank the row's risk/signals — the
-    caller only wants an aligned verdict, best-effort.
-    """
-    if not isinstance(scan, dict):
-        return False
-
-    try:
-        changed = refresh_governance_decision(scan)
-    except Exception as exc:  # malformed persisted bundle — degrade, don't crash the row
-        logger.warning(
-            "[recent] governance verdict refresh failed for %s: %s",
-            scan.get("extension_id"),
-            exc,
-        )
-        changed = False
-
-    gb = scan.get("governance_bundle")
-    decision = gb.get("decision") if isinstance(gb, dict) else None
-    final_verdict = decision.get("final_verdict") if isinstance(decision, dict) else None
-    if final_verdict:
-        scan["final_verdict"] = final_verdict
-        scan["governance_verdict"] = final_verdict
-        summary = scan.get("summary")
-        if isinstance(summary, dict):
-            summary["governance_verdict"] = final_verdict
-    return changed
-
-
 @app.get("/api/diagnostic/scans", dependencies=[require_cloud_dep("telemetry")])
 async def diagnostic_scans(request: Request):
     """
@@ -3804,39 +4067,38 @@ async def diagnostic_scans(request: Request):
             "memory_scans": {
                 "count": len(scan_results),
                 "extension_ids": list(scan_results.keys())[:10],  # First 10
-                "statuses": {}
+                "statuses": {},
             },
             "database_scans": {
                 "total_count": 0,
                 "completed_count": 0,
                 "failed_count": 0,
                 "other_statuses": {},
-                "sample_extension_ids": []
+                "sample_extension_ids": [],
             },
-            "recent_endpoint_test": {
-                "limit_10": 0,
-                "limit_25": 0
-            },
-            "errors": []
+            "recent_endpoint_test": {"limit_10": 0, "limit_25": 0},
+            "errors": [],
         }
-        
+
         # Check memory scans
         for ext_id, status in scan_status.items():
             diagnostic_info["memory_scans"]["statuses"][ext_id] = status
-        
+
         # Check database scans
         try:
             # Get total count and status breakdown
-            if hasattr(db, 'get_connection'):
+            if hasattr(db, "get_connection"):
                 # SQLite path
                 with db.get_connection() as conn:
                     cursor = conn.cursor()
                     # Total count
                     cursor.execute("SELECT COUNT(*) FROM scan_results")
                     diagnostic_info["database_scans"]["total_count"] = cursor.fetchone()[0]
-                    
+
                     # Status breakdown
-                    cursor.execute("SELECT status, COUNT(*) as count FROM scan_results GROUP BY status")
+                    cursor.execute(
+                        "SELECT status, COUNT(*) as count FROM scan_results GROUP BY status"
+                    )
                     for row in cursor.fetchall():
                         status_val = row[0] if row[0] else "NULL"
                         count = row[1]
@@ -3846,47 +4108,69 @@ async def diagnostic_scans(request: Request):
                             diagnostic_info["database_scans"]["failed_count"] = count
                         else:
                             diagnostic_info["database_scans"]["other_statuses"][status_val] = count
-                    
+
                     # Sample extension IDs
-                    cursor.execute("SELECT extension_id FROM scan_results WHERE status = 'completed' ORDER BY timestamp DESC LIMIT 5")
-                    diagnostic_info["database_scans"]["sample_extension_ids"] = [row[0] for row in cursor.fetchall()]
+                    cursor.execute(
+                        "SELECT extension_id FROM scan_results WHERE status = 'completed' ORDER BY timestamp DESC LIMIT 5"
+                    )
+                    diagnostic_info["database_scans"]["sample_extension_ids"] = [
+                        row[0] for row in cursor.fetchall()
+                    ]
             else:
                 # Supabase path
                 try:
-                    resp = db.client.table(db.table_scan_results).select("extension_id, status", count="exact").limit(1000).execute()
+                    resp = (
+                        db.client.table(db.table_scan_results)
+                        .select("extension_id, status", count="exact")
+                        .limit(1000)
+                        .execute()
+                    )
                     total = getattr(resp, "count", len(resp.data or []))
                     diagnostic_info["database_scans"]["total_count"] = total
-                    
+
                     # Count by status
                     status_counts = {}
-                    for row in (resp.data or []):
+                    for row in resp.data or []:
                         status = row.get("status", "NULL")
                         status_counts[status] = status_counts.get(status, 0) + 1
-                    
-                    diagnostic_info["database_scans"]["completed_count"] = status_counts.get("completed", 0)
-                    diagnostic_info["database_scans"]["failed_count"] = status_counts.get("failed", 0)
+
+                    diagnostic_info["database_scans"]["completed_count"] = status_counts.get(
+                        "completed", 0
+                    )
+                    diagnostic_info["database_scans"]["failed_count"] = status_counts.get(
+                        "failed", 0
+                    )
                     for status, count in status_counts.items():
                         if status not in ["completed", "failed"]:
                             diagnostic_info["database_scans"]["other_statuses"][status] = count
-                    
+
                     # Sample extension IDs
-                    completed_resp = db.client.table(db.table_scan_results).select("extension_id").eq("status", "completed").order("scanned_at", desc=True).limit(5).execute()
-                    diagnostic_info["database_scans"]["sample_extension_ids"] = [row.get("extension_id") for row in (completed_resp.data or [])]
+                    completed_resp = (
+                        db.client.table(db.table_scan_results)
+                        .select("extension_id")
+                        .eq("status", "completed")
+                        .order("scanned_at", desc=True)
+                        .limit(5)
+                        .execute()
+                    )
+                    diagnostic_info["database_scans"]["sample_extension_ids"] = [
+                        row.get("extension_id") for row in (completed_resp.data or [])
+                    ]
                 except Exception as supabase_error:
                     diagnostic_info["errors"].append(f"Supabase query error: {str(supabase_error)}")
         except Exception as db_error:
             diagnostic_info["errors"].append(f"Database query error: {str(db_error)}")
-        
+
         # Test recent endpoint
         try:
             recent_10 = db.get_recent_scans(limit=10)
             diagnostic_info["recent_endpoint_test"]["limit_10"] = len(recent_10)
-            
+
             recent_25 = db.get_recent_scans(limit=25)
             diagnostic_info["recent_endpoint_test"]["limit_25"] = len(recent_25)
         except Exception as recent_error:
             diagnostic_info["errors"].append(f"Recent scans query error: {str(recent_error)}")
-        
+
         return diagnostic_info
     except Exception as e:
         logger.error(f"[diagnostic_scans] Error: {e}", exc_info=True)
@@ -3968,20 +4252,22 @@ async def sentry_test_endpoint(request: Request):
     Requires X-Admin-Key so it is not triggered by accident.
     """
     _require_admin_key(request)
-    raise RuntimeError("Sentry test: intentional exception for verification (ignore in prod Sentry)")
+    raise RuntimeError(
+        "Sentry test: intentional exception for verification (ignore in prod Sentry)"
+    )
 
 
 @app.get("/api/health/db")
 async def database_health_check(request: Request):
     """
     Production-safe database health check endpoint (admin-protected).
-    
+
     Returns backend type, table status, write capability, table counts, function verification,
     and migration completeness checks.
     Useful for verifying Supabase is properly configured in production.
-    
+
     Requires: X-Admin-Key header matching ADMIN_API_KEY
-    
+
     Verifies:
     - Backend type (supabase/sqlite)
     - Required tables exist (scan_results, user_scan_history, page_views_daily)
@@ -3992,7 +4278,7 @@ async def database_health_check(request: Request):
       * statistics table existence + row count
       * scan_results column structure (scanned_at for Supabase, timestamp for SQLite)
       * increment_page_view RPC exists and callable (Supabase only)
-    
+
     Example response:
     {
         "backend": "supabase",
@@ -4014,14 +4300,14 @@ async def database_health_check(request: Request):
         },
         "missing_tables": []
     }
-    
+
     Note: Does NOT expose secrets, env values, or sensitive configuration.
     """
     # Require admin key
     _require_admin_key(request)
-    
+
     from extension_shield.api.database import Database, SupabaseDatabase
-    
+
     backend_type = "unknown"
     tables_ok = False
     can_write = False
@@ -4029,16 +4315,16 @@ async def database_health_check(request: Request):
     tables_info = {}
     functions_info = {}
     error_message = None
-    
+
     try:
         # Determine backend type
         if isinstance(db, SupabaseDatabase):
             backend_type = "supabase"
-            
+
             # Check tables via information_schema query (preferred) or safe probe
             required_tables = ["scan_results", "user_scan_history", "page_views_daily"]
             existing_tables = []
-            
+
             # Try to use information_schema query via RPC if available, otherwise use safe probes
             try:
                 # Attempt to query information_schema via raw SQL (if Supabase supports it)
@@ -4046,65 +4332,75 @@ async def database_health_check(request: Request):
                 for table_name in required_tables:
                     try:
                         # Safe probe: select count limit 1 (doesn't expose data)
-                        resp = db.client.table(table_name).select("*", count="exact").limit(1).execute()
+                        resp = (
+                            db.client.table(table_name)
+                            .select("*", count="exact")
+                            .limit(1)
+                            .execute()
+                        )
                         existing_tables.append(table_name)
-                        
+
                         # Get row count (Supabase returns count in response)
                         count = getattr(resp, "count", None)
                         if count is None:
                             # Fallback: query with count="exact" and limit
-                            count_resp = db.client.table(table_name).select("*", count="exact").limit(10000).execute()
+                            count_resp = (
+                                db.client.table(table_name)
+                                .select("*", count="exact")
+                                .limit(10000)
+                                .execute()
+                            )
                             count = getattr(count_resp, "count", 0)
-                        
+
                         tables_info[table_name] = {
                             "exists": True,
-                            "count": count if count is not None else 0
+                            "count": count if count is not None else 0,
                         }
                     except Exception as e:
                         # Table doesn't exist or can't be accessed
                         missing_tables.append(table_name)
-                        tables_info[table_name] = {
-                            "exists": False,
-                            "count": None
-                        }
+                        tables_info[table_name] = {"exists": False, "count": None}
                         if not error_message:
-                            error_message = str(e)[:200]  # Truncate to avoid exposing sensitive info
+                            error_message = str(e)[
+                                :200
+                            ]  # Truncate to avoid exposing sensitive info
             except Exception as e:
                 # If all table checks fail, set error
                 if not error_message:
                     error_message = str(e)[:200]
-            
+
             # Check for increment_page_view function via pg_proc query or safe RPC test
             try:
                 # Try to call the function with a harmless test path and today's date
                 # This will create a test row that we can optionally clean up
                 today = datetime.now(timezone.utc).date().strftime("%Y-%m-%d")
                 test_path = "/__healthcheck"
-                
+
                 # Call RPC to test function existence and write capability
-                test_resp = db.client.rpc("increment_page_view", {
-                    "p_day": today,
-                    "p_path": test_path
-                }).execute()
-                
+                test_resp = db.client.rpc(
+                    "increment_page_view", {"p_day": today, "p_path": test_path}
+                ).execute()
+
                 # If RPC succeeds, function exists and we can write
                 functions_info["increment_page_view"] = {"exists": True}
                 can_write = True
-                
+
                 # Optional: Clean up test row (delete the healthcheck entry)
                 try:
-                    db.client.table("page_views_daily").delete().eq("day", today).eq("path", test_path).execute()
+                    db.client.table("page_views_daily").delete().eq("day", today).eq(
+                        "path", test_path
+                    ).execute()
                 except Exception:
                     # If cleanup fails, that's okay - the test row is harmless
                     pass
-                    
+
             except Exception as e:
                 # Function doesn't exist or can't be called
                 functions_info["increment_page_view"] = {"exists": False}
                 can_write = False
                 if not error_message:
                     error_message = f"increment_page_view check failed: {str(e)[:100]}"
-            
+
             # Tables are OK if at least scan_results exists (required)
             # user_scan_history is required for auth features
             # page_views_daily is optional but recommended
@@ -4115,24 +4411,24 @@ async def database_health_check(request: Request):
                 tables_ok = False
                 if not error_message:
                     error_message = "Required table scan_results is missing"
-                
+
         elif isinstance(db, Database):
             backend_type = "sqlite"
-            
+
             # For SQLite, check if tables exist via sqlite_master
             try:
                 with db.get_connection() as conn:
                     cursor = conn.cursor()
-                    
+
                     # Check required tables
                     required_tables = ["scan_results", "user_scan_history", "page_views_daily"]
                     for table_name in required_tables:
                         cursor.execute(
                             "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-                            (table_name,)
+                            (table_name,),
                         )
                         exists = cursor.fetchone() is not None
-                        
+
                         # Get count if table exists
                         count = None
                         if exists:
@@ -4141,16 +4437,15 @@ async def database_health_check(request: Request):
                                 count = cursor.fetchone()[0]
                             except Exception:
                                 count = None
-                        
-                        tables_info[table_name] = {
-                            "exists": exists,
-                            "count": count
-                        }
+
+                        tables_info[table_name] = {"exists": exists, "count": count}
                         if not exists:
                             missing_tables.append(table_name)
-                    
-                    tables_ok = "scan_results" in [t for t, info in tables_info.items() if info["exists"]]
-                    
+
+                    tables_ok = "scan_results" in [
+                        t for t, info in tables_info.items() if info["exists"]
+                    ]
+
                     # Test write capability by incrementing page view for healthcheck
                     if tables_ok:
                         try:
@@ -4165,7 +4460,7 @@ async def database_health_check(request: Request):
                                     cleanup_cursor = cleanup_conn.cursor()
                                     cleanup_cursor.execute(
                                         "DELETE FROM page_views_daily WHERE day = ? AND path = ?",
-                                        (today, test_path)
+                                        (today, test_path),
                                     )
                             except Exception:
                                 pass  # Cleanup failure is okay
@@ -4181,52 +4476,59 @@ async def database_health_check(request: Request):
                 error_message = str(e)[:200]
         else:
             backend_type = "unknown"
-                
+
     except Exception as e:
         # If we can't determine backend, return defaults
         backend_type = "error"
         error_message = str(e)[:200]  # Truncate to avoid exposing sensitive info
-    
+
     # Migration verification
     migrations_info = {}
-    
+
     try:
         if isinstance(db, SupabaseDatabase):
             # Check statistics table (migration 004)
             statistics_exists = False
             statistics_count = None
             try:
-                stats_resp = db.client.table("statistics").select("*", count="exact").limit(1).execute()
+                stats_resp = (
+                    db.client.table("statistics").select("*", count="exact").limit(1).execute()
+                )
                 statistics_exists = True
                 statistics_count = getattr(stats_resp, "count", None)
             except Exception:
                 statistics_exists = False
-            
+
             migrations_info["statistics"] = {
                 "exists": statistics_exists,
-                "count": statistics_count if statistics_count is not None else None
+                "count": statistics_count if statistics_count is not None else None,
             }
-            
+
             # Verify scan_results columns (especially scanned_at)
             scan_results_columns_ok = False
             # Check if scan_results table exists (from tables_info)
             if tables_info.get("scan_results", {}).get("exists", False):
                 try:
                     # Try to query scanned_at column (should exist after migration 001b)
-                    test_resp = db.client.table(db.table_scan_results).select("scanned_at").limit(1).execute()
+                    test_resp = (
+                        db.client.table(db.table_scan_results)
+                        .select("scanned_at")
+                        .limit(1)
+                        .execute()
+                    )
                     scan_results_columns_ok = True
                 except Exception:
                     # Column might not exist or table structure is wrong
                     scan_results_columns_ok = False
             else:
                 scan_results_columns_ok = False
-            
+
             migrations_info["scan_results_columns_ok"] = scan_results_columns_ok
-            
+
             # Verify RPC increment_page_view exists AND callable
             page_views_rpc_ok = functions_info.get("increment_page_view", {}).get("exists", False)
             migrations_info["page_views_rpc_ok"] = page_views_rpc_ok
-            
+
         elif isinstance(db, Database):
             # For SQLite, check statistics table
             statistics_exists = False
@@ -4238,18 +4540,15 @@ async def database_health_check(request: Request):
                         "SELECT name FROM sqlite_master WHERE type='table' AND name='statistics'"
                     )
                     statistics_exists = cursor.fetchone() is not None
-                    
+
                     if statistics_exists:
                         cursor.execute("SELECT COUNT(*) FROM statistics")
                         statistics_count = cursor.fetchone()[0]
             except Exception:
                 statistics_exists = False
-            
-            migrations_info["statistics"] = {
-                "exists": statistics_exists,
-                "count": statistics_count
-            }
-            
+
+            migrations_info["statistics"] = {"exists": statistics_exists, "count": statistics_count}
+
             # Verify scan_results columns (timestamp in SQLite, not scanned_at)
             scan_results_columns_ok = False
             if tables_info.get("scan_results", {}).get("exists", False):
@@ -4264,16 +4563,16 @@ async def database_health_check(request: Request):
                     scan_results_columns_ok = False
             else:
                 scan_results_columns_ok = False
-            
+
             migrations_info["scan_results_columns_ok"] = scan_results_columns_ok
-            
+
             # SQLite doesn't use RPC functions
             migrations_info["page_views_rpc_ok"] = None
     except Exception as e:
         # If migration checks fail, mark as unknown
         if not error_message:
             error_message = f"Migration check failed: {str(e)[:100]}"
-    
+
     response = {
         "backend": backend_type,
         "tables_ok": tables_ok,
@@ -4282,18 +4581,18 @@ async def database_health_check(request: Request):
         "tables": tables_info,
         "migrations": migrations_info,
     }
-    
+
     # Add functions info for Supabase
     if backend_type == "supabase" and functions_info:
         response["functions"] = functions_info
-    
+
     # Add diagnostic info if degraded
     if not tables_ok or missing_tables:
         response["missing_tables"] = missing_tables
         if error_message:
             # Only include first line of error to avoid exposing sensitive info
             response["error"] = error_message.split("\n")[0][:200]
-    
+
     return response
 
 
@@ -4302,10 +4601,10 @@ async def get_extension_icon(extension_id: str):
     """
     Get extension icon from the extracted extension folder.
     Uses icon_path from storage when available, and falls back to persisted icon bytes.
-    
+
     Args:
         extension_id: Chrome extension ID
-        
+
     Returns:
         Icon image response (PNG/JPEG/WEBP/SVG)
     """
@@ -4316,7 +4615,7 @@ async def get_extension_icon(extension_id: str):
     icon_path = None
     icon_base64 = None
     icon_media_type = None
-    
+
     if results:
         extracted_path = results.get("extracted_path")
         icon_path = results.get("icon_path")  # Use stored icon_path from database
@@ -4330,16 +4629,16 @@ async def get_extension_icon(extension_id: str):
         icon_media_type = db_icon_record.get("icon_media_type")
         if icon_path:
             logger.debug("Loaded icon_path from database: %s", icon_path)
-        
+
         # Scan might still be running - try to find extracted extension in storage
         # Check if extension is being scanned
         status = scan_status.get(extension_id)
         if status in ("running", "pending"):
             # Try to find the extracted extension in the storage directory
-            # Extensions are stored as extracted_{filename}_{pid}, so we need to search
+            # Each scan has its own extracted directory, so search by manifest identity.
             settings = get_settings()
             storage_path = Path(settings.extension_storage_path)
-            
+
             # Search for extracted directories that might contain this extension
             if storage_path.exists():
                 try:
@@ -4353,11 +4652,17 @@ async def get_extension_icon(extension_id: str):
                                     with open(manifest_path, "r", encoding="utf-8") as f:
                                         manifest = json.load(f)
                                         # Check manifest key (MV2) or extension_id from metadata
-                                        manifest_id = manifest.get("key") or manifest.get("extension_id")
+                                        manifest_id = manifest.get("key") or manifest.get(
+                                            "extension_id"
+                                        )
                                         # Also check if extension_id matches (for MV3)
-                                        if manifest_id == extension_id or extension_id in str(manifest):
+                                        if manifest_id == extension_id or extension_id in str(
+                                            manifest
+                                        ):
                                             extracted_path = str(item)
-                                            logger.debug(f"Found extracted extension during scan at: {extracted_path}")
+                                            logger.debug(
+                                                f"Found extracted extension during scan at: {extracted_path}"
+                                            )
                                             break
                                 except Exception:
                                     # Skip if we can't read manifest
@@ -4370,20 +4675,24 @@ async def get_extension_icon(extension_id: str):
     persisted = _extension_icon_response_from_base64(icon_base64, icon_media_type)
     if persisted:
         return persisted
-    
+
     if not extracted_path:
         # Search for extracted extension directory by extension_id in storage
         settings = get_settings()
         storage_path = Path(settings.extension_storage_path)
-        
+
         if storage_path.exists():
             # Look for directories containing the extension_id
             for item in storage_path.iterdir():
-                if item.is_dir() and extension_id in item.name and item.name.startswith("extracted_"):
+                if (
+                    item.is_dir()
+                    and extension_id in item.name
+                    and item.name.startswith("extracted_")
+                ):
                     extracted_path = str(item)
                     logger.debug(f"[ICON] Found extracted extension by ID: {extracted_path}")
                     break
-    
+
     db_icon_checked = bool(icon_base64)
 
     def _persisted_icon_response() -> Optional[Response]:
@@ -4407,7 +4716,7 @@ async def get_extension_icon(extension_id: str):
         # Return placeholder - expected during early scan stages or when storage is ephemeral (Railway)
         logger.debug(f"[ICON] No extracted_path for {extension_id}, returning placeholder")
         return _extension_icon_placeholder_response()
-    
+
     # Convert to absolute path if it's relative
     # extracted_path is relative to extension_storage_path, not RESULTS_DIR
     if not os.path.isabs(extracted_path):
@@ -4419,7 +4728,7 @@ async def get_extension_icon(extension_id: str):
         else:
             # Already has path components, resolve relative to storage_path
             extracted_path = os.path.join(str(storage_path), extracted_path)
-    
+
     # Verify the path exists
     if not os.path.exists(extracted_path):
         logger.warning(f"Extracted path does not exist: {extracted_path}")
@@ -4439,7 +4748,9 @@ async def get_extension_icon(extension_id: str):
                 if persisted_response:
                     logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
                     return persisted_response
-                logger.debug(f"[ICON] Extracted path not found for {extension_id}, returning placeholder")
+                logger.debug(
+                    f"[ICON] Extracted path not found for {extension_id}, returning placeholder"
+                )
                 return _extension_icon_placeholder_response()
         else:
             persisted_response = _persisted_icon_response()
@@ -4448,27 +4759,29 @@ async def get_extension_icon(extension_id: str):
                 return persisted_response
             logger.debug(f"[ICON] Storage path missing for {extension_id}, returning placeholder")
             return _extension_icon_placeholder_response()
-    
+
     logger.debug(f"[ICON] extracted_path={extracted_path}, icon_path={icon_path}")
-    
+
     # First, try using icon_path from database if available
     if icon_path:
         full_icon_path = os.path.join(extracted_path, icon_path)
         # Security check: ensure icon_path is within extracted_path
         abs_icon_path = os.path.abspath(full_icon_path)
         abs_extracted_path = os.path.abspath(extracted_path)
-        
+
         logger.debug(f"[ICON] Trying stored icon_path: {full_icon_path}")
         if abs_icon_path.startswith(abs_extracted_path) and os.path.exists(full_icon_path):
             logger.info(f"[ICON] Found icon using stored icon_path: {full_icon_path}")
             return _extension_icon_file_response(full_icon_path)
         else:
-            logger.warning(f"[ICON] Stored icon_path {icon_path} not found at {full_icon_path}, falling back to search")
-    
+            logger.warning(
+                f"[ICON] Stored icon_path {icon_path} not found at {full_icon_path}, falling back to search"
+            )
+
     # Fallback: Try common icon sizes in order of preference
     icon_sizes = ["128", "64", "48", "32", "16", "96", "256"]
     icons_dir = os.path.join(extracted_path, "icons")
-    
+
     # First try icons directory
     if os.path.exists(icons_dir):
         for size in icon_sizes:
@@ -4476,36 +4789,44 @@ async def get_extension_icon(extension_id: str):
             if os.path.exists(icon_path):
                 logger.debug(f"Found icon at: {icon_path}")
                 return _extension_icon_file_response(icon_path)
-    
+
     # Try root directory
     for size in icon_sizes:
         test_icon_path = os.path.join(extracted_path, f"icon{size}.png")
         if os.path.exists(test_icon_path):
             logger.debug(f"Found icon at: {test_icon_path}")
             return _extension_icon_file_response(test_icon_path)
-        
+
         test_icon_path = os.path.join(extracted_path, f"{size}.png")
         if os.path.exists(test_icon_path):
             logger.debug(f"Found icon at: {test_icon_path}")
             return _extension_icon_file_response(test_icon_path)
-    
+
     # Try images directory (common for many extensions)
     images_dir = os.path.join(extracted_path, "images")
     if os.path.exists(images_dir):
         # Look for icon files in images directory
-        for icon_name in ["icon128.png", "icon.png", "icon64.png", "icon48.png", "icon32.png", "icon16.png", "logo.png"]:
+        for icon_name in [
+            "icon128.png",
+            "icon.png",
+            "icon64.png",
+            "icon48.png",
+            "icon32.png",
+            "icon16.png",
+            "logo.png",
+        ]:
             icon_path = os.path.join(images_dir, icon_name)
             if os.path.exists(icon_path):
                 logger.debug(f"Found icon in images dir: {icon_path}")
                 return _extension_icon_file_response(icon_path)
-    
+
     # Try checking manifest for icon paths
     manifest_path = os.path.join(extracted_path, "manifest.json")
     if os.path.exists(manifest_path):
         try:
             with open(manifest_path, "r", encoding="utf-8") as f:
                 manifest = json.load(f)
-                
+
             # Check icons object in manifest
             manifest_icons = manifest.get("icons", {})
             if manifest_icons:
@@ -4513,18 +4834,18 @@ async def get_extension_icon(extension_id: str):
                 largest_size = max(manifest_icons.keys(), key=lambda x: int(x))
                 icon_rel_path = manifest_icons[largest_size]
                 manifest_icon_path = os.path.join(extracted_path, icon_rel_path)
-                
+
                 # Security check
                 abs_icon_path = os.path.abspath(manifest_icon_path)
                 abs_extracted_path = os.path.abspath(extracted_path)
-                
+
                 if abs_icon_path.startswith(abs_extracted_path):
                     if os.path.exists(manifest_icon_path):
                         logger.debug(f"Found icon from manifest at: {manifest_icon_path}")
                         return _extension_icon_file_response(manifest_icon_path)
         except Exception as e:
             logger.warning(f"Failed to read manifest for icons: {e}")
-    
+
     persisted_response = _persisted_icon_response()
     if persisted_response:
         logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
@@ -4660,15 +4981,15 @@ async def serve_spa(request: Request, full_path: str):
             url=f"{redirect_to}?{query}" if query else redirect_to,
             status_code=301,
         )
-    
+
     # Don't intercept data files (should be handled by static mount above)
     if full_path.startswith("data/"):
         raise HTTPException(status_code=404, detail="Data file not found")
-    
+
     # Don't intercept assets (should be handled by static mount above)
     if full_path.startswith("assets/"):
         raise HTTPException(status_code=404, detail="Asset not found")
-    
+
     # Don't intercept static files (should be handled by static mount above)
     if full_path.startswith("static/"):
         raise HTTPException(status_code=404, detail="Static file not found")
@@ -4680,8 +5001,22 @@ async def serve_spa(request: Request, full_path: str):
         # Only serve actual files, not directories, and only common static file types
         if static_file.is_file() and full_path not in ("", "/"):
             # Check if it's a known static file type
-            static_extensions = (".png", ".jpg", ".jpeg", ".svg", ".ico", ".json", ".txt", ".xml", ".webmanifest")
-            if static_file.suffix.lower() in static_extensions or full_path in ("manifest.json", "robots.txt", "sitemap.xml"):
+            static_extensions = (
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".svg",
+                ".ico",
+                ".json",
+                ".txt",
+                ".xml",
+                ".webmanifest",
+            )
+            if static_file.suffix.lower() in static_extensions or full_path in (
+                "manifest.json",
+                "robots.txt",
+                "sitemap.xml",
+            ):
                 return FileResponse(static_file)
 
     # Serve a prerendered nested snapshot if one exists (dist/<route>/index.html).

@@ -9,7 +9,10 @@ and the engine forces NEEDS_REVIEW so a failed malware scan can never clear an
 extension as safe — even when VirusTotal coverage is clean.
 """
 
+import json
 import subprocess
+
+import pytest
 
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.governance.tool_adapters import SignalPackBuilder
@@ -54,6 +57,7 @@ def _score(analysis_results):
 
 # --- runner emits the sentinel on a genuine failure -------------------------
 
+
 def test_batch_runner_emits_error_sentinel_on_timeout(monkeypatch):
     import extension_shield.core.analyzers.sast as sast_mod
 
@@ -61,9 +65,7 @@ def test_batch_runner_emits_error_sentinel_on_timeout(monkeypatch):
         raise subprocess.TimeoutExpired(cmd="semgrep", timeout=1)
 
     monkeypatch.setattr(sast_mod.subprocess, "run", boom)
-    result = JavaScriptAnalyzer._run_semgrep_batch_scan(
-        ["/tmp/x.js"], "/tmp", "config.yaml", 1
-    )
+    result = JavaScriptAnalyzer._run_semgrep_batch_scan(["/tmp/x.js"], "/tmp", "config.yaml", 1)
     assert "__sast_error__" in result
 
 
@@ -75,9 +77,7 @@ def test_batch_runner_emits_error_sentinel_on_empty_output(monkeypatch):
         returncode = 2
 
     monkeypatch.setattr(sast_mod.subprocess, "run", lambda *a, **k: _R())
-    result = JavaScriptAnalyzer._run_semgrep_batch_scan(
-        ["/tmp/x.js"], "/tmp", "config.yaml", 30
-    )
+    result = JavaScriptAnalyzer._run_semgrep_batch_scan(["/tmp/x.js"], "/tmp", "config.yaml", 30)
     assert "__sast_error__" in result
 
 
@@ -105,7 +105,9 @@ def test_batch_runner_uses_resolved_semgrep_executable(monkeypatch, tmp_path):
     semgrep_bin.chmod(0o755)
 
     class _R:
-        stdout = '{"results": []}'
+        stdout = json.dumps(
+            {"results": [], "errors": [], "paths": {"scanned": [str(tmp_path / "x.js")]}}
+        )
         returncode = 0
 
     calls = {}
@@ -129,15 +131,76 @@ def test_batch_runner_uses_resolved_semgrep_executable(monkeypatch, tmp_path):
     assert result == {"x.js": []}
 
 
+@pytest.mark.parametrize(
+    ("errors", "complete", "returncode", "expected"),
+    [
+        ([{"type": "PartialParsing"}], True, 0, "Semgrep reported scan errors"),
+        ([], False, 0, "Semgrep did not analyze every requested file"),
+        ([], True, 2, "Semgrep exited with status 2"),
+    ],
+)
+def test_batch_retains_findings_when_coverage_is_incomplete(
+    errors, complete, returncode, expected, monkeypatch, tmp_path
+):
+    source = str(tmp_path / "app.js")
+    finding = {"path": source, "check_id": "local-synthetic-rule"}
+    response = subprocess.CompletedProcess(
+        args=[],
+        returncode=returncode,
+        stdout=json.dumps(
+            {
+                "results": [finding],
+                "errors": errors,
+                "paths": {"scanned": [source] if complete else []},
+            }
+        ),
+    )
+    monkeypatch.setattr(JavaScriptAnalyzer, "_resolve_semgrep_executable", lambda: "semgrep")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: response)
+
+    result = JavaScriptAnalyzer._run_semgrep_batch_scan([source], str(tmp_path), "config.yaml")
+
+    assert result["app.js"] == [finding]
+    assert result["__sast_error__"] == [{"detail": expected}]
+
+
+def test_manifest_script_selection_is_confined_to_extension_root(monkeypatch, tmp_path):
+    extension = tmp_path / "extension"
+    extension.mkdir()
+    (extension / "app.js").write_text("const fixture = true;")
+    outside = tmp_path / "sample.js"
+    outside.write_text("const fixture = false;")
+    (extension / "linked.js").symlink_to(outside)
+    seen = []
+
+    def scan(file_paths, **kwargs):
+        seen.extend(file_paths)
+        return {"app.js": []}
+
+    monkeypatch.setattr(JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: True))
+    monkeypatch.setattr(JavaScriptAnalyzer, "_run_semgrep_batch_scan", staticmethod(scan))
+    monkeypatch.setattr(
+        JavaScriptAnalyzer, "_summarize_sast_findings", lambda *args, **kwargs: None
+    )
+
+    result = JavaScriptAnalyzer().analyze(
+        str(extension),
+        manifest={"background": {"scripts": ["app.js", "linked.js"]}},
+    )
+
+    assert seen == [str(extension / "app.js")]
+    assert result["scan_error"] is True
+    assert result["sast_findings"] == {"app.js": []}
+
+
 # --- analyze() propagates scan_error and strips the sentinel ----------------
+
 
 def test_analyze_propagates_scan_error_and_strips_sentinel(tmp_path, monkeypatch):
     (tmp_path / "bg.js").write_text("console.log(1);", encoding="utf-8")
     manifest = {**MANIFEST, "background": {"service_worker": "bg.js"}}
 
-    monkeypatch.setattr(
-        JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: True)
-    )
+    monkeypatch.setattr(JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: True))
     monkeypatch.setattr(
         JavaScriptAnalyzer,
         "_run_semgrep_batch_scan",
@@ -156,9 +219,7 @@ def test_analyze_reports_scan_error_when_semgrep_unavailable(tmp_path, monkeypat
     (tmp_path / "bg.js").write_text("console.log(1);", encoding="utf-8")
     manifest = {**MANIFEST, "background": {"service_worker": "bg.js"}}
 
-    monkeypatch.setattr(
-        JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: False)
-    )
+    monkeypatch.setattr(JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: False))
 
     result = JavaScriptAnalyzer().analyze(str(tmp_path), manifest=manifest)
 
@@ -168,6 +229,7 @@ def test_analyze_reports_scan_error_when_semgrep_unavailable(tmp_path, monkeypat
 
 
 # --- engine forces NEEDS_REVIEW on scan_error (the false-safe is closed) -----
+
 
 def test_scan_error_forces_review_even_with_clean_vt():
     sp, res = _score(
@@ -196,3 +258,38 @@ def test_clean_scan_with_clean_vt_still_allows():
     )
     assert sp.sast.scan_error is False
     assert res.decision == Decision.ALLOW
+
+
+def test_malformed_manifest_references_preserve_valid_targets(monkeypatch, tmp_path):
+    (tmp_path / "worker.js").write_text("const fixture = true;")
+    analyzer = JavaScriptAnalyzer()
+    monkeypatch.setattr(analyzer, "_is_semgrep_installed", lambda: True)
+    monkeypatch.setattr(analyzer, "_summarize_sast_findings", lambda **kwargs: None)
+    recorded = []
+
+    def scan(file_paths, **kwargs):
+        recorded.extend(file_paths)
+        return {"worker.js": []}
+
+    monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
+    manifest = {
+        "background": {"service_worker": "worker.js"},
+        "content_scripts": [{"js": ["", {"path": "invalid"}]}, {"js": "not-a-list"}],
+    }
+
+    result = analyzer.analyze(str(tmp_path), manifest=manifest)
+
+    assert recorded == [str(tmp_path / "worker.js")]
+    assert result["scan_error"] is True
+    assert result["sast_findings"] == {"worker.js": []}
+
+
+def test_empty_findings_exit_one_is_incomplete(tmp_path):
+    source = str(tmp_path / "app.js")
+    result = subprocess.CompletedProcess(
+        args=[],
+        returncode=1,
+        stdout=json.dumps({"results": [], "errors": [], "paths": {"scanned": [source]}}),
+    )
+
+    assert JavaScriptAnalyzer._decode_semgrep_result(result, [source])["scan_error"]

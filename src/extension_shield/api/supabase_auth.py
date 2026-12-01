@@ -11,48 +11,100 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any, Dict, Optional
 
+import jwt
 import requests
 from fastapi import Request
-from jose import jwk, jwt
-from jose.utils import base64url_decode
 
 from extension_shield.core.config import get_settings
 
 
-@dataclass
+@dataclass(frozen=True)
 class _JwksCache:
+    url: str
     keys: Dict[str, Dict[str, Any]]
-    fetched_at: float
+    fetched_at: Optional[float]
+    retry_after: float = 0.0
+
+    def fresh_keys(self, url: str, now: float) -> Optional[Dict[str, Dict[str, Any]]]:
+        if self.url == url and self.fetched_at is not None:
+            if now - self.fetched_at < _JWKS_TTL_SECONDS:
+                return self.keys
+        return None
 
 
 _JWKS_CACHE: Optional[_JwksCache] = None
 _JWKS_TTL_SECONDS = 60 * 60  # 1 hour
+_JWKS_RETRY_SECONDS = 5
+_JWKS_LOCK = Lock()
+_SIGNING_ALGORITHMS = {
+    "RS256": "RSA",
+    "RS384": "RSA",
+    "RS512": "RSA",
+    "ES256": "EC",
+    "ES384": "EC",
+    "ES512": "EC",
+}
 
 
 def _fetch_jwks(jwks_url: str) -> Dict[str, Dict[str, Any]]:
     resp = requests.get(jwks_url, timeout=5)
     resp.raise_for_status()
     body = resp.json()
-    keys = body.get("keys") or []
+    keys = body.get("keys") if isinstance(body, dict) else None
+    if not isinstance(keys, list):
+        raise ValueError("Invalid JWKS response")
+
     by_kid: Dict[str, Dict[str, Any]] = {}
-    for k in keys:
-        kid = k.get("kid")
-        if kid:
-            by_kid[str(kid)] = k
+    for key in keys:
+        kid = key.get("kid") if isinstance(key, dict) else None
+        if isinstance(kid, str) and kid:
+            if kid in by_kid:
+                raise ValueError("Duplicate JWKS key ID")
+            by_kid[kid] = key
     return by_kid
 
 
-def _get_jwks_by_kid(jwks_url: str) -> Dict[str, Dict[str, Any]]:
+def _get_jwks_by_kid(jwks_url: str, *, refresh: bool = False) -> Dict[str, Dict[str, Any]]:
     global _JWKS_CACHE
-    now = time.time()
-    if _JWKS_CACHE and (now - _JWKS_CACHE.fetched_at) < _JWKS_TTL_SECONDS:
-        return _JWKS_CACHE.keys
+    cached = _JWKS_CACHE
+    if not refresh and cached is not None:
+        keys = cached.fresh_keys(jwks_url, time.monotonic())
+        if keys is not None:
+            return keys
 
-    keys = _fetch_jwks(jwks_url)
-    _JWKS_CACHE = _JwksCache(keys=keys, fetched_at=now)
-    return keys
+    # Coalesce concurrent cache misses and limit provider calls for unknown key IDs.
+    with _JWKS_LOCK:
+        now = time.monotonic()
+        cached = _JWKS_CACHE
+        fresh = cached.fresh_keys(jwks_url, now) if cached is not None else None
+        if not refresh and fresh is not None:
+            return fresh
+        if cached is not None and cached.url == jwks_url and now < cached.retry_after:
+            return fresh if fresh is not None else {}
+
+        try:
+            keys = _fetch_jwks(jwks_url)
+        except (requests.RequestException, ValueError):
+            # Keep fresh keys available through a failed rotation check.
+            _JWKS_CACHE = _JwksCache(
+                url=jwks_url,
+                keys=fresh if fresh is not None else {},
+                fetched_at=cached.fetched_at if fresh is not None and cached is not None else None,
+                retry_after=time.monotonic() + _JWKS_RETRY_SECONDS,
+            )
+            raise
+
+        fetched_at = time.monotonic()
+        _JWKS_CACHE = _JwksCache(
+            url=jwks_url,
+            keys=keys,
+            fetched_at=fetched_at,
+            retry_after=fetched_at + _JWKS_RETRY_SECONDS if refresh else 0.0,
+        )
+        return keys
 
 
 def _get_expected_issuer(supabase_url: str) -> str:
@@ -65,7 +117,7 @@ def verify_supabase_access_token(token: str) -> Optional[Dict[str, Any]]:
     Verify a Supabase access token using the project's JWKS.
 
     Validates:
-    - Signature (RS256 via JWKS)
+    - Signature (RSA or EC via server-configured JWKS)
     - Expiration (exp)
     - Audience (aud) if configured
     - Issuer (iss) must match {SUPABASE_URL}/auth/v1
@@ -85,63 +137,33 @@ def verify_supabase_access_token(token: str) -> Optional[Dict[str, Any]]:
     try:
         header = jwt.get_unverified_header(token)
         kid = header.get("kid")
-        if not kid:
+        if not isinstance(kid, str) or not kid:
             return None
 
-        jwks_by_kid = _get_jwks_by_kid(jwks_url)
-        jwk_data = jwks_by_kid.get(str(kid))
-        if not jwk_data:
-            # Key rotation: refresh once before giving up.
-            global _JWKS_CACHE
-            _JWKS_CACHE = None
-            jwks_by_kid = _get_jwks_by_kid(jwks_url)
-            jwk_data = jwks_by_kid.get(str(kid))
-            if not jwk_data:
-                return None
-
-        public_key = jwk.construct(jwk_data)
-
-        # Verify signature manually first (jose.jwt.decode also does this, but this
-        # gives clearer control and avoids surprises around key formats).
-        message, encoded_sig = token.rsplit(".", 1)
-        decoded_sig = base64url_decode(encoded_sig.encode("utf-8"))
-        if not public_key.verify(message.encode("utf-8"), decoded_sig):
+        jwk_data = _get_jwks_by_kid(jwks_url).get(kid)
+        if jwk_data is None:
+            jwk_data = _get_jwks_by_kid(jwks_url, refresh=True).get(kid)
+        if jwk_data is None:
             return None
 
-        payload = jwt.decode(
+        algorithm = jwk_data.get("alg")
+        if (
+            not isinstance(algorithm, str)
+            or algorithm not in _SIGNING_ALGORITHMS
+            or jwk_data.get("kty") != _SIGNING_ALGORITHMS[algorithm]
+            or jwk_data.get("use", "sig") != "sig"
+        ):
+            return None
+
+        return jwt.decode(
             token,
-            public_key.to_pem().decode("utf-8"),
-            algorithms=[header.get("alg", "RS256")],
+            key=jwt.PyJWK.from_dict(jwk_data, algorithm=algorithm),
+            algorithms=[algorithm],
             audience=aud,
             issuer=expected_issuer,
-            options={
-                "verify_aud": bool(aud),
-                "verify_iss": True,
-                "verify_exp": True,
-            },
+            options={"require": ["exp", "iss"], "verify_aud": bool(aud)},
         )
-        
-        # Explicitly validate decoded claims
-        # Validate issuer
-        if payload.get("iss") != expected_issuer:
-            return None
-        
-        # Validate audience (support both string and list)
-        if aud:
-            token_aud = payload.get("aud")
-            if isinstance(token_aud, list):
-                if aud not in token_aud:
-                    return None
-            elif isinstance(token_aud, str):
-                if token_aud != aud:
-                    return None
-            else:
-                return None
-        
-        # exp is validated by jwt.decode with verify_exp=True
-        
-        return payload
-    except Exception:
+    except (jwt.PyJWTError, requests.RequestException, TypeError, ValueError, OverflowError):
         return None
 
 
@@ -161,5 +183,3 @@ def get_current_user_id(request: Request) -> Optional[str]:
         return None
     sub = payload.get("sub")
     return str(sub) if sub else None
-
-

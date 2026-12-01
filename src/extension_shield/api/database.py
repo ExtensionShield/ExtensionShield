@@ -82,7 +82,9 @@ def _annotate_needs_rescan(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             continue
         status = r.get("status")
         has_scan = bool(r.get("extension_name")) or status is not None
-        broken = (not has_scan) or (isinstance(status, str) and status.lower() in ("failed", "error"))
+        broken = (not has_scan) or (
+            isinstance(status, str) and status.lower() in ("failed", "error")
+        )
         if not broken:
             continue
         reason = "not_scanned" if not has_scan else "failed"
@@ -106,9 +108,12 @@ def _promote_summary_fields(record: Dict[str, Any]) -> None:
     summary = record.get("summary")
     if not isinstance(summary, dict):
         return
-    for _field in ("scoring_v2", "report_view_model", "governance_bundle", "virustotal_analysis"):
-        if _field in summary:
-            record[_field] = summary.get(_field)
+    # Preserve distinct decision-bearing copies for scope checks and replay.
+    for field in ("scoring_v2", "report_view_model", "governance_bundle"):
+        if field in summary and record.get(field) is None:
+            record[field] = summary[field]
+    if "virustotal_analysis" in summary:
+        record["virustotal_analysis"] = summary["virustotal_analysis"]
 
 
 class Database:
@@ -211,7 +216,7 @@ class Database:
                 )
             """
             )
-            
+
             # Add icon_path column if it doesn't exist (for existing databases)
             try:
                 cursor.execute("ALTER TABLE scan_results ADD COLUMN icon_path TEXT")
@@ -233,7 +238,9 @@ class Database:
             except Exception:
                 pass
             try:
-                cursor.execute("CREATE INDEX IF NOT EXISTS idx_scan_results_slug ON scan_results(slug)")
+                cursor.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_scan_results_slug ON scan_results(slug)"
+                )
             except Exception:
                 pass
             try:
@@ -241,7 +248,9 @@ class Database:
             except Exception:
                 pass
             try:
-                cursor.execute("ALTER TABLE scan_results ADD COLUMN visibility TEXT DEFAULT 'public'")
+                cursor.execute(
+                    "ALTER TABLE scan_results ADD COLUMN visibility TEXT DEFAULT 'public'"
+                )
             except Exception:
                 pass
             try:
@@ -265,7 +274,7 @@ class Database:
             cursor.execute(
                 """
                 INSERT OR IGNORE INTO statistics (metric_name, metric_value)
-                VALUES 
+                VALUES
                     ('total_scans', 0),
                     ('high_risk_extensions', 0),
                     ('total_files_analyzed', 0),
@@ -282,13 +291,13 @@ class Database:
                 pass
             cursor.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_timestamp 
+                CREATE INDEX IF NOT EXISTS idx_timestamp
                 ON scan_results(timestamp DESC)
             """
             )
             cursor.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_risk_level 
+                CREATE INDEX IF NOT EXISTS idx_risk_level
                 ON scan_results(risk_level)
             """
             )
@@ -442,7 +451,11 @@ class Database:
                     manifest.get("name"),
                 ]
                 extension_name = next(
-                    (n for n in _name_candidates if n and isinstance(n, str) and n.strip() and n.strip() != "Unknown"),
+                    (
+                        n
+                        for n in _name_candidates
+                        if n and isinstance(n, str) and n.strip() and n.strip() != "Unknown"
+                    ),
                     extension_id,
                 )
 
@@ -453,7 +466,7 @@ class Database:
                 summary_data = result.get("summary", {}) or {}
                 if not isinstance(summary_data, dict):
                     summary_data = {}
-                
+
                 # Store modern fields in summary JSON for backward compatibility
                 # These fields are needed for frontend signal calculation
                 if result.get("scoring_v2"):
@@ -519,7 +532,10 @@ class Database:
                 return True
         except Exception as e:
             import traceback
-            logger.error(f"[save_scan_result SQLite] ERROR for extension_id={result.get('extension_id')}: {e}\n{traceback.format_exc()}")
+
+            logger.error(
+                f"[save_scan_result SQLite] ERROR for extension_id={result.get('extension_id')}: {e}\n{traceback.format_exc()}"
+            )
             return False
 
     def increment_page_view(self, day: str, path: str) -> int:
@@ -712,16 +728,20 @@ class Database:
                 "ruleset_version": ruleset_version,
                 "created_at": now,
             }
-            logger.info("Saved feedback for scan %s: helpful=%s, reason=%s", scan_id, helpful, reason)
+            logger.info(
+                "Saved feedback for scan %s: helpful=%s, reason=%s", scan_id, helpful, reason
+            )
             return record
         except Exception as e:
             logger.error("Error saving feedback: %s", e)
             raise
 
-    def get_user_scan_history(self, user_id: str, limit: int = 50, private_only: bool = False) -> List[Dict[str, Any]]:
+    def get_user_scan_history(
+        self, user_id: str, limit: int = 50, private_only: bool = False
+    ) -> List[Dict[str, Any]]:
         """
         Get scan history for a single user, joined with global scan_results by extension_id.
-        
+
         Args:
             user_id: User identifier
             limit: Max results to return
@@ -754,7 +774,7 @@ class Database:
                 if private_only:
                     base_query += " AND r.source = 'upload'"
                 base_query += " ORDER BY COALESCE(h.last_viewed_at, h.created_at) DESC LIMIT ?"
-                
+
                 cursor.execute(base_query, (user_id, limit))
                 rows = cursor.fetchall()
                 return _annotate_needs_rescan([dict(row) for row in rows])
@@ -805,7 +825,7 @@ class Database:
                 cursor = conn.cursor()
                 cursor.execute(
                     """
-                    SELECT 
+                    SELECT
                         extension_id, extension_name, url, timestamp, status,
                         security_score, risk_level, total_findings, total_files,
                         high_risk_count, medium_risk_count, low_risk_count
@@ -835,7 +855,7 @@ class Database:
                 # Get additional computed stats
                 cursor.execute(
                     """
-                    SELECT 
+                    SELECT
                         COUNT(*) as total_scans,
                         SUM(CASE WHEN risk_level = 'high' THEN 1 ELSE 0 END) as high_risk,
                         SUM(total_files) as total_files,
@@ -876,7 +896,7 @@ class Database:
                 cursor = conn.cursor()
                 cursor.execute(
                     """
-                    SELECT 
+                    SELECT
                         risk_level,
                         COUNT(*) as count
                     FROM scan_results
@@ -896,7 +916,9 @@ class Database:
             print(f"Error getting risk distribution: {e}")
             return {"high": 0, "medium": 0, "low": 0}
 
-    def get_recent_scans(self, limit: int = 10, search: Optional[str] = None, include_all: bool = False) -> List[Dict[str, Any]]:
+    def get_recent_scans(
+        self, limit: int = 10, search: Optional[str] = None, include_all: bool = False
+    ) -> List[Dict[str, Any]]:
         """Get recent scans with summary info including metadata and signal data to avoid N+1 queries.
         Optional search filters by extension_name or extension_id (case-insensitive).
         When search is provided, results are ranked by relevance: exact title match first, then title
@@ -909,19 +931,25 @@ class Database:
                 if search and search.strip():
                     term_raw = search.strip()
                     term = f"%{term_raw}%"
-                    visibility_filter = "" if include_all else " AND COALESCE(visibility, 'public') = 'public' AND COALESCE(source, 'webstore') = 'webstore'"
+                    visibility_filter = (
+                        ""
+                        if include_all
+                        else " AND COALESCE(visibility, 'public') = 'public' AND COALESCE(source, 'webstore') = 'webstore'"
+                    )
                     cursor.execute(
                         """
-                        SELECT 
+                        SELECT
                             extension_id, extension_name, slug, url, timestamp,
                             security_score, risk_level, total_findings,
-                            total_files, metadata, 
-                            sast_results, permissions_analysis, manifest, 
+                            total_files, metadata,
+                            sast_results, permissions_analysis, manifest,
                             webstore_analysis, summary,
                             icon_base64, icon_media_type
                         FROM scan_results
                         WHERE status = 'completed'
-                          """ + visibility_filter + """
+                          """
+                        + visibility_filter
+                        + """
                           AND (extension_name LIKE ? OR extension_id LIKE ?)
                         ORDER BY
                           CASE
@@ -937,19 +965,25 @@ class Database:
                         (term, term, term_raw, term_raw, term_raw, term, limit),
                     )
                 else:
-                    visibility_filter = "" if include_all else " AND COALESCE(visibility, 'public') = 'public' AND COALESCE(source, 'webstore') = 'webstore'"
+                    visibility_filter = (
+                        ""
+                        if include_all
+                        else " AND COALESCE(visibility, 'public') = 'public' AND COALESCE(source, 'webstore') = 'webstore'"
+                    )
                     cursor.execute(
                         """
-                        SELECT 
+                        SELECT
                             extension_id, extension_name, slug, url, timestamp,
                             security_score, risk_level, total_findings,
-                            total_files, metadata, 
-                            sast_results, permissions_analysis, manifest, 
+                            total_files, metadata,
+                            sast_results, permissions_analysis, manifest,
                             webstore_analysis, summary,
                             icon_base64, icon_media_type
                         FROM scan_results
                         WHERE status = 'completed'
-                          """ + visibility_filter + """
+                          """
+                        + visibility_filter
+                        + """
                         ORDER BY COALESCE(timestamp, updated_at) DESC
                         LIMIT ?
                     """,
@@ -962,20 +996,21 @@ class Database:
                 for row in rows:
                     try:
                         row_dict = self._row_to_dict(row)
-                        
+
                         # Promote modern report fields from the summary JSONB (for signal calculation)
                         _promote_summary_fields(row_dict)
-                        
+
                         result_rows.append(row_dict)
                     except Exception as row_error:
                         print(f"Error processing row in get_recent_scans: {row_error}")
                         # Continue processing other rows
                         continue
-                
+
                 print(f"[get_recent_scans] Retrieved {len(result_rows)} scans from database")
                 return result_rows
         except Exception as e:
             import traceback
+
             print(f"Error getting recent scans: {e}")
             print(f"Traceback: {traceback.format_exc()}")
             return []
@@ -996,7 +1031,9 @@ class Database:
             print(f"Error touching scan result: {e}")
             return False
 
-    def update_scan_summary(self, extension_id: str, scoring_v2: dict, report_view_model: dict) -> bool:
+    def update_scan_summary(
+        self, extension_id: str, scoring_v2: dict, report_view_model: dict
+    ) -> bool:
         """
         Update the summary JSON field with upgraded scoring_v2 and report_view_model.
         Called after legacy payload upgrade to persist the computed data.
@@ -1012,7 +1049,7 @@ class Database:
                 row = cursor.fetchone()
                 if not row:
                     return False
-                
+
                 current_summary = row[0]
                 if isinstance(current_summary, str):
                     try:
@@ -1021,13 +1058,13 @@ class Database:
                         current_summary = {}
                 if not isinstance(current_summary, dict):
                     current_summary = {}
-                
+
                 # Update with new fields
                 if scoring_v2:
                     current_summary["scoring_v2"] = scoring_v2
                 if report_view_model:
                     current_summary["report_view_model"] = report_view_model
-                
+
                 cursor.execute(
                     "UPDATE scan_results SET summary = ? WHERE extension_id = ?",
                     (json.dumps(current_summary), extension_id),
@@ -1092,7 +1129,7 @@ class Database:
                 # Update total scans
                 cursor.execute(
                     """
-                    UPDATE statistics 
+                    UPDATE statistics
                     SET metric_value = (
                         SELECT COUNT(*) FROM scan_results WHERE status = 'completed'
                     ),
@@ -1105,9 +1142,9 @@ class Database:
                 # Update high risk count
                 cursor.execute(
                     """
-                    UPDATE statistics 
+                    UPDATE statistics
                     SET metric_value = (
-                        SELECT COUNT(*) FROM scan_results 
+                        SELECT COUNT(*) FROM scan_results
                         WHERE status = 'completed' AND risk_level = 'high'
                     ),
                     updated_at = ?
@@ -1119,9 +1156,9 @@ class Database:
                 # Update total files
                 cursor.execute(
                     """
-                    UPDATE statistics 
+                    UPDATE statistics
                     SET metric_value = (
-                        SELECT COALESCE(SUM(total_files), 0) FROM scan_results 
+                        SELECT COALESCE(SUM(total_files), 0) FROM scan_results
                         WHERE status = 'completed'
                     ),
                     updated_at = ?
@@ -1133,9 +1170,9 @@ class Database:
                 # Update total vulnerabilities
                 cursor.execute(
                     """
-                    UPDATE statistics 
+                    UPDATE statistics
                     SET metric_value = (
-                        SELECT COALESCE(SUM(total_findings), 0) FROM scan_results 
+                        SELECT COALESCE(SUM(total_findings), 0) FROM scan_results
                         WHERE status = 'completed'
                     ),
                     updated_at = ?
@@ -1266,7 +1303,9 @@ class SupabaseDatabase:
             try:
                 existing_resp = (
                     self.client.table(self.table_scan_results)
-                    .select("extension_id, scanned_at, first_scanned_at, metadata, webstore_analysis, total_findings, risk_level, security_score")
+                    .select(
+                        "extension_id, scanned_at, first_scanned_at, metadata, webstore_analysis, total_findings, risk_level, security_score"
+                    )
                     .eq("extension_id", extension_id)
                     .limit(1)
                     .execute()
@@ -1277,7 +1316,9 @@ class SupabaseDatabase:
                 try:
                     existing_resp = (
                         self.client.table(self.table_scan_results)
-                        .select("extension_id, scanned_at, metadata, webstore_analysis, total_findings, risk_level, security_score")
+                        .select(
+                            "extension_id, scanned_at, metadata, webstore_analysis, total_findings, risk_level, security_score"
+                        )
                         .eq("extension_id", extension_id)
                         .limit(1)
                         .execute()
@@ -1311,7 +1352,9 @@ class SupabaseDatabase:
                     "scanned_at": previous_scanned_at,
                     "user_count": prev_meta.get("user_count") or prev_web.get("user_count"),
                     "rating": prev_meta.get("rating") or prev_web.get("rating"),
-                    "rating_count": prev_meta.get("ratings_count") or prev_meta.get("rating_count") or prev_web.get("ratings_count"),
+                    "rating_count": prev_meta.get("ratings_count")
+                    or prev_meta.get("rating_count")
+                    or prev_web.get("ratings_count"),
                     "total_findings": existing.get("total_findings"),
                     "risk_level": existing.get("risk_level"),
                     "security_score": existing.get("security_score"),
@@ -1324,7 +1367,7 @@ class SupabaseDatabase:
             summary_data = result.get("summary", {}) or {}
             if not isinstance(summary_data, dict):
                 summary_data = {}
-            
+
             # Store modern fields in summary JSONB for backward compatibility
             # These fields are needed for frontend signal calculation
             if result.get("scoring_v2"):
@@ -1335,7 +1378,7 @@ class SupabaseDatabase:
                 summary_data["governance_bundle"] = result.get("governance_bundle")
             if result.get("virustotal_analysis"):
                 summary_data["virustotal_analysis"] = result.get("virustotal_analysis")
-            
+
             slug = _generate_slug(extension_name) if extension_name else ""
             row = {
                 "extension_id": extension_id,
@@ -1362,7 +1405,9 @@ class SupabaseDatabase:
                 "summary": summary_data,  # Enhanced with modern fields
                 "extracted_path": result.get("extracted_path"),
                 "extracted_files": extracted_files,
-                "icon_path": result.get("icon_path"),  # Relative path to icon (e.g., "icons/128.png")
+                "icon_path": result.get(
+                    "icon_path"
+                ),  # Relative path to icon (e.g., "icons/128.png")
                 "icon_base64": result.get("icon_base64"),
                 "icon_media_type": result.get("icon_media_type"),
                 "error": result.get("error"),
@@ -1383,7 +1428,11 @@ class SupabaseDatabase:
                     row.pop("icon_base64", None)
                     row.pop("icon_media_type", None)
                     self.client.table(self.table_scan_results).upsert(row).execute()
-                elif "visibility" in upsert_error_str or "source" in upsert_error_str or "42703" in upsert_error_str:
+                elif (
+                    "visibility" in upsert_error_str
+                    or "source" in upsert_error_str
+                    or "42703" in upsert_error_str
+                ):
                     # Migration 20260221100000 not applied: retry without visibility/source
                     row.pop("visibility", None)
                     row.pop("source", None)
@@ -1391,11 +1440,16 @@ class SupabaseDatabase:
                     self.client.table(self.table_scan_results).upsert(row).execute()
                 else:
                     raise
-            print(f"[save_scan_result Supabase] Successfully saved scan for extension_id={extension_id}, status={result.get('status')}")
+            print(
+                f"[save_scan_result Supabase] Successfully saved scan for extension_id={extension_id}, status={result.get('status')}"
+            )
             return True
         except Exception as e:
             import traceback
-            print(f"[save_scan_result Supabase] ERROR saving scan result for extension_id={result.get('extension_id')}: {e}")
+
+            print(
+                f"[save_scan_result Supabase] ERROR saving scan result for extension_id={result.get('extension_id')}: {e}"
+            )
             print(f"[save_scan_result Supabase] Traceback: {traceback.format_exc()}")
             return False
 
@@ -1419,15 +1473,15 @@ class SupabaseDatabase:
                 .limit(1)
                 .execute()
             )
-            
+
             existing_data = getattr(existing, "data", None) or []
             if existing_data:
                 # User already scanned this extension - bump last_viewed_at so it appears at top (no karma increment)
-                self.client.table("user_scan_history").update(
-                    {"last_viewed_at": now_iso}
-                ).eq("user_id", user_id).eq("extension_id", extension_id).execute()
+                self.client.table("user_scan_history").update({"last_viewed_at": now_iso}).eq(
+                    "user_id", user_id
+                ).eq("extension_id", extension_id).execute()
                 return True
-            
+
             # Insert new scan history with last_viewed_at set immediately so new scans
             # sort correctly even if the column default was missing in an older deployment.
             self.client.table("user_scan_history").insert(
@@ -1479,10 +1533,14 @@ class SupabaseDatabase:
             resp = self.client.table("scan_feedback").insert(row).execute()
             data = getattr(resp, "data", None) or []
             record = data[0] if data else row
-            record["created_at"] = record.get("created_at") or datetime.now(timezone.utc).isoformat()
+            record["created_at"] = (
+                record.get("created_at") or datetime.now(timezone.utc).isoformat()
+            )
             record["id"] = record.get("id", "")
             record["helpful"] = helpful
-            logger.info("Saved feedback for scan %s: helpful=%s, reason=%s", scan_id, helpful, reason)
+            logger.info(
+                "Saved feedback for scan %s: helpful=%s, reason=%s", scan_id, helpful, reason
+            )
             return record
         except Exception as e:
             logger.error("Error saving feedback (Supabase): %s", e)
@@ -1509,10 +1567,12 @@ class SupabaseDatabase:
             print(f"Error getting user karma (Supabase): {e}")
             return {"karma_points": 0, "total_scans": 0, "created_at": None, "updated_at": None}
 
-    def get_user_scan_history(self, user_id: str, limit: int = 50, private_only: bool = False) -> List[Dict[str, Any]]:
+    def get_user_scan_history(
+        self, user_id: str, limit: int = 50, private_only: bool = False
+    ) -> List[Dict[str, Any]]:
         """
         Fetch user history rows, then look up global scan_results by extension_id.
-        
+
         Args:
             user_id: User identifier
             limit: Max results to return
@@ -1553,10 +1613,10 @@ class SupabaseDatabase:
                 r.pop("scanned_at", None)
                 r.pop("updated_at", None)
                 r.pop("created_at", None)
-                
+
                 # Promote modern report fields from the summary JSONB
                 _promote_summary_fields(r)
-                
+
                 by_id[r.get("extension_id")] = r
 
             # Preserve user history ordering; attach scan summary where available.
@@ -1611,24 +1671,24 @@ class SupabaseDatabase:
                 data = getattr(resp, "data", None) or []
             if not data:
                 return None
-            
+
             # Map scanned_at → timestamp for API compatibility (prefer scanned_at > updated_at > created_at)
             result = data[0]
             ts = result.get("scanned_at") or result.get("updated_at") or result.get("created_at")
             if ts:
                 result["timestamp"] = ts
             result.pop("scanned_at", None)
-            
+
             # Promote modern report fields from the summary JSONB
             _promote_summary_fields(result)
-            
+
             # If not found in summary, check top-level (for backward compatibility with old scans)
             # Note: Supabase might return these as top-level fields if they were stored that way
             if "scoring_v2" not in result and result.get("scoring_v2"):
                 pass  # Already at top level
             if "virustotal_analysis" not in result and result.get("virustotal_analysis"):
                 pass  # Already at top level
-            
+
             return result
         except Exception as e:
             print(f"Error getting scan result (Supabase): {e}")
@@ -1654,7 +1714,7 @@ class SupabaseDatabase:
                 row.pop("scanned_at", None)
                 row.pop("updated_at", None)
                 row.pop("created_at", None)
-                
+
                 # Promote modern report fields from the summary JSONB
                 _promote_summary_fields(row)
             return rows
@@ -1662,7 +1722,9 @@ class SupabaseDatabase:
             print(f"Error getting scan history (Supabase): {e}")
             return []
 
-    def get_recent_scans(self, limit: int = 10, search: Optional[str] = None, include_all: bool = False) -> List[Dict[str, Any]]:
+    def get_recent_scans(
+        self, limit: int = 10, search: Optional[str] = None, include_all: bool = False
+    ) -> List[Dict[str, Any]]:
         """Get recent scans (public webstore only unless include_all=True). Optional search filters by extension_name or extension_id.
         When search is provided, results are ranked by relevance: exact title first, then title starts with, then title contains, then ID; then by recency.
         When include_all=True, returns all completed scans regardless of visibility/source (for QA export).
@@ -1682,7 +1744,9 @@ class SupabaseDatabase:
                 .eq("status", "completed")
             )
             if not include_all:
-                q = q.or_("visibility.is.null,visibility.eq.public").or_("source.is.null,source.eq.webstore")
+                q = q.or_("visibility.is.null,visibility.eq.public").or_(
+                    "source.is.null,source.eq.webstore"
+                )
             # Order by actual last-scan time so a re-scanned extension moves to the
             # top; incidental updated_at bumps (report views, metadata refresh, batch
             # scripts) must not reorder the "recently scanned" list.
@@ -1696,10 +1760,15 @@ class SupabaseDatabase:
             # Rank by relevance when search is present: exact title > title starts with > title contains > id contains; then recency (query already ordered by scanned_at)
             if search and search.strip():
                 term = search.strip()
-                rows = sorted(rows, key=lambda r: _relevance_rank(r.get("extension_name"), r.get("extension_id"), term))[:limit]
+                rows = sorted(
+                    rows,
+                    key=lambda r: _relevance_rank(
+                        r.get("extension_name"), r.get("extension_id"), term
+                    ),
+                )[:limit]
 
             print(f"[get_recent_scans Supabase] Retrieved {len(rows)} scans from database")
-            
+
             # Map scanned_at → timestamp for API compatibility. Use most accurate time for "recently scanned" display.
             # Prefer: scanned_at (actual scan time) > updated_at > created_at
             for row in rows:
@@ -1710,7 +1779,7 @@ class SupabaseDatabase:
                     row.pop("scanned_at", None)
                     row.pop("updated_at", None)
                     row.pop("created_at", None)
-                    
+
                     # Promote modern report fields from the summary JSONB
                     _promote_summary_fields(row)
                 except Exception as row_error:
@@ -1720,9 +1789,15 @@ class SupabaseDatabase:
             return rows
         except Exception as e:
             import traceback
+
             err_str = str(e).lower()
             # Migration 20260221100000 not applied: visibility/source columns missing
-            if "42703" in err_str or "visibility" in err_str or "source" in err_str or "does not exist" in err_str:
+            if (
+                "42703" in err_str
+                or "visibility" in err_str
+                or "source" in err_str
+                or "does not exist" in err_str
+            ):
                 try:
                     limit_fetch = min(200, limit * 15) if (search and search.strip()) else limit
                     q = (
@@ -1738,28 +1813,32 @@ class SupabaseDatabase:
                     rows = getattr(resp, "data", None) or []
                     if search and search.strip():
                         term = search.strip()
-                        rows = sorted(rows, key=lambda r: _relevance_rank(r.get("extension_name"), r.get("extension_id"), term))[:limit]
-                    print(f"[get_recent_scans Supabase] Retrieved {len(rows)} scans (no visibility/source filter)")
+                        rows = sorted(
+                            rows,
+                            key=lambda r: _relevance_rank(
+                                r.get("extension_name"), r.get("extension_id"), term
+                            ),
+                        )[:limit]
+                    print(
+                        f"[get_recent_scans Supabase] Retrieved {len(rows)} scans (no visibility/source filter)"
+                    )
                     for row in rows:
                         try:
-                            ts = row.get("scanned_at") or row.get("updated_at") or row.get("created_at")
+                            ts = (
+                                row.get("scanned_at")
+                                or row.get("updated_at")
+                                or row.get("created_at")
+                            )
                             if ts:
                                 row["timestamp"] = ts
                             row.pop("scanned_at", None)
                             row.pop("updated_at", None)
                             row.pop("created_at", None)
-                            summary = row.get("summary", {})
-                            if isinstance(summary, dict):
-                                if "scoring_v2" in summary:
-                                    row["scoring_v2"] = summary.get("scoring_v2")
-                                if "report_view_model" in summary:
-                                    row["report_view_model"] = summary.get("report_view_model")
-                                if "governance_bundle" in summary:
-                                    row["governance_bundle"] = summary.get("governance_bundle")
-                                if "virustotal_analysis" in summary:
-                                    row["virustotal_analysis"] = summary.get("virustotal_analysis")
+                            _promote_summary_fields(row)
                         except Exception as row_error:
-                            print(f"Error processing row in get_recent_scans (Supabase): {row_error}")
+                            print(
+                                f"Error processing row in get_recent_scans (Supabase): {row_error}"
+                            )
                             continue
                     return rows
                 except Exception as fallback_e:
@@ -1783,7 +1862,9 @@ class SupabaseDatabase:
             print(f"Error touching scan result (Supabase): {e}")
             return False
 
-    def update_scan_summary(self, extension_id: str, scoring_v2: dict, report_view_model: dict) -> bool:
+    def update_scan_summary(
+        self, extension_id: str, scoring_v2: dict, report_view_model: dict
+    ) -> bool:
         """
         Update the summary JSONB field with upgraded scoring_v2 and report_view_model.
         Called after legacy payload upgrade to persist the computed data.
@@ -1800,17 +1881,17 @@ class SupabaseDatabase:
             data = getattr(resp, "data", None) or []
             if not data:
                 return False
-            
+
             current_summary = data[0].get("summary") or {}
             if not isinstance(current_summary, dict):
                 current_summary = {}
-            
+
             # Update with new fields
             if scoring_v2:
                 current_summary["scoring_v2"] = scoring_v2
             if report_view_model:
                 current_summary["report_view_model"] = report_view_model
-            
+
             # Update the row
             resp = (
                 self.client.table(self.table_scan_results)
@@ -1826,7 +1907,9 @@ class SupabaseDatabase:
 
     def delete_scan_result(self, extension_id: str) -> bool:
         try:
-            self.client.table(self.table_scan_results).delete().eq("extension_id", extension_id).execute()
+            self.client.table(self.table_scan_results).delete().eq(
+                "extension_id", extension_id
+            ).execute()
             return True
         except Exception as e:
             print(f"Error deleting scan result (Supabase): {e}")
@@ -1906,8 +1989,12 @@ class SupabaseDatabase:
             high_risk = sum(1 for r in rows if (r.get("risk_level") or "").lower() == "high")
             total_files = sum(int(r.get("total_files") or 0) for r in rows)
             total_findings = sum(int(r.get("total_findings") or 0) for r in rows)
-            security_scores = [int(r["security_score"]) for r in rows if r.get("security_score") is not None]
-            avg_security_score = int(sum(security_scores) / len(security_scores)) if security_scores else 0
+            security_scores = [
+                int(r["security_score"]) for r in rows if r.get("security_score") is not None
+            ]
+            avg_security_score = (
+                int(sum(security_scores) / len(security_scores)) if security_scores else 0
+            )
 
             return {
                 "total_scans": total_scans,
@@ -1929,7 +2016,7 @@ class SupabaseDatabase:
     def increment_page_view(self, day: str, path: str) -> int:
         """
         Increment a page view count for a given UTC day + path (Supabase backend).
-        
+
         Uses atomic RPC function to prevent race conditions and lost updates.
 
         Args:
@@ -1945,38 +2032,37 @@ class SupabaseDatabase:
 
         try:
             # Use atomic RPC function for safe concurrent increments
-            resp = self.client.rpc(
-                "increment_page_view",
-                {"p_day": day, "p_path": path}
-            ).execute()
-            
+            resp = self.client.rpc("increment_page_view", {"p_day": day, "p_path": path}).execute()
+
             # Parse RPC return value - handle multiple response formats
             result = getattr(resp, "data", None)
             if result is None:
                 return 0
-            
+
             # Case 1: Direct integer
             if isinstance(result, int):
                 return result
-            
+
             # Case 2: String representation of integer
             if isinstance(result, str):
                 try:
                     return int(result)
                 except (ValueError, TypeError):
                     return 0
-            
+
             # Case 3: Dictionary with count or function name as key
             if isinstance(result, dict):
                 # Try common keys
-                count = result.get("count") or result.get("increment_page_view") or result.get("value")
+                count = (
+                    result.get("count") or result.get("increment_page_view") or result.get("value")
+                )
                 if count is not None:
                     try:
                         return int(count)
                     except (ValueError, TypeError):
                         pass
                 return 0
-            
+
             # Case 4: List of values
             if isinstance(result, list) and len(result) > 0:
                 first_item = result[0]
@@ -1985,7 +2071,11 @@ class SupabaseDatabase:
                     return first_item
                 # If list contains dicts
                 if isinstance(first_item, dict):
-                    count = first_item.get("count") or first_item.get("increment_page_view") or first_item.get("value")
+                    count = (
+                        first_item.get("count")
+                        or first_item.get("increment_page_view")
+                        or first_item.get("value")
+                    )
                     if count is not None:
                         try:
                             return int(count)
@@ -1997,9 +2087,9 @@ class SupabaseDatabase:
                         return int(first_item)
                     except (ValueError, TypeError):
                         pass
-            
+
             return 0
-                
+
         except Exception as e:
             print(f"Error incrementing page view (Supabase): {e}")
             # Fallback to non-atomic method if RPC doesn't exist (backward compatibility)
@@ -2013,13 +2103,13 @@ class SupabaseDatabase:
                     .execute()
                 )
                 data = getattr(resp, "data", None) or []
-                
+
                 if data:
                     current_count = int(data[0].get("count", 0))
                     new_count = current_count + 1
-                    self.client.table("page_views_daily").update(
-                        {"count": new_count}
-                    ).eq("day", day).eq("path", path).execute()
+                    self.client.table("page_views_daily").update({"count": new_count}).eq(
+                        "day", day
+                    ).eq("path", path).execute()
                     return new_count
                 else:
                     self.client.table("page_views_daily").insert(
@@ -2101,7 +2191,9 @@ class SupabaseDatabase:
         try:
             queue_resp = (
                 self.client.table("extension_review_queue")
-                .select("id, extension_id, finding_type, severity, status, assigned_to_user_id, created_at")
+                .select(
+                    "id, extension_id, finding_type, severity, status, assigned_to_user_id, created_at"
+                )
                 .order("created_at", desc=True)
                 .execute()
             )
@@ -2124,7 +2216,9 @@ class SupabaseDatabase:
                     continue
                 if qid not in vote_counts:
                     vote_counts[qid] = {"up": 0, "down": 0}
-                vote_counts[qid][v.get("vote") or "up"] = vote_counts[qid].get(v.get("vote") or "up", 0) + 1
+                vote_counts[qid][v.get("vote") or "up"] = (
+                    vote_counts[qid].get(v.get("vote") or "up", 0) + 1
+                )
 
             ext_ids = list({r["extension_id"] for r in queue_rows})
             scan_resp = (
@@ -2134,7 +2228,9 @@ class SupabaseDatabase:
                 .execute()
             )
             scans = getattr(scan_resp, "data", None) or []
-            names_by_id = {s["extension_id"]: (s.get("extension_name") or s["extension_id"]) for s in scans}
+            names_by_id = {
+                s["extension_id"]: (s.get("extension_name") or s["extension_id"]) for s in scans
+            }
 
             status_order = {"open": 0, "in_review": 1, "verified": 2, "dismissed": 3}
 
@@ -2154,19 +2250,21 @@ class SupabaseDatabase:
                 counts = vote_counts.get(qid, {"up": 0, "down": 0})
                 status = (r.get("status") or "open").lower()
                 created_at = r.get("created_at") or ""
-                out.append({
-                    "id": qid,
-                    "extension_id": ext_id,
-                    "extension_name": names_by_id.get(ext_id, ext_id or "Unknown"),
-                    "finding_type": r.get("finding_type") or "Security scan",
-                    "severity": (r.get("severity") or "medium").lower(),
-                    "status": status,
-                    "assigned_to_user_id": r.get("assigned_to_user_id"),
-                    "created_at": created_at,
-                    "votes_up": counts.get("up", 0),
-                    "votes_down": counts.get("down", 0),
-                    "_sort": (status_order.get(status, 99), -_created_ts(created_at)),
-                })
+                out.append(
+                    {
+                        "id": qid,
+                        "extension_id": ext_id,
+                        "extension_name": names_by_id.get(ext_id, ext_id or "Unknown"),
+                        "finding_type": r.get("finding_type") or "Security scan",
+                        "severity": (r.get("severity") or "medium").lower(),
+                        "status": status,
+                        "assigned_to_user_id": r.get("assigned_to_user_id"),
+                        "created_at": created_at,
+                        "votes_up": counts.get("up", 0),
+                        "votes_down": counts.get("down", 0),
+                        "_sort": (status_order.get(status, 99), -_created_ts(created_at)),
+                    }
+                )
             out.sort(key=lambda x: x["_sort"])
             for o in out:
                 o.pop("_sort", None)
@@ -2181,7 +2279,9 @@ class SupabaseDatabase:
             payload = {"status": "in_review", "updated_at": datetime.now(timezone.utc).isoformat()}
             if user_id and user_id != "anon":
                 payload["assigned_to_user_id"] = user_id
-            self.client.table("extension_review_queue").update(payload).eq("id", queue_item_id).execute()
+            self.client.table("extension_review_queue").update(payload).eq(
+                "id", queue_item_id
+            ).execute()
             return True
         except Exception as e:
             print(f"Error claim_review_queue_item (Supabase): {e}")
@@ -2206,9 +2306,16 @@ class SupabaseDatabase:
                 .execute()
             )
             data = getattr(existing, "data", None) or []
-            row = {"queue_item_id": queue_item_id, "user_id": user_id, "vote": vote, "note": (note or "")[:500] or None}
+            row = {
+                "queue_item_id": queue_item_id,
+                "user_id": user_id,
+                "vote": vote,
+                "note": (note or "")[:500] or None,
+            }
             if data:
-                self.client.table("extension_review_votes").update(row).eq("id", data[0]["id"]).execute()
+                self.client.table("extension_review_votes").update(row).eq(
+                    "id", data[0]["id"]
+                ).execute()
             else:
                 self.client.table("extension_review_votes").insert(row).execute()
             return True
@@ -2231,6 +2338,7 @@ def _create_db():
       - Local dev without DB_BACKEND (or =sqlite) → SQLite (no cloud needed).
     """
     import logging
+
     _logger = logging.getLogger(__name__)
 
     from extension_shield.utils.mode import get_feature_flags
@@ -2248,9 +2356,7 @@ def _create_db():
             _logger.warning(
                 "Supabase enabled but failed to initialize. Falling back to SQLite. Error: %s", e
             )
-            print(
-                f"⚠️  Supabase init failed, falling back to SQLite. Error: {e}"
-            )
+            print(f"⚠️  Supabase init failed, falling back to SQLite. Error: {e}")
             _db = Database()
             _logger.info("DB backend: sqlite (fallback)")
             print(f"✓ DB backend: sqlite (fallback)  |  mode={flags.mode}")

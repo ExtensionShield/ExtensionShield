@@ -7,14 +7,25 @@ the API never serves a stale verdict — even when scoring_v2 is already current
 (the two are versioned independently). This mirrors the scoring_version
 self-heal and is what /api/scan/trigger's cached path cannot do on its own.
 """
+
 import copy
 
+import pytest
+
 from extension_shield.api.payload_helpers import refresh_governance_decision
-from extension_shield.governance.decision_refresh import DECISION_VERSION
+from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
+from extension_shield.scoring.decision import OrgPolicy
 
 
-def _bundle(*, signals, declared_categories, overall, security=90,
-            stale_final="BLOCK", decision_version=None):
+def _bundle(
+    *,
+    signals,
+    declared_categories,
+    overall,
+    security=90,
+    stale_final="BLOCK",
+    decision_version=None,
+):
     decision = {"final_verdict": stale_final, "final_authority": "stale", "final_reasons": []}
     if decision_version is not None:
         decision["decision_version"] = decision_version
@@ -28,24 +39,37 @@ def _bundle(*, signals, declared_categories, overall, security=90,
         "facts": {},
         "context": {"rulepacks": ["CWS_LIMITED_USE", "ENTERPRISE_GOV_BASELINE"]},
         "scoring_v2": {
-            "overall_score": overall, "security_score": security,
-            "privacy_score": 90, "governance_score": 90,
-            "overall_confidence": 0.85, "decision": "ALLOW",
-            "gate_results": [], "scoring_version": "2.0.0",
+            "overall_score": overall,
+            "security_score": security,
+            "privacy_score": 90,
+            "governance_score": 90,
+            "overall_confidence": 0.85,
+            "decision": "ALLOW",
+            "gate_results": [],
+            "scoring_version": "2.0.0",
+            "coverage_cap_applied": False,
         },
         "decision": decision,
     }
 
 
 def _payload(bundle):
-    return {"extension_id": "selfhealtestextensionidxxxxxxxx", "governance_bundle": bundle,
-            "scoring_v2": bundle["scoring_v2"]}
+    return {
+        "extension_id": "selfhealtestextensionidxxxxxxxx",
+        "governance_bundle": bundle,
+        "scoring_v2": bundle["scoring_v2"],
+    }
 
 
-def test_selfheal_corrects_stale_block_to_review():
-    # Advisory-only hygiene signals + clean V2 ALLOW: stale BLOCK -> ALLOW.
-    payload = _payload(_bundle(signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
-                               declared_categories=[], overall=89, stale_final="NEEDS_REVIEW"))
+def test_advisory_only_findings_do_not_prevent_a_verified_allow():
+    payload = _payload(
+        _bundle(
+            signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
+            declared_categories=[],
+            overall=89,
+            stale_final="NEEDS_REVIEW",
+        )
+    )
     changed = refresh_governance_decision(payload)
     assert changed is True
     decision = payload["governance_bundle"]["decision"]
@@ -56,29 +80,40 @@ def test_selfheal_corrects_stale_block_to_review():
 def test_selfheal_corrects_stale_block_from_downgraded_rule():
     # Dataflow + undeclared categories: old code hard-BLOCKed (R3 BLOCK), current
     # code reviews. Stale BLOCK must be refreshed to NEEDS_REVIEW.
-    payload = _payload(_bundle(signals=["DATAFLOW_TRACE"], declared_categories=[],
-                               overall=90, stale_final="BLOCK"))
+    payload = _payload(
+        _bundle(signals=["DATAFLOW_TRACE"], declared_categories=[], overall=90, stale_final="BLOCK")
+    )
     changed = refresh_governance_decision(payload)
     assert changed is True
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
 
 
-def test_current_version_is_not_recomputed():
-    # A row already stamped current must be left untouched (fast path).
-    bundle = _bundle(signals=["HOST_PERMS_BROAD"], declared_categories=[], overall=89,
-                     stale_final="BLOCK", decision_version=DECISION_VERSION)
+def test_current_baseline_with_complete_evidence_is_stable():
+    bundle = _bundle(
+        signals=["HOST_PERMS_BROAD"],
+        declared_categories=[],
+        overall=89,
+        stale_final="ALLOW",
+        decision_version=DECISION_VERSION,
+    )
+    bundle["decision"].update(
+        final_authority="score_pass",
+        final_reasons=["All checks passed. Overall score: 89/100"],
+        insufficient_data=False,
+    )
     payload = _payload(bundle)
-    before = copy.deepcopy(payload["governance_bundle"]["decision"])
-    changed = refresh_governance_decision(payload)
-    assert changed is False
-    # Even the (wrong) stored verdict is preserved — versioning says it's current.
+    before = copy.deepcopy(bundle["decision"])
+
+    assert refresh_governance_decision(payload) is False
     assert payload["governance_bundle"]["decision"] == before
 
 
 def test_missing_inputs_leaves_verdict_untouched():
     # No store_listing / scoring inputs -> decline to recompute, keep persisted.
-    payload = {"extension_id": "x", "governance_bundle": {
-        "decision": {"final_verdict": "BLOCK", "final_authority": "stale"}}}
+    payload = {
+        "extension_id": "x",
+        "governance_bundle": {"decision": {"final_verdict": "BLOCK", "final_authority": "stale"}},
+    }
     changed = refresh_governance_decision(payload)
     assert changed is False
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "BLOCK"
@@ -89,33 +124,320 @@ def test_no_governance_bundle_is_noop():
     assert refresh_governance_decision(None) is False
 
 
-def test_recent_scan_refresh_exposes_current_final_verdict(monkeypatch):
-    """Recent rows must use the same refreshed final verdict as detail pages."""
-    from extension_shield.api import main
-
+def test_summary_bundle_replay_updates_all_final_aliases():
+    bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
     scan = {
-        "extension_id": "recentrowextensionidxxxxxxxxxxxx",
         "final_verdict": "NEEDS_REVIEW",
         "governance_verdict": "NEEDS_REVIEW",
-        "summary": {
-            "governance_bundle": {
-                "decision": {"final_verdict": "NEEDS_REVIEW"},
-            },
-        },
+        "decision_authority": "stale",
+        "summary": {"governance_bundle": bundle, "governance_verdict": "NEEDS_REVIEW"},
     }
-    scan["governance_bundle"] = scan["summary"]["governance_bundle"]
 
-    def fake_refresh(payload):
-        payload["governance_bundle"]["decision"]["final_verdict"] = "ALLOW"
-        payload["governance_bundle"]["decision"]["decision_version"] = DECISION_VERSION
-        return True
-
-    monkeypatch.setattr(main, "refresh_governance_decision", fake_refresh)
-
-    changed = main._refresh_recent_scan_verdict(scan)
-
-    assert changed is True
-    assert scan["final_verdict"] == "ALLOW"
-    assert scan["governance_verdict"] == "ALLOW"
+    assert refresh_governance_decision(scan) is True
+    assert scan["final_verdict"] == scan["governance_verdict"] == "ALLOW"
+    assert scan["final_authority"] == scan["decision_authority"] == "score_pass"
+    assert scan["final_reasons"] == scan["governance_bundle"]["decision"]["final_reasons"]
     assert scan["summary"]["governance_verdict"] == "ALLOW"
-    assert scan["summary"]["governance_bundle"]["decision"]["final_verdict"] == "ALLOW"
+    assert scan["governance_bundle"]["decision"]["decision_version"] == DECISION_VERSION
+
+
+def test_legacy_coverage_cap_at_80_survives_cached_decision_refresh():
+    reason = "SAST coverage missing; score capped at 80"
+    bundle = _bundle(
+        signals=[],
+        declared_categories=[],
+        overall=80,
+        stale_final="ALLOW",
+        decision_version="2.1.0",
+    )
+    bundle["scoring_v2"].update(
+        decision="NEEDS_REVIEW", coverage_cap_applied=True, coverage_cap_reason=reason
+    )
+    payload = _payload(bundle)
+
+    refresh_governance_decision(payload)
+
+    assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
+    assert reason in payload["final_reasons"]
+
+
+@pytest.mark.parametrize("legacy_source", ["nested", "top"])
+def test_legacy_coverage_flag_without_text_still_requires_review(legacy_source):
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
+    payload = _payload(bundle)
+    payload["scoring_v2"] = dict(bundle["scoring_v2"])
+    bundle["scoring_v2"].pop("coverage_cap_applied")
+    source = bundle["scoring_v2"] if legacy_source == "nested" else payload["scoring_v2"]
+    source["coverage_cap_applied"] = True
+
+    assert refresh_governance_decision(payload) is True
+    assert payload["governance_verdict"] == "NEEDS_REVIEW"
+    assert "Analysis coverage was limited; manual review required" in payload["final_reasons"]
+    assert "decision_version" not in payload["governance_bundle"]["decision"]
+
+
+def test_current_nested_coverage_takes_precedence_over_stale_top_level_cap():
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
+    bundle["scoring_v2"]["coverage_review_reasons"] = []
+    payload = _payload(bundle)
+    payload["scoring_v2"] = {"coverage_cap_applied": True, "coverage_cap_reason": "Old coverage"}
+
+    assert refresh_governance_decision(payload) is False
+    assert payload["final_verdict"] == "ALLOW"
+    assert payload["governance_bundle"]["decision"]["decision_version"] == DECISION_VERSION
+
+
+@pytest.mark.parametrize(
+    "verdict,authority", [("BLOCK", "org_block"), ("ALLOW", "org_allow_exception")]
+)
+def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final=verdict)
+    bundle["scoring_v2"]["coverage_review_reasons"] = ["Coverage limited"]
+    bundle["decision"].update(final_authority=authority, decision_version="2.1.0")
+    before = copy.deepcopy(bundle["decision"])
+    payload = _payload(bundle)
+    payload.update(final_verdict=verdict, decision_authority=authority)
+
+    assert refresh_governance_decision(payload) is True
+    assert bundle["decision"] == before
+    assert payload["final_verdict"] == payload["governance_verdict"] == "NEEDS_REVIEW"
+    assert payload["decision_authority"] == "score_threshold"
+
+
+@pytest.mark.parametrize(
+    "block,allow,verdict,authority",
+    [
+        (True, True, "BLOCK", "org_block"),
+        (False, True, "ALLOW", "org_allow_exception"),
+        (False, False, "BLOCK", "hard_gate"),
+    ],
+)
+def test_replay_with_supplied_org_policy_honors_resolver_precedence(
+    block, allow, verdict, authority
+):
+    extension_id = "synthetic-org-extension"
+    bundle = _bundle(signals=[], declared_categories=[], overall=80)
+    bundle["signal_pack"] = {"extension_id": extension_id}
+    bundle["scoring_v2"].update(
+        coverage_review_reasons=["Coverage limited"],
+        gate_results=[{"triggered": True, "decision": "BLOCK", "reasons": ["Gate evidence"]}],
+    )
+    policy = OrgPolicy(
+        block_ids={extension_id} if block else set(),
+        allow_ids={extension_id} if allow else set(),
+    )
+
+    result = recompute_final_decision(bundle, org_policy=policy, extension_id=extension_id)
+
+    assert result["final_verdict"] == verdict
+    assert result["final_authority"] == authority
+
+
+def test_cached_hard_gate_block_is_preserved_if_legacy_gate_records_are_missing():
+    bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="BLOCK")
+    bundle["decision"]["final_authority"] = "hard_gate"
+    bundle["scoring_v2"].pop("gate_results")
+
+    payload = _payload(bundle)
+    assert refresh_governance_decision(payload) is False
+    assert payload["final_verdict"] == "BLOCK"
+    assert payload["final_authority"] == "hard_gate"
+
+
+@pytest.mark.parametrize(
+    "score,verdict",
+    [(0, "BLOCK"), (29, "BLOCK"), (30, "NEEDS_REVIEW"), (74, "NEEDS_REVIEW"), (75, "ALLOW")],
+)
+@pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
+def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict):
+    bundle = _bundle(signals=[], declared_categories=[], overall=90)
+    bundle["scoring_v2"][score_field] = score
+
+    result = recompute_final_decision(bundle)
+
+    assert result["final_verdict"] == verdict
+
+
+def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
+    bundle["scoring_v2"].update(
+        coverage_cap_applied=True, coverage_cap_reason="SAST coverage missing"
+    )
+    payload = _payload(bundle)
+    payload["scoring_v2"] = {"coverage_review_reasons": []}
+    payload["report_view_model"] = {
+        "scorecard": {"score": 80, "score_label": "LOW RISK", "one_liner": "Low risk overall"},
+        "unified_summary": {"headline": "Appears safe"},
+    }
+
+    assert refresh_governance_decision(payload) is True
+    assert payload["final_reasons"] == ["SAST coverage missing"]
+    view = payload["report_view_model"]
+    assert view["scorecard"]["score"] == 80
+    assert view["scorecard"]["score_label"] == "MEDIUM RISK"
+    assert "Do not install yet" in view["unified_summary"]["headline"]
+
+
+def test_refresh_prefers_valid_summary_bundle_over_incomplete_top_bundle():
+    summary_bundle = _bundle(
+        signals=[],
+        declared_categories=[],
+        overall=89,
+        stale_final="BLOCK",
+        decision_version=DECISION_VERSION,
+    )
+    summary_bundle["decision"]["final_authority"] = "hard_gate"
+    summary_bundle["scoring_v2"]["gate_results"] = [
+        {"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Baseline evidence"]}
+    ]
+    top_bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="ERROR")
+    payload = {
+        **_payload(top_bundle),
+        "summary": {"governance_bundle": summary_bundle},
+        "final_verdict": "ALLOW",
+    }
+
+    assert refresh_governance_decision(payload) is False
+    assert payload["governance_bundle"]["decision"]["final_verdict"] == "BLOCK"
+    assert payload["final_verdict"] == "BLOCK"
+    assert payload["final_authority"] == "hard_gate"
+
+
+def test_local_refresh_uses_legacy_top_level_coverage_in_memory():
+    from scripts.refresh_governance_decisions import _refresh_container
+
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
+    payload = _payload(bundle)
+    bundle["scoring_v2"].pop("coverage_cap_applied")
+    payload["scoring_v2"] = {
+        "coverage_cap_applied": True,
+        "coverage_cap_reason": "SAST coverage missing",
+    }
+
+    previous, updated, result = _refresh_container(payload, "synthetic")
+
+    assert (previous, updated) == ("ALLOW", "NEEDS_REVIEW")
+    assert result["final_reasons"] == ["SAST coverage missing"]
+
+
+def test_trusted_org_exception_outranks_a_legacy_hard_gate_block_without_gate_records():
+    extension_id = "synthetic-org-extension"
+    bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="BLOCK")
+    bundle["decision"]["final_authority"] = "hard_gate"
+    bundle["signal_pack"] = {"extension_id": extension_id}
+    bundle["scoring_v2"].pop("gate_results")
+
+    policy = OrgPolicy(allow_ids={extension_id})
+    for identity in (None, "unrelated-extension"):
+        assert (
+            recompute_final_decision(bundle, org_policy=policy, extension_id=identity)[
+                "final_verdict"
+            ]
+            == "BLOCK"
+        )
+    result = recompute_final_decision(bundle, org_policy=policy, extension_id=extension_id)
+
+    assert result["final_verdict"] == "ALLOW"
+    assert result["final_authority"] == "org_allow_exception"
+
+
+def test_complete_low_confidence_replay_preserves_its_deciding_authority():
+    bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
+    bundle["scoring_v2"]["overall_confidence"] = 0.3
+    bundle["decision"].update(final_authority="low_confidence", insufficient_data=True)
+
+    payload = _payload(bundle)
+    refresh_governance_decision(payload)
+
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["final_authority"] == "low_confidence"
+    assert decision["decision_version"] == DECISION_VERSION
+
+
+def test_successful_maintenance_replay_clears_old_incomplete_status():
+    from scripts.refresh_governance_decisions import _refresh_container
+
+    bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="NEEDS_REVIEW")
+    bundle["decision"]["replay_status"] = "incomplete"
+
+    assert _refresh_container(_payload(bundle), "synthetic") is not None
+    assert bundle["decision"]["final_verdict"] == "ALLOW"
+    assert bundle["decision"]["decision_version"] == DECISION_VERSION
+    assert "replay_status" not in bundle["decision"]
+
+
+def test_incomplete_public_projection_cannot_stamp_itself_on_replay():
+    complete = _bundle(signals=[], declared_categories=[], overall=89, stale_final="ALLOW")
+    incomplete = copy.deepcopy(complete)
+    incomplete["scoring_v2"].pop("gate_results")
+    payload = _payload(incomplete)
+    payload["summary"] = {"governance_bundle": complete}
+
+    for _ in range(3):
+        refresh_governance_decision(payload)
+        decision = payload["governance_bundle"]["decision"]
+        assert decision["final_verdict"] == "NEEDS_REVIEW"
+        assert decision["replay_status"] == "incomplete"
+        assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(reverse):
+    gate = _bundle(signals=[], declared_categories=[], overall=89)
+    gate["scoring_v2"]["gate_results"] = [
+        {"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}
+    ]
+    threshold = _bundle(signals=[], declared_categories=[], overall=20)
+    top, summary = (gate, threshold) if reverse else (threshold, gate)
+    payload = _payload(top)
+    payload["summary"] = {"governance_bundle": summary}
+
+    refresh_governance_decision(payload)
+    first = copy.deepcopy(payload["governance_bundle"]["decision"])
+    assert first["final_authority"] == "hard_gate"
+    assert first["replay_status"] == "incomplete"
+    assert first["final_reasons"][0] == "Synthetic gate"
+    for _ in range(2):
+        assert refresh_governance_decision(payload) is False
+        assert payload["governance_bundle"]["decision"] == first
+        assert payload["summary"]["governance_bundle"]["decision"] == first
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_incomplete_legacy_block_does_not_depend_on_record_order(scoped, reverse):
+    allow = {"decision": {"final_verdict": "ALLOW", "final_authority": "score_pass"}}
+    block = {"decision": {"final_verdict": "BLOCK", "final_authority": "score_threshold"}}
+    top, summary = (block, allow) if reverse else (allow, block)
+    payload = {"governance_bundle": top, "summary": {"governance_bundle": summary}}
+    if scoped:
+        payload["organization_decision"] = {"final_verdict": "ALLOW", "final_reasons": ["private"]}
+
+    refresh_governance_decision(payload)
+
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == "BLOCK"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize(
+    ("authority", "expected"),
+    [("hard_gate", "BLOCK"), ("org_block", "NEEDS_REVIEW")],
+)
+def test_scoped_legacy_fallback_only_keeps_affirmative_baseline_block(authority, expected):
+    payload = {
+        "final_verdict": "BLOCK",
+        "final_authority": authority,
+        "organization_decision": {"final_verdict": "BLOCK", "final_reasons": ["private"]},
+    }
+
+    refresh_governance_decision(payload)
+
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == expected
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+    if expected == "BLOCK":
+        assert decision["final_authority"] == "hard_gate"

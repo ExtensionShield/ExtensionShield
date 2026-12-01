@@ -111,35 +111,50 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return False, None
 
     @staticmethod
-    def _extract_javascript_files(extension_dir: str, manifest: Dict) -> List:
-        """Extract JavaScript file paths from the extension manifest."""
-        js_files = set()  # Use set for automatic deduplication
+    def _extract_javascript_files(extension_dir: str, manifest: Dict) -> tuple[List[str], bool]:
+        """Collect declared scripts and flag incomplete or out-of-scope manifest evidence."""
+        root = Path(extension_dir).resolve()
+        paths = []
+        invalid_reference = False
+        background = manifest.get("background", {})
+        if isinstance(background, dict):
+            if "service_worker" in background:
+                paths.append([background["service_worker"]])
+            if "scripts" in background:
+                paths.append(background["scripts"])
+        else:
+            invalid_reference = True
 
-        # Background scripts
-        if "background" in manifest:
-            bg = manifest["background"]
-            # Check if bg is not None and is a dict
-            if bg and isinstance(bg, dict):
-                # Manifest V3 uses service_worker
-                if "service_worker" in bg:
-                    js_files.add(bg["service_worker"])
-                # Manifest V2 uses scripts array
-                if "scripts" in bg:
-                    js_files.update(bg["scripts"])
-            # TODO: Handle scripts embedded in HTML if needed
+        content_scripts = manifest.get("content_scripts", [])
+        if isinstance(content_scripts, list):
+            for script in content_scripts:
+                if not isinstance(script, dict):
+                    invalid_reference = True
+                elif "js" in script:
+                    paths.append(script["js"])
+        else:
+            invalid_reference = True
 
-        # Content scripts
-        if "content_scripts" in manifest:
-            for content_script in manifest["content_scripts"]:
-                if "js" in content_script:
-                    js_files.update(content_script["js"])
+        scripts = set()
+        for group in paths:
+            if not isinstance(group, list):
+                invalid_reference = True
+                continue
+            for filename in group:
+                if not isinstance(filename, str) or not filename.strip():
+                    invalid_reference = True
+                    continue
+                file_path = f"{extension_dir}/{filename}"
+                try:
+                    if Path(file_path).resolve().is_relative_to(root):
+                        scripts.add(file_path)
+                    else:
+                        invalid_reference = True
+                except (OSError, RuntimeError, ValueError):
+                    invalid_reference = True
 
-        # TODO: Handle other script locations like popup, options, etc.
-
-        # Convert to absolute paths and sort for consistent ordering
-        js_file_paths = sorted([f"{extension_dir}/{file_path}" for file_path in js_files])
-        logger.info("Extracted %d unique JavaScript files from manifest", len(js_file_paths))
-        return js_file_paths
+        logger.info("Extracted %d unique JavaScript files from manifest", len(scripts))
+        return sorted(scripts), invalid_reference
 
     @staticmethod
     def _is_semgrep_installed() -> bool:
@@ -152,9 +167,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             )
             return False
         try:
-            subprocess.run([semgrep_bin, "--version"], capture_output=True, text=True, check=True)
+            subprocess.run(
+                [semgrep_bin, "--version"], capture_output=True, text=True, check=True, timeout=10
+            )
             return True
-        except (FileNotFoundError, subprocess.CalledProcessError, OSError) as exc:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             logger.error(
                 "Semgrep executable check failed for %s: %s",
                 semgrep_bin,
@@ -202,6 +219,45 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return None
 
     @staticmethod
+    def _decode_semgrep_result(result: subprocess.CompletedProcess, targets: List[str]) -> Dict:
+        """Keep reported findings and identify incomplete scanner coverage."""
+        try:
+            payload = json.loads(result.stdout) if result.stdout else None
+        except json.JSONDecodeError:
+            payload = None
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            return {"results": [], "scan_error": "Semgrep returned no valid findings document"}
+
+        findings = [
+            item
+            for item in payload["results"]
+            if isinstance(item, dict)
+            and isinstance(item.get("path"), str)
+            and isinstance(item.get("check_id"), str)
+            and item["check_id"]
+            and isinstance(item.get("extra", {}), dict)
+        ]
+        paths = payload.get("paths")
+        scanned = paths.get("scanned") if isinstance(paths, dict) else None
+        covered = (
+            isinstance(scanned, list)
+            and all(isinstance(path, str) for path in scanned)
+            and {os.path.abspath(path) for path in targets}
+            <= {os.path.abspath(path) for path in scanned}
+        )
+        errors = payload.get("errors")
+        detail = None
+        if result.returncode != 0 and (result.returncode != 1 or not findings):
+            detail = f"Semgrep exited with status {result.returncode}"
+        elif len(findings) != len(payload["results"]) or not isinstance(errors, list):
+            detail = "Semgrep returned invalid evidence"
+        elif errors:
+            detail = "Semgrep reported scan errors"
+        elif not covered:
+            detail = "Semgrep did not analyze every requested file"
+        return {"results": findings, "scan_error": detail}
+
+    @staticmethod
     def _run_semgrep_scan(file_path: str, config: str = "auto") -> Optional[Dict]:
         """Run Semgrep scan on a single JavaScript file."""
         semgrep_bin = JavaScriptAnalyzer._resolve_semgrep_executable()
@@ -226,11 +282,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 check=False,
             )
 
-            if result.stdout:
-                findings = json.loads(result.stdout)
-                return findings
-            logger.info("No findings from Semgrep scan on file: %s", file_path)
-            return None
+            return JavaScriptAnalyzer._decode_semgrep_result(result, [file_path])
 
         except subprocess.TimeoutExpired:
             logger.error("Semgrep scan timed out for file: %s", file_path)
@@ -331,63 +383,49 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 check=False,
             )
 
-            if result.stdout:
-                findings_data = json.loads(result.stdout)
+            evidence = JavaScriptAnalyzer._decode_semgrep_result(result, file_paths)
+            # Map findings back to individual files using relative paths
+            findings_by_file = {}
+            for file_path in file_paths:
+                rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
+                findings_by_file[rel_path] = []
 
-                # Map findings back to individual files using relative paths
-                findings_by_file = {}
+            for finding in evidence["results"]:
+                rel_path = JavaScriptAnalyzer._get_relative_path(finding["path"], extension_dir)
+                if rel_path in findings_by_file:
+                    findings_by_file[rel_path].append(finding)
+
+            # Fallback: If no third-party API findings detected, scan files directly
+            # This handles cases where Semgrep pattern-regex doesn't work on minified code
+            third_party_found = any(
+                "third_party" in f.get("check_id", "").lower()
+                or "external_api" in f.get("check_id", "").lower()
+                for findings_list in findings_by_file.values()
+                for f in findings_list
+            )
+
+            if not third_party_found:
+                # Only add ONE finding total, not one per file
                 for file_path in file_paths:
                     rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
-                    findings_by_file[rel_path] = []
+                    finding = JavaScriptAnalyzer._scan_file_for_third_party_api(
+                        file_path, extension_dir
+                    )
+                    if finding:
+                        if rel_path not in findings_by_file:
+                            findings_by_file[rel_path] = []
+                        findings_by_file[rel_path].append(finding)
+                        logger.debug("Fallback scan found third-party API in %s", rel_path)
+                        break  # Only add ONE finding per analysis, not per file
 
-                if "results" in findings_data:
-                    for finding in findings_data["results"]:
-                        if "path" in finding:
-                            rel_path = JavaScriptAnalyzer._get_relative_path(
-                                finding["path"], extension_dir
-                            )
-                            if rel_path in findings_by_file:
-                                findings_by_file[rel_path].append(finding)
-                
-                # Fallback: If no third-party API findings detected, scan files directly
-                # This handles cases where Semgrep pattern-regex doesn't work on minified code
-                third_party_found = any(
-                    "third_party" in f.get("check_id", "").lower()
-                    or "external_api" in f.get("check_id", "").lower()
-                    for findings_list in findings_by_file.values()
-                    for f in findings_list
-                )
-                
-                if not third_party_found:
-                    # Only add ONE finding total, not one per file
-                    for file_path in file_paths:
-                        rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
-                        finding = JavaScriptAnalyzer._scan_file_for_third_party_api(file_path, extension_dir)
-                        if finding:
-                            if rel_path not in findings_by_file:
-                                findings_by_file[rel_path] = []
-                            findings_by_file[rel_path].append(finding)
-                            logger.debug("Fallback scan found third-party API in %s", rel_path)
-                            break  # Only add ONE finding per analysis, not per file
-
-                logger.info(
-                    "Batch scan completed: found findings in %d/%d files",
-                    sum(1 for f in findings_by_file.values() if f),
-                    len(file_paths),
-                )
-                return findings_by_file
-            # Semgrep invoked with --json always emits a JSON document, even for
-            # zero findings. Empty stdout therefore means the scan did NOT run to
-            # completion (crash/abort) — surface it as an explicit error sentinel,
-            # never as an (indistinguishable) clean "no findings" result.
-            logger.error(
-                "Batch Semgrep scan produced no output (returncode=%s)", result.returncode
+            logger.info(
+                "Batch scan completed: found findings in %d/%d files",
+                sum(1 for f in findings_by_file.values() if f),
+                len(file_paths),
             )
-            return {
-                "__sast_error__": [
-                    {"detail": f"semgrep produced no output (returncode={result.returncode})"}
-                ]
-            }
+            if evidence["scan_error"]:
+                findings_by_file["__sast_error__"] = [{"detail": evidence["scan_error"]}]
+            return findings_by_file
 
         except subprocess.TimeoutExpired:
             logger.error(
@@ -511,7 +549,13 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         severity_counts = {"CRITICAL": 0, "ERROR": 0, "WARNING": 0, "INFO": 0}
         total_findings = 0
         files_with_findings = set()
-        excluded_patterns = ["chrome://", "chrome-extension://", "localhost", "127.0.0.1", "0.0.0.0"]
+        excluded_patterns = [
+            "chrome://",
+            "chrome-extension://",
+            "localhost",
+            "127.0.0.1",
+            "0.0.0.0",
+        ]
 
         for file_path, findings in all_findings.items():
             if findings:
@@ -674,14 +718,20 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 "scan_error_detail": "Semgrep executable unavailable",
             }
 
-        js_files = self._extract_javascript_files(extension_dir, manifest)
+        js_files, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
         files_to_scan, _ = self._filter_files(js_files, extension_dir)
-
+        scan_error_detail = (
+            "Manifest contains invalid script references" if invalid_reference else None
+        )
         if not files_to_scan:
             logger.info("No files to scan after filtering")
-            return {
-                "sast_findings": {},
-            }
+            if scan_error_detail:
+                return {
+                    "sast_findings": {},
+                    "scan_error": True,
+                    "scan_error_detail": scan_error_detail,
+                }
+            return {"sast_findings": {}}
 
         all_findings = {}
 
@@ -720,22 +770,25 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     file_path=file_path, config=self.semgrep_config
                 )
                 rel_path = self._get_relative_path(file_path, extension_dir)
-                if security_findings and "results" in security_findings:
-                    all_findings[rel_path] = security_findings["results"]
-                else:
-                    all_findings[rel_path] = []
+                all_findings[rel_path] = security_findings["results"] if security_findings else []
+                error = (
+                    security_findings["scan_error"]
+                    if security_findings
+                    else "Sequential Semgrep scan failed"
+                )
+                if error:
+                    all_findings["__sast_error__"] = [{"detail": error}]
 
         # D2: detect a genuine Semgrep execution failure (distinct from a clean
         # scan that found nothing). A failed scan must NOT be reported as clean;
         # strip the sentinel here and propagate scan_error downstream so the
         # scoring engine forces NEEDS_REVIEW instead of clearing as safe.
-        scan_error_detail: Optional[str] = None
         if isinstance(all_findings, dict) and "__sast_error__" in all_findings:
             err = all_findings.pop("__sast_error__")
             if isinstance(err, list) and err and isinstance(err[0], dict):
-                scan_error_detail = err[0].get("detail", "SAST scan failed")
+                scan_error_detail = scan_error_detail or err[0].get("detail", "SAST scan failed")
             else:
-                scan_error_detail = "SAST scan failed"
+                scan_error_detail = scan_error_detail or "SAST scan failed"
             logger.error("SAST scan error detected: %s", scan_error_detail)
         scan_error = scan_error_detail is not None
 
