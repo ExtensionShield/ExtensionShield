@@ -118,6 +118,49 @@ def test_public_org_exception_cannot_override_baseline_block(route, version):
     assert "org_allow_exception" not in body
 
 
+@pytest.mark.parametrize("private", [False, True])
+def test_authenticated_history_uses_baseline_for_scoped_results(private):
+    scoped = _row(
+        "ALLOW",
+        "org_allow_exception",
+        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        reason=PRIVATE_REASON,
+    )
+    scoped["unavailable"] = True
+    scoped["rescan_reason"] = "failed"
+    original = deepcopy(scoped)
+    baseline = _row("ALLOW", "score_pass", [])
+    with (
+        patch.object(main, "db") as db,
+        patch.object(main, "_get_current_user_id", return_value="test-history-user"),
+        patch("extension_shield.utils.mode.get_feature_flags") as flags,
+    ):
+        flags.return_value.history_enabled = True
+        db.get_user_scan_history.return_value = [scoped, baseline]
+        path = "/api/history/private" if private else "/api/history"
+
+        response = TestClient(main.app).get(path, headers={"Authorization": "Bearer synthetic"})
+
+        kwargs = {"private_only": True} if private else {}
+        db.get_user_scan_history.assert_called_once_with(
+            user_id="test-history-user", limit=50, **kwargs
+        )
+
+    assert response.status_code == 200
+    assert scoped == original
+    result = response.json()
+    assert result["total"] == 2
+    item, unchanged = result["history"]
+    assert unchanged == baseline
+    assert item["final_verdict"] == item["governance_verdict"] == "BLOCK"
+    assert item["risk_level"] == "high"
+    assert item["security_score"] == 89
+    assert item["unavailable"] is True
+    assert item["rescan_reason"] == "failed"
+    assert PRIVATE_REASON not in response.text
+    assert "org_allow_exception" not in response.text
+
+
 @pytest.mark.parametrize("route", ["detail", "batch", "enforcement"])
 @pytest.mark.parametrize("reasons", [[], 1])
 def test_incomplete_warning_neither_clears_nor_crashes(route, reasons):
@@ -283,7 +326,7 @@ def test_authenticated_unrelated_viewer_receives_only_baseline_and_pdf_copy():
         patch.dict(main.scan_results, {}, clear=True),
     ):
         db.get_scan_result.side_effect = lambda _: deepcopy(row)
-        client = TestClient(main.app)
+        client = TestClient(main.app, headers={"Authorization": "Bearer synthetic"})
         detail = client.get(f"/api/scan/results/{EXTENSION_ID}")
         pdf = client.get(f"/api/scan/report/{EXTENSION_ID}")
 

@@ -23,7 +23,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 ## Code of Conduct
 
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md).  
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md).
 By participating, you agree to uphold this code.
 
 ---
@@ -56,7 +56,7 @@ By participating, you agree to uphold this code.
 | Tool | Version | Purpose |
 |------|---------|---------|
 | Python | 3.11+ | Backend (FastAPI) |
-| Node.js | 20+ | Frontend (React/Vite) |
+| Node.js | 22 LTS | Frontend (React/Vite) |
 | [uv](https://docs.astral.sh/uv/) | latest | Python package manager |
 | [pre-commit](https://pre-commit.com/) | latest | Git hooks |
 | Docker | latest | (Optional) Full-stack local run |
@@ -65,8 +65,8 @@ By participating, you agree to uphold this code.
 <summary><strong>Backend</strong></summary>
 
 ```bash
-# Install Python dependencies
-make install          # or: uv sync
+# Install Python dependencies and Semgrep
+make install
 
 # Copy environment config
 cp .env.example .env
@@ -75,6 +75,8 @@ cp .env.example .env
 # Start the API server (port 8007)
 make api
 ```
+
+The pinned native Semgrep installer supports x86-64 and ARM64 on macOS and on Linux with glibc 2.34 or newer. See the [setup guide](GET_STARTED.md#local-development-oss-mode) for the explicit uv commands and other platform options.
 </details>
 
 <details>
@@ -294,5 +296,5 @@ By contributing to ExtensionShield, you agree that your contributions will be li
 
 ---
 
-Thank you for helping make ExtensionShield better!  
+Thank you for helping make ExtensionShield better!
 Back to [README](../README.md).

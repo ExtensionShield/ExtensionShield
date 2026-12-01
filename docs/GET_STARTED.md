@@ -23,7 +23,7 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 | Tool      | Version  | Purpose                |
 |-----------|----------|------------------------|
 | Python    | 3.11+    | Backend (FastAPI)      |
-| Node.js   | 20+      | Frontend (React/Vite)  |
+| Node.js   | 22 LTS   | Frontend (React/Vite)  |
 | [uv](https://docs.astral.sh/uv/) | latest | Python package manager |
 | Docker    | latest   | Optional, for full-stack run |
 
@@ -39,9 +39,20 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 ```bash
 git clone https://github.com/ExtensionShield/ExtensionShield.git
 cd ExtensionShield
-make install                    # Python (uv sync)
+make install                    # Python dependencies and Semgrep
 cd frontend && npm install      # Frontend dependencies
 ```
+
+`make install` provisions Semgrep alongside the project's Python interpreter. Its pinned native binaries support x86-64 and ARM64 on macOS and on Linux with glibc 2.34 or newer.
+
+To set up the same scanner without Make, run these commands from the repository root.
+
+```bash
+uv sync --frozen
+uv run --frozen python scripts/install_semgrep.py
+```
+
+On other systems, use the [Docker setup](#docker) or set `SEMGREP_BIN` to the path of a compatible Semgrep executable.
 </details>
 
 <details>

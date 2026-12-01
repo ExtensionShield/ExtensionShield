@@ -222,13 +222,26 @@ def replay_scan_decision(
     qualified = malformed_copy or (
         preserve_incomplete and any(has_incomplete_decision_replay(source) for source in sources)
     )
-    legacy = resolve_authoritative_decision({**payload, "summary": summary}) if not scoped else None
+    legacy_block_authorities = frozenset(
+        legacy.authority
+        for source in sources
+        if (
+            legacy := resolve_authoritative_decision(
+                {**source, "summary": None}, include_scoring=not scoped
+            )
+        )
+        and legacy.verdict == "BLOCK"
+        and (
+            not scoped
+            or legacy.authority in ("baseline_governance", "hard_gate", "score_threshold")
+        )
+    )
     decision = replay_final_decision(
         tuple(evidence),
         legacy_scoring=tuple(flat),
         coverage_fallbacks=coverage_fallbacks,
         qualified=qualified,
-        legacy_block=legacy is not None and legacy.verdict == "BLOCK",
+        legacy_block_authorities=legacy_block_authorities,
         scan_id=scan_id,
     )
     # The display retains the original scoring source. The replay above combines

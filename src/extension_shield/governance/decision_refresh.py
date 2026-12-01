@@ -321,7 +321,7 @@ def replay_final_decision(
     legacy_scoring: tuple[dict, ...] = (),
     coverage_fallbacks: tuple[dict, ...] = (),
     qualified: bool = False,
-    legacy_block: bool = False,
+    legacy_block_authorities: frozenset[str | None] = frozenset(),
     insufficient_data: bool = False,
     org_policy: OrgPolicy | None = None,
     extension_id: str = "",
@@ -343,7 +343,10 @@ def replay_final_decision(
         and records[0].complete
         and all(record == records[0] for record in records)
     )
-    if not blocking and any(record.stored_gate_block for record in records):
+    if not blocking and (
+        any(record.stored_gate_block for record in records)
+        or (not complete and "hard_gate" in legacy_block_authorities)
+    ):
         blocking = [("A stored baseline security gate requires blocking.",)]
         complete = False
 
@@ -368,7 +371,7 @@ def replay_final_decision(
         org_policy=trusted_policy,
     )
     final = resolve_decision(**inputs)
-    if final.verdict == Decision.NEEDS_REVIEW and not complete and legacy_block:
+    if final.verdict == Decision.NEEDS_REVIEW and not complete and legacy_block_authorities:
         # Retain an explicit legacy baseline block when its evidence cannot be recovered.
         inputs["baseline_block_reasons"] = ["A stored baseline finding requires blocking."]
         final = resolve_decision(**inputs)

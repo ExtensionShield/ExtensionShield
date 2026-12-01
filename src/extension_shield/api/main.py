@@ -38,6 +38,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator
 import shutil
@@ -93,7 +94,6 @@ from extension_shield.utils.json_encoder import (
     sanitize_for_json,
 )
 
-
 # Request/response models and in-memory state live in shared.py to avoid
 # circular imports when route modules are split out.
 from extension_shield.api.shared import (  # noqa: E402
@@ -130,8 +130,15 @@ def _init_sentry() -> None:
         from sentry_sdk.integrations.fastapi import FastApiIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
 
+        sensitive_headers = {
+            "authorization",
+            "cookie",
+            "x-admin-key",
+            "x-admin-rescan-token",
+        }
+
         def _before_send(event: dict, hint: dict) -> dict | None:
-            # Ensure request bodies and Authorization headers are never sent
+            # Exclude request bodies and credential headers from error telemetry.
             request = event.get("request") or {}
             if isinstance(request, dict):
                 request = dict(request)
@@ -140,14 +147,12 @@ def _init_sentry() -> None:
                 headers = request.get("headers")
                 if isinstance(headers, dict):
                     headers = {
-                        k: v
-                        for k, v in headers.items()
-                        if k.lower() not in ("authorization", "cookie")
+                        k: v for k, v in headers.items() if k.lower() not in sensitive_headers
                     }
                     request["headers"] = headers
                 elif isinstance(headers, (list, tuple)):
                     request["headers"] = [
-                        (k, v) for k, v in headers if k.lower() not in ("authorization", "cookie")
+                        (k, v) for k, v in headers if k.lower() not in sensitive_headers
                     ]
                 event["request"] = request
             return event
@@ -164,7 +169,7 @@ def _init_sentry() -> None:
         )
         logger.info("Sentry initialized (prod, SENTRY_DSN set)")
     except Exception as exc:
-        logger.warning("Sentry init skipped or failed: %s", exc)
+        logger.warning("Sentry init failed (%s)", type(exc).__name__)
 
 
 _init_sentry()
@@ -335,10 +340,12 @@ async def attach_user_context(request: Request, call_next):
     Best-effort auth context.
     If token is missing/invalid, user_id will be None.
     """
-    try:
-        request.state.user_id = _get_current_user_id(request)
-    except Exception:
-        request.state.user_id = None
+    request.state.user_id = None
+    if request.headers.get("authorization"):
+        try:
+            request.state.user_id = await run_in_threadpool(_get_current_user_id, request)
+        except Exception:
+            pass
     return await call_next(request)
 
 
@@ -3833,6 +3840,23 @@ async def telemetry_summary(request: Request, days: int = 14):
         }
 
 
+def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Serve the baseline for records whose cached decision has organization scope."""
+    rows = []
+    for row in history:
+        projected = project_scoped_scan_result(row) if isinstance(row, dict) else None
+        if projected is not None:
+            projected["security_score"] = projected["overall_security_score"]
+            projected["risk_level"] = projected["overall_risk"]
+            for flag in ("needs_rescan", "unavailable"):
+                if isinstance(row.get(flag), bool):
+                    projected[flag] = row[flag]
+            if row.get("rescan_reason") in ("not_scanned", "failed"):
+                projected["rescan_reason"] = row["rescan_reason"]
+        rows.append(row if projected is None else projected)
+    return {"history": rows, "total": len(rows)}
+
+
 @app.get("/api/history", dependencies=[require_cloud_dep("history")])
 async def get_history(http_request: Request, limit: int = 50):
     """
@@ -3850,10 +3874,10 @@ async def get_history(http_request: Request, limit: int = 50):
         if isinstance(db, SupabaseDatabase):
             raise HTTPException(status_code=401, detail="Sign in to view history")
         history = db.get_scan_history(limit=limit)
-        return {"history": history, "total": len(history)}
+        return _project_scan_history(history)
 
     history = db.get_user_scan_history(user_id=user_id, limit=limit)
-    return {"history": history, "total": len(history)}
+    return _project_scan_history(history)
 
 
 @app.get("/api/history/private", dependencies=[require_cloud_dep("history")])
@@ -3872,7 +3896,7 @@ async def get_private_history(http_request: Request, limit: int = 50):
         raise HTTPException(status_code=401, detail="Sign in to view private history")
 
     history = db.get_user_scan_history(user_id=user_id, limit=limit, private_only=True)
-    return {"history": history, "total": len(history)}
+    return _project_scan_history(history)
 
 
 @app.get("/api/user/karma", dependencies=[require_cloud_dep("auth")])
@@ -4611,7 +4635,7 @@ async def get_extension_icon(extension_id: str):
         status = scan_status.get(extension_id)
         if status in ("running", "pending"):
             # Try to find the extracted extension in the storage directory
-            # Extensions are stored as extracted_{filename}_{pid}, so we need to search
+            # Each scan has its own extracted directory, so search by manifest identity.
             settings = get_settings()
             storage_path = Path(settings.extension_storage_path)
 

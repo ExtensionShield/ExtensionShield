@@ -402,3 +402,42 @@ def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(re
         assert refresh_governance_decision(payload) is False
         assert payload["governance_bundle"]["decision"] == first
         assert payload["summary"]["governance_bundle"]["decision"] == first
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_incomplete_legacy_block_does_not_depend_on_record_order(scoped, reverse):
+    allow = {"decision": {"final_verdict": "ALLOW", "final_authority": "score_pass"}}
+    block = {"decision": {"final_verdict": "BLOCK", "final_authority": "score_threshold"}}
+    top, summary = (block, allow) if reverse else (allow, block)
+    payload = {"governance_bundle": top, "summary": {"governance_bundle": summary}}
+    if scoped:
+        payload["organization_decision"] = {"final_verdict": "ALLOW", "final_reasons": ["private"]}
+
+    refresh_governance_decision(payload)
+
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == "BLOCK"
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+
+
+@pytest.mark.parametrize(
+    ("authority", "expected"),
+    [("hard_gate", "BLOCK"), ("org_block", "NEEDS_REVIEW")],
+)
+def test_scoped_legacy_fallback_only_keeps_affirmative_baseline_block(authority, expected):
+    payload = {
+        "final_verdict": "BLOCK",
+        "final_authority": authority,
+        "organization_decision": {"final_verdict": "BLOCK", "final_reasons": ["private"]},
+    }
+
+    refresh_governance_decision(payload)
+
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == expected
+    assert decision["replay_status"] == "incomplete"
+    assert "decision_version" not in decision
+    if expected == "BLOCK":
+        assert decision["final_authority"] == "hard_gate"

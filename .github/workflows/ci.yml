@@ -32,7 +32,9 @@ jobs:
         run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: |
+          uv sync --frozen
+          uv run --frozen python scripts/install_semgrep.py
 
       - name: Lint (pylint)
         run: uv run pylint src/extension_shield --exit-zero
@@ -84,7 +86,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install frontend dependencies
         working-directory: frontend
