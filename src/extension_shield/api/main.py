@@ -1943,7 +1943,7 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
     Extract risk and signals mapping from scan results payload.
 
     Returns:
-        {"risk": int, "signals": {"security": int, "privacy": int, "gov": int}, "total_findings": int}
+        {"risk": int | None, "signals": {"security": int, "privacy": int, "gov": int}, "total_findings": int}
     """
     bundle = payload.get("governance_bundle")
     bundle = bundle if isinstance(bundle, dict) else {}
@@ -2086,7 +2086,7 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
         signals["gov"] = max(0, min(100, governance_score))
 
     return {
-        "risk": max(0, min(100, int(overall_score))),
+        "risk": overall_score,
         "signals": signals,
         "total_findings": max(0, int(total_findings)),
     }
@@ -3573,7 +3573,7 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         "Stored scan evidence is incomplete; manual review is required."
                     ],
                     "risk_level": "medium",
-                    "risk_and_signals": {"risk": 0, "signals": {}},
+                    "risk_and_signals": {"risk": None, "signals": {}},
                 }
 
         # Slim the list payload before returning. The scan-list view derives its badges

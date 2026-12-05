@@ -10,7 +10,6 @@ import re
 from typing import Any, Dict, Optional
 
 from extension_shield.api.commercial_replay import (
-    HISTORICAL_BLOCK_REVIEW,
     INDEPENDENT_REVIEW,
     replay_independent_scan,
     strip_retired_provider,
@@ -242,10 +241,7 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     if not contains_scoped_decision(payload):
         return None
     decision, bundle = replay_scan_decision(payload, scoped=True)
-    review_reasons = [
-        reason for reason in (INDEPENDENT_REVIEW, HISTORICAL_BLOCK_REVIEW)
-        if reason in decision["final_reasons"]
-    ]
+    independent_review = INDEPENDENT_REVIEW in decision["final_reasons"]
     message = {
         "BLOCK": "The baseline security decision blocks this extension.",
         "NEEDS_REVIEW": "The baseline security decision requires manual review.",
@@ -254,7 +250,8 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     decision["final_reasons"] = [message]
     if "replay_status" in decision:
         decision["final_reasons"].append("Stored baseline evidence was incomplete or inconsistent.")
-    decision["final_reasons"].extend(review_reasons)
+    if independent_review:
+        decision["final_reasons"].append(INDEPENDENT_REVIEW)
 
     raw_scoring = bundle.get("scoring_v2")
     if not isinstance(raw_scoring, dict):
@@ -353,7 +350,7 @@ def _project_independent_replay(payload: dict) -> bool:
     if not current:
         for field in (
             "governance_report", "executive_summary", "consumer_insights", "consumerInsights",
-            "consumer_summary", "unified_summary", "layer_details", "layerDetails",
+            "consumer_summary", "unified_summary", "layer_details", "layerDetails", "total_risk_score",
         ):
             payload.pop(field, None)
     payload.update(

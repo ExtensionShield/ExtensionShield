@@ -151,13 +151,13 @@ def test_authenticated_history_uses_baseline_for_scoped_results(private):
     assert scoped == original
     result = response.json()
     assert result["total"] == 2
-    item, unchanged = result["history"]
-    assert unchanged["final_verdict"] == "NEEDS_REVIEW"
-    assert unchanged["governance_bundle"]["decision"]["replay_status"] == "incomplete"
-    assert unchanged["overall_security_score"] == baseline["security_score"]
+    item, unverified = result["history"]
+    assert unverified["final_verdict"] == "NEEDS_REVIEW"
+    assert unverified["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert unverified["overall_security_score"] is None
     assert item["final_verdict"] == item["governance_verdict"] == "BLOCK"
     assert item["risk_level"] == "high"
-    assert item["security_score"] == 89
+    assert item["security_score"] is None
     assert item["unavailable"] is True
     assert item["rescan_reason"] == "failed"
     assert PRIVATE_REASON not in response.text
@@ -267,7 +267,7 @@ def test_unverified_baseline_does_not_inherit_stored_organization_block():
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_authority"] == "score_threshold"
     assert decision["replay_status"] == "incomplete"
-    assert payload["risk_and_signals"]["risk"] == 89
+    assert payload["risk_and_signals"]["risk"] is None
     assert PRIVATE_REASON not in body
 
 

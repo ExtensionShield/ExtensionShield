@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from extension_shield.api.commercial_replay import HISTORICAL_BLOCK_REVIEW, INDEPENDENT_REVIEW
+from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
 from extension_shield.api.payload_helpers import refresh_governance_decision
 from extension_shield.core import extension_analyzer
 from extension_shield.governance.decision_refresh import DECISION_VERSION
@@ -93,8 +93,8 @@ def decision(payload):
             "VirusTotal gate",
             {"stats": {"malicious": 5, "undetected": 45}, "independent_network": True},
             98,
-            "NEEDS_REVIEW",
-            HISTORICAL_BLOCK_REVIEW,
+            "ALLOW",
+            None,
         ),
     ],
 )
@@ -129,12 +129,17 @@ def test_fixed_time_commercial_replay_goldens(
     assert decision(report) == res
 
 
-@pytest.mark.parametrize("incomplete", ["missing pack", "conflicting pack", "conflicting manifest"])
-def test_unverified_independent_inputs_keep_historical_score(monkeypatch, mode, incomplete):
+@pytest.mark.parametrize(
+    "incomplete", ["missing pack", "invalid pack", "conflicting pack", "conflicting manifest"]
+)
+def test_unverified_independent_inputs_have_no_current_score(monkeypatch, mode, incomplete):
     report = saved_report(monkeypatch, mode)
-    original_score = report["scoring_v2"]["overall_score"]
+    report["overall_security_score"] = 98
+    report["total_risk_score"] = 12
     if incomplete == "missing pack":
         report["governance_bundle"].pop("signal_pack")
+    elif incomplete == "invalid pack":
+        report["governance_bundle"]["signal_pack"]["sast"]["files_scanned"] = "invalid"
     elif incomplete == "conflicting pack":
         copy = deepcopy(report["governance_bundle"])
         copy["signal_pack"]["sast"]["files_scanned"] += 1
@@ -147,8 +152,31 @@ def test_unverified_independent_inputs_keep_historical_score(monkeypatch, mode, 
         assert decision(report)["final_verdict"] == "NEEDS_REVIEW"
         assert decision(report)["replay_status"] == "incomplete"
         assert INDEPENDENT_REVIEW in decision(report)["final_reasons"]
-        assert report["scoring_v2"]["overall_score"] == original_score
+        assert report["scoring_v2"]["overall_score"] is None
+        assert report["overall_security_score"] is None
+        assert report["report_view_model"]["scorecard"]["score"] is None
+        assert "total_risk_score" not in report
         assert "security_score" not in report["scoring_v2"]
+
+
+def test_retired_provider_block_has_same_replay_as_control(monkeypatch, mode):
+    control = saved_report(monkeypatch, mode, independent_network=True)
+    blocked = saved_report(
+        monkeypatch, mode, independent_network=True, stats={"malicious": 5, "undetected": 45}
+    )
+    blocked["final_verdict"] = "BLOCK"
+    blocked["governance_bundle"]["decision"]["historical_block_review"] = True
+    blocked["virustotalAnalysis"] = {"total_malicious": 5}
+    blocked["summary"] = json.dumps({"governance_bundle": blocked["governance_bundle"]})
+    mode("cloud")
+
+    for _ in range(2):
+        refresh_governance_decision(control)
+        refresh_governance_decision(blocked)
+        assert decision(blocked) == decision(control)
+        assert decision(blocked)["final_verdict"] == "ALLOW"
+        assert blocked["scoring_v2"] == control["scoring_v2"]
+        assert "virustotalAnalysis" not in blocked
 
 
 def test_weights_and_independent_coverage_controls(monkeypatch, mode):
@@ -217,6 +245,8 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         assert result["final_authority"] == "hard_gate"
         assert independent_gate.reasons[0] in result["final_reasons"]
         assert (result.get("replay_status") == "incomplete") is missing_pack
+        if missing_pack:
+            assert report["scoring_v2"]["overall_score"] is None
 
 
 @pytest.mark.parametrize("independent_block", [False, True])
@@ -236,20 +266,20 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
     bundle["decision"].update(final_verdict="BLOCK", final_authority="baseline_governance")
     other = deepcopy(bundle)
     other["signal_pack"]["virustotal"] = {"invalid": "obsolete provider snapshot"}
+    other["signal_pack"]["virusTotalAnalysis"] = {"total_malicious": 10}
+    other["signal_pack"]["evidence"].append({"tool_name": "VirusTotal", "evidence_id": "vt:malicious:10"})
     other["facts"]["security_findings"]["virustotal_malicious_count"] = 100
     report["summary"] = {"governance_bundle": other}
     mode("cloud")
     refresh_governance_decision(report)
     result = decision(report)
-    assert result["final_verdict"] == ("BLOCK" if independent_block else "NEEDS_REVIEW")
+    assert result["final_verdict"] == ("BLOCK" if independent_block else "ALLOW")
     assert "replay_status" not in result
     if independent_block:
         assert result["final_authority"] == "baseline_governance"
         assert any(
             "captures government-portal credentials" in reason for reason in result["final_reasons"]
         )
-    else:
-        assert HISTORICAL_BLOCK_REVIEW in result["final_reasons"]
     assert not any("malware" in reason.lower() for reason in result["final_reasons"])
     rule_ids = {
         rule["rule_id"] for rule in report["governance_bundle"]["rule_results"]["rule_results"]
@@ -308,7 +338,7 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     assert "filename*=UTF-8" in response.headers["content-disposition"]
     pdf_input = generate.call_args.args[0]
 
-    expected_score = 98 if ambiguous else 65
+    expected_score = None if ambiguous else 65
     expected_decision = decision(detail)
     assert expected_decision["final_verdict"] == "NEEDS_REVIEW"
     assert (expected_decision.get("replay_status") == "incomplete") is ambiguous
@@ -319,6 +349,10 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
         assert "virustotal_analysis" not in view
     assert enforcement["bundle"]["decision"] == expected_decision
     assert enforcement["bundle"]["scoring_v2"]["overall_score"] == expected_score
+    for view in (detail, warm_detail, recent, batch.json()[extension_id]):
+        assert view["risk_and_signals"]["risk"] == expected_score
+        if ambiguous:
+            assert view["risk_and_signals"]["signals"] == {}
     assert db.get_scan_result(extension_id) == original
 
 

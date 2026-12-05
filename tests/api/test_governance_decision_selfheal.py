@@ -273,8 +273,8 @@ def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
     assert "SAST coverage missing" in payload["final_reasons"]
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
     view = payload["report_view_model"]
-    assert view["scorecard"]["score"] == 80
-    assert view["scorecard"]["score_label"] == "MEDIUM RISK"
+    assert view["scorecard"]["score"] is None
+    assert view["scorecard"]["score_label"] == "UNKNOWN"
     assert "Do not install yet" in view["unified_summary"]["headline"]
 
 
