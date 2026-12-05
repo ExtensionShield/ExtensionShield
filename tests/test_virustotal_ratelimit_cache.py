@@ -5,6 +5,7 @@ verdict cache. They do NOT hit the network.
 """
 import threading
 import time
+from datetime import datetime, timezone
 
 import extension_shield.core.analyzers.virustotal as vt
 
@@ -59,6 +60,27 @@ def test_daily_quota_marks_rate_limited():
     assert lim.wait(max_wait=0) is True
     assert lim.wait(max_wait=0) is False
     assert lim.is_rate_limited is True
+
+
+def test_exhausted_pool_recovers_at_next_utc_day(monkeypatch):
+    """Check rollover through both pool preflight and reservation."""
+    class Clock(datetime):
+        day = 1
+
+        @classmethod
+        def now(cls, tz=None):
+            moment = datetime(2026, 7, cls.day, tzinfo=timezone.utc)
+            return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+    monkeypatch.setattr("datetime.datetime", Clock)
+    pool = vt._VTKeyPool(["synthetic"], max_per_day=1)
+    assert pool.wait_and_get_key(max_wait=0)[0] == 0
+    assert pool.wait_and_get_key(max_wait=0) == (None, None)
+    assert pool.is_exhausted
+
+    Clock.day = 2
+    assert not pool.is_exhausted
+    assert pool.wait_and_get_key(max_wait=0)[0] == 0
 
 
 def test_cache_put_get_and_hit_counter():

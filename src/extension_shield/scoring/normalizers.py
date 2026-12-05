@@ -637,7 +637,9 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     )
 
 
-def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
+def normalize_maintenance_health(
+    stats: WebstoreStatsSignalPack, *, as_of: Optional[datetime] = None
+) -> FactorScore:
     """
     Normalize maintenance health (staleness) to severity and confidence.
     
@@ -665,7 +667,8 @@ def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
             for fmt in ["%Y-%m-%d", "%B %d, %Y", "%d %B %Y", "%m/%d/%Y"]:
                 try:
                     last_update = datetime.strptime(stats.last_updated, fmt)
-                    days_since_update = (datetime.now(timezone.utc) - last_update.replace(tzinfo=timezone.utc)).days
+                    reference_time = as_of if as_of is not None else datetime.now(timezone.utc)
+                    days_since_update = (reference_time - last_update.replace(tzinfo=timezone.utc)).days
                     break
                 except ValueError:
                     continue
@@ -1057,6 +1060,8 @@ def normalize_security_factors(
     chromestats: ChromeStatsSignalPack,
     webstore_stats: WebstoreStatsSignalPack,
     user_count: Optional[int] = None,
+    *,
+    as_of: Optional[datetime] = None,
 ) -> List[FactorScore]:
     """
     Normalize all security layer factors.
@@ -1081,7 +1086,7 @@ def normalize_security_factors(
         normalize_manifest_posture(manifest, perms),
         normalize_chromestats(chromestats),
         normalize_webstore_trust(webstore_stats),
-        normalize_maintenance_health(webstore_stats),
+        normalize_maintenance_health(webstore_stats, as_of=as_of),
     ]
 
 

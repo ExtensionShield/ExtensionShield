@@ -106,6 +106,15 @@ tests **before** any recalibration is the OSS-safe order.
   version differs, so a version bump is the migration mechanism; a revert of the
   version constants is the rollback.
 
+The cached provider-evidence correction bumps `DECISION_VERSION` from `2.1.1`
+to `2.1.2` because completed-outcome validation can change a saved verdict on
+replay. Replay checks both old and current stamps and issues the new stamp only
+after complete evaluation. `ScoringEngine.VERSION` stays `2.1.3` and weight
+preset `v1` stays at `1.0.0`. Replay supplies saved inputs to the existing
+scoring formulas and ADR 0001 decision authority. Records without enough
+evidence for a faithful rebuild keep the historical score with an incomplete
+replay marker and a coverage reason.
+
 ### 4. Factor-vs-gate audit outcomes (PR-3b docs/tests + PR-3c dedup)
 
 PR-3b (docs/tests only — no scoring formula, weight, gate, threshold, rulepack,

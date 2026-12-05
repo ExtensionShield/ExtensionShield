@@ -960,7 +960,7 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     expect(maint!.severity).toBe('medium');
   });
 
-  it('VirusTotal unavailable surfaces "Limited malware reputation coverage", not malware', () => {
+  it.each([0, 1])('VirusTotal unavailable surfaces a coverage finding with a historical found count of %i', (found) => {
     const raw: RawScanResult = {
       extension_id: 'vtunknown1234567890abcdefghijklmn',
       scoring_v2: {
@@ -972,7 +972,8 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
         governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
       },
       sast_results: { scan_error: false, files_scanned: 8, sast_findings: { 'a.js': [{}] } },
-      virustotal_analysis: { enabled: true, files_found_in_vt: 0 },
+      governance_bundle: { signal_pack: { virustotal: { enabled: true, total_engines: 0 } } },
+      virustotal_analysis: { enabled: true, files_found_in_vt: found },
     } as unknown as RawScanResult;
 
     const vm = normalizeScanResult(raw);

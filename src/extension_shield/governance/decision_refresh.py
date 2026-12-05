@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # Bump when the governance decision logic changes in a way that can alter a
 # stored verdict: rulepack `advisory` semantics, a rule's verdict, the resolve()
 # precedence chain, or this recompute. Only complete replay receives this stamp.
-DECISION_VERSION = "2.1.1"
+DECISION_VERSION = "2.1.2"
 
 _RULEPACKS_DIR = Path(__file__).parent / "rulepacks"
 
@@ -321,6 +321,7 @@ def replay_final_decision(
     legacy_scoring: tuple[dict, ...] = (),
     coverage_fallbacks: tuple[dict, ...] = (),
     qualified: bool = False,
+    provider_review_reason: str | None = None,
     legacy_block_authorities: frozenset[str | None] = frozenset(),
     insufficient_data: bool = False,
     org_policy: OrgPolicy | None = None,
@@ -330,6 +331,8 @@ def replay_final_decision(
     """Resolve jointly from validated baseline inputs using ADR 0001."""
     records = [_read_evidence(bundle, coverage_fallbacks, scan_id) for bundle in bundles or ({},)]
     coverage = _merge_values([record.coverage for record in records])
+    if provider_review_reason:
+        coverage = [*coverage, provider_review_reason]
     rule_blocks = _merge_values([record.rule_blocks for record in records])
     legacy_gates = [_validated_gates(scoring) for scoring in legacy_scoring]
     blocking, extra_blocks = _merge_gate_evidence(
@@ -339,7 +342,7 @@ def replay_final_decision(
         [record.warnings for record in records], [warns for _, warns, _ in legacy_gates]
     )
     complete = (
-        not (qualified or extra_blocks or extra_warnings)
+        not (qualified or provider_review_reason or extra_blocks or extra_warnings)
         and records[0].complete
         and all(record == records[0] for record in records)
     )
@@ -383,6 +386,12 @@ def replay_final_decision(
         final = resolve_decision(**inputs)
 
     reasons = list(dict.fromkeys(final.reasons))
+    if (
+        provider_review_reason
+        and provider_review_reason not in reasons
+        and not is_organization_authority(final.authority)
+    ):
+        reasons.append(provider_review_reason)
     if (
         not complete
         and not is_organization_authority(final.authority)

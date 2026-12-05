@@ -24,6 +24,8 @@ import re
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 
+from extension_shield.utils.virustotal_stats import completed_detection_stats
+
 from .signal_pack import (
     SignalPack,
     ToolEvidence,
@@ -274,10 +276,11 @@ class VirusTotalAdapter(BaseToolAdapter):
             if not vt_data or not vt_data.get("found"):
                 continue
             
-            detection_stats = vt_data.get("detection_stats", {})
-            total_engines = max(total_engines, detection_stats.get("total_engines", 0))
-            harmless_count += detection_stats.get("harmless", 0)
-            undetected_count += detection_stats.get("undetected", 0)
+            raw_detection_stats = vt_data.get("detection_stats")
+            detection_stats = completed_detection_stats(raw_detection_stats)
+            total_engines = max(total_engines, detection_stats["total_engines"])
+            harmless_count += detection_stats["harmless"]
+            undetected_count += detection_stats["undetected"]
             
             # Extract individual vendor hits (if available from raw data)
             file_families = vt_data.get("malware_families", [])
@@ -289,18 +292,18 @@ class VirusTotalAdapter(BaseToolAdapter):
                 ))
             
             # Create evidence for files with detections
-            if detection_stats.get("malicious", 0) > 0 or detection_stats.get("suspicious", 0) > 0:
+            if detection_stats["malicious"] or detection_stats["suspicious"]:
                 file_path = file_result.get("file_path", file_result.get("file_name", "unknown"))
                 sha256 = vt_data.get("sha256", "unknown")
                 
-                evidence_content = f"{file_path}:{sha256}:{detection_stats}"
+                evidence_content = f"{file_path}:{sha256}:{raw_detection_stats}"
                 evidence = self._create_evidence(
                     content=evidence_content,
                     file_path=file_path,
                     raw_data={
                         "sha256": sha256,
-                        "malicious": detection_stats.get("malicious", 0),
-                        "suspicious": detection_stats.get("suspicious", 0),
+                        "malicious": detection_stats["malicious"],
+                        "suspicious": detection_stats["suspicious"],
                         "families": file_families[:5],
                     },
                 )
@@ -812,13 +815,17 @@ class ChromeStatsAdapter(BaseToolAdapter):
             logger.debug("No Chrome Stats analysis to adapt")
             return
         
-        enabled = chromestats.get("enabled", False)
-        if not enabled:
+        total_risk_score = chromestats.get("total_risk_score")
+        if (
+            not chromestats.get("enabled")
+            or chromestats.get("error")
+            or type(total_risk_score) is not int
+            or total_risk_score < 0
+        ):
             signal_pack.chromestats = ChromeStatsSignalPack(enabled=False)
             return
         
         risk_indicators = chromestats.get("risk_indicators", [])
-        total_risk_score = chromestats.get("total_risk_score", 0)
         overall_risk = chromestats.get("overall_risk_level", "low")
         
         # Extract trend data

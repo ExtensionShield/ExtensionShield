@@ -152,8 +152,8 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         Returns:
             Analysis results with anomalies
         """
-        current_rating = rating_data.get('current_rating', 0)
-        previous_rating = rating_data.get('rating_30_days_ago', 0)
+        current_rating = rating_data.get('current_rating')
+        previous_rating = rating_data.get('rating_30_days_ago')
         recent_reviews = rating_data.get('recent_reviews', [])
         fake_review_probability = rating_data.get('fake_review_probability', 0)
         
@@ -161,14 +161,17 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         risk_score = 0
         
         # Check for rating drop
-        if previous_rating > 0:
-            rating_drop = previous_rating - current_rating
-            if rating_drop >= self.MIN_RATING_DROP:
-                risk_indicators.append(f"Major rating drop: {previous_rating:.1f} → {current_rating:.1f}")
-                risk_score += 3
+        has_current_rating = type(current_rating) in (int, float) and 0 <= current_rating <= 5
+        has_previous_rating = type(previous_rating) in (int, float) and 0 < previous_rating <= 5
+        rating_drop = (
+            previous_rating - current_rating if has_current_rating and has_previous_rating else None
+        )
+        if rating_drop is not None and rating_drop >= self.MIN_RATING_DROP:
+            risk_indicators.append(f"Major rating drop: {previous_rating:.1f} → {current_rating:.1f}")
+            risk_score += 3
         
         # Check for low rating
-        if current_rating < 3.0:
+        if has_current_rating and current_rating < 3.0:
             risk_indicators.append(f"Low rating: {current_rating:.1f}/5.0")
             risk_score += 2
         
@@ -186,7 +189,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         return {
             'current_rating': current_rating,
             'previous_rating': previous_rating,
-            'rating_change': previous_rating - current_rating if previous_rating > 0 else 0,
+            'rating_change': rating_drop,
             'fake_review_probability': fake_review_probability,
             'recent_negative_percentage': negative_count / len(recent_reviews) if recent_reviews else 0,
             'risk_indicators': risk_indicators,
@@ -204,7 +207,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         Returns:
             Reputation analysis with trust score
         """
-        account_age_days = developer_data.get('account_age_days', 0)
+        account_age_days = developer_data.get('account_age_days')
         total_extensions = developer_data.get('total_extensions', 0)
         removed_extensions = developer_data.get('removed_extensions', 0)
         policy_violations = developer_data.get('policy_violations', [])
@@ -213,7 +216,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         risk_score = 0
         
         # Check account age
-        if account_age_days < self.NEW_DEVELOPER_DAYS:
+        if type(account_age_days) is int and 0 <= account_age_days < self.NEW_DEVELOPER_DAYS:
             risk_indicators.append(f"New developer account: {account_age_days} days old")
             risk_score += 2
         
@@ -436,7 +439,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         if not metadata or 'extension_id' not in metadata:
             logger.warning("Extension ID not provided, cannot perform Chrome Stats analysis")
             return {
-                'enabled': True,
+                'enabled': False,
                 'error': 'Extension ID required for Chrome Stats analysis',
             }
         
@@ -447,11 +450,37 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         # API endpoint: /api/detail?id={extension_id}
         extension_data = self._make_api_request("api/detail", params={'id': extension_id})
         
-        if not extension_data:
+        if not isinstance(extension_data, dict) or not extension_data:
             return {
-                'enabled': True,
+                'enabled': False,
                 'error': 'Failed to fetch Chrome Stats data',
             }
+
+        risk = extension_data.get('risk')
+        provider_risk_present = isinstance(risk, dict) and (
+            any(type(risk.get(key)) is int for key in ('riskImpact', 'riskLikelihood'))
+            or any(
+                isinstance(risk.get(key), list) and risk[key]
+                for key in ('riskImpactReasons', 'riskLikelihoodReasons')
+            )
+        )
+        behavioral_fields = (
+            'install_trends',
+            'current_rating',
+            'recent_reviews',
+            'fake_review_probability',
+            'account_age_days',
+            'removed_extensions',
+            'policy_violations',
+            'country_distribution',
+            'similar_extensions',
+        )
+        behavioral_values = (extension_data.get(key) for key in behavioral_fields)
+        if not provider_risk_present and not any(
+            type(value) in (int, float) or (isinstance(value, (list, dict)) and value)
+            for value in behavioral_values
+        ):
+            return {'enabled': False, 'error': 'Chrome Stats response contains no risk evidence'}
         
         # Analyze API-provided risk data (NEW - highest priority)
         api_risk_analysis = self._analyze_api_risk_data(extension_data)

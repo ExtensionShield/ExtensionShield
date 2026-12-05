@@ -1338,13 +1338,12 @@ function buildCoverageKeyFindings(
   const vt = (sp.virustotal || {}) as { enabled?: boolean; total_engines?: number; files_found_in_vt?: number };
   const vtSummary = anyRaw.virustotal_analysis || {};
   const vtEnabled = vt.enabled ?? vtSummary.enabled;
-  const vtEngines = Number(vt.total_engines ?? 0);
   const vtFound = Number(vtSummary.files_found_in_vt ?? vt.files_found_in_vt ?? 0);
-  const vtAvailable = vtEnabled !== false && (vtEngines > 0 || vtFound > 0);
+  const vtAvailable = vtEnabled !== false && (vt.total_engines == null ? vtFound > 0 : Number(vt.total_engines) > 0);
   if (!vtAvailable) {
     findings.push(mk('Limited malware reputation coverage',
-      'The extension’s files were not found in VirusTotal (or the malware scan was unavailable), so malware reputation could not be confirmed.',
-      { kind: 'coverage', available: true, analyzer: 'VirusTotal', reason: 'Files not found in VirusTotal, or the malware scan was unavailable', coverageState: 'unavailable', label: 'Coverage: VirusTotal unavailable' }));
+      'No completed VirusTotal checks were available, so malware reputation could not be confirmed.',
+      { kind: 'coverage', available: true, analyzer: 'VirusTotal', reason: 'No completed VirusTotal checks were available', coverageState: 'unavailable', label: 'Coverage: VirusTotal unavailable' }));
   }
 
   if (findings.length === 0) {

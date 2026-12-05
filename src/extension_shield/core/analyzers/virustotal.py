@@ -4,9 +4,8 @@ VirusTotal Analyzer
 This module provides threat intelligence integration with VirusTotal API
 to check file hashes and identify known malicious extensions.
 
-Supports multiple API keys with rotation: set VIRUSTOTAL_API_KEYS (comma-separated)
-to spread load across keys and avoid rate limits (each key: 4 req/min, 500/day).
-When one key returns 429, that key is marked rate-limited and the next key is used.
+Accepts a configured credential list or a single key. Local limits do not
+represent the provider account's entitlement or shared group quota.
 """
 
 import os
@@ -33,6 +32,7 @@ except ImportError:
     logger.warning("vt-py not installed. VirusTotal analysis will be disabled.")
 
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.utils.virustotal_stats import completed_detection_stats
 
 
 def _parse_virustotal_api_keys() -> List[str]:
@@ -79,10 +79,14 @@ class _VTRateLimiter:
 
     @property
     def is_rate_limited(self) -> bool:
-        return self._rate_limited
+        with self._lock:
+            self._reset_daily_if_needed()
+            return self._rate_limited
 
     def mark_rate_limited(self) -> None:
-        self._rate_limited = True
+        with self._lock:
+            self._reset_daily_if_needed()
+            self._rate_limited = True
 
     def _reset_daily_if_needed(self) -> None:
         import datetime as _dt
@@ -107,8 +111,6 @@ class _VTRateLimiter:
         """
         deadline = None if max_wait is None else time.monotonic() + max(max_wait, 0.0)
         while True:
-            if self._rate_limited:
-                return False
             with self._lock:
                 self._reset_daily_if_needed()
                 if self._rate_limited:
@@ -416,19 +418,14 @@ class VirusTotalAnalyzer(BaseAnalyzer):
             async with vt.Client(api_key) as client:
                 file_report = await client.get_object_async(f"/files/{file_hash}")
 
-                stats = file_report.last_analysis_stats
                 results = {
                     "found": True,
                     "sha256": file_report.sha256,
                     "sha1": getattr(file_report, "sha1", None),
                     "md5": getattr(file_report, "md5", None),
-                    "detection_stats": {
-                        "malicious": stats.get("malicious", 0),
-                        "suspicious": stats.get("suspicious", 0),
-                        "undetected": stats.get("undetected", 0),
-                        "harmless": stats.get("harmless", 0),
-                        "total_engines": sum(stats.values()),
-                    },
+                    "detection_stats": completed_detection_stats(
+                        getattr(file_report, "last_analysis_stats", None)
+                    ),
                     "reputation": getattr(file_report, "reputation", 0),
                     "times_submitted": getattr(file_report, "times_submitted", 0),
                     "first_submission_date": str(
@@ -520,19 +517,14 @@ class VirusTotalAnalyzer(BaseAnalyzer):
             with vt.Client(api_key) as client:
                 file_report = client.get_object(f"/files/{file_hash}")
 
-                stats = file_report.last_analysis_stats
                 results = {
                     "found": True,
                     "sha256": file_report.sha256,
                     "sha1": getattr(file_report, "sha1", None),
                     "md5": getattr(file_report, "md5", None),
-                    "detection_stats": {
-                        "malicious": stats.get("malicious", 0),
-                        "suspicious": stats.get("suspicious", 0),
-                        "undetected": stats.get("undetected", 0),
-                        "harmless": stats.get("harmless", 0),
-                        "total_engines": sum(stats.values()),
-                    },
+                    "detection_stats": completed_detection_stats(
+                        getattr(file_report, "last_analysis_stats", None)
+                    ),
                     "reputation": getattr(file_report, "reputation", 0),
                     "times_submitted": getattr(file_report, "times_submitted", 0),
                     "first_submission_date": str(
@@ -745,13 +737,8 @@ class VirusTotalAnalyzer(BaseAnalyzer):
                 "Note: This does not guarantee the extension is safe."
             )
         elif results["files_analyzed"] > 0:
-            # Files were hashed but NONE were present in VirusTotal's database.
-            # Missing intelligence must NOT be reported as "clean".
-            results["summary"]["threat_level"] = "unknown"
             results["summary"]["recommendation"] = (
-                "No VirusTotal intelligence available: none of the scanned files "
-                "were found in the VirusTotal database. This is missing intelligence, "
-                "not a clean result, and should not be treated as safe."
+                "No completed VirusTotal engine results are available for the sampled files."
             )
 
         return results
