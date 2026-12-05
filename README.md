@@ -23,19 +23,17 @@ Each scan can include manifest/permission review, Semgrep SAST findings,
 entropy/obfuscation checks, optional VirusTotal signals, and a scored report across
 Security, Privacy, and Governance.
 
-Run `make install` before starting the local API or CLI to install the Python dependencies and pinned Semgrep scanner. See the [setup guide](docs/GET_STARTED.md#local-development-oss-mode).
-
 
 <table>
 <tr>
 <td width="56%" valign="middle">
 <h2><strong>Get the Chrome extension</strong></h2>
-
+  
 Install the **ExtensionShield Chrome extension** to review installed extensions and
 open ExtensionShield scan reports from the browser.
 
 - Manifest source: [`packages/extension/src/manifest.json`](packages/extension/src/manifest.json)
-- Popup labels are derived from scan scores/verdicts in [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
+- Popup labels reflect scan scores and verdicts. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
 - The extension requests `storage` and optional `management` permission
 - The web scanner and report UI live in [`frontend/`](frontend/)
 
@@ -92,7 +90,7 @@ history, telemetry dashboards, and community review queue are part of
 
 In **OSS mode**, you get the scanner, CLI, local SQLite storage, and report UI.
 In **Cloud mode**, hosted ExtensionShield adds auth, user history, telemetry/admin
-features, and community workflows and Careers.
+features, and community/enterprise workflows.
 
 ---
 
@@ -114,16 +112,18 @@ features, and community workflows and Careers.
 
 ## **License & attribution**
 
-- **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>. The core is derived from ThreatXtension (MIT as declared in its README — see <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for the license basis).
-- **Cloud** (auth, Supabase, telemetry admin, community queue, the Careers form): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>
+- **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
+- **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>  
 
-**Acknowledgments & attribution**: ExtensionShield began as a derivative of
-<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>,
-whose README states MIT licensing. ExtensionShield retains derived scanner
-components and adds original work including the V2 scoring engine, governance
-layer, browser extension, cloud features, and redesigned frontend. See
-<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for attribution and
-file-level provenance.
+**Acknowledgments & attribution**
+
+ExtensionShield was originally inspired by
+<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>.
+It retains scanner code and data from ThreatXtension, whose README declares MIT
+licensing. ExtensionShield adds its own three-layer scoring engine, governance
+checks, Cloud features, Chrome extension, and redesigned frontend. See
+<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for file-level provenance
+and licensing details.
 
 ---
 
