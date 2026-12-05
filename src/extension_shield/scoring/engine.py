@@ -154,6 +154,8 @@ class ScoringEngine:
         manifest: Optional[Dict[str, Any]] = None,
         user_count: Optional[int] = None,
         permissions_analysis: Optional[Dict[str, Any]] = None,
+        *,
+        as_of: Optional[datetime] = None,
     ) -> ScoringResult:
         """
         Main entry point - calculates all scores.
@@ -201,6 +203,7 @@ class ScoringEngine:
             chromestats=signal_pack.chromestats,
             webstore_stats=signal_pack.webstore_stats,
             user_count=user_count,
+            as_of=as_of,
         )
         # Coverage sanity: track whether SAST coverage is missing.
         # If no files were scanned and no findings exist, we treat coverage as limited

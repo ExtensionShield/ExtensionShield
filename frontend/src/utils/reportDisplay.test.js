@@ -128,6 +128,17 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     expect(at(rows, 'virustotal').state).toBe('partial');
   });
 
+  it('VirusTotal with zero completed engines shows limited coverage even with a legacy found count', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: {
+        signal_pack: { virustotal: { enabled: true, files_analyzed: 1, total_engines: 0 } },
+      },
+      virustotal_analysis: { enabled: true, files_analyzed: 1, files_found_in_vt: 1 },
+    });
+    expect(at(rows, 'virustotal').state).toBe('limited');
+    expect(at(rows, 'virustotal').statusText).toMatch(/no completed VirusTotal engine checks/i);
+  });
+
   it('VirusTotal hash-not-found is Limited coverage — never malware, never clean/full', () => {
     const rows = resolveAnalyzerCoverage({
       virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 0 },

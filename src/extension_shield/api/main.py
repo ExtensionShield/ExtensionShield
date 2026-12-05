@@ -70,6 +70,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from extension_shield.api.payload_helpers import (
     build_publisher_disclosures,
     build_report_view_model_safe,
+    can_persist_legacy_upgrade,
     governance_verdict_from_payload,
     has_incomplete_decision_replay,
     ensure_consumer_insights,
@@ -882,6 +883,7 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         "permissions_analysis": results.get("permissions_analysis", {}),
         "sast_results": results.get("sast_results", {}),
         "webstore_analysis": results.get("webstore_analysis", {}),
+        "virustotal_analysis": results.get("virustotal_analysis", {}),
         "summary": results.get("summary", {}),
         "impact_analysis": results.get("impact_analysis", {}),
         "privacy_compliance": results.get("privacy_compliance", {}),
@@ -3211,7 +3213,7 @@ async def get_scan_results(identifier: str, http_request: Request):
         # Only if we actually computed new scoring_v2 or report_view_model
         now_has_scoring_v2 = bool(payload.get("scoring_v2"))
         now_has_report_view_model = bool(payload.get("report_view_model"))
-        if not has_incomplete_decision_replay(payload) and (
+        if can_persist_legacy_upgrade(results, payload) and (
             (now_has_scoring_v2 and not had_scoring_v2)
             or (now_has_report_view_model and not had_report_view_model)
         ):
@@ -3256,7 +3258,8 @@ async def get_scan_results(identifier: str, http_request: Request):
         if public_view is not None:
             return public_view
         # Upgrade legacy payload and ensure consumer_insights
-        payload = upgrade_legacy_payload(dict(payload), extension_id)
+        stored_payload = payload
+        payload = upgrade_legacy_payload(dict(stored_payload), extension_id)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
@@ -3265,6 +3268,7 @@ async def get_scan_results(identifier: str, http_request: Request):
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
         if not has_incomplete_decision_replay(payload):
             scan_results[extension_id] = payload  # Cache in memory
+        if can_persist_legacy_upgrade(stored_payload, payload):
             # Persist upgraded payload to database so subsequent requests skip file I/O.
             try:
                 db.save_scan_result(payload)
@@ -3924,9 +3928,15 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                                 full_scan.get("governance_bundle"), dict
                             ):
                                 scan["governance_bundle"] = full_scan["governance_bundle"]
+                            for field in ("virustotal_analysis", "manifest"):
+                                if not scan.get(field) and full_scan.get(field):
+                                    scan[field] = full_scan[field]
 
+                previous_scoring = scan.get("scoring_v2")
                 refresh_governance_decision(scan)
                 scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
+                if scan.get("scoring_v2") != previous_scoring:
+                    mapping = _extract_risk_and_signals(scan)
                 scan["risk_and_signals"] = mapping
             except Exception as e:
                 logger.error(

@@ -156,18 +156,20 @@ export function resolveAnalyzerCoverage(raw) {
     const found = num(vtSummary.files_found_in_vt ?? vt.files_found_in_vt);
     const engines = num(vt.total_engines);
     const malicious = num(vt.malicious_count ?? vtSummary.total_malicious);
-    // "Scanned" = VirusTotal actually returned engine verdicts (engines>0) or the
-    // scan explicitly recorded files found in the database.
-    const scanned = engines > 0 || found > 0;
+    // Prefer explicit completed engine counts. Older payloads may only have a file count.
+    const scanned = vt.total_engines == null ? found > 0 : engines > 0;
     if (enabled === false) {
       rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'not_run',
         'Not run — analyzer disabled at scan time.', lastUpdated));
+    } else if (vt.total_engines === 0 && (analyzed > 0 || found > 0)) {
+      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'limited',
+        'No completed VirusTotal engine checks were available for the sampled files.', lastUpdated));
     } else if (malicious > 0) {
       rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
         `${malicious} engine${malicious === 1 ? '' : 's'} flagged this extension.`, lastUpdated));
     } else if (scanned && analyzed > 0 && found > 0 && found < analyzed) {
       rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'partial',
-        `No detections on ${found} of ${analyzed} files; some files were not in the database.`, lastUpdated));
+        `No detections in completed checks for ${found} of ${analyzed} sampled files.`, lastUpdated));
     } else if (scanned) {
       rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
         'No detections.', lastUpdated));
