@@ -37,6 +37,9 @@ below describe what was carried over and on what license basis.
         - src/extension_shield/config/sast_config.json
         - src/extension_shield/llm/prompts/sast_analysis.yaml
 
+      The retired src/extension_shield/config/virustotal_config.json also
+      came from ThreatXtension.
+
     * Core modules carried over, then locally modified:
         - src/extension_shield/core/analyzers/entropy.py
         - src/extension_shield/core/analyzers/chromestats.py

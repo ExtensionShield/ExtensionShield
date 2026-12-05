@@ -143,15 +143,19 @@ def _independent_block_gates(scoring: dict) -> list[dict]:
     if not isinstance(gates, list):
         return []
     blocks = []
-    for gate in strip_retired_provider(gates, prose=True):
+    for gate in gates:
         gate_id = _dict(gate).get("gate_id")
         if (
             isinstance(gate_id, str)
             and gate_id in INDEPENDENT_GATES
             and gate.get("decision") == "BLOCK"
+            and not _retired_entry(gate, named=True)
             and _validated_gates({"gate_results": [gate]})[2]
         ):
-            blocks.append(gate)
+            cleaned = strip_retired_provider(gate, prose=True)
+            if not cleaned["reasons"]:
+                cleaned["reasons"] = ["A stored baseline security gate requires blocking."]
+            blocks.append(cleaned)
     return blocks
 
 

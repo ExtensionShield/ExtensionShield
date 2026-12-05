@@ -106,7 +106,7 @@ tests **before** any recalibration is the OSS-safe order.
   version differs, so a version bump is the migration mechanism; a revert of the
   version constants is the rollback.
 
-The cached provider-evidence correction bumps `DECISION_VERSION` from `2.1.1`
+The earlier cached provider-evidence correction bumped `DECISION_VERSION` from `2.1.1`
 to `2.1.2` because completed-outcome validation can change a saved verdict on
 replay. Replay checks both old and current stamps and issues the new stamp only
 after complete evaluation. `ScoringEngine.VERSION` stays `2.1.3` and weight
@@ -122,11 +122,11 @@ to v2 for current calculations. Coverage requires an independent network
 result to avoid the 65-point threat coverage cap. A network result with
 missing SAST coverage retains the 80-point cap and review.
 
-Read-time replay uses the saved independent inputs and the scoring timestamp.
-An unverifiable report keeps its historical overall score and is marked
-incomplete. Affirmative independent blocks still apply. A previous baseline
-block that independent replay cannot reproduce requires manual review. A scoring
-or package version mismatch alone never triggers a new package scan.
+Read-time replay uses saved independent inputs and their original timestamp.
+When those inputs cannot support a complete replay, the report marks the
+replay incomplete and shows the score as unavailable. Validated independent
+blocks still apply. A scoring or package version mismatch alone never triggers
+a new package scan.
 
 ### 4. Factor-vs-gate audit outcomes (PR-3b docs/tests + PR-3c dedup)
 

@@ -211,9 +211,9 @@ def test_weights_and_independent_coverage_controls(monkeypatch, mode):
     assert first_snapshot == clean_snapshot
 
 
-@pytest.mark.parametrize("missing_pack", [False, True])
+@pytest.mark.parametrize("missing_pack, retired_reason", [(False, False), (True, False), (True, True)])
 def test_independent_hard_block_survives_even_with_unverified_inputs(
-    monkeypatch, mode, missing_pack
+    monkeypatch, mode, missing_pack, retired_reason
 ):
     report = saved_report(monkeypatch, mode, stats={"malicious": 5, "undetected": 45})
     bundle = report["governance_bundle"]
@@ -225,13 +225,18 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         gate for gate in engine.get_gate_results() if gate.gate_id == "CRITICAL_SAST"
     )
     assert independent_gate.decision == "BLOCK"
+    saved_reasons = independent_gate.reasons
+    expected_reason = saved_reasons[0]
+    if retired_reason:
+        saved_reasons = [f"{expected_reason} (formerly shown alongside VirusTotal)"]
+        expected_reason = "A stored baseline security gate requires blocking."
     bundle["scoring_v2"]["gate_results"].append(
         {
             "gate_id": independent_gate.gate_id,
             "decision": independent_gate.decision,
             "triggered": independent_gate.triggered,
             "confidence": independent_gate.confidence,
-            "reasons": independent_gate.reasons,
+            "reasons": saved_reasons,
         }
     )
     bundle["signal_pack"] = pack.model_dump(mode="json")
@@ -243,7 +248,8 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         result = decision(report)
         assert result["final_verdict"] == "BLOCK"
         assert result["final_authority"] == "hard_gate"
-        assert independent_gate.reasons[0] in result["final_reasons"]
+        assert expected_reason in result["final_reasons"]
+        assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
         if missing_pack:
             assert report["scoring_v2"]["overall_score"] is None

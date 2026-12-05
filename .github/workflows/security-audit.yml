@@ -1,5 +1,6 @@
 # Security audits for the Linux runtime image, CI dependencies, frontend, and secrets.
 # Blocks on Python audit findings or errors, high/critical npm findings, and leaked secrets.
+# Keep raw reports and logs on the runner. This repository's Actions runs are public.
 
 name: Security Audit
 
@@ -30,17 +31,14 @@ jobs:
       # pip-audit does not report structured severity. Block on findings and
       # audit errors instead of inferring severity from the report text.
       - name: Audit the full Python CI environment
-        run: >-
-          uv tool run --isolated --python 3.11 --from pip-audit==2.10.1
-          pip-audit --strict --path .venv/lib/python3.11/site-packages
-          --format json --desc off --output "$RUNNER_TEMP/python-ci-audit.json"
-
-      - name: Retain Python CI audit results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: python-ci-audit
-          path: ${{ runner.temp }}/python-ci-audit.json
+        run: |
+          if ! uv tool run --isolated --python 3.11 --from pip-audit==2.10.1 \
+            pip-audit --strict --path .venv/lib/python3.11/site-packages \
+            --format json --desc off --output "$RUNNER_TEMP/python-ci-audit.json" \
+            > "$RUNNER_TEMP/python-ci-audit.log" 2>&1; then
+            echo "::error::Python CI audit failed. Reproduce the audit privately for details."
+            exit 1
+          fi
 
   audit-python-runtime:
     name: pip-audit (Linux production image)
@@ -93,22 +91,15 @@ jobs:
             > "$RUNNER_TEMP/python-runtime-requirements.txt"
 
       - name: Audit the installed Python runtime
-        run: >-
-          uv tool run --isolated --python 3.11 --from pip-audit==2.10.1
-          pip-audit --strict --no-deps --disable-pip
-          --requirement "$RUNNER_TEMP/python-runtime-requirements.txt"
-          --format json --desc off --output "$RUNNER_TEMP/python-runtime-audit.json"
-
-      - name: Retain Python runtime inventory and audit results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: python-runtime-audit
-          path: |
-            ${{ runner.temp }}/python-runtime-image.txt
-            ${{ runner.temp }}/python-runtime-installed.txt
-            ${{ runner.temp }}/python-runtime-requirements.txt
-            ${{ runner.temp }}/python-runtime-audit.json
+        run: |
+          if ! uv tool run --isolated --python 3.11 --from pip-audit==2.10.1 \
+            pip-audit --strict --no-deps --disable-pip \
+            --requirement "$RUNNER_TEMP/python-runtime-requirements.txt" \
+            --format json --desc off --output "$RUNNER_TEMP/python-runtime-audit.json" \
+            > "$RUNNER_TEMP/python-runtime-audit.log" 2>&1; then
+            echo "::error::Python runtime audit failed. Reproduce the audit privately for details."
+            exit 1
+          fi
 
   audit-frontend:
     name: npm audit (frontend)
@@ -127,14 +118,18 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
 
       # Audit shipped (production) dependencies only. Dev-only build tooling
       # (vite -> esbuild) currently carries high advisories whose only fix is a
       # breaking vite major; those are dev-server/build-time only and never ship
       # to users, so they are tracked separately rather than blocking every PR.
       - name: Run npm audit (production deps; fail on high/critical only)
-        run: npm audit --audit-level=high --omit=dev
+        run: |
+          if ! npm audit --audit-level=high --omit=dev > "$RUNNER_TEMP/npm-audit.log" 2>&1; then
+            echo "::error::Frontend dependency audit failed. Reproduce the audit privately for details."
+            exit 1
+          fi
 
   audit-secrets:
     name: Secret scan (gitleaks)
@@ -144,9 +139,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@v2
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz | tar xz
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Scan incoming commits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # GITLEAKS_LICENSE required for some orgs; add secret if needed
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          revision="$HEAD_SHA"
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            revision="$BASE_SHA..$HEAD_SHA"
+          fi
+          if ! gitleaks detect --source . --redact --log-opts="$revision" \
+            > "$RUNNER_TEMP/gitleaks-history.log" 2>&1; then
+            echo "::error::Secret history scan failed. Reproduce the scan privately for details."
+            exit 1
+          fi

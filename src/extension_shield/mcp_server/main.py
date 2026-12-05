@@ -25,8 +25,8 @@ def analyze_chrome_extension(chrome_extension_url: str) -> str:
         chrome_extension_url (str): The Chrome Web Store URL of the extension to analyze.
 
     Returns:
-        str: JSON string containing the extension metadata and executive summary,
-             or an error when the analysis fails.
+        str: JSON string containing complete analysis results including metadata, executive summary,
+             permissions analysis, SAST findings, and webstore reputation analysis.
     """
     # Build the workflow graph
     graph = build_graph()
