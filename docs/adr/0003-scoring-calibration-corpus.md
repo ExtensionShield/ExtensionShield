@@ -88,15 +88,15 @@ Labels: `benign`, `malicious`, `needs_review`, `low_confidence`, `unknown`
 - **Default to `unknown`.** A label is a claim; absence of a label is safe.
 - **`benign` is evidence-gated** — clean/absent signals are weak evidence, not
   proof; do not assume benign from a familiar name or clean static scan.
-- **`malicious` requires the strongest evidence** — e.g. VirusTotal detections,
-  critical SAST / remote-code / credential-exfil findings; and an explicit
+- **`malicious` requires the strongest evidence**, such as a cited disclosure or
+  a confirmed remote-code or credential-exfiltration finding, and an explicit
   rationale.
 - **`needs_review` requires concrete policy/privacy/governance evidence** (a
   sensitive capability combo, a disclosure/ToS gap), not mere capability.
 - **`low_confidence` requires an explicit coverage/analyzer gap** (e.g.
   `sast.files_scanned = 0`, analyzer disabled).
 - **Every label cites the specific signal values** from its `inputs.signal_pack`
-  (e.g. `virustotal.malicious_count`, `sast.counts_by_severity.CRITICAL`).
+  (e.g. `sast.counts_by_severity.CRITICAL`).
   `label` is intended ground truth; `expected_verdict` stays advisory/`null`, and
   any label↔engine-output divergence is calibration evidence, not a bug.
 

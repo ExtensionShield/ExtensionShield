@@ -35,7 +35,6 @@ below describe what was carried over and on what license basis.
         - src/extension_shield/data/permissions_db.json
         - src/extension_shield/config/sensitive_domains.json
         - src/extension_shield/config/sast_config.json
-        - src/extension_shield/config/virustotal_config.json
         - src/extension_shield/llm/prompts/sast_analysis.yaml
 
     * Core modules carried over, then locally modified:
