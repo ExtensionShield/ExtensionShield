@@ -10,14 +10,12 @@ from typing import Optional, Dict
 from extension_shield.core.analyzers.permissions import PermissionsAnalyzer
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.core.analyzers.webstore import WebstoreAnalyzer
-from extension_shield.core.analyzers.virustotal import VirusTotalAnalyzer
 from extension_shield.core.analyzers.entropy import EntropyAnalyzer
 from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
 
 logger = logging.getLogger(__name__)
 
 # Timeout for any single analyzer (seconds).
-# VirusTotal and LLM-based permission analysis are the slowest (~3-10s each).
 _ANALYZER_TIMEOUT = 30
 
 
@@ -36,7 +34,6 @@ class ExtensionAnalyzer:
         self.permissions_analyzer = PermissionsAnalyzer()
         self.javascript_analyzer = JavaScriptAnalyzer()
         self.webstore_analyzer = WebstoreAnalyzer()
-        self.virustotal_analyzer = VirusTotalAnalyzer()
         self.entropy_analyzer = EntropyAnalyzer()
         self.chromestats_analyzer = ChromeStatsAnalyzer()
 
@@ -44,7 +41,7 @@ class ExtensionAnalyzer:
         """
         Analyze the Chrome extension located in the specified directory.
 
-        All six analyzers run in parallel using a thread pool. Each analyzer
+        The analyzers run in parallel using a thread pool. Each analyzer
         is independent (no shared mutable state) so concurrent execution is
         safe. If any single analyzer fails or times out, the others still
         return their results — the failed slot is set to None.
@@ -66,10 +63,6 @@ class ExtensionAnalyzer:
                 self.javascript_analyzer.analyze,
                 {"extension_dir": self.extension_dir, "manifest": self.manifest},
             ),
-            "virustotal_analysis": (
-                self.virustotal_analyzer.analyze,
-                {"extension_dir": self.extension_dir, "manifest": self.manifest, "metadata": self.metadata},
-            ),
             "entropy_analysis": (
                 self.entropy_analyzer.analyze,
                 {"extension_dir": self.extension_dir, "manifest": self.manifest, "metadata": self.metadata},
@@ -82,7 +75,7 @@ class ExtensionAnalyzer:
 
         results: Dict[str, Optional[Dict]] = {}
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as executor:
             future_to_key = {
                 executor.submit(fn, **kwargs): key
                 for key, (fn, kwargs) in tasks.items()
