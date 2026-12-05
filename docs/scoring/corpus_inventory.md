@@ -33,9 +33,10 @@ exercises the harness across the four scored classes. Every entry is generated
 from a constructed `SignalPack` (`model_dump(mode="json")`), uses only
 `synthetic-*` ids/names and `example.*` domains, and carries **no** real
 extension id, brand, developer name, email, URL, or CRX data. Each `label` is
-justified by concrete synthetic signal values in the entry's `rationale` (e.g.
-`virustotal.malicious_count=8`, `sast.counts_by_severity.CRITICAL=1`,
-`sast.files_scanned=0`).
+documented by concrete synthetic signal values in the entry's `rationale` (e.g.
+`sast.counts_by_severity.CRITICAL=1`, `sast.files_scanned=0`). The stored
+`virustotal.malicious_count=8` example records the historical seed input and
+exercises compatibility with archived data.
 
 `expected_verdict` is `null` for every entry: `label` is the intended
 ground-truth class, not the engine's output. Each entry's `notes` records the
