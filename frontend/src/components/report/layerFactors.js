@@ -37,7 +37,6 @@ function humanizeSignalToken(token) {
     .replace(/broad_host_access/g, 'broad host access')
     .replace(/travel_docs_tos_automation_risk/g, 'travel-docs automation policy risk')
     .replace(/travel_docs_third_party_processor_risk/g, 'travel-docs third-party processor policy risk')
-    .replace(/broad_access_with_vt_detection/g, 'broad access with malware reputation detection')
     .replace(/\+/g, ' + ')
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ');
@@ -205,17 +204,6 @@ export function factorEvidenceDetails(factor) {
   const snippet = details.snippet ?? details.code_snippet ?? details.sample_match;
   pushEvidenceRow(rows, 'Snippet', snippet, 'snippet');
 
-  const malicious = details.malicious ?? details.total_malicious;
-  const suspicious = details.suspicious ?? details.total_suspicious;
-  const hash = details.hash ?? details.sha256;
-  if (malicious != null || suspicious != null || hash) {
-    const parts = [];
-    if (malicious != null) parts.push(`${Number(malicious) || 0} malicious`);
-    if (suspicious != null) parts.push(`${Number(suspicious) || 0} suspicious`);
-    if (hash) parts.push(String(hash).slice(0, 16));
-    pushEvidenceRow(rows, 'VirusTotal', parts.join(' · '));
-  }
-
   const analyzer = details.analyzer ?? details.coverage_analyzer;
   const coverageReason = details.coverage_reason ?? details.reason;
   if (analyzer || details.network_analysis_enabled === false) {
@@ -251,15 +239,6 @@ export function findingEvidenceDetails(finding) {
   }
   pushEvidenceRow(rows, 'Reason', evidence.finalReason ?? evidence.reason ?? evidence.explanation);
   pushEvidenceRow(rows, 'Action', evidence.actionRequired);
-
-  if (evidence.malicious != null || evidence.suspicious != null || evidence.hash || evidence.coverageState) {
-    const parts = [];
-    if (evidence.malicious != null) parts.push(`${Number(evidence.malicious) || 0} malicious`);
-    if (evidence.suspicious != null) parts.push(`${Number(evidence.suspicious) || 0} suspicious`);
-    if (evidence.coverageState) parts.push(evidence.coverageState);
-    if (evidence.hash) parts.push(String(evidence.hash).slice(0, 16));
-    pushEvidenceRow(rows, 'VirusTotal', parts.join(' · '));
-  }
 
   if (evidence.analyzer || evidence.kind === 'coverage') {
     pushEvidenceRow(rows, 'Coverage', `${evidence.analyzer || 'Analyzer'}${evidence.reason ? ` - ${evidence.reason}` : ''}`);
@@ -375,10 +354,9 @@ export function buildLayerModalModel({ factors = [], keyFindings = [], gateResul
 
 const FACTOR_HUMAN = {
   SAST:                 { label: 'Code Safety',           category: 'code',   desc: 'Scans source code for known vulnerability patterns' },
-  VirusTotal:           { label: 'Malware Scan',          category: 'threat', desc: 'Checks against 70+ antivirus engines for malicious code' },
   Obfuscation:          { label: 'Hidden Code',           category: 'code',   desc: 'Detects deliberately obscured or unreadable code' },
   Manifest:             { label: 'Extension Config',      category: 'code',   desc: 'Validates security settings in the extension manifest' },
-  ChromeStats:          { label: 'Threat Intel',          category: 'threat', desc: 'Cross-references known threat databases' },
+  ChromeStats:          { label: 'Threat Intel',          category: 'threat', desc: 'Analyzes available store reputation signals' },
   Webstore:             { label: 'Store Reputation',      category: 'trust',  desc: 'Chrome Web Store ratings and user reviews' },
   Maintenance:          { label: 'Publisher update age',   category: 'trust',  desc: 'How recently the extension was updated by its developer' },
   PermissionsBaseline:  { label: 'Permission Risk',       category: 'access', desc: 'Evaluates the sensitivity of requested browser permissions' },
@@ -455,11 +433,9 @@ const REPORT_DOMAIN_BY_ID = REPORT_DOMAINS.reduce((acc, d) => {
 
 // Explicit factor -> domain map. Reuses the FACTOR_HUMAN categories, with the
 // two overrides the category alone cannot express:
-//   - VirusTotal (category 'threat') is technical malware evidence.
 //   - ChromeStats (category 'threat') is reputation / threat-intel CONTEXT.
 const FACTOR_DOMAIN = {
   SAST: REPORT_DOMAIN.TECHNICAL_SECURITY,
-  VirusTotal: REPORT_DOMAIN.TECHNICAL_SECURITY,
   Obfuscation: REPORT_DOMAIN.TECHNICAL_SECURITY,
   Manifest: REPORT_DOMAIN.TECHNICAL_SECURITY,
   PermissionsBaseline: REPORT_DOMAIN.PRIVACY_DATA_ACCESS,
@@ -525,7 +501,6 @@ export function groupFactorsByDomain(factors = []) {
 const FACTOR_EVIDENCE = {
   SAST: 'code',
   Obfuscation: 'code',
-  VirusTotal: 'malware',
   ChromeStats: 'threatIntel',
   Webstore: 'listing',
   Maintenance: 'listing',
@@ -544,9 +519,8 @@ const FACTOR_EVIDENCE = {
  *
  * Signals, in order:
  *  1. explicit per-analyzer did-not-run flags the payload already carries
- *     (network_analysis_enabled, VirusTotal engines, SAST files);
- *  2. the scoring engine's own no-coverage sentinel — VirusTotal / ChromeStats
- *     are emitted with confidence 0 when the analyzer produced nothing;
+ *     (network_analysis_enabled and SAST files);
+ *  2. ChromeStats has confidence 0 when the analyzer produced no usable result;
  *  3. (opt-in) the shared evidence-availability map from
  *     resolveEvidenceAvailability — the SAME coverage the Analyzer Coverage
  *     section reports. When provided, a factor whose required evidence source
@@ -558,16 +532,12 @@ export function isNotAnalyzed(factor, evidence) {
   const details = (factor.details && typeof factor.details === 'object') ? factor.details : {};
   // Network/exfil analyzer explicitly reports it did not run.
   if (details.network_analysis_enabled === false) return true;
-  // VirusTotal returned no coverage (hash not in DB / unavailable / rate-limited):
-  // zero engines scanned. A real clean scan reports dozens of engines, so a
-  // severity-0 VT factor with 0 engines is "did not run", not "clean".
-  if (factor.name === 'VirusTotal' && Number(details.total_engines) === 0) return true;
   // SAST analyzed no code (minified/bundled-only, or the download failed):
   // 0 files scanned and nothing deduped means it could not clear code safety.
   if (factor.name === 'SAST' && Number(details.files_scanned) === 0 && !details.deduped_findings) return true;
-  // Engine no-coverage sentinel: the VirusTotal / ChromeStats normalizers emit
+  // Engine no-coverage sentinel: the ChromeStats normalizer emits
   // confidence 0 when the analyzer had no usable result (e.g. package missing).
-  if ((factor.name === 'VirusTotal' || factor.name === 'ChromeStats') && factor.confidence === 0) return true;
+  if (factor.name === 'ChromeStats' && factor.confidence === 0) return true;
   // Coverage-derived: required evidence source was unavailable.
   if (evidence && typeof evidence === 'object') {
     const need = FACTOR_EVIDENCE[factor.name];

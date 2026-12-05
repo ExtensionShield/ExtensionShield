@@ -27,7 +27,7 @@ const SignalTooltip = ({ type, children }) => {
     // Legacy tooltips for backward compatibility
     code: "Code Analysis: SAST scanning, entropy detection, and obfuscation checks",
     perms: "Permissions: Analysis of requested browser permissions and access levels",
-    intel: "Threat Intel: VirusTotal scan results and malware detection flags"
+    intel: "Governance: Policy and disclosure checks"
   };
 
   return (

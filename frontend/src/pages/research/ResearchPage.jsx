@@ -66,7 +66,7 @@ const ResearchPage = () => {
               <div className="card-icon">⚙️</div>
               <div className="card-content">
                 <h3>How We Score</h3>
-                <p>How we score risk: static analysis, permission mapping, threat intelligence, and evidence chain-of-custody.</p>
+                <p>How we score risk using static analysis, permissions, store listing signals, and evidence provenance.</p>
                 <span className="card-link">
                   Learn our approach
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -75,13 +75,6 @@ const ResearchPage = () => {
                 </span>
               </div>
             </Link>
-
-            {/* A "Threat Intelligence — Coming Soon" card used to sit here. It
-                was removed in 2026-07: VirusTotal aggregation is not upcoming,
-                it already ships (core/analyzers/virustotal.py, surfaced in every
-                scan report and in the governance facts). Advertising a shipped
-                capability as unbuilt undersells the product and reads as filler.
-                Add a card back when there is a threat-intel page to link to. */}
 
             {/* Open Source */}
             <Link to="/open-source" className="research-card">

@@ -142,7 +142,6 @@ export async function enrichScan(scan, options = {}) {
       metadata: metadata || {},
       sast_results: scan.sast_results || metadata?.sast_results,
       permissions_analysis: scan.permissions_analysis || metadata?.permissions_analysis,
-      virustotal_analysis: scan.virustotal_analysis || metadata?.virustotal_analysis || scan.virustotal_analysis,
       manifest: scan.manifest || metadata?.manifest,
       scoring_v2: scan.scoring_v2 || summary?.scoring_v2,
       report_view_model: scan.report_view_model || summary?.report_view_model,
