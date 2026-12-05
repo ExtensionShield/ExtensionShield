@@ -96,60 +96,28 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     expect(sast.tone).toBe('good');
   });
 
-  it('SAST with a coverage cap is Partial coverage', () => {
+  it('SAST with a coverage cap still reports the analyzed files', () => {
     const rows = resolveAnalyzerCoverage({
       scoring_v2: { coverage_cap_applied: true },
       governance_bundle: { signal_pack: { sast: { scan_error: false, files_scanned: 2 } } },
     });
-    expect(at(rows, 'sast').state).toBe('partial');
-    expect(at(rows, 'sast').coverageLabel).toBe('Partial coverage');
+    expect(at(rows, 'sast').state).toBe('scanned');
+    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 2 files');
   });
 
-  it('VirusTotal disabled is Not run (never implied clean)', () => {
+  it('ignores saved provider checks when independent network evidence is missing', () => {
     const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: false },
+      virustotal_analysis: { enabled: true, files_found_in_vt: 5, total_malicious: 8 },
     });
-    expect(at(rows, 'virustotal').state).toBe('not_run');
+    expect(at(rows, 'network').state).toBe('not_run');
+    expect(rows.some((row) => row.key === 'virustotal')).toBe(false);
   });
 
-  it('VirusTotal that analyzed all files with no detections is Full coverage', () => {
+  it('reports network coverage when the scan saved an independent result', () => {
     const rows = resolveAnalyzerCoverage({
-      governance_bundle: { signal_pack: { virustotal: { enabled: true, files_analyzed: 5, malicious_count: 0 } } },
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 5 },
+      governance_bundle: { signal_pack: { network: { enabled: true } } },
     });
-    expect(at(rows, 'virustotal').state).toBe('full');
-    expect(at(rows, 'virustotal').statusText).toMatch(/no detections/i);
-  });
-
-  it('VirusTotal with partial file coverage is Partial', () => {
-    const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 2 },
-    });
-    expect(at(rows, 'virustotal').state).toBe('partial');
-  });
-
-  it('VirusTotal with zero completed engines shows limited coverage even with a legacy found count', () => {
-    const rows = resolveAnalyzerCoverage({
-      governance_bundle: {
-        signal_pack: { virustotal: { enabled: true, files_analyzed: 1, total_engines: 0 } },
-      },
-      virustotal_analysis: { enabled: true, files_analyzed: 1, files_found_in_vt: 1 },
-    });
-    expect(at(rows, 'virustotal').state).toBe('limited');
-    expect(at(rows, 'virustotal').statusText).toMatch(/no completed VirusTotal engine checks/i);
-  });
-
-  it('VirusTotal hash-not-found is Limited coverage — never malware, never clean/full', () => {
-    const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 0 },
-    });
-    const vt = at(rows, 'virustotal');
-    expect(vt.state).toBe('limited');
-    expect(vt.statusText).toMatch(/not found in the VirusTotal database/i);
-    // Unknown reputation must not read as a malware detection...
-    expect(vt.statusText).not.toMatch(/flagged|malicious|malware/i);
-    // ...nor as a clean/full pass.
-    expect(vt.state).not.toBe('full');
+    expect(at(rows, 'network').state).toBe('scanned');
   });
 
   it('Chrome Web Store listing with metadata is Full; ChromeStats absent is Not run', () => {
@@ -179,7 +147,7 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
 
   it('every row exposes a coverage label and tone, and includes all four analyzers', () => {
     const rows = resolveAnalyzerCoverage({ metadata: {} });
-    expect(rows.map((r) => r.key)).toEqual(['sast', 'virustotal', 'listing', 'chromestats']);
+    expect(rows.map((r) => r.key)).toEqual(['sast', 'network', 'listing', 'chromestats']);
     rows.forEach((r) => {
       expect(typeof r.coverageLabel).toBe('string');
       expect(['good', 'warn', 'bad', 'info', 'neutral']).toContain(r.tone);
@@ -239,8 +207,8 @@ describe('resolveIssueOverview', () => {
 
 describe('resolveFindingEvidenceLabel — Key Findings row evidence label', () => {
   it('shows the structured evidence label when there are no resolvable evidence IDs', () => {
-    const finding = { title: 'Limited malware reputation coverage', evidence: { available: true, label: 'Coverage: VirusTotal unavailable' } };
-    expect(resolveFindingEvidenceLabel(finding, 0)).toBe('Evidence: Coverage: VirusTotal unavailable');
+    const finding = { title: 'Limited network coverage', evidence: { available: true, label: 'Coverage: independent network analysis unavailable' } };
+    expect(resolveFindingEvidenceLabel(finding, 0)).toBe('Evidence: Coverage: independent network analysis unavailable');
   });
 
   it('shows a SAST file:line structured label when IDs are empty', () => {
@@ -382,7 +350,7 @@ const FULL_SCAN_PAYLOAD = {
   governance_bundle: {
     signal_pack: {
       sast: { files_scanned: 3 },
-      virustotal: { enabled: true, total_engines: 75, malicious_count: 0 },
+      network: { enabled: true },
       chromestats: {
         enabled: true, risk_indicators: ['x'], total_risk_score: 5,
         install_trends: { m: 1 }, rating_patterns: {}, developer_reputation: {},
@@ -395,7 +363,7 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
   it('reports every evidence source ABSENT for an unavailable extension', () => {
     const ev = resolveEvidenceAvailability(UNAVAILABLE_PAYLOAD);
     expect(ev).toEqual({
-      code: false, malware: false, threatIntel: false, listing: false, manifest: false,
+      code: false, network: false, threatIntel: false, listing: false, manifest: false,
     });
   });
 
@@ -410,7 +378,7 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
   it('reports every evidence source PRESENT for a valid full scan', () => {
     const ev = resolveEvidenceAvailability(FULL_SCAN_PAYLOAD);
     expect(ev).toEqual({
-      code: true, malware: true, threatIntel: true, listing: true, manifest: true,
+      code: true, network: true, threatIntel: true, listing: true, manifest: true,
     });
   });
 
@@ -419,20 +387,20 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
       ...FULL_SCAN_PAYLOAD,
       governance_bundle: { signal_pack: {
         sast: { files_scanned: 3 },
-        virustotal: { enabled: true, total_engines: 75, malicious_count: 0 },
+        network: { enabled: true },
       } },
     };
     const ev = resolveEvidenceAvailability(noCs);
     expect(ev.threatIntel).toBe(false); // ChromeStats did not run
     expect(ev.code).toBe(true);
-    expect(ev.malware).toBe(true);
+    expect(ev.network).toBe(true);
     expect(ev.listing).toBe(true);
     expect(ev.manifest).toBe(true);
   });
 
   it('defaults to "all present" for a null/garbage payload (never mass-marks Not analyzed)', () => {
     expect(resolveEvidenceAvailability(null)).toEqual({
-      code: true, malware: true, threatIntel: true, listing: true, manifest: true,
+      code: true, network: true, threatIntel: true, listing: true, manifest: true,
     });
   });
 });

@@ -325,8 +325,6 @@ class RealScanService {
         totalRiskScore:
           cliResults.total_risk_score || sastResults.total_risk_score || 0,
 
-        // VirusTotal threat intelligence
-        virustotalAnalysis: cliResults.virustotal_analysis || null,
 
         // Entropy/Obfuscation analysis
         entropyAnalysis: cliResults.entropy_analysis || null,

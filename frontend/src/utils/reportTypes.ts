@@ -99,52 +99,6 @@ export interface RawSASTResults {
   sast_findings?: Record<string, RawSASTFinding[]>;
 }
 
-/** Raw VirusTotal file result */
-export interface RawVTFileResult {
-  file_name?: string;
-  file_path?: string;
-  priority_file?: boolean;
-  hashes?: {
-    sha256?: string;
-    sha1?: string;
-    md5?: string;
-  };
-  virustotal?: {
-    found?: boolean;
-    message?: string;
-    sha256?: string;
-    detection_stats?: {
-      malicious?: number;
-      suspicious?: number;
-      undetected?: number;
-      harmless?: number;
-      total_engines?: number;
-    };
-    reputation?: number;
-    times_submitted?: number;
-    first_submission_date?: string;
-    last_analysis_date?: string;
-    type_description?: string;
-    tags?: string[];
-    malware_families?: string[];
-  };
-}
-
-/** Raw VirusTotal analysis */
-export interface RawVirusTotalAnalysis {
-  enabled?: boolean;
-  files_analyzed?: number;
-  files_with_detections?: number;
-  total_malicious?: number;
-  total_suspicious?: number;
-  file_results?: RawVTFileResult[];
-  summary?: {
-    threat_level?: string;
-    detected_families?: string[];
-    recommendation?: string;
-  };
-}
-
 /** Raw entropy file result */
 export interface RawEntropyFileResult {
   file_name?: string;
@@ -316,19 +270,6 @@ export interface RawGovernanceBundle {
         code_snippet?: string;
       }>;
       sast_risk_level?: string;
-      virustotal_findings?: Array<{
-        file_name?: string;
-        file_path?: string;
-        sha256?: string;
-        detection_stats?: {
-          malicious?: number;
-          suspicious?: number;
-        };
-        threat_level?: string;
-        malware_families?: string[];
-      }>;
-      virustotal_threat_level?: string;
-      virustotal_malicious_count?: number;
     };
     metadata?: RawMetadata;
   };
@@ -427,7 +368,6 @@ export interface RawScanResult {
   webstore_analysis?: {
     webstore_analysis?: string;
   };
-  virustotal_analysis?: RawVirusTotalAnalysis;
   entropy_analysis?: RawEntropyAnalysis;
   summary?: RawSummary;
 
@@ -555,7 +495,7 @@ export interface KeyFindingVM {
  * display; the type-specific fields back it.
  */
 export interface KeyFindingEvidence {
-  kind: 'sast' | 'governance' | 'manifest' | 'virustotal' | 'coverage' | 'summary';
+  kind: 'sast' | 'governance' | 'manifest' | 'coverage' | 'summary';
   available: boolean;
   label?: string;
   // SAST / code
@@ -576,12 +516,6 @@ export interface KeyFindingEvidence {
   hostPermission?: string;
   manifestField?: string;
   explanation?: string;
-  // virustotal
-  hash?: string;
-  malicious?: number;
-  suspicious?: number;
-  harmless?: number;
-  undetected?: number;
   coverageState?: string;
   // coverage-cap
   analyzer?: string;

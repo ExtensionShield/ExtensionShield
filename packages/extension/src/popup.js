@@ -363,7 +363,7 @@
     return API + '/scan/results/' + encodeURIComponent(id);
   }
 
-  function cacheKey(id, ver) { return 'es:' + id + ':' + (ver || ''); }
+  function cacheKey(id, ver) { return 'es:' + ScanDecision.storageRevision + ':' + id + ':' + (ver || ''); }
 
   function getCache(id, ver) {
     return new Promise(function (resolve) {

@@ -90,5 +90,8 @@ globalThis.ScanDecision = (() => {
     return Boolean(value && Object.hasOwn(value, 'decision') && value.coverage);
   }
 
-  return { read, versionCaveat, hasDecisionProjection };
+  // Reuse only projections made under the current evidence model.
+  const storageRevision = '2';
+
+  return { read, versionCaveat, hasDecisionProjection, storageRevision };
 })();
