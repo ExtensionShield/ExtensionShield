@@ -593,14 +593,19 @@ export function enrichScanWithSignals(scan, fullResult) {
   // Prefer risk_and_signals mapping from API if available (new format)
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
   const apiSignals = riskAndSignals.signals || {};
-  const apiSecurityScore = Number(apiSignals.security);
-  const apiPrivacyScore = Number(apiSignals.privacy);
-  const apiGovernanceScore = Number(apiSignals.gov);
+  const apiSecurityScore = Number(apiSignals.security ?? NaN);
+  const apiPrivacyScore = Number(apiSignals.privacy ?? NaN);
+  const apiGovernanceScore = Number(apiSignals.gov ?? NaN);
   
   // Use risk score from API mapping if available
-  const apiRiskScore = Number.isFinite(Number(riskAndSignals.risk))
-    ? Number(riskAndSignals.risk)
-    : null;
+  const apiRiskScore = Number(riskAndSignals.risk ?? NaN);
+  const scoring = fullResult?.scoring_v2;
+  const projectedScore = Number.isFinite(apiRiskScore) ? apiRiskScore : scoring?.overall_score;
+  const legacyScore = fullResult?.overall_security_score ?? fullResult?.security_score ?? scan?.security_score;
+  // A projected null is authoritative. Legacy fields can fill an omitted score.
+  const score = riskAndSignals.risk === null
+    ? null
+    : projectedScore === undefined ? legacyScore ?? null : projectedScore;
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)
     : null;
@@ -609,34 +614,12 @@ export function enrichScanWithSignals(scan, fullResult) {
     Number.isFinite(apiPrivacyScore) &&
     Number.isFinite(apiGovernanceScore);
   
-  // Prefer risk level from scoring_v2 if available (most up-to-date)
-  let riskLevel = null;
-  if (fullResult?.scoring_v2?.risk_level) {
-    // scoring_v2 uses lowercase: "critical", "high", "medium", "low", "none"
-    riskLevel = normalizeRiskLevel(fullResult.scoring_v2.risk_level);
-  } else if (apiRiskScore !== null) {
-    // Calculate risk from API risk score
-    riskLevel = getRiskLevel(apiRiskScore);
-  } else if (fullResult?.scoring_v2?.overall_score !== undefined) {
-    // Calculate risk from scoring_v2 overall_score if risk_level not available
-    riskLevel = getRiskLevel(fullResult.scoring_v2.overall_score);
-  } else {
-    // Fallback to legacy fields
-    const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
-    riskLevel = legacyRisk ? normalizeRiskLevel(legacyRisk) : null;
-  }
-  
-  // Calculate score - prefer API risk score, then scoring_v2 overall_score
-  const score = apiRiskScore !== null
-    ? apiRiskScore
-    : (fullResult?.scoring_v2?.overall_score !== undefined 
-      ? fullResult.scoring_v2.overall_score
-      : (fullResult?.overall_security_score || fullResult?.security_score || scan?.security_score || 0));
-  
-  // If we still don't have a risk level, calculate it from score
-  if (!riskLevel) {
-    riskLevel = getRiskLevel(score);
-  }
+  const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
+  const explicitRisk = scoring?.risk_level
+    || (score === null || projectedScore === undefined ? legacyRisk : null);
+  const riskLevel = explicitRisk
+    ? normalizeRiskLevel(explicitRisk)
+    : score === null ? 'UNKNOWN' : getRiskLevel(score);
   
   // Use API total findings if available, otherwise calculate
   const findingsCount = apiTotalFindings !== null

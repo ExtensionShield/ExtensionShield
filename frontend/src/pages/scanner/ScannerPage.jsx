@@ -450,7 +450,7 @@ const ScannerPage = () => {
       "priceCurrency": "USD",
       "description": "Free Chrome extension scanner and security audit"
     },
-    "description": "Free Chrome extension scanner and security audit. Scan any extension by URL for risk score, permissions, malware check. For developers: audit extensions before release.",
+    "description": "Free Chrome extension scanner and security audit. Scan an extension by URL to review its risk score, permissions, and code findings. Developers can audit extensions before release.",
     "url": "https://extensionshield.com/scan"
   };
 
@@ -581,7 +581,7 @@ const ScannerPage = () => {
               <svg className="scanner-scan-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M20 6L9 17l-5-5" />
               </svg>
-              Checks permissions, network access, code behavior, and known threats.
+              Reviews permissions, network access, and suspicious code patterns.
             </p>
             <button
               type="button"

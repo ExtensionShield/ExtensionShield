@@ -34,6 +34,7 @@ globalThis.ScanDecision = (() => {
     const decisions = bundles.map((bundle) => record(bundle.decision));
     const scoring = [raw, ...bundles, summary].map((source) => record(source.scoring_v2));
     const scoped = [raw, summary, ...decisions, ...scoring].some(hasOrgAuthority);
+    const incomplete = decisions.some((source) => source.replay_status === 'incomplete');
     const score = [...scoring.map((source) => source.overall_score), raw.risk_and_signals?.risk, raw.overall_security_score]
       .find((value) => Number.isFinite(value) && value >= 0 && value <= 100) ?? null;
     const findingCount = raw.risk_and_signals?.total_findings ?? raw.total_findings;
@@ -57,7 +58,6 @@ globalThis.ScanDecision = (() => {
       ...(source.coverage_cap_applied === true ? [text(source.coverage_cap_reason)] : []),
       ...(source.insufficient_data === true ? [text(source.insufficient_data_reason)] : []),
     ].filter(Boolean)))];
-    const incomplete = decisions.some((source) => source.replay_status === 'incomplete');
     const sastReports = [raw.sast_results, ...bundles.map((bundle) => bundle.signal_pack?.sast)].filter(Boolean);
     const sastRan = sastReports.some((sast) => Number(sast.files_scanned ?? sast.filesScanned) > 0
       || Object.keys(record(sast.sast_findings ?? sast.sastFindings)).length > 0)
@@ -71,7 +71,7 @@ globalThis.ScanDecision = (() => {
     }
 
     return {
-      score: score === null ? null : Math.round(score),
+      score: incomplete || raw.scoring_v2?.overall_score === null || score === null ? null : Math.round(score),
       decision,
       coverage: { level, reasons: scoringReasons, incomplete: !scoped && incomplete },
       scannedVersion: text(raw.manifest?.version) ?? text(summary.manifest?.version),

@@ -142,7 +142,7 @@ const MethodologyPage = () => {
                             </div>
                             <h3>Open-source attribution</h3>
                             <p>
-                              ExtensionShield was originally inspired by <strong>ThreatXtension</strong>
+                              ExtensionShield is derived from <strong>ThreatXtension</strong>
                               and retains some of its scanner code, data, and Semgrep rules.
                               The legacy risk-point calculation also comes from upstream.
                               ThreatXtension's README declares MIT licensing. ExtensionShield adds its own
@@ -162,7 +162,7 @@ const MethodologyPage = () => {
                     </div>
                     <h3>Security Analysis</h3>
                     <h4 className="tech-credit">
-                      Originally inspired by <a href="https://github.com/barvhaim/ThreatXtension" target="_blank" rel="noopener noreferrer">ThreatXtension</a> (MIT per its README)
+                      Derived from <a href="https://github.com/barvhaim/ThreatXtension" target="_blank" rel="noopener noreferrer">ThreatXtension</a> (MIT per its README)
                     </h4>
                     <p>Static application security testing (SAST). Semgrep runs 36 ExtensionShield rules alongside the public <code>p/javascript</code> ruleset, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator that warrants review, not proof of conduct.</p>
 
@@ -276,7 +276,7 @@ const MethodologyPage = () => {
             <h3>Hard gates</h3>
             <p>
               A blocking gate can decide the verdict independently of the numeric score.
-              Warning gates contribute reasons for review. Five gates ship today:
+              Warning gates contribute reasons for review. The engine evaluates four gates.
             </p>
             <ul>
               <li><strong>CRITICAL_SAST</strong> — high-confidence critical static findings force BLOCK.</li>
@@ -315,6 +315,7 @@ const MethodologyPage = () => {
               <li>
                 <strong>Coverage depends on the saved evidence.</strong> The report identifies when
                 code or independent network analysis was unavailable and manual review is required.
+                An older report shows a score only when its independent evidence supports recalculation.
               </li>
               <li>
                 <strong>Written summaries are generated separately.</strong> Where a report includes

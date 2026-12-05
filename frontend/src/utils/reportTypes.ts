@@ -196,7 +196,7 @@ export interface RawScoringV2 {
   security_score?: number;
   privacy_score?: number;
   governance_score?: number;
-  overall_score?: number;
+  overall_score?: number | null;
   overall_confidence?: number;
   /** Scoring-layer decision (engine scoring rungs only) — secondary/detail.
    *  The authoritative cross-system verdict is raw.governance_verdict. */
@@ -231,6 +231,7 @@ export interface RawGovernanceDecision {
   final_verdict?: string;
   final_authority?: string;
   final_reasons?: string[];
+  replay_status?: 'incomplete';
   insufficient_data?: boolean;
   /** Legacy rules-engine verdict — secondary/detail only; must NOT override final_verdict. */
   verdict?: string;
@@ -376,7 +377,7 @@ export interface RawScanResult {
   extracted_files?: string[];
 
   // Scoring - Legacy (backward compatibility)
-  overall_security_score?: number;
+  overall_security_score?: number | null;
   total_findings?: number;
   risk_distribution?: {
     high?: number;
@@ -387,10 +388,10 @@ export interface RawScanResult {
   total_risk_score?: number;
 
   // Scoring - V2 (primary source)
-  security_score?: number;
-  privacy_score?: number;
-  governance_score?: number;
-  overall_confidence?: number;
+  security_score?: number | null;
+  privacy_score?: number | null;
+  governance_score?: number | null;
+  overall_confidence?: number | null;
   /** Scoring-layer decision — secondary/detail. Authoritative verdict is governance_verdict. */
   decision_v2?: string;
   decision_reasons_v2?: string[];

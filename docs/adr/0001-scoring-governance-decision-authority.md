@@ -4,6 +4,8 @@
 - **Date:** 2026-06-12
 - **Area:** Scoring engine (`scoring/`) and governance pipeline (`governance/`, `workflow/`)
 
+The coverage examples below record the original decision. [ADR 0002](0002-scoring-layer-ownership.md) describes the current independent evidence model.
+
 ## Context
 
 A review of the scoring/governance stack found several correctness and

@@ -60,6 +60,24 @@ const minimalRawResult: RawScanResult = {
   extension_id: 'test123',
 };
 
+describe('incomplete replay', () => {
+  it('keeps the decision and ignores stale score and confidence aliases', () => {
+    const report = normalizeScanResult({
+      ...minimalRawResult,
+      overall_security_score: 98,
+      overall_confidence: 0.9,
+      scoring_v2: { overall_score: null },
+      governance_bundle: {
+        decision: { final_verdict: 'NEEDS_REVIEW', replay_status: 'incomplete' },
+      },
+    });
+    expect(report.scores.overall.score).toBeNull();
+    expect(report.scores.overall.confidence).toBeNull();
+    expect(report.scores.security.score).toBeNull();
+    expect(report.scores.decision).toBe('WARN');
+  });
+});
+
 /**
  * Complete raw result with scoring_v2
  */

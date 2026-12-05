@@ -1675,11 +1675,12 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const limitations = readScanLimitations(raw);
 
   // Get scores from scoring_v2 or fallback to legacy (also support formatted camelCase)
-  const securityScore = scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const privacyScore = scoringV2?.privacy_score ?? raw.privacy_score ?? null;
-  const governanceScore = scoringV2?.governance_score ?? raw.governance_score ?? null;
-  const overallScore = scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const overallConfidence = scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
+  const scoreUnavailable = scoringV2?.overall_score === null || (limitations.incomplete && !limitations.scoped);
+  const securityScore = scoreUnavailable ? null : scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const privacyScore = scoreUnavailable ? null : scoringV2?.privacy_score ?? raw.privacy_score ?? null;
+  const governanceScore = scoreUnavailable ? null : scoringV2?.governance_score ?? raw.governance_score ?? null;
+  const overallScore = scoreUnavailable ? null : scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const overallConfidence = scoreUnavailable ? null : scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
 
   // Helper: get band for a layer (prefer risk_level from scoring_v2, fallback to score thresholds)
   const getLayerBand = (layer: RawLayerScore | null | undefined, score: number | null): ScoreBand => {
@@ -1769,17 +1770,17 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     security: {
       score: securityScore,
       band: securityEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.security_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.security_layer?.confidence ?? null,
     },
     privacy: {
       score: privacyScore,
       band: privacyEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.privacy_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.privacy_layer?.confidence ?? null,
     },
     governance: {
       score: governanceScore,
       band: governanceEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.governance_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.governance_layer?.confidence ?? null,
     },
     overall: {
       score: overallScore,

@@ -117,7 +117,7 @@ features, and community/enterprise workflows.
 
 **Acknowledgments & attribution**
 
-ExtensionShield was originally inspired by
+ExtensionShield is derived from
 <a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>.
 It retains scanner code and data from ThreatXtension, whose README declares MIT
 licensing. ExtensionShield adds its own three-layer scoring engine, governance
