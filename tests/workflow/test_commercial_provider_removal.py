@@ -9,6 +9,7 @@ import pytest
 
 from extension_shield.api.commercial_replay import HISTORICAL_BLOCK_REVIEW, INDEPENDENT_REVIEW
 from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.core import extension_analyzer
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.engine import ScoringEngine
@@ -28,6 +29,32 @@ def mode(monkeypatch):
 
     yield switch
     reset_feature_flags_cache()
+
+
+@pytest.mark.parametrize("runtime", ["oss", "cloud", "enterprise"])
+def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_path, runtime):
+    import socket
+
+    (tmp_path / "background.js").write_text("// synthetic")
+    for key in ("VIRUSTOTAL_API_KEY", "VIRUSTOTAL_API_KEYS", "VT_API_KEY"):
+        monkeypatch.setenv(key, "synthetic-key")
+    mode(runtime)
+    for name in (
+        "PermissionsAnalyzer", "JavaScriptAnalyzer", "WebstoreAnalyzer", "EntropyAnalyzer",
+        "ChromeStatsAnalyzer",
+    ):
+        replacement = MagicMock()
+        replacement.return_value.analyze.return_value = {"ran": True}
+        monkeypatch.setattr(extension_analyzer, name, replacement)
+    connect = MagicMock(side_effect=AssertionError("unexpected network request"))
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    analysis = extension_analyzer.ExtensionAnalyzer(str(tmp_path)).analyze()
+    assert set(analysis) == {
+        "permissions_analysis", "javascript_analysis", "webstore_analysis", "entropy_analysis",
+        "chromestats_analysis",
+    }
+    assert all(result == {"ran": True} for result in analysis.values())
+    connect.assert_not_called()
 
 
 def saved_report(monkeypatch, mode, **kwargs):
