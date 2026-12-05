@@ -83,13 +83,13 @@ Executable **only after** a separate decision brings CRX scanning into scope; no
 authorized by this record.
 
 1. Draw a small id set from the **chrome-mal-ids 990 human-reviewed subset**,
-   preferring entries with strong cited evidence (VT detections, credential-exfil
-   / remote-code disclosures).
+   preferring entries with strong cited evidence such as credential-exfiltration
+   or remote-code disclosures.
 2. Under the (separately approved) scanning ingestion, produce each id's real
    `inputs.signal_pack` via the production pipeline.
 3. **Label from the strongest external evidence per ADR 0003 §4** — the disclosure
-   citation **plus** corroborating signal values (e.g. `virustotal.malicious_count`,
-   `sast.counts_by_severity.CRITICAL`, credential-exfil network flags). Engine
+   citation **plus** corroborating signal values (e.g.
+   `sast.counts_by_severity.CRITICAL`, credential-exfiltration network flags). Engine
    `governance_verdict`/`overall_*` are **never** the label; any label↔engine
    divergence is calibration evidence.
 4. **Anonymize per ADR 0003 §5 before any commit** — full-entry scrub +

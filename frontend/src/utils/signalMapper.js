@@ -7,14 +7,15 @@
  * - Governance: Governance layer score (policy compliance, behavioral consistency)
  * 
  * Uses scoring_v2 layer scores as the primary source of truth.
- * Falls back to legacy CODE/PERMS/INTEL calculation if scoring_v2 is unavailable.
+ * Falls back to code and permission evidence when layer scores are unavailable.
  */
 
 // Signal levels
 export const SIGNAL_LEVELS = {
   OK: 'ok',
   WARN: 'warn',
-  HIGH: 'high'
+  HIGH: 'high',
+  UNKNOWN: 'unknown'
 };
 
 // Score thresholds for Security and Privacy layers (0-100 scale)
@@ -44,10 +45,6 @@ const THRESHOLDS = {
   ENTROPY: {
     OBFUSCATED_WARN: 1,
     OBFUSCATED_HIGH: 3
-  },
-  VIRUSTOTAL: {
-    MALICIOUS_WARN: 1,
-    MALICIOUS_HIGH: 3
   }
 };
 
@@ -115,7 +112,7 @@ export function calculatePrivacySignal(scanResult) {
 
 /**
  * Calculate Governance signal from scoring_v2.governance_score
- * Falls back to legacy INTEL signal calculation if scoring_v2 is unavailable
+ * Missing governance scores are shown as unavailable.
  */
 export function calculateGovernanceSignal(scanResult) {
   const scoringV2 = scanResult?.scoring_v2 || {};
@@ -140,13 +137,12 @@ export function calculateGovernanceSignal(scanResult) {
     return { level, label, score: governanceScore };
   }
   
-  // Fallback to legacy INTEL signal calculation
-  return calculateIntelSignal(scanResult);
+  return { level: SIGNAL_LEVELS.UNKNOWN, label: 'Not analyzed' };
 }
 
 /**
  * Calculate all signals for a scan result
- * Uses Security/Privacy/Governance from scoring_v2, falls back to legacy CODE/PERMS/INTEL
+ * Uses Security/Privacy/Governance from scoring_v2 with code and permission fallbacks.
  */
 export function calculateAllSignals(scanResult) {
   return {
@@ -156,7 +152,7 @@ export function calculateAllSignals(scanResult) {
     // Keep legacy signals for backward compatibility
     code_signal: calculateCodeSignal(scanResult),
     perms_signal: calculatePermsSignal(scanResult),
-    intel_signal: calculateIntelSignal(scanResult)
+    intel_signal: calculateGovernanceSignal(scanResult)
   };
 }
 
@@ -285,37 +281,6 @@ export function calculatePermsSignal(scanResult) {
   } else if (highRiskCount > 0) {
     level = SIGNAL_LEVELS.WARN;
     label = `${highRiskCount} sensitive`;
-  }
-  
-  return { level, label };
-}
-
-/**
- * Intel signal from VirusTotal and threat intelligence.
- */
-export function calculateIntelSignal(scanResult) {
-  const vtAnalysis = scanResult?.virustotal_analysis || scanResult?.virustotalAnalysis || {};
-  
-  const maliciousCount = vtAnalysis?.total_malicious || vtAnalysis?.malicious || 0;
-  const suspiciousCount = vtAnalysis?.total_suspicious || vtAnalysis?.suspicious || 0;
-  
-  // Determine signal level
-  let level = SIGNAL_LEVELS.OK;
-  let label = '0 flags';
-  
-  if (maliciousCount >= THRESHOLDS.VIRUSTOTAL.MALICIOUS_HIGH) {
-    level = SIGNAL_LEVELS.HIGH;
-    label = `${maliciousCount} malicious`;
-  } else if (maliciousCount >= THRESHOLDS.VIRUSTOTAL.MALICIOUS_WARN) {
-    level = SIGNAL_LEVELS.HIGH;
-    label = `${maliciousCount} flagged`;
-  } else if (suspiciousCount > 2) {
-    level = SIGNAL_LEVELS.WARN;
-    label = `${suspiciousCount} suspicious`;
-  } else if (maliciousCount > 0 || suspiciousCount > 0) {
-    level = SIGNAL_LEVELS.WARN;
-    const total = maliciousCount + suspiciousCount;
-    label = `${total} flag${total !== 1 ? 's' : ''}`;
   }
   
   return { level, label };

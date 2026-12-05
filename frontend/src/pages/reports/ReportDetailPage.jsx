@@ -1081,13 +1081,6 @@ const ReportDetailPage = () => {
           {/* Security Tab */}
           <TabsContent value="security" className="tab-content">
             <div className="security-checks">
-              <div className={`check-item ${(scanResults?.virustotalAnalysis?.total_malicious || 0) === 0 ? "pass" : "fail"}`}>
-                <span className="check-icon">{(scanResults?.virustotalAnalysis?.total_malicious || 0) === 0 ? "✅" : "❌"}</span>
-                <div className="check-info">
-                  <span className="check-name">Malware Free</span>
-                  <span className="check-desc">No known malware detected</span>
-                </div>
-              </div>
               <div className={`check-item ${(scanResults?.entropyAnalysis?.obfuscated_files || 0) === 0 ? "pass" : "warn"}`}>
                 <span className="check-icon">{(scanResults?.entropyAnalysis?.obfuscated_files || 0) === 0 ? "✅" : "⚠️"}</span>
                 <div className="check-info">

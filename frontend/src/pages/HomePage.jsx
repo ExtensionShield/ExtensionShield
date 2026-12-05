@@ -36,7 +36,7 @@ const FAQ_ITEMS = [
   },
   {
     question: "What does the scan check?",
-    answer: "The scan analyzes security (SAST, obfuscation, VirusTotal signals), privacy (permissions, host access, network endpoints), and governance (terms-of-service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior). You get evidence-linked findings to support your review.",
+    answer: "The scan analyzes security (static code analysis and obfuscation), privacy (permissions, host access, network endpoints), and governance (terms-of-service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior). You get evidence-linked findings to support your review.",
   },
   {
     question: "Where are archive files opened?",
@@ -71,7 +71,7 @@ const SCAN_LAYERS = [
     label: "Security",
     Icon: ShieldCheck,
     score: 84,
-    desc: "Static code patterns, obfuscation signals, malware hash lookup",
+    desc: "Static code patterns, manifest posture, and obfuscation",
     link: { label: "Browser extension security", to: "/extension-security" },
   },
   {
@@ -852,7 +852,6 @@ const HomePage = () => {
                       <div className="hp-ra-rep-rule" aria-hidden="true" />
                       <div className="hp-ra-rep-finds">
                         <div className="hp-ra-find warn"><AlertTriangle size={13} strokeWidth={2} /><span>Declares host access to every site</span></div>
-                        <div className="hp-ra-find ok"><CheckCircle size={13} strokeWidth={2} /><span>No VirusTotal malware detections</span></div>
                         <div className="hp-ra-find warn"><Eye size={13} strokeWidth={2} /><span>Declares cookie and network-request access</span></div>
                       </div>
                       <div className="hp-ra-rep-rule" aria-hidden="true" />

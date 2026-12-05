@@ -4,7 +4,7 @@
 importScripts('scan-decision.js');
 
 var API = 'https://extensionshield.com';
-var BATCH_DELAY_MS = 10000; // 6 triggers/min max; stay under API limit (VirusTotal-friendly)
+var BATCH_DELAY_MS = 10000; // 6 triggers/min max; stay under the API limit
 
 function delay(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
@@ -89,7 +89,7 @@ async function scanExtension(extId) {
       scanDate: result.timestamp || result.scanned_at || null
     };
     var obj = {};
-    obj['es_scan_' + extId] = stored;
+    obj['es_scan_' + ScanDecision.storageRevision + '_' + extId] = stored;
     await chrome.storage.local.set(obj);
     return stored;
   }
@@ -128,8 +128,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       case 'batchScanExtensions':
         return await batchScan(msg.extensionIds, msg.delay);
       case 'getScanResult':
-        var data = await chrome.storage.local.get('es_scan_' + msg.extensionId);
-        var scan = data['es_scan_' + msg.extensionId];
+        var data = await chrome.storage.local.get('es_scan_' + ScanDecision.storageRevision + '_' + msg.extensionId);
+        var scan = data['es_scan_' + ScanDecision.storageRevision + '_' + msg.extensionId];
         if (!ScanDecision.hasDecisionProjection(scan)) return null;
         return {
           ...scan,
@@ -151,7 +151,7 @@ chrome.management.onInstalled.addListener(function (ext) {
 });
 
 chrome.management.onUninstalled.addListener(function (extId) {
-  chrome.storage.local.remove('es_scan_' + extId);
+  chrome.storage.local.remove('es_scan_' + ScanDecision.storageRevision + '_' + extId);
 });
 
 console.log('[ExtensionShield] Background service worker initialized');

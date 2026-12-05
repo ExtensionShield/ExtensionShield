@@ -20,7 +20,7 @@ CLI, and report UI do not require Supabase or a cloud account.
 
 It can scan extensions from the **Chrome Web Store** or from local **CRX/ZIP files**.
 Each scan can include manifest/permission review, Semgrep SAST findings,
-entropy/obfuscation checks, optional VirusTotal signals, and a scored report across
+entropy and obfuscation checks, and a scored report across
 Security, Privacy, and Governance.
 
 
@@ -83,7 +83,7 @@ history, telemetry dashboards, and community review queue are part of
 |------|---------------------|---------------|
 | **Local run** | `make api`, `make frontend`, `make analyze`, and `make analyze-file` default to SQLite (`ExtensionShield.db`) | [`Makefile`](Makefile) |
 | **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
-| **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, network/privacy signals, and optional VirusTotal data | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
+| **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
 | **Scoring** | 0-100 Security, Privacy, and Governance layer scores with hard gates for high-confidence threats | [`src/extension_shield/scoring/engine.py`](src/extension_shield/scoring/engine.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
 | **Reports** | Frontend report views for scan results, evidence, summaries, and layer details | [`frontend/src/pages/scanner/ScanResultsPageV2.jsx`](frontend/src/pages/scanner/ScanResultsPageV2.jsx), [`frontend/src/components/report/`](frontend/src/components/report/) |
 | **Open-core boundary** | OSS mode runs scanner, CLI, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |

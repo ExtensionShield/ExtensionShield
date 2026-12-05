@@ -26,7 +26,7 @@ const SignalTooltip = ({ type, children }) => {
     governance: "Governance: Policy compliance, behavioral consistency, and regulatory adherence",
     code: "Code Analysis: SAST scanning, entropy detection, and obfuscation checks",
     perms: "Permissions: Analysis of requested browser permissions and access levels",
-    intel: "Threat Intel: VirusTotal scan results and malware detection flags",
+    intel: "Governance: Policy and disclosure checks",
   };
 
   return (
@@ -252,7 +252,7 @@ const ScanHistoryPage = () => {
 
   // Issue 2: kick off bounded rescans for orphaned/failed history rows so they
   // resolve to real reports instead of a stale/missing verdict. Capped and
-  // de-duped per session; the backend adds its own concurrency + VirusTotal-quota
+  // de-duped per session; the backend applies its own concurrency
   // guards, so this cannot become a rescan storm.
   useEffect(() => {
     const MAX_PER_LOAD = 8;

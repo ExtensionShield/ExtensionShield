@@ -36,7 +36,7 @@ const ExtensionSecurityPage = () => {
               Browser extensions run close to the data users care about: pages, tabs, cookies, clipboard, downloads, history, and SaaS sessions. A Chrome Web Store listing or star rating does not explain whether an extension is safe for your threat model.
             </p>
             <p>
-              ExtensionShield turns an extension into a decision record. It analyzes code, permissions, host access, network indicators, known threat signals, disclosure quality, and policy fit so you can decide whether to install, block, monitor, or request a fix.
+              ExtensionShield turns an extension into a decision record. It analyzes code, permissions, host access, network indicators, store listing information, and policy fit so you can decide whether to install, block, monitor, or request a fix.
             </p>
 
             <h2>What ExtensionShield checks</h2>

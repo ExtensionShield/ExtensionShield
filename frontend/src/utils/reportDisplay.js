@@ -2,7 +2,7 @@
  * reportDisplay — pure presentation helpers for the scan report page.
  *
  * These functions turn the existing scan-result payload (governance_bundle,
- * scoring_v2, virustotal_analysis, metadata) into the calm, evidence-backed
+ * scoring_v2, signal_pack, metadata) into the calm, evidence-backed
  * display model the redesign needs. They invent no backend fields: every value
  * is read from data the API already returns, and missing data yields an honest
  * fallback state rather than an over-confident one.
@@ -125,16 +125,9 @@ export function resolveAnalyzerCoverage(raw) {
         'Analyzer encountered an error; results unavailable.', lastUpdated));
     } else {
       const files = num(sast.files_scanned ?? sast.filesScanned);
-      const capApplied = Boolean(
-        raw.scoring_v2?.coverage_cap_applied ||
-        raw.governance_bundle?.scoring_v2?.coverage_cap_applied
-      );
       if (files <= 0) {
         rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
           'SAST analyzed 0 files. This does not mean the code is clean.', lastUpdated));
-      } else if (capApplied) {
-        rows.push(coverageRow('sast', 'SAST', checks, 'partial',
-          `Partial scan — ${files} file${files === 1 ? '' : 's'} analyzed; some files were not analyzed.`, lastUpdated));
       } else {
         // We know how many files were scanned but not the total scannable count,
         // so we report what was done ("Analyzed N files") rather than claiming
@@ -146,41 +139,12 @@ export function resolveAnalyzerCoverage(raw) {
     }
   }
 
-  // --- VirusTotal ---------------------------------------------------------
-  {
-    const checks = 'Known malicious files, URLs, and domains';
-    const vt = sp.virustotal || {};
-    const vtSummary = raw.virustotal_analysis || {};
-    const enabled = vt.enabled ?? vtSummary.enabled;
-    const analyzed = num(vt.files_analyzed ?? vtSummary.files_analyzed);
-    const found = num(vtSummary.files_found_in_vt ?? vt.files_found_in_vt);
-    const engines = num(vt.total_engines);
-    const malicious = num(vt.malicious_count ?? vtSummary.total_malicious);
-    // Prefer explicit completed engine counts. Older payloads may only have a file count.
-    const scanned = vt.total_engines == null ? found > 0 : engines > 0;
-    if (enabled === false) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'not_run',
-        'Not run — analyzer disabled at scan time.', lastUpdated));
-    } else if (vt.total_engines === 0 && (analyzed > 0 || found > 0)) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'limited',
-        'No completed VirusTotal engine checks were available for the sampled files.', lastUpdated));
-    } else if (malicious > 0) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
-        `${malicious} engine${malicious === 1 ? '' : 's'} flagged this extension.`, lastUpdated));
-    } else if (scanned && analyzed > 0 && found > 0 && found < analyzed) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'partial',
-        `No detections in completed checks for ${found} of ${analyzed} sampled files.`, lastUpdated));
-    } else if (scanned) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
-        'No detections.', lastUpdated));
-    } else if (analyzed > 0) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'limited',
-        'Files were submitted but not found in the VirusTotal database.', lastUpdated));
-    } else {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'not_run',
-        'Not run — no results at scan time.', lastUpdated));
-    }
-  }
+  // Independent network/exfiltration coverage is explicit in the saved signal pack.
+  rows.push(sp.network?.enabled === true
+    ? coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
+      'scanned', 'Network analysis results available.', lastUpdated)
+    : coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
+      'not_run', 'Independent network analysis did not run.', lastUpdated));
 
   // --- Chrome Web Store listing -------------------------------------------
   {
@@ -245,7 +209,7 @@ export function resolveEvidenceAvailability(raw) {
   if (!raw || typeof raw !== 'object') {
     // No payload: assume nothing is missing so callers fall back to their own
     // per-factor signals rather than mass-marking everything "Not analyzed".
-    return { code: true, malware: true, threatIntel: true, listing: true, manifest: true };
+    return { code: true, network: true, threatIntel: true, listing: true, manifest: true };
   }
 
   const stateByKey = {};
@@ -270,7 +234,7 @@ export function resolveEvidenceAvailability(raw) {
 
   return {
     code: productive('sast'),
-    malware: productive('virustotal'),
+    network: productive('network'),
     threatIntel: productive('chromestats'),
     listing: hasListing,
     manifest: hasManifest,
@@ -295,7 +259,7 @@ export function resolveScanAvailability(raw) {
   }
   const acquisitionFailed = String(raw.status || '').toLowerCase() === 'failed';
   const ev = resolveEvidenceAvailability(raw);
-  const hasAnyEvidence = ev.code || ev.malware || ev.threatIntel || ev.listing || ev.manifest;
+  const hasAnyEvidence = ev.code || ev.network || ev.threatIntel || ev.listing || ev.manifest;
   const unavailable = acquisitionFailed && !hasAnyEvidence;
   const rawReason = typeof raw.error === 'string' ? raw.error.trim() : '';
   return {

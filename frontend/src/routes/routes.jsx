@@ -78,7 +78,7 @@ export const routes = [
     element: <HomePage />,
     seo: {
       title: "Free Chrome Extension Scanner — Security, Privacy & Risk Score | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to check permissions, privacy risks, malware signals, and a 0–100 risk score before you install—no signup. Open-source security & governance.",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
       canonical: "/"
     },
     priority: 1.0,
@@ -190,7 +190,7 @@ export const routes = [
     element: <MethodologyPage />,
     seo: {
       title: "Chrome Extension Risk Score & Security Analysis Methodology | ExtensionShield",
-      description: "How we calculate chrome extension risk score: static analysis, threat intelligence, and extension security analysis. Transparent methodology for auditing chrome extension security.",
+      description: "How ExtensionShield scores Chrome extensions using static analysis, permissions, store listing signals, and governance evidence.",
       canonical: "/research/methodology"
     },
     priority: 0.7,
@@ -204,7 +204,7 @@ export const routes = [
     element: <FreeExtensionScannerPage />,
     seo: {
       title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to check permissions, privacy risks, malware signals, and a 0–100 risk score before you install. No signup. Open-source.",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
       canonical: "/free-extension-scanner"
     },
     priority: 0.95,

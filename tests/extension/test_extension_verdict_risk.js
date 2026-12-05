@@ -31,7 +31,7 @@ async function scanInBackground(payload, installedVersion) {
   }, {}, reply));
   return {
     result: JSON.parse(JSON.stringify(result)),
-    cached: JSON.parse(JSON.stringify(cache))['es_scan_' + payload.extension_id],
+    cached: JSON.parse(JSON.stringify(cache))['es_scan_2_' + payload.extension_id],
     versionCaveat: replay?.versionCaveat,
   };
 }

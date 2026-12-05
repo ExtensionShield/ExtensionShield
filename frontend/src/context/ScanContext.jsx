@@ -86,7 +86,7 @@ export const ScanProvider = ({ children }) => {
   }, []);
 
   // Wait for scan completion by polling status. Uses a long timeout so heavy extensions
-  // (VirusTotal, LLM, etc.) can finish; the progress page shows "Scan in progress" meanwhile.
+  // (code analysis, report generation, etc.) can finish; the progress page shows "Scan in progress" meanwhile.
   const waitForScanCompletion = useCallback(async (extensionId) => {
     const POLL_INTERVAL_MS = 2500;
     const MAX_WAIT_MS = 10 * 60 * 1000; // 10 minutes — backend can take several minutes for large extensions
