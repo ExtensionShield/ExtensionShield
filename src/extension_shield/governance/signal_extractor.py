@@ -15,7 +15,6 @@ MVP Signal Types:
 - ENDPOINT_FOUND: External endpoint/URL detected in code
 - DATAFLOW_TRACE: Potential data exfiltration pattern detected
 - OBFUSCATION: Code obfuscation or packing detected
-- VIRUSTOTAL_HIT: VirusTotal malicious/suspicious detection
 - SAST_CRITICAL: Critical SAST findings detected
 
 Output: signals.json
@@ -26,6 +25,7 @@ import re
 from datetime import datetime
 from typing import Dict, Any, List, Optional, TYPE_CHECKING
 from uuid import uuid4
+
 
 from .schemas import Signal, Signals, Facts
 
@@ -49,7 +49,6 @@ class SignalType:
     OBFUSCATION = "OBFUSCATION"
     
     # Layer 0 signal types (from SignalPack)
-    VIRUSTOTAL_HIT = "VIRUSTOTAL_HIT"
     SAST_CRITICAL = "SAST_CRITICAL"
     SAST_HIGH = "SAST_HIGH"
     LOW_WEBSTORE_TRUST = "LOW_WEBSTORE_TRUST"
@@ -411,7 +410,6 @@ class SignalExtractor:
         
         # Extract signals from each tool pack
         signals_list.extend(self._extract_sast_signals(signal_pack))
-        signals_list.extend(self._extract_virustotal_signals(signal_pack))
         signals_list.extend(self._extract_entropy_signals(signal_pack))
         signals_list.extend(self._extract_permissions_signals(signal_pack))
         signals_list.extend(self._extract_webstore_signals(signal_pack))
@@ -546,38 +544,6 @@ class SignalExtractor:
                 evidence_refs=[],
                 description=f"Potential data exfiltration pattern in {len(dataflow_findings)} finding(s)",
                 severity="high",
-            ))
-        
-        return signals
-    
-    def _extract_virustotal_signals(self, signal_pack: "SignalPack") -> List[Signal]:
-        """Extract signals from VirusTotal results in SignalPack."""
-        signals = []
-        vt = signal_pack.virustotal
-        
-        if not vt.enabled:
-            return signals
-        
-        if vt.malicious_count > 0:
-            severity = "critical" if vt.malicious_count >= 3 else "high"
-            families = ", ".join(vt.malware_families[:3]) if vt.malware_families else "Unknown"
-            
-            signals.append(Signal(
-                signal_id=self._next_signal_id(),
-                type=SignalType.VIRUSTOTAL_HIT,
-                confidence=0.95,
-                evidence_refs=[],
-                description=f"VirusTotal: {vt.malicious_count} malicious detection(s). Families: {families}",
-                severity=severity,
-            ))
-        elif vt.suspicious_count > 0:
-            signals.append(Signal(
-                signal_id=self._next_signal_id(),
-                type=SignalType.VIRUSTOTAL_HIT,
-                confidence=0.80,
-                evidence_refs=[],
-                description=f"VirusTotal: {vt.suspicious_count} suspicious detection(s)",
-                severity="medium",
             ))
         
         return signals
@@ -758,7 +724,6 @@ class SignalExtractor:
             SignalType.SAST_HIGH: "sast",
             SignalType.ENDPOINT_FOUND: "sast",
             SignalType.DATAFLOW_TRACE: "sast",
-            SignalType.VIRUSTOTAL_HIT: "virustotal",
             SignalType.OBFUSCATION: "entropy",
             SignalType.HIGH_ENTROPY: "entropy",
             SignalType.HOST_PERMS_BROAD: "permissions",

@@ -3,19 +3,21 @@
 These exercise the wiring that unit tests of the helpers cannot:
   * GET /api/recent must self-heal a stale governance verdict on the emitted row.
   * POST /api/scan/trigger must deep-rescan a cached scan that predates the
-    freshness cutoff (incl. legacy rows with no scoring_version that model_stale
-    misses), and must NOT rescan a post-cutoff row.
-  * A cutoff/model staleness rescan is system-initiated: it must not consume the
+    freshness cutoff, including rows with no scoring version, and must serve
+    a post-cutoff row even when its scoring version is older.
+  * A cutoff staleness rescan is system-initiated: it must not consume the
     user's daily deep-scan credit.
   * A failed rescan must not overwrite a previously-good cached report.
 """
 
 import copy
 import importlib
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
 
 main = importlib.import_module("extension_shield.api.main")
 from extension_shield.scoring.engine import ScoringEngine
@@ -29,7 +31,11 @@ POST_CUTOFF = "2026-07-20T00:00:00+00:00"
 
 @pytest.fixture
 def client():
-    return TestClient(main.app)
+    if main.limiter is not None:
+        main.limiter.reset()
+    yield TestClient(main.app)
+    if main.limiter is not None:
+        main.limiter.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -118,12 +124,9 @@ def _seed_cached(timestamp, scoring_version):
 
 
 def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
-    # Current scoring_version (model_stale=False) + pre-cutoff timestamp: only the
-    # freshness cutoff makes it stale.
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     consume = MagicMock()
     with (
-        patch.object(main, "_fast_live_version_check", return_value=None),
         patch.object(main, "run_analysis_workflow", AsyncMock()),
         patch.object(main, "_consume_deep_scan", consume),
     ):
@@ -138,10 +141,8 @@ def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
 
 
 def test_trigger_rescans_none_version_precutoff_row(client):
-    # scoring_version=None: model_stale can NOT see this row; only cutoff_stale can.
     _seed_cached(PRE_CUTOFF, None)
     with (
-        patch.object(main, "_fast_live_version_check", return_value=None),
         patch.object(main, "run_analysis_workflow", AsyncMock()),
         patch.object(main, "_consume_deep_scan", MagicMock()),
     ):
@@ -155,10 +156,7 @@ def test_failed_refresh_cooldown_suppresses_repeat_rescan(client):
     # again on the next lookup — serve the preserved cached report instead.
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     main._note_failed_refresh(EXT_ID)
-    with (
-        patch.object(main, "_fast_live_version_check", return_value=None),
-        patch.object(main, "run_analysis_workflow", AsyncMock()) as rw,
-    ):
+    with patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     body = r.json()
@@ -178,10 +176,18 @@ def test_persist_scan_failure_records_cooldown_when_preserving():
     assert main._in_failed_refresh_cooldown(EXT_ID) is True
 
 
-def test_trigger_serves_postcutoff_cached_row_instantly(client):
-    _seed_cached(POST_CUTOFF, ScoringEngine.VERSION)
+@pytest.mark.parametrize("version", [ScoringEngine.VERSION, "2.1.3", None])
+@pytest.mark.parametrize("cache", ["memory", "file"])
+def test_trigger_serves_postcutoff_cached_row_instantly(client, version, cache, monkeypatch, tmp_path):
+    _seed_cached(POST_CUTOFF, version)
+    monkeypatch.setenv("CHROMESTATS_API_KEY", "synthetic-offline-key")
+    if cache == "file":
+        payload = main.scan_results.pop(EXT_ID)
+        (tmp_path / f"{EXT_ID}_results.json").write_text(json.dumps(payload))
+        monkeypatch.setattr(main, "RESULTS_DIR", tmp_path)
+        monkeypatch.setattr(main.db, "get_scan_result", lambda _: None)
     with (
-        patch.object(main, "_fast_live_version_check", return_value=None),
+        patch.object(ChromeStatsDownloader, "_get_extension_details", return_value={"version": "2.0.0"}) as live,
         patch.object(main, "run_analysis_workflow", AsyncMock()) as rw,
     ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
@@ -191,6 +197,7 @@ def test_trigger_serves_postcutoff_cached_row_instantly(client):
     assert body["already_scanned"] is True
     assert body["scan_type"] == "lookup"
     rw.assert_not_called()
+    live.assert_not_called()
 
 
 # --------------------------------------------------------------------------- #

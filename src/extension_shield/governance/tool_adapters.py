@@ -6,7 +6,6 @@ Each adapter transforms raw tool output into normalized signals + evidence.
 
 Adapters:
 - SastAdapter: Normalizes SAST/Semgrep findings
-- VirusTotalAdapter: Normalizes VirusTotal scan results
 - EntropyAdapter: Normalizes entropy/obfuscation analysis
 - WebstoreStatsAdapter: Normalizes webstore metadata
 - WebstoreReviewsAdapter: Normalizes webstore review analysis
@@ -24,15 +23,12 @@ import re
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 
-from extension_shield.utils.virustotal_stats import completed_detection_stats
 
 from .signal_pack import (
     SignalPack,
     ToolEvidence,
     SastSignalPack,
     SastFindingNormalized,
-    VirusTotalSignalPack,
-    VendorHit,
     EntropySignalPack,
     WebstoreStatsSignalPack,
     WebstoreReviewsSignalPack,
@@ -214,127 +210,6 @@ class SastAdapter(BaseToolAdapter):
             files_scanned,
             counts_by_severity["CRITICAL"],
             counts_by_severity["ERROR"],
-        )
-
-
-# =============================================================================
-# VIRUSTOTAL ADAPTER
-# =============================================================================
-
-
-class VirusTotalAdapter(BaseToolAdapter):
-    """
-    Adapter for VirusTotal analysis results.
-    
-    Normalizes VT scan results into VirusTotalSignalPack + evidence.
-    """
-    
-    TOOL_NAME = "virustotal"
-    
-    def adapt(
-        self,
-        analysis_results: Dict[str, Any],
-        signal_pack: SignalPack,
-    ) -> None:
-        """
-        Adapt VirusTotal analysis results into signal pack.
-        
-        Args:
-            analysis_results: Full analysis_results dict from workflow
-            signal_pack: SignalPack to populate
-        """
-        vt_analysis = analysis_results.get("virustotal_analysis", {})
-        if not vt_analysis:
-            logger.debug("No VirusTotal analysis results to adapt")
-            return
-        
-        enabled = vt_analysis.get("enabled", False)
-        if not enabled:
-            signal_pack.virustotal = VirusTotalSignalPack(enabled=False)
-            return
-        
-        # Extract summary stats
-        total_malicious = vt_analysis.get("total_malicious", 0)
-        total_suspicious = vt_analysis.get("total_suspicious", 0)
-        files_analyzed = vt_analysis.get("files_analyzed", 0)
-        
-        # Extract summary data
-        summary = vt_analysis.get("summary", {})
-        threat_level = summary.get("threat_level", "clean")
-        detected_families = summary.get("detected_families", [])
-        
-        # Process file results for vendor hits
-        vendor_hits: List[VendorHit] = []
-        file_results = vt_analysis.get("file_results", [])
-        
-        total_engines = 0
-        harmless_count = 0
-        undetected_count = 0
-        
-        for file_result in file_results:
-            vt_data = file_result.get("virustotal", {})
-            if not vt_data or not vt_data.get("found"):
-                continue
-            
-            raw_detection_stats = vt_data.get("detection_stats")
-            detection_stats = completed_detection_stats(raw_detection_stats)
-            total_engines = max(total_engines, detection_stats["total_engines"])
-            harmless_count += detection_stats["harmless"]
-            undetected_count += detection_stats["undetected"]
-            
-            # Extract individual vendor hits (if available from raw data)
-            file_families = vt_data.get("malware_families", [])
-            for family in file_families:
-                vendor_hits.append(VendorHit(
-                    vendor_name="aggregated",
-                    result=family,
-                    category="malicious" if total_malicious > 0 else "suspicious",
-                ))
-            
-            # Create evidence for files with detections
-            if detection_stats["malicious"] or detection_stats["suspicious"]:
-                file_path = file_result.get("file_path", file_result.get("file_name", "unknown"))
-                sha256 = vt_data.get("sha256", "unknown")
-                
-                evidence_content = f"{file_path}:{sha256}:{raw_detection_stats}"
-                evidence = self._create_evidence(
-                    content=evidence_content,
-                    file_path=file_path,
-                    raw_data={
-                        "sha256": sha256,
-                        "malicious": detection_stats["malicious"],
-                        "suspicious": detection_stats["suspicious"],
-                        "families": file_families[:5],
-                    },
-                )
-                signal_pack.add_evidence(evidence)
-        
-        # Calculate ratios
-        ratios = {}
-        if total_engines > 0:
-            ratios["malicious_ratio"] = total_malicious / total_engines
-            ratios["suspicious_ratio"] = total_suspicious / total_engines
-        
-        # Populate signal pack
-        signal_pack.virustotal = VirusTotalSignalPack(
-            malicious_count=total_malicious,
-            suspicious_count=total_suspicious,
-            harmless_count=harmless_count,
-            undetected_count=undetected_count,
-            total_engines=total_engines,
-            vendor_hits=vendor_hits[:20],  # Limit vendor hits
-            malware_families=detected_families[:10],
-            ratios=ratios,
-            files_analyzed=files_analyzed,
-            enabled=True,
-            timestamp=datetime.now(timezone.utc),
-        )
-        
-        logger.info(
-            "VirusTotal adapter: %d malicious, %d suspicious across %d files",
-            total_malicious,
-            total_suspicious,
-            files_analyzed,
         )
 
 
@@ -1093,7 +968,6 @@ class SignalPackBuilder:
     
     def __init__(self):
         self.sast_adapter = SastAdapter()
-        self.virustotal_adapter = VirusTotalAdapter()
         self.entropy_adapter = EntropyAdapter()
         self.webstore_stats_adapter = WebstoreStatsAdapter()
         self.webstore_reviews_adapter = WebstoreReviewsAdapter()
@@ -1137,7 +1011,6 @@ class SignalPackBuilder:
         
         # Run all adapters
         self.sast_adapter.adapt(analysis_results, signal_pack)
-        self.virustotal_adapter.adapt(analysis_results, signal_pack)
         self.entropy_adapter.adapt(analysis_results, signal_pack)
         self.webstore_stats_adapter.adapt(metadata, signal_pack)
         self.webstore_reviews_adapter.adapt(analysis_results, metadata, signal_pack)

@@ -10,6 +10,7 @@ from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 from extension_shield.api.main import app, scan_results, scan_status
+from tests.scoring.utils import add_network_analysis, make_min_signal_pack, make_test_manifest
 
 
 @pytest.fixture
@@ -80,11 +81,21 @@ def sample_governance_bundle():
     }
 
 
+def _with_independent_evidence(bundle, extension_id):
+    pack = make_min_signal_pack(extension_id=extension_id)
+    pack.sast.files_scanned = 5
+    add_network_analysis(pack)
+    bundle["signal_pack"] = pack.model_dump(mode="json")
+
+
 @pytest.fixture
 def sample_scan_result(sample_governance_bundle):
     """Create sample scan result with governance data."""
+    extension_id = "abcdefghijklmnopqrstuvwxyzabcdef"
+    _with_independent_evidence(sample_governance_bundle, extension_id)
     return {
-        "extension_id": "abcdefghijklmnopqrstuvwxyzabcdef",
+        "extension_id": extension_id,
+        "manifest": make_test_manifest(),
         "extension_name": "Test Extension",
         "url": "https://chromewebstore.google.com/detail/test/abcdefghijklmnopqrstuvwxyzabcdef",
         "timestamp": "2026-01-26T10:00:00",
@@ -197,8 +208,8 @@ class TestEnforcementBundleEndpoint:
             assert "signals" in bundle
             assert "store_listing" in bundle
             assert "context" in bundle
-            assert "rule_results" in bundle
-            assert "report" in bundle
+            assert "signal_pack" in bundle
+            assert "scoring_v2" in bundle
             assert "decision" in bundle
         finally:
             scan_results.pop(ext_id, None)
@@ -214,9 +225,9 @@ class TestEnforcementBundleEndpoint:
             assert response.status_code == 200
             decision = response.json()["bundle"]["decision"]
 
-            assert "verdict" in decision
-            assert "rationale" in decision
-            assert "action_required" in decision
+            assert decision["final_verdict"] == "ALLOW"
+            assert decision["final_authority"] == "score_pass"
+            assert isinstance(decision["final_reasons"], list)
         finally:
             scan_results.pop(ext_id, None)
 
@@ -241,8 +252,16 @@ class TestEnforcementBundleVerdicts:
                 "security_score": {"ALLOW": 89, "BLOCK": 20, "NEEDS_REVIEW": 65}[verdict],
             }
 
+            if verdict == "ALLOW":
+                _with_independent_evidence(bundle, ext_id)
+            elif verdict == "BLOCK":
+                bundle["scoring_v2"]["gate_results"] = [{
+                    "gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK",
+                    "confidence": 0.9, "reasons": [rationale],
+                }]
             return {
                 "extension_id": ext_id,
+                "manifest": make_test_manifest(),
                 "extension_name": f"Test Extension ({verdict})",
                 "status": "completed",
                 "governance_verdict": verdict,
@@ -278,7 +297,8 @@ class TestEnforcementBundleVerdicts:
             assert response.status_code == 200
             data = response.json()
             assert data["verdict"] == "BLOCK"
-            assert data["bundle"]["decision"]["action_required"] == "Block installation"
+            assert data["bundle"]["decision"]["final_authority"] == "hard_gate"
+            assert "Extension exhibits malicious behavior" in data["bundle"]["decision"]["final_reasons"]
         finally:
             scan_results.pop(ext_id, None)
 

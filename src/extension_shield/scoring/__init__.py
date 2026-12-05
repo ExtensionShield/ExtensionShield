@@ -12,7 +12,7 @@ Usage:
         FactorScore,
         LayerScore,
         ScoringResult,
-        SECURITY_WEIGHTS_V1,
+        SECURITY_WEIGHTS,
         PRIVACY_WEIGHTS_V1,
         GOVERNANCE_WEIGHTS_V1,
         LAYER_WEIGHTS,
@@ -30,7 +30,7 @@ from extension_shield.scoring.models import (
 )
 
 from extension_shield.scoring.weights import (
-    SECURITY_WEIGHTS_V1,
+    SECURITY_WEIGHTS,
     PRIVACY_WEIGHTS_V1,
     GOVERNANCE_WEIGHTS_V1,
     LAYER_WEIGHTS,
@@ -44,7 +44,6 @@ from extension_shield.scoring.weights import (
 from extension_shield.scoring.normalizers import (
     # Security normalizers
     normalize_sast,
-    normalize_virustotal,
     normalize_entropy,
     normalize_manifest_posture,
     normalize_chromestats,
@@ -91,7 +90,7 @@ __all__ = [
     "RiskLevel",
     "Decision",
     # Weights
-    "SECURITY_WEIGHTS_V1",
+    "SECURITY_WEIGHTS",
     "PRIVACY_WEIGHTS_V1",
     "GOVERNANCE_WEIGHTS_V1",
     "LAYER_WEIGHTS",
@@ -103,7 +102,6 @@ __all__ = [
     "GovernanceFactors",
     # Security normalizers
     "normalize_sast",
-    "normalize_virustotal",
     "normalize_entropy",
     "normalize_manifest_posture",
     "normalize_chromestats",

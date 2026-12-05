@@ -30,7 +30,6 @@ layer_details_generation: |
     | CRITICAL_SAST | "dangerous code patterns" |
     | SENSITIVE_EXFIL | "could send sensitive data externally (capability, not confirmed)" |
     | PURPOSE_MISMATCH | "doesn't match what it claims to do" |
-    | VT_MALWARE | "flagged by antivirus" |
     | TOS_VIOLATION | "breaks store rules" |
     
     WRITING RULES:

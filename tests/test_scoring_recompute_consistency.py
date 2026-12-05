@@ -77,9 +77,9 @@ def test_stale_version_does_not_trigger_degraded_recompute():
     assert sv["overall_score"] == 80
     assert sv["decision"] == "NEEDS_REVIEW"
     assert sv.get("insufficient_data") is not True
-    assert sv["scoring_version"] == ScoringEngine.VERSION
-    # Layer detail is preserved (came from the governance-bundle copy).
-    assert "security_layer" in sv
+    assert "scoring_version" not in sv
+    assert up["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert "security_layer" not in sv
     # Top-level-only fields are carried over.
     assert sv.get("decision_authority") == "score_threshold"
 
@@ -93,18 +93,18 @@ def test_recent_and_detail_agree_after_adoption():
     sv = up["scoring_v2"]
     assert sv["overall_score"] == gb["overall_score"]
     assert sv["decision"] == gb["decision"]
-    assert sv.get("coverage_cap_applied") == gb.get("coverage_cap_applied")
+    assert gb["coverage_cap_reason"] in sv["coverage_review_reasons"]
 
 
 def test_missing_sast_never_reads_as_clean_after_recompute():
-    """A row with NO governance_bundle scoring but VT under summary must recompute
-    without losing VT, and must not claim insufficient_data when VT ran."""
+    """The saved overall score is retained when no independent inputs survive."""
     row = _row_with_stale_top_and_good_gb()
     row.pop("governance_bundle")           # force a genuine recompute path
     row["scoring_v2"] = {"scoring_version": "v2", "overall_score": 80}
     up = upgrade_legacy_payload(copy.deepcopy(row), "x")
     sv = up["scoring_v2"]
-    # VT was present under summary -> recompute must see it (not "insufficient data").
+    assert "virustotal_analysis" not in up["summary"]
+    assert up["governance_bundle"]["decision"]["replay_status"] == "incomplete"
     assert sv.get("insufficient_data") is not True
     # SAST genuinely did not run -> coverage cap / review, never a clean high ALLOW.
     assert sv["decision"] != "ALLOW"

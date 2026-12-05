@@ -9,21 +9,20 @@ import math
 import re
 from typing import Any, Dict, Optional
 
-from extension_shield.api.provider_replay import (
-    PROVIDER_REVIEW_REASON,
-    ProviderReplay,
-    project_virustotal_analysis,
-    verify_provider_replay,
+from extension_shield.api.commercial_replay import (
+    HISTORICAL_BLOCK_REVIEW,
+    INDEPENDENT_REVIEW,
+    replay_independent_scan,
+    strip_retired_provider,
 )
 from extension_shield.core.report_view_model import (
     build_consumer_insights,
     build_report_view_model,
     reconcile_cached_report_decision,
 )
-from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.weights import DEFAULT_PRESET
 from extension_shield.governance.decision_refresh import (
-    replay_final_decision,
     valid_confidence,
     valid_score,
 )
@@ -193,10 +192,9 @@ def replay_scan_decision(
     payload: dict,
     *,
     scoped: bool = False,
-    preserve_incomplete: bool = False,
-    rebuild_provider: bool = True,
+    rebuild: bool = True,
     scan_id: str = "recompute",
-) -> tuple[dict, dict, ProviderReplay]:
+) -> tuple[dict, dict]:
     """Read persisted copies once for both ordinary and scope-redacted views."""
     summary = _summary_dict(payload)
     sources = (payload, summary)
@@ -222,64 +220,32 @@ def replay_scan_decision(
             if contains_scoped_decision({field: safe.get(field)}):
                 removed = safe.pop(field)
                 if field == "scoring_v2" and isinstance(removed, dict):
-                    flat.append(removed)
+                    # Scope affects the verdict and prose, not the identity of a gate.
+                    # The scope-redacted response renders a generic reason.
+                    gates = removed.get("gate_results")
+                    if isinstance(gates, list):
+                        safe["scoring_v2"] = {"gate_results": gates}
         evidence.append(safe)
 
     malformed_copy = any(copy is not None and not isinstance(copy, dict) for copy in copies)
-    qualified = malformed_copy or (
-        preserve_incomplete and any(has_incomplete_decision_replay(source) for source in sources)
-    )
-    provider = verify_provider_replay(
-        sources, evidence, coverage_fallbacks, rebuild=rebuild_provider and not (scoped or qualified)
-    )
-    provider_reason = provider.reason
-    if preserve_incomplete and any(
-        isinstance(bundle.get("decision"), dict)
-        and bundle["decision"].get("replay_status") == "incomplete"
-        and isinstance(bundle["decision"].get("final_reasons"), list)
-        and PROVIDER_REVIEW_REASON in bundle["decision"]["final_reasons"]
-        for bundle in bundles
-    ):
-        provider_reason = PROVIDER_REVIEW_REASON
-    if provider.rebuilt_bundle is not None:
-        evidence = [provider.rebuilt_bundle]
-        coverage_fallbacks = (provider.rebuilt_bundle["scoring_v2"],)
-        flat = list(coverage_fallbacks)
-    legacy_block_authorities = frozenset(
-        legacy.authority
-        for source in sources
-        if (
-            legacy := resolve_authoritative_decision(
-                {**source, "summary": None}, include_scoring=not scoped
-            )
-        )
-        and legacy.verdict == "BLOCK"
-        and (
-            not scoped
-            or legacy.authority in ("baseline_governance", "hard_gate", "score_threshold")
-        )
-    )
-    decision = replay_final_decision(
-        tuple(evidence),
-        legacy_scoring=tuple(flat),
-        coverage_fallbacks=coverage_fallbacks,
-        qualified=qualified,
-        provider_review_reason=provider_reason,
-        legacy_block_authorities=legacy_block_authorities,
+    return replay_independent_scan(
+        sources,
+        evidence,
+        coverage_fallbacks,
+        rebuild=rebuild and not (scoped or malformed_copy),
         scan_id=scan_id,
     )
-    bundle = provider.rebuilt_bundle or (dict(bundles[0]) if bundles else {})
-    if scoped and not isinstance(bundle.get("scoring_v2"), dict) and flat:
-        bundle["scoring_v2"] = flat[0]
-    return decision, bundle, provider
 
 
 def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Build a public baseline view without copying policy prose."""
     if not contains_scoped_decision(payload):
         return None
-    decision, bundle, _ = replay_scan_decision(payload, scoped=True, preserve_incomplete=True)
-    provider_qualified = PROVIDER_REVIEW_REASON in decision["final_reasons"]
+    decision, bundle = replay_scan_decision(payload, scoped=True)
+    review_reasons = [
+        reason for reason in (INDEPENDENT_REVIEW, HISTORICAL_BLOCK_REVIEW)
+        if reason in decision["final_reasons"]
+    ]
     message = {
         "BLOCK": "The baseline security decision blocks this extension.",
         "NEEDS_REVIEW": "The baseline security decision requires manual review.",
@@ -288,8 +254,7 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     decision["final_reasons"] = [message]
     if "replay_status" in decision:
         decision["final_reasons"].append("Stored baseline evidence was incomplete or inconsistent.")
-    if provider_qualified:
-        decision["final_reasons"].append(PROVIDER_REVIEW_REASON)
+    decision["final_reasons"].extend(review_reasons)
 
     raw_scoring = bundle.get("scoring_v2")
     if not isinstance(raw_scoring, dict):
@@ -354,6 +319,68 @@ def finite_json_numbers(value: Any) -> Any:
     return value
 
 
+def _project_independent_replay(payload: dict) -> bool:
+    previous = resolve_authoritative_decision(payload, include_scoring=False)
+    decision, bundle = replay_scan_decision(payload)
+    scoring = bundle["scoring_v2"]
+    bundle["decision"] = decision
+    risk = coherent_risk_level(decision["final_verdict"], scoring.get("risk_level", "unknown"))
+    stored_scoring = payload.get("scoring_v2")
+    current = (
+        isinstance(stored_scoring, dict)
+        and stored_scoring.get("scoring_version") == ScoringEngine.VERSION
+        and stored_scoring.get("weights_version") == DEFAULT_PRESET
+        and "replay_status" not in decision
+    )
+    # Legacy prose and layer commentary may still assert a VirusTotal finding.
+    report = payload.get("report_view_model")
+    report = report if isinstance(report, dict) else {}
+    report = dict(report) if current else {
+        key: report[key] for key in ("meta", "evidence", "privacy_snapshot") if key in report
+    }
+    scorecard = report.get("scorecard")
+    highlights = report.get("highlights")
+    report["scorecard"] = dict(scorecard) if isinstance(scorecard, dict) else {}
+    report["scorecard"]["score"] = scoring["overall_score"]
+    report["highlights"] = dict(highlights) if isinstance(highlights, dict) else {}
+    report["highlights"]["why_this_score"] = decision["final_reasons"]
+    reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
+    for field in (
+        "risk_and_signals", "gate_results",
+        "hard_gates_triggered", "gate_reasons", "gate_penalty",
+    ):
+        payload.pop(field, None)
+    if not current:
+        for field in (
+            "governance_report", "executive_summary", "consumer_insights", "consumerInsights",
+            "consumer_summary", "unified_summary", "layer_details", "layerDetails",
+        ):
+            payload.pop(field, None)
+    payload.update(
+        governance_bundle=bundle, scoring_v2=scoring, report_view_model=report,
+        overall_security_score=scoring["overall_score"], overall_risk=risk, risk_level=risk,
+        decision_v2=decision["final_verdict"], decision_reasons_v2=decision["final_reasons"],
+        overall_confidence=scoring.get("overall_confidence"),
+        insufficient_data=scoring.get("insufficient_data", False),
+        summary={
+            "governance_bundle": bundle,
+            "scoring_v2": scoring,
+            "final_verdict": decision["final_verdict"],
+            "governance_verdict": decision["final_verdict"],
+            "final_authority": decision["final_authority"],
+            "final_reasons": decision["final_reasons"],
+            "summary": " ".join(decision["final_reasons"]),
+        },
+    )
+    for key in ("security_score", "privacy_score", "governance_score"):
+        payload[key] = scoring.get(key)
+    clean = finite_json_numbers(strip_retired_provider(payload))
+    payload.clear()
+    payload.update(clean)
+    sync_governance_decision_fields(payload)
+    return previous is None or previous.verdict != decision["final_verdict"]
+
+
 def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
     """Validate and project a baseline verdict on a response payload.
 
@@ -368,137 +395,21 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
         payload.clear()
         payload.update(scoped_view)
         return changed
-
-    summary = _summary_dict(payload)
-    previous = resolve_authoritative_decision(
-        {**payload, "summary": summary}, include_scoring=False
-    )
-    has_evidence = any(
-        source.get("governance_bundle") is not None or isinstance(source.get("scoring_v2"), dict)
-        for source in (payload, summary)
-    )
-    changed = authority_changed = incomplete = rebuilt = False
-    if has_evidence or resolve_authoritative_decision({**payload, "summary": summary}):
-        final, bundle, provider = replay_scan_decision(payload, preserve_incomplete=True)
-        rebuilt = provider.rebuilt_bundle is not None
-        if provider.completed_files is not None:
-            top_analysis = payload.get("virustotal_analysis")
-            summary_analysis = summary.get("virustotal_analysis")
-            payload["virustotal_analysis"] = project_virustotal_analysis(
-                top_analysis or summary_analysis, provider.completed_files
-            )
-            if summary_analysis:
-                summary = {
-                    **summary,
-                    "virustotal_analysis": project_virustotal_analysis(
-                        summary_analysis, provider.completed_files
-                    ),
-                }
-        stored = bundle.get("decision")
-        decision = dict(stored) if isinstance(stored, dict) else {}
-        decision.pop("decision_version", None)
-        decision.pop("replay_status", None)
-        decision.update(final)
-        if rebuilt:
-            scoring = bundle["scoring_v2"]
-            decision.update(
-                v2_decision=scoring["decision"],
-                v2_overall_score=scoring["overall_score"],
-                v2_hard_gates=scoring["hard_gates_triggered"],
-            )
-            _project_rebuilt_scoring(payload, scoring)
-            if summary:
-                summary = dict(summary)
-                _project_rebuilt_scoring(summary, scoring)
-        elif PROVIDER_REVIEW_REASON in final["final_reasons"] and isinstance(
-            bundle.get("scoring_v2"), dict
-        ):
-            saved_scoring = payload.get("scoring_v2")
-            fallback = {
-                key: saved_scoring[key]
-                for key in ("decision_authority", "insufficient_data", "insufficient_data_reason")
-                if isinstance(saved_scoring, dict) and key in saved_scoring
-            }
-            payload["scoring_v2"] = {**fallback, **bundle["scoring_v2"]}
-        bundle["decision"] = decision
-        payload["governance_bundle"] = bundle
-        if summary or rebuilt:
-            # Keep each record's evidence for subsequent replays while exposing
-            # the same authoritative verdict in both public views.
-            summary_bundle = summary.get("governance_bundle")
-            summary_bundle = (
-                {**summary_bundle, "decision": decision}
-                if isinstance(summary_bundle, dict) and not rebuilt
-                else bundle
-            )
-            payload["summary"] = {**summary, "governance_bundle": summary_bundle}
-        changed = previous is None or previous.verdict != final["final_verdict"]
-        authority_changed = previous is None or previous.authority != final["final_authority"]
-        incomplete = "replay_status" in final
-    clean = finite_json_numbers(payload)
-    payload.clear()
-    payload.update(clean)
-    final = resolve_authoritative_decision(payload, include_scoring=False)
-    report = payload.get("report_view_model")
-    provider_qualified = final is not None and PROVIDER_REVIEW_REASON in final.reasons
-    stale_copy = final is not None and (
-        changed
-        or authority_changed
-        or incomplete
-        or rebuilt
-        or any(
-            isinstance(payload.get(key), str) and payload[key].strip().upper() != final.verdict
-            for key in ("final_verdict", "governance_verdict")
-        )
-        or (final.authority and payload.get("decision_authority") not in (None, final.authority))
-    )
-    if (provider_qualified or rebuilt) and not isinstance(report, dict):
-        scoring = payload.get("scoring_v2") or payload["governance_bundle"].get("scoring_v2")
-        score = scoring.get("overall_score") if isinstance(scoring, dict) else None
-        report = payload["report_view_model"] = {"scorecard": {"score": score}}
-    if stale_copy and isinstance(report, dict):
-        if rebuilt or provider_qualified:
-            report["highlights"] = {"why_this_score": list(final.reasons)}
-            scorecard = report.get("scorecard")
-            if not isinstance(scorecard, dict):
-                scorecard = report["scorecard"] = {}
-            scorecard.pop("confidence", None)
-            scoring = payload.get("scoring_v2")
-            if isinstance(scoring, dict) and valid_score(scoring.get("overall_score")):
-                scorecard["score"] = scoring["overall_score"]
-        report.pop("consumer_insights", None)
-        report.pop("consumerInsights", None)
-        raw = report.get("raw")
-        if isinstance(raw, dict):
-            raw.pop("executive_summary", None)
-        try:
-            reconcile_cached_report_decision(report, final.verdict, final.authority)
-        except (AttributeError, TypeError, ValueError):
-            payload.pop("report_view_model", None)
-            logger.warning(
-                "[UPGRADE] could not reconcile legacy report copy with the governance decision"
-            )
-    if stale_copy:
-        safe_summary = dict(_summary_dict(payload))
-        for key in (
-            "one_liner",
-            "recommendations",
-            "report_view_model",
-            "consumer_insights",
-            "consumer_summary",
-            "unified_summary",
-            "consumerInsights",
-        ):
-            safe_summary.pop(key, None)
-        safe_summary["summary"] = {
-            "ALLOW": "Persisted baseline security checks passed.",
-            "BLOCK": "The baseline security decision blocks this extension.",
-            "NEEDS_REVIEW": "The baseline security decision requires manual review.",
-        }[final.verdict]
-        payload["summary"] = safe_summary
-
-    sync_governance_decision_fields(payload)
-    return changed
+    if not any(
+        source.get("governance_bundle") is not None
+        or isinstance(source.get("scoring_v2"), dict)
+        or valid_score(source.get("overall_security_score"))
+        or valid_score(source.get("security_score"))
+        or resolve_authoritative_decision({**source, "summary": None})
+        for source in (payload, _summary_dict(payload))
+    ):
+        if isinstance(payload.get("summary"), str) and (summary := _summary_dict(payload)):
+            payload["summary"] = summary
+        clean = strip_retired_provider(payload)
+        payload.clear()
+        payload.update(clean)
+        return False
+    return _project_independent_replay(payload)
 
 
 def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
@@ -507,314 +418,16 @@ def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
     return isinstance(decision, dict) and decision.get("replay_status") == "incomplete"
 
 
-def can_persist_legacy_upgrade(stored: dict, served: dict) -> bool:
-    """Keep a rebuilt score and its replay inputs together on cached reads."""
-    if has_incomplete_decision_replay(served):
-        return False
-    stored_bundle = stored.get("governance_bundle") or _summary_dict(stored).get("governance_bundle")
-    if not isinstance(stored_bundle, dict):
-        return True
-    served_bundle = served.get("governance_bundle")
-    return isinstance(served_bundle, dict) and (
-        served_bundle.get("scoring_v2") == stored_bundle.get("scoring_v2")
-    )
-
-
-def _project_rebuilt_scoring(payload: dict, scoring: dict) -> None:
-    payload.update(
-        scoring_v2=scoring,
-        overall_security_score=scoring["overall_score"],
-        overall_risk=scoring["risk_level"],
-        decision_v2=scoring["decision"],
-        decision_reasons_v2=scoring["reasons"],
-        overall_confidence=scoring["overall_confidence"],
-        insufficient_data=scoring["insufficient_data"],
-    )
-    for field in ("security_score", "privacy_score", "governance_score", "risk_level"):
-        if field in payload:
-            payload[field] = scoring[field]
-
-
 def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str) -> Dict[str, Any]:
-    """Upgrade legacy payloads to include scoring_v2 and report_view_model."""
+    """Project a saved report without writing a migrated score back to storage."""
     if payload is None:
-        logger.warning(
-            "[UPGRADE] upgrade_legacy_payload called with None payload for extension_id=%s",
-            extension_id,
-        )
+        logger.warning("No saved report for extension_id=%s", extension_id)
         return {}
-
-    # Self-heal a stale governance final_verdict before any scoring fast-path
-    # returns, so the authoritative verdict reflects current decision logic even
-    # when scoring_v2 is already current (the two are versioned independently).
-    had_governance_decision = governance_verdict_from_payload(payload) is not None
     refresh_governance_decision(payload)
-    has_scoring_v2_before = bool(
-        payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
+    payload["publisher_disclosures"] = build_publisher_disclosures(
+        payload.get("metadata"), payload.get("governance_bundle")
     )
-    has_report_view_model_before = bool(payload.get("report_view_model"))
-    report_view_model_before = payload.get("report_view_model")
-    has_consumer_insights_before = bool(
-        isinstance(report_view_model_before, dict)
-        and report_view_model_before.get("consumer_insights")
-    )
-    upgraded = False
-
-    # ------------------------------------------------------------------
-    # Single authoritative source. The governance node computes the canonical
-    # scoring_v2 from the full signal pack (VirusTotal / SAST coverage included)
-    # and stores it under governance_bundle.scoring_v2 (the "single source of
-    # truth"). A GET-time recompute rebuilds from the top-level analysis fields,
-    # which are frequently empty on hydrated rows (the real analyzer output lives
-    # under summary/governance_bundle) — silently degrading a good 80 into a
-    # false "insufficient data / 65" and making /api/recent and
-    # /api/scan/results disagree. If a current-version governance-bundle scoring
-    # exists but the top-level copy is stale/degraded, adopt the governance copy
-    # as the top-level scoring_v2 and skip the recompute.
-    gb_scoring = (payload.get("governance_bundle") or {}).get("scoring_v2") or {}
-    top_scoring = payload.get("scoring_v2") or {}
-    gb_is_current = (
-        isinstance(gb_scoring, dict)
-        and gb_scoring.get("overall_score") is not None
-        and bool(gb_scoring.get("decision"))
-        and gb_scoring.get("scoring_version") == ScoringEngine.VERSION
-    )
-    top_is_current = (
-        isinstance(top_scoring, dict)
-        and top_scoring.get("scoring_version") == ScoringEngine.VERSION
-    )
-    if gb_is_current and not top_is_current:
-        adopted = dict(gb_scoring)
-        # The governance-bundle copy omits a few top-level-only fields; carry
-        # them over so the UI keeps decision-authority / insufficient-data.
-        for _k in ("decision_authority", "insufficient_data", "insufficient_data_reason"):
-            if adopted.get(_k) is None and top_scoring.get(_k) is not None:
-                adopted[_k] = top_scoring.get(_k)
-        payload["scoring_v2"] = adopted
-        has_scoring_v2_before = True
-        logger.info(
-            "[UPGRADE] extension_id=%s adopted governance_bundle.scoring_v2 as authoritative (overall=%s, no degrading recompute)",
-            extension_id,
-            adopted.get("overall_score"),
-        )
-
-    if PROVIDER_REVIEW_REASON in payload.get("final_reasons", ()) and (
-        had_governance_decision or any(
-            isinstance(scoring, dict) and scoring.get("decision") in ("ALLOW", "NEEDS_REVIEW", "BLOCK")
-            for scoring in (gb_scoring, top_scoring)
-        )
-    ):
-        # Keep the historical score after qualifying an already-scored report.
-        payload["publisher_disclosures"] = build_publisher_disclosures(
-            payload.get("metadata"), payload.get("governance_bundle")
-        )
-        return payload
-
-    force_recompute = False
-    try:
-        existing_scoring = (
-            payload.get("scoring_v2")
-            or (payload.get("governance_bundle") or {}).get("scoring_v2")
-            or {}
-        )
-        existing_version = (existing_scoring or {}).get("scoring_version")
-        if (
-            isinstance(existing_version, str)
-            and existing_version
-            and existing_version != ScoringEngine.VERSION
-        ):
-            force_recompute = True
-    except Exception:
-        force_recompute = False
-
-    # Fast path: skip expensive recompute (SignalPack + ScoringEngine) when we already
-    # have scoring_v2 and report_view_model. consumer_insights can be added by
-    # ensure_consumer_insights() which is lightweight. Requiring consumer_insights here
-    # caused 10-20s delays for scans that had scoring_v2/report_view_model but lacked it.
-    if has_scoring_v2_before and has_report_view_model_before and not force_recompute:
-        payload["publisher_disclosures"] = build_publisher_disclosures(
-            payload.get("metadata"), payload.get("governance_bundle")
-        )
-        logger.info(
-            "[UPGRADE] extension_id=%s, results_payload_upgraded=false (fast path), has_scoring_v2=%s, has_report_view_model=%s",
-            extension_id,
-            has_scoring_v2_before,
-            has_report_view_model_before,
-        )
-        return payload
-
-    import time as _time
-
-    _upgrade_start = _time.monotonic()
-    _UPGRADE_BUDGET_SECONDS = 5  # max wall-clock time for on-the-fly upgrade
-
-    logger.info(
-        "[UPGRADE] Upgrading legacy payload for extension_id=%s (has_scoring_v2=%s, has_report_view_model=%s)",
-        extension_id,
-        has_scoring_v2_before,
-        has_report_view_model_before,
-    )
-
-    try:
-        manifest = payload.get("manifest") or {}
-        metadata = payload.get("metadata") or {}
-        _summary = payload.get("summary") or {}
-
-        # Source analyzer output with a summary fallback: on hydrated rows the
-        # top-level virustotal_analysis / sast_results are frequently empty while
-        # the real output is nested under summary. Reading only the top level made
-        # the recompute lose VirusTotal coverage and report false "insufficient
-        # data". Never drop present analyzer coverage during recompute.
-        def _analyzer(field: str) -> Dict[str, Any]:
-            top = payload.get(field)
-            if top:
-                return top
-            nested = _summary.get(field) if isinstance(_summary, dict) else None
-            return nested or {}
-
-        analysis_results = {
-            "permissions_analysis": _analyzer("permissions_analysis"),
-            "javascript_analysis": _analyzer("sast_results"),
-            "webstore_analysis": _analyzer("webstore_analysis"),
-            "virustotal_analysis": _analyzer("virustotal_analysis"),
-            "entropy_analysis": _analyzer("entropy_analysis"),
-            "impact_analysis": _analyzer("impact_analysis"),
-            "privacy_compliance": _analyzer("privacy_compliance"),
-            "executive_summary": _summary,
-        }
-
-        signal_pack_builder = SignalPackBuilder()
-        signal_pack = signal_pack_builder.build(
-            scan_id=extension_id,
-            analysis_results=analysis_results,
-            metadata=metadata,
-            manifest=manifest,
-            extension_id=extension_id,
-        )
-
-        if (not has_scoring_v2_before) or force_recompute:
-            user_count = (
-                metadata.get("user_count")
-                or metadata.get("users")
-                or signal_pack.webstore_stats.installs
-            )
-            scoring_engine = ScoringEngine(weights_version="v1")
-            scoring_result = scoring_engine.calculate_scores(
-                signal_pack=signal_pack,
-                manifest=manifest,
-                user_count=user_count if isinstance(user_count, int) else None,
-                permissions_analysis=analysis_results.get("permissions_analysis"),
-            )
-
-            scoring_v2_payload = scoring_result.model_dump_for_api()
-            scoring_v2_payload["weights_version"] = "v1"
-            gate_results = scoring_engine.get_gate_results() or []
-            scoring_v2_payload["gate_results"] = [
-                {
-                    "gate_id": g.gate_id,
-                    "decision": g.decision,
-                    "triggered": g.triggered,
-                    "confidence": g.confidence,
-                    "reasons": g.reasons,
-                }
-                for g in gate_results
-            ]
-
-            payload["scoring_v2"] = scoring_v2_payload
-            logger.info(
-                "[UPGRADE] Built scoring_v2 for extension_id=%s (force=%s)",
-                extension_id,
-                force_recompute,
-            )
-            upgraded = True
-
-        if (not has_report_view_model_before) or force_recompute:
-            _elapsed = _time.monotonic() - _upgrade_start
-            if _elapsed > _UPGRADE_BUDGET_SECONDS:
-                logger.warning(
-                    "[UPGRADE] Skipping report_view_model build — budget exhausted (%.1fs > %ds) for extension_id=%s",
-                    _elapsed,
-                    _UPGRADE_BUDGET_SECONDS,
-                    extension_id,
-                )
-            else:
-                report_view_model = build_report_view_model_safe(
-                    manifest=manifest,
-                    analysis_results=analysis_results,
-                    metadata=metadata,
-                    extension_id=extension_id,
-                    scan_id=extension_id,
-                    skip_llm=True,
-                    decision_payload=payload,
-                )
-                if report_view_model:
-                    payload["report_view_model"] = report_view_model
-                    logger.info(
-                        "[UPGRADE] Built report_view_model for extension_id=%s (force=%s, skip_llm=True, %.1fs)",
-                        extension_id,
-                        force_recompute,
-                        _time.monotonic() - _upgrade_start,
-                    )
-                    upgraded = True
-
-        ensure_consumer_insights(payload)
-
-        final_has_scoring_v2 = bool(payload.get("scoring_v2"))
-        final_has_report_view_model = bool(payload.get("report_view_model"))
-        final_report_view_model = payload.get("report_view_model")
-        final_has_consumer_insights = bool(
-            isinstance(final_report_view_model, dict)
-            and final_report_view_model.get("consumer_insights")
-        )
-        payload["publisher_disclosures"] = build_publisher_disclosures(
-            payload.get("metadata"), payload.get("governance_bundle")
-        )
-        logger.info(
-            "[UPGRADE] extension_id=%s, results_payload_upgraded=%s, has_scoring_v2=%s→%s, has_report_view_model=%s→%s, has_consumer_insights=%s→%s",
-            extension_id,
-            upgraded,
-            has_scoring_v2_before,
-            final_has_scoring_v2,
-            has_report_view_model_before,
-            final_has_report_view_model,
-            has_consumer_insights_before,
-            final_has_consumer_insights,
-        )
-        return payload
-
-    except Exception as exc:
-        logger.error(
-            "[UPGRADE] Failed to upgrade legacy payload for extension_id=%s: %s",
-            extension_id,
-            exc,
-        )
-        try:
-            ensure_consumer_insights(payload)
-        except Exception:
-            pass
-        payload["publisher_disclosures"] = build_publisher_disclosures(
-            payload.get("metadata"), payload.get("governance_bundle")
-        )
-        final_has_scoring_v2 = bool(
-            payload.get("scoring_v2") or (payload.get("governance_bundle") or {}).get("scoring_v2")
-        )
-        final_has_report_view_model = bool(payload.get("report_view_model"))
-        final_report_view_model = payload.get("report_view_model")
-        final_has_consumer_insights = bool(
-            isinstance(final_report_view_model, dict)
-            and final_report_view_model.get("consumer_insights")
-        )
-        logger.info(
-            "[UPGRADE] extension_id=%s, results_payload_upgraded=false (error), has_scoring_v2=%s→%s, has_report_view_model=%s→%s, has_consumer_insights=%s→%s",
-            extension_id,
-            has_scoring_v2_before,
-            final_has_scoring_v2,
-            has_report_view_model_before,
-            final_has_report_view_model,
-            has_consumer_insights_before,
-            final_has_consumer_insights,
-        )
-        return payload
+    return payload
 
 
 def ensure_consumer_insights(payload: Dict[str, Any]) -> Dict[str, Any]:

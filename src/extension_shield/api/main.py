@@ -23,6 +23,7 @@ import html as html_module
 import json
 import logging
 from typing import Optional, Dict, Any, List
+from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 
 from fastapi import (
@@ -50,7 +51,6 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from extension_shield.core.report_generator import ReportGenerator
 from extension_shield.core.extension_metadata import ExtensionMetadata
-from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
 from extension_shield.core import store_liveness
 
 from extension_shield.workflow.graph import build_graph
@@ -67,10 +67,11 @@ from extension_shield.utils.mode import (
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+from extension_shield.api.commercial_replay import mentions_retired_provider, strip_retired_provider
 from extension_shield.api.payload_helpers import (
+    _summary_dict,
     build_publisher_disclosures,
     build_report_view_model_safe,
-    can_persist_legacy_upgrade,
     governance_verdict_from_payload,
     has_incomplete_decision_replay,
     ensure_consumer_insights,
@@ -114,6 +115,8 @@ def _sanitize_error_for_client(text: str) -> str:
     """Strip competitor/service names from error messages shown to the client."""
     if not text or not isinstance(text, str):
         return text or ""
+    if mentions_retired_provider(text):
+        return SERVICE_UNAVAILABLE_MESSAGE
     for phrase in ("Google CRX", "ChromeStats", "chrome-stats", "chromestats"):
         if phrase in text:
             text = text.replace(phrase, "download source")
@@ -309,11 +312,10 @@ async def global_exception_handler(request: Request, exc: Exception):
             content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
         )
 
-    # Check for external service errors (VirusTotal, ChromeStats, etc.)
+    # Check for external service errors
     if any(
         keyword in error_str
         for keyword in [
-            "virustotal",
             "chromestats",
             "chrome-stats",
             "rate limit",
@@ -694,51 +696,6 @@ def _build_public_store_url(extension_id: str) -> str:
     return f"https://chromewebstore.google.com/detail/_/{extension_id}"
 
 
-def _get_payload_version(payload: Dict[str, Any]) -> Optional[str]:
-    """Best-effort current version extraction from a scan payload."""
-    metadata = payload.get("metadata") or {}
-    manifest = payload.get("manifest") or {}
-    chrome_stats = metadata.get("chrome_stats") if isinstance(metadata, dict) else {}
-    candidates = [
-        manifest.get("version") if isinstance(manifest, dict) else None,
-        metadata.get("version") if isinstance(metadata, dict) else None,
-        chrome_stats.get("version") if isinstance(chrome_stats, dict) else None,
-    ]
-    for candidate in candidates:
-        if isinstance(candidate, str) and candidate.strip():
-            return candidate.strip()
-    return None
-
-
-def _fast_live_version_check(extension_id: str, timeout_seconds: float = 2.0) -> Optional[str]:
-    """
-    Quick version check for cached-path: fetch live version from ChromeStats only
-    with a short timeout so we don't block the 'already scanned' response.
-    Returns live version string or None on timeout/error (caller treats None as unchanged).
-    """
-    try:
-        downloader = ChromeStatsDownloader()
-        if not downloader.enabled:
-            return None
-        # Use a short timeout so cached lookups return quickly
-        import concurrent.futures
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(downloader._get_extension_details, extension_id)
-            try:
-                details = fut.result(timeout=timeout_seconds)
-            except concurrent.futures.TimeoutError:
-                logger.debug("[CACHED_PATH] Fast version check timed out for %s", extension_id)
-                return None
-        if isinstance(details, dict):
-            ver = details.get("version")
-            if isinstance(ver, str) and ver.strip():
-                return ver.strip()
-    except Exception as exc:
-        logger.debug("[CACHED_PATH] Fast version check failed for %s: %s", extension_id, exc)
-    return None
-
-
 def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize a datetime to an aware UTC value (assume UTC when naive)."""
     if dt is None:
@@ -883,7 +840,6 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         "permissions_analysis": results.get("permissions_analysis", {}),
         "sast_results": results.get("sast_results", {}),
         "webstore_analysis": results.get("webstore_analysis", {}),
-        "virustotal_analysis": results.get("virustotal_analysis", {}),
         "summary": results.get("summary", {}),
         "impact_analysis": results.get("impact_analysis", {}),
         "privacy_compliance": results.get("privacy_compliance", {}),
@@ -892,7 +848,7 @@ def _hydrate_db_scan_result(results: Dict[str, Any], identifier: str) -> Dict[st
         "icon_base64": results.get("icon_base64"),
         "icon_media_type": results.get("icon_media_type"),
         "extracted_files": results.get("extracted_files", []),
-        "overall_security_score": results.get("security_score", 0),
+        "overall_security_score": results.get("security_score"),
         "total_findings": results.get("total_findings", 0),
         "risk_distribution": {
             "high": results.get("high_risk_count", 0),
@@ -933,179 +889,6 @@ def _apply_coherent_overall_risk(payload: Dict[str, Any]) -> None:
             payload,
             existing_risk,
         )
-
-
-def _refresh_scan_payload_with_store_metadata(
-    payload: Dict[str, Any],
-    extension_id: str,
-    *,
-    force: bool = False,
-) -> Dict[str, Any]:
-    """
-    Refresh lightweight Chrome Web Store metadata for a cached public scan.
-
-    Returns a dict with:
-      - payload: updated or original payload
-      - refreshed: whether metadata was updated and persisted
-      - version_changed: whether live store version differs from cached payload
-      - cached_version / live_version: version strings when available
-    """
-    result = {
-        "payload": payload,
-        "refreshed": False,
-        "version_changed": False,
-        "cached_version": _get_payload_version(payload),
-        "live_version": None,
-    }
-
-    if not isinstance(payload, dict):
-        return result
-    if payload.get("visibility") == "private" or payload.get("source") == "upload":
-        return result
-
-    metadata = payload.get("metadata") or {}
-    metadata = metadata if isinstance(metadata, dict) else {}
-    refreshed_at = _parse_iso_datetime(metadata.get("webstore_refreshed_at"))
-    if not force and refreshed_at:
-        age_seconds = (
-            datetime.now(timezone.utc) - refreshed_at.astimezone(timezone.utc)
-        ).total_seconds()
-        if age_seconds < 12 * 60 * 60:
-            return result
-
-    extension_url = payload.get("url") if isinstance(payload.get("url"), str) else None
-    if not extension_url:
-        extension_url = _build_public_store_url(extension_id)
-
-    live_metadata: Dict[str, Any] = {}
-    try:
-        extracted_metadata = ExtensionMetadata(extension_url=extension_url).fetch_metadata() or {}
-        if isinstance(extracted_metadata, dict):
-            live_metadata.update(extracted_metadata)
-    except Exception as exc:
-        logger.warning(
-            "[STORE_REFRESH] Failed to fetch live metadata for %s: %s", extension_id, exc
-        )
-
-    try:
-        chromestats_details = ChromeStatsDownloader()._get_extension_details(extension_id)
-        if chromestats_details:
-            live_metadata["chrome_stats"] = chromestats_details
-            if not live_metadata.get("version"):
-                live_metadata["version"] = chromestats_details.get("version")
-            if live_metadata.get("user_count") is None:
-                live_metadata["user_count"] = chromestats_details.get("userCount")
-            if live_metadata.get("rating") is None:
-                live_metadata["rating"] = chromestats_details.get("ratingValue")
-            if live_metadata.get("ratings_count") is None:
-                live_metadata["ratings_count"] = chromestats_details.get("ratingCount")
-            if not live_metadata.get("last_updated"):
-                live_metadata["last_updated"] = chromestats_details.get("lastUpdate")
-    except Exception as exc:
-        logger.warning(
-            "[STORE_REFRESH] Failed to fetch chrome-stats details for %s: %s", extension_id, exc
-        )
-
-    if not live_metadata:
-        return result
-
-    live_metadata["extension_id"] = extension_id
-    live_metadata["webstore_refreshed_at"] = datetime.now(timezone.utc).isoformat()
-
-    cached_version = result["cached_version"]
-    live_version = _get_payload_version({"metadata": live_metadata})
-    result["live_version"] = live_version
-    if cached_version and live_version and cached_version != live_version:
-        result["version_changed"] = True
-        return result
-
-    merged_metadata = dict(metadata)
-    for key, value in live_metadata.items():
-        if value is None:
-            continue
-        if isinstance(value, str) and not value.strip():
-            continue
-        merged_metadata[key] = value
-
-    updated_payload = dict(payload)
-    updated_payload["metadata"] = merged_metadata
-
-    name_candidates = [
-        updated_payload.get("extension_name"),
-        merged_metadata.get("title"),
-        merged_metadata.get("name"),
-        (
-            (merged_metadata.get("chrome_stats") or {}).get("name")
-            if isinstance(merged_metadata.get("chrome_stats"), dict)
-            else None
-        ),
-        (updated_payload.get("manifest") or {}).get("name"),
-    ]
-    updated_payload["extension_name"] = next(
-        (n for n in name_candidates if isinstance(n, str) and n.strip() and n.strip() != "Unknown"),
-        extension_id,
-    )
-
-    analysis_results = {
-        "permissions_analysis": updated_payload.get("permissions_analysis") or {},
-        "javascript_analysis": updated_payload.get("sast_results") or {},
-        "webstore_analysis": updated_payload.get("webstore_analysis") or {},
-        "virustotal_analysis": updated_payload.get("virustotal_analysis") or {},
-        "entropy_analysis": updated_payload.get("entropy_analysis") or {},
-        "impact_analysis": updated_payload.get("impact_analysis") or {},
-        "privacy_compliance": updated_payload.get("privacy_compliance") or {},
-        "executive_summary": updated_payload.get("summary") or {},
-    }
-    updated_payload["report_view_model"] = build_report_view_model_safe(
-        manifest=updated_payload.get("manifest") or {},
-        analysis_results=analysis_results,
-        metadata=merged_metadata,
-        extension_id=extension_id,
-        scan_id=extension_id,
-        decision_payload=updated_payload,
-    )
-    updated_payload["publisher_disclosures"] = build_publisher_disclosures(
-        merged_metadata,
-        updated_payload.get("governance_bundle"),
-    )
-
-    scoring_v2 = _build_scoring_v2_for_payload(updated_payload, extension_id)
-    if scoring_v2:
-        updated_payload["scoring_v2"] = scoring_v2
-        updated_payload["overall_security_score"] = scoring_v2.get(
-            "overall_score",
-            updated_payload.get("overall_security_score", 0),
-        )
-        updated_payload["security_score"] = scoring_v2.get("security_score")
-        updated_payload["privacy_score"] = scoring_v2.get("privacy_score")
-        updated_payload["governance_score"] = scoring_v2.get("governance_score")
-        updated_payload["overall_confidence"] = scoring_v2.get("overall_confidence")
-        updated_payload["decision_v2"] = scoring_v2.get("decision")
-        updated_payload["decision_reasons_v2"] = scoring_v2.get("decision_reasons")
-        updated_payload["insufficient_data"] = scoring_v2.get("insufficient_data")
-        updated_payload["decision_authority"] = scoring_v2.get("decision_authority")
-        updated_payload["overall_risk"] = scoring_v2.get(
-            "risk_level",
-            updated_payload.get("overall_risk", "unknown"),
-        )
-
-    updated_payload = upgrade_legacy_payload(updated_payload, extension_id)
-    updated_payload = ensure_consumer_insights(updated_payload)
-    ensure_description_in_meta(updated_payload)
-    ensure_name_in_payload(updated_payload)
-    updated_payload["risk_and_signals"] = _extract_risk_and_signals(updated_payload)
-
-    scan_results[extension_id] = sanitize_for_json(updated_payload)
-    try:
-        db.save_scan_result(scan_results[extension_id])
-    except Exception as exc:
-        logger.warning(
-            "[STORE_REFRESH] Failed to persist refreshed metadata for %s: %s", extension_id, exc
-        )
-
-    result["payload"] = scan_results[extension_id]
-    result["refreshed"] = True
-    return result
 
 
 # -----------------------------------------------------------------------------
@@ -1786,7 +1569,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
 
             # Compute v2 scores
             logger.info("[TIMELINE] computing_scores → extension_id=%s", extension_id)
-            scoring_engine = ScoringEngine(weights_version="v1")
+            scoring_engine = ScoringEngine()
             scoring_result = scoring_engine.calculate_scores(
                 signal_pack=signal_pack,
                 manifest=manifest,
@@ -1803,7 +1586,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 # Stamp the real engine version (not a stale "v2" literal): a
                 # mismatch here made every GET force a degraded recompute.
                 "scoring_version": ScoringEngine.VERSION,
-                "weights_version": "v1",
+                "weights_version": scoring_engine.weights_version,
                 "security_score": scoring_result.security_score,
                 "privacy_score": scoring_result.privacy_score,
                 "governance_score": scoring_result.governance_score,
@@ -1833,6 +1616,12 @@ async def run_analysis_workflow(url: str, extension_id: str):
             if scoring_result.coverage_cap_reason is not None:
                 scoring_v2_payload["coverage_cap_reason"] = scoring_result.coverage_cap_reason
 
+            # The governance bundle carries the inputs used on replay.
+            # Use its scoring snapshot for the matching top-level report fields.
+            governance_scoring = (final_state.get("governance_bundle") or {}).get("scoring_v2")
+            if isinstance(governance_scoring, dict):
+                scoring_v2_payload = governance_scoring
+
             # Build scan results - sanitize complex objects to prevent circular references
             raw_results = {
                 "extension_id": extension_id,
@@ -1845,7 +1634,6 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "permissions_analysis": analysis_results.get("permissions_analysis") or {},
                 "sast_results": analysis_results.get("javascript_analysis") or {},
                 "webstore_analysis": analysis_results.get("webstore_analysis") or {},
-                "virustotal_analysis": analysis_results.get("virustotal_analysis") or {},
                 "entropy_analysis": analysis_results.get("entropy_analysis") or {},
                 "summary": final_state.get("executive_summary") or {},
                 "impact_analysis": analysis_results.get("impact_analysis") or {},
@@ -1870,22 +1658,24 @@ async def run_analysis_workflow(url: str, extension_id: str):
                     decision_payload=final_state,
                 ),
                 # V2 scoring - overall_security_score for backward compatibility
-                "overall_security_score": scoring_result.overall_score,
+                "overall_security_score": scoring_v2_payload["overall_score"],
                 # Explicit v2 keys for new consumers
-                "security_score": scoring_result.security_score,
-                "privacy_score": scoring_result.privacy_score,
-                "governance_score": scoring_result.governance_score,
-                "overall_confidence": scoring_result.overall_confidence,
-                "decision_v2": scoring_result.decision.value,
-                "decision_reasons_v2": scoring_result.reasons,
-                "insufficient_data": scoring_result.insufficient_data,
-                "decision_authority": scoring_result.decision_authority,
+                "security_score": scoring_v2_payload["security_score"],
+                "privacy_score": scoring_v2_payload["privacy_score"],
+                "governance_score": scoring_v2_payload["governance_score"],
+                "overall_confidence": scoring_v2_payload["overall_confidence"],
+                "decision_v2": scoring_v2_payload["decision"],
+                "decision_reasons_v2": scoring_v2_payload.get(
+                    "decision_reasons", scoring_v2_payload.get("reasons")
+                ),
+                "insufficient_data": scoring_v2_payload["insufficient_data"],
+                "decision_authority": scoring_v2_payload["decision_authority"],
                 # Full v2 scoring payload
                 "scoring_v2": scoring_v2_payload,
                 # Legacy helper outputs (kept for backward compatibility)
                 "total_findings": count_total_findings(final_state),
                 "risk_distribution": calculate_risk_distribution(final_state),
-                "overall_risk": scoring_result.risk_level.value,  # Use v2 risk level
+                "overall_risk": scoring_v2_payload["risk_level"],
                 "total_risk_score": calculate_total_risk_score(final_state),
                 # Governance data (Pipeline B: Stages 2-8) - sanitize to prevent circular refs
                 "governance_verdict": final_state.get("governance_verdict"),
@@ -2062,7 +1852,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
             logger.error("[WORKFLOW] Quota/rate limit error: %s", error_str)
         elif any(
             keyword in error_str.lower()
-            for keyword in ["virustotal", "chromestats", "chrome-stats"]
+            for keyword in ["chromestats", "chrome-stats"]
         ):
             error_code = 503
             logger.error("[WORKFLOW] External service error: %s", error_str)
@@ -2131,82 +1921,6 @@ def _coerce_score(value: Any) -> Optional[int]:
     return score if score is not None and 0 <= score <= 100 else None
 
 
-def _build_scoring_v2_for_payload(payload: Dict[str, Any], extension_id: str) -> Dict[str, Any]:
-    """
-    Build scoring_v2 from available scan payload fields (no LLM/report generation).
-    Used by /api/recent when legacy rows are missing scoring_v2.
-    """
-    try:
-        manifest = payload.get("manifest") or {}
-        metadata = payload.get("metadata") or {}
-        _summary = payload.get("summary") or {}
-
-        # Summary fallback: on hydrated rows the top-level analyzer fields are
-        # often empty while the real output lives under summary. Never lose
-        # VirusTotal/SAST coverage during this legacy rebuild.
-        def _analyzer(field):
-            top = payload.get(field)
-            if top:
-                return top
-            nested = _summary.get(field) if isinstance(_summary, dict) else None
-            return nested or {}
-
-        analysis_results = {
-            "permissions_analysis": _analyzer("permissions_analysis"),
-            "javascript_analysis": _analyzer("sast_results"),
-            "webstore_analysis": _analyzer("webstore_analysis"),
-            "virustotal_analysis": _analyzer("virustotal_analysis"),
-            "entropy_analysis": _analyzer("entropy_analysis"),
-            "impact_analysis": _analyzer("impact_analysis"),
-            "privacy_compliance": _analyzer("privacy_compliance"),
-            "executive_summary": _summary,
-        }
-
-        signal_pack_builder = SignalPackBuilder()
-        signal_pack = signal_pack_builder.build(
-            scan_id=extension_id,
-            analysis_results=analysis_results,
-            metadata=metadata,
-            manifest=manifest,
-            extension_id=extension_id,
-        )
-
-        user_count = (
-            metadata.get("user_count")
-            or metadata.get("users")
-            or signal_pack.webstore_stats.installs
-        )
-        scoring_engine = ScoringEngine(weights_version="v1")
-        scoring_result = scoring_engine.calculate_scores(
-            signal_pack=signal_pack,
-            manifest=manifest,
-            user_count=user_count if isinstance(user_count, int) else None,
-            permissions_analysis=analysis_results.get("permissions_analysis"),
-        )
-
-        scoring_v2_payload = scoring_result.model_dump_for_api()
-        scoring_v2_payload["weights_version"] = "v1"
-        gate_results = scoring_engine.get_gate_results() or []
-        scoring_v2_payload["gate_results"] = [
-            {
-                "gate_id": g.gate_id,
-                "decision": g.decision,
-                "triggered": g.triggered,
-                "confidence": g.confidence,
-                "reasons": g.reasons,
-            }
-            for g in gate_results
-        ]
-        return scoring_v2_payload
-    except Exception as exc:
-        logger.warning(
-            "[RISK_SIGNALS] Could not rebuild scoring_v2 for extension_id=%s: %s",
-            extension_id,
-            exc,
-        )
-        return {}
-
-
 def _attach_store_status(payload: Dict[str, Any]) -> None:
     """Attach ADDITIVE Chrome Web Store availability metadata to a served payload.
 
@@ -2250,19 +1964,11 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(candidate, dict) and candidate:
             scoring_v2 = candidate
 
-    if not isinstance(scoring_v2, dict) or not scoring_v2:
-        extension_id = str(payload.get("extension_id") or "unknown")
-        scoring_v2 = _build_scoring_v2_for_payload(payload, extension_id=extension_id)
-        if scoring_v2:
-            payload["scoring_v2"] = scoring_v2
-
     overall_score = _coerce_score((scoring_v2 or {}).get("overall_score"))
     if overall_score is None:
         overall_score = _coerce_score(payload.get("overall_security_score"))
     if overall_score is None:
         overall_score = _coerce_score(payload.get("security_score"))
-    if overall_score is None:
-        overall_score = 0
 
     security_score = _coerce_score((scoring_v2 or {}).get("security_score"))
     if security_score is None and isinstance((scoring_v2 or {}).get("security_layer"), dict):
@@ -2649,9 +2355,9 @@ async def vote_community_review_item(body: ReviewQueueVoteRequest, http_request:
     return {"ok": True}
 
 
-# Bound the number of concurrent heavy scans (CRX download + SAST + VirusTotal +
+# Bound the number of concurrent heavy scans (CRX download + SAST +
 # LLM) so a burst of user triggers or history rescans cannot exhaust CPU/network
-# or the VirusTotal quota. Tunable via MAX_CONCURRENT_SCANS (default 3).
+# shared service limits. Tunable via MAX_CONCURRENT_SCANS (default 3).
 _scan_concurrency = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_SCANS", "3")))
 
 
@@ -2667,7 +2373,7 @@ async def _run_analysis_workflow_bounded(url: str, extension_id: str):
 @app.post("/api/scan/trigger")
 @_rate_limit(
     "6/minute"
-)  # Conservative for VirusTotal (3 keys); cached lookups return immediately without running scan
+)  # Cached lookups return immediately without running a scan.
 async def trigger_scan(
     scan_request: ScanRequest, background_tasks: BackgroundTasks, request: Request
 ):
@@ -2695,11 +2401,16 @@ async def trigger_scan(
                 cached_payload = _hydrate_db_scan_result(existing, extension_id)
         except Exception:
             cached_payload = None
+    if not cached_payload:
+        result_file = RESULTS_DIR / f"{extension_id}_results.json"
+        if result_file.is_file():
+            try:
+                cached_payload = _read_persisted_scan_file(result_file)
+            except HTTPException:
+                pass
 
-    # True when we fall through to a rescan only because an EXISTING cached scan is
-    # stale (store version / scoring model / freshness cutoff) rather than because
-    # the user asked for a brand-new scan. A staleness refresh is system-initiated:
-    # it must not spend the user's daily quota or 429 them on what was a cached lookup.
+    # A freshness or failed-scan refresh of an existing report is system-initiated
+    # and exempt from the user's daily scan quota.
     system_refresh = False
 
     # Scan-History auto-refresh of a missing/failed row: for an AUTHENTICATED user
@@ -2715,37 +2426,9 @@ async def trigger_scan(
         except Exception:
             pass
 
-    # If we already have results, use a fast version check only (no blocking store refresh)
-    # so cached lookups return immediately. Full store refresh runs on GET when needed.
     if cached_payload:
-        cached_version = _get_payload_version(cached_payload)
-        live_version = _fast_live_version_check(extension_id, timeout_seconds=2.0)
-        version_changed = (
-            cached_version is not None
-            and live_version is not None
-            and cached_version != live_version
-        )
-
-        # Model-version rescan: if the stored scoring was produced by an older
-        # scoring engine, the cached result is stale and must be recomputed even
-        # when the store version is unchanged. Safe/ungated (it only refreshes
-        # our own scoring, no new external calls beyond a normal scan).
-        cached_scoring_version = (cached_payload.get("scoring_v2") or {}).get(
-            "scoring_version"
-        ) or ((cached_payload.get("governance_bundle") or {}).get("scoring_v2") or {}).get(
-            "scoring_version"
-        )
-        model_stale = (
-            isinstance(cached_scoring_version, str)
-            and bool(cached_scoring_version)
-            and cached_scoring_version != ScoringEngine.VERSION
-        )
-
-        # Freshness-cutoff rescan: any scan completed before the recalibration
-        # cutoff predates the current scoring/decision logic and must be rescanned
-        # so users never see pre-change results (catches legacy rows with no
-        # scoring_version, which model_stale cannot detect). See
-        # _DEFAULT_SCAN_FRESHNESS_CUTOFF / SCAN_FRESHNESS_CUTOFF.
+        # Scoring transitions use read-time replay. Package versions are report
+        # context. Automatic refresh uses the configured freshness cutoff or failure.
         cutoff_stale = _scan_predates_freshness_cutoff(cached_payload)
 
         # Temporary force-rescan: honored only in dev, or with a matching admin
@@ -2770,7 +2453,7 @@ async def trigger_scan(
         # unfetchable extension on every single lookup.
         failed_stale = str(cached_payload.get("status") or "").lower() in ("failed", "error")
 
-        stale = version_changed or model_stale or cutoff_stale or failed_stale
+        stale = cutoff_stale or failed_stale
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
@@ -2809,25 +2492,16 @@ async def trigger_scan(
         # system-initiated, so it is exempt from the daily limit / credit consumption.
         system_refresh = stale and not force_allowed
         logger.info(
-            "[CACHED_PATH] Rescan for %s (version_changed=%s, model_stale=%s [%s->%s], cutoff_stale=%s, force=%s, system_refresh=%s); starting deep rescan",
+            "[CACHED_PATH] Rescan for %s (cutoff_stale=%s, failed_stale=%s, force=%s, system_refresh=%s)",
             extension_id,
-            version_changed,
-            model_stale,
-            cached_scoring_version,
-            ScoringEngine.VERSION,
             cutoff_stale,
+            failed_stale,
             force_allowed,
             system_refresh,
         )
-        logger.info(
-            "[CACHED_PATH] Version change detected for %s (%s -> %s); starting deep rescan",
-            extension_id,
-            cached_version,
-            live_version,
-        )
     elif _has_cached_results(extension_id):
-        # File-only / uninspectable fallback: results exist but we could not load a
-        # payload above to check store version or scoring freshness. When the freshness
+        # Uninspectable fallback: results exist but we could not load a
+        # payload above to check freshness. When the freshness
         # gate is enabled we cannot prove this row is post-recalibration, so fall
         # through to a system refresh (free, non-destructive) rather than serving
         # possibly-stale data; when the gate is disabled, keep the legacy instant-cached
@@ -3194,10 +2868,6 @@ async def get_scan_results(identifier: str, http_request: Request):
         public_view = project_scoped_scan_result(results)
         if public_view is not None:
             return public_view
-        # Track if we need to upgrade (legacy payload without scoring_v2/report_view_model)
-        had_scoring_v2 = bool(formatted_results.get("scoring_v2"))
-        had_report_view_model = bool(formatted_results.get("report_view_model"))
-
         # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
         payload = upgrade_legacy_payload(formatted_results, extension_id)
         payload = ensure_consumer_insights(payload)
@@ -3208,28 +2878,6 @@ async def get_scan_results(identifier: str, http_request: Request):
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
         if not has_incomplete_decision_replay(payload):
             scan_results[extension_id] = payload  # Cache in memory
-
-        # Persist upgraded payload back to database (background, non-blocking)
-        # Only if we actually computed new scoring_v2 or report_view_model
-        now_has_scoring_v2 = bool(payload.get("scoring_v2"))
-        now_has_report_view_model = bool(payload.get("report_view_model"))
-        if can_persist_legacy_upgrade(results, payload) and (
-            (now_has_scoring_v2 and not had_scoring_v2)
-            or (now_has_report_view_model and not had_report_view_model)
-        ):
-            try:
-                db.update_scan_summary(
-                    extension_id,
-                    payload.get("scoring_v2"),
-                    payload.get("report_view_model"),
-                )
-                logger.debug(
-                    "[get_scan_results] Persisted upgraded payload to DB for %s", extension_id
-                )
-            except Exception as persist_err:
-                logger.debug(
-                    "[get_scan_results] Failed to persist upgraded payload: %s", persist_err
-                )
 
         _attach_store_status(payload)
         log_scan_results_return_shape("db", payload)
@@ -3258,8 +2906,7 @@ async def get_scan_results(identifier: str, http_request: Request):
         if public_view is not None:
             return public_view
         # Upgrade legacy payload and ensure consumer_insights
-        stored_payload = payload
-        payload = upgrade_legacy_payload(dict(stored_payload), extension_id)
+        payload = upgrade_legacy_payload(dict(payload), extension_id)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
@@ -3268,12 +2915,6 @@ async def get_scan_results(identifier: str, http_request: Request):
         payload["risk_and_signals"] = _extract_risk_and_signals(payload)
         if not has_incomplete_decision_replay(payload):
             scan_results[extension_id] = payload  # Cache in memory
-        if can_persist_legacy_upgrade(stored_payload, payload):
-            # Persist upgraded payload to database so subsequent requests skip file I/O.
-            try:
-                db.save_scan_result(payload)
-            except Exception:
-                pass
         _attach_store_status(payload)
         log_scan_results_return_shape("file", payload)
         if payload.get("error"):
@@ -3447,16 +3088,14 @@ async def get_enforcement_bundle(extension_id: str, http_request: Request):
 
     if not _can_view_scan_files(getattr(http_request.state, "user_id", None), results):
         raise HTTPException(status_code=404, detail="Scan results not found")
-    public_view = project_scoped_scan_result(results)
-    if public_view is not None:
-        results = public_view
-    else:
-        results = dict(results)
-        refresh_governance_decision(results)
     # Check if governance analysis was run
-    governance_bundle = results.get("governance_bundle")
+    governance_bundle = results.get("governance_bundle") or _summary_dict(results).get("governance_bundle")
 
-    if governance_bundle is None:
+    if (
+        governance_bundle is None
+        and not isinstance(results.get("scoring_v2"), dict)
+        and not isinstance(_summary_dict(results).get("scoring_v2"), dict)
+    ):
         # Governance analysis was not run or failed
         governance_error = results.get("governance_error")
         if governance_error:
@@ -3472,6 +3111,14 @@ async def get_enforcement_bundle(extension_id: str, http_request: Request):
             status_code=404,
             detail="Governance enforcement bundle not available. Analysis may be in progress.",
         )
+
+    public_view = project_scoped_scan_result(results)
+    if public_view is not None:
+        results = public_view
+    else:
+        results = dict(results)
+        refresh_governance_decision(results)
+    governance_bundle = results["governance_bundle"]
 
     # Return the enforcement bundle with additional metadata
     return {
@@ -3539,11 +3186,15 @@ async def generate_pdf_report(extension_id: str, http_request: Request) -> Respo
             c for c in (extension_name or extension_id) if c.isalnum() or c in " -_"
         )[:50]
         filename = f"ExtensionShield_Report_{safe_name}.pdf"
+        if filename.isascii():
+            disposition = f'attachment; filename="{filename}"'
+        else:
+            disposition = f"attachment; filename*=UTF-8''{quote(filename, safe='')}"
 
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers={"Content-Disposition": disposition},
         )
     except HTTPException:
         raise
@@ -3752,10 +3403,14 @@ async def telemetry_summary(request: Request, days: int = 14):
 
 
 def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Serve the baseline for records whose cached decision has organization scope."""
+    """Project completed history rows before serving persisted decisions."""
     rows = []
     for row in history:
         projected = project_scoped_scan_result(row) if isinstance(row, dict) else None
+        if projected is None and isinstance(row, dict) and row.get("status") == "completed":
+            projected = dict(row)
+            refresh_governance_decision(projected)
+            projected["risk_and_signals"] = _extract_risk_and_signals(projected)
         if projected is not None:
             projected["security_score"] = projected["overall_security_score"]
             projected["risk_level"] = projected["overall_risk"]
@@ -3764,7 +3419,7 @@ def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
                     projected[flag] = row[flag]
             if row.get("rescan_reason") in ("not_scanned", "failed"):
                 projected["rescan_reason"] = row["rescan_reason"]
-        rows.append(row if projected is None else projected)
+        rows.append(strip_retired_provider(row) if projected is None else projected)
     return {"history": rows, "total": len(rows)}
 
 
@@ -3889,8 +3544,7 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                 if _resolved:
                     scan["extension_name"] = _resolved.strip()
 
-        # Add risk_and_signals mapping to each scan.
-        # If legacy recent rows are missing layer scores, backfill from full scan result dynamically.
+        # Project saved inputs before exposing scores and signals.
         for index, scan in enumerate(recent):
             try:
                 public_view = project_scoped_scan_result(scan)
@@ -3898,46 +3552,15 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                     public_view["risk_level"] = public_view["overall_risk"]
                     recent[index] = public_view
                     continue
-                mapping = _extract_risk_and_signals(scan)
-                signals = mapping.get("signals", {})
-                missing_layers = any(k not in signals for k in ("security", "privacy", "gov"))
-
-                if missing_layers:
-                    extension_id = scan.get("extension_id")
-                    if extension_id:
-                        try:
-                            full_scan = db.get_scan_result(extension_id)
-                        except Exception as e:
-                            logger.warning(
-                                f"[get_recent_scans] Failed to fetch full scan for {extension_id}: {e}"
-                            )
-                            full_scan = None
-                        if _can_view_scan_files(None, full_scan):
-                            public_view = project_scoped_scan_result(full_scan)
-                            if public_view is not None:
-                                public_view["risk_level"] = public_view["overall_risk"]
-                                recent[index] = public_view
-                                continue
-                            backfilled = _extract_risk_and_signals(full_scan)
-                            if len(backfilled.get("signals", {})) > len(signals):
-                                mapping = backfilled
-                            # Expose scoring_v2 on recent rows when available to keep frontend consistent.
-                            if isinstance(full_scan.get("scoring_v2"), dict):
-                                scan["scoring_v2"] = full_scan.get("scoring_v2")
-                            if not scan.get("governance_bundle") and isinstance(
-                                full_scan.get("governance_bundle"), dict
-                            ):
-                                scan["governance_bundle"] = full_scan["governance_bundle"]
-                            for field in ("virustotal_analysis", "manifest"):
-                                if not scan.get(field) and full_scan.get(field):
-                                    scan[field] = full_scan[field]
-
-                previous_scoring = scan.get("scoring_v2")
+                if not scan.get("governance_bundle") and not _summary_dict(scan).get("governance_bundle"):
+                    # Older listings can omit the bundle. Read the saved row
+                    # before declaring analysis incomplete.
+                    full_scan = db.get_scan_result(scan.get("extension_id"))
+                    if _can_view_scan_files(None, full_scan):
+                        scan = dict(full_scan)
+                        recent[index] = scan
                 refresh_governance_decision(scan)
-                scan["risk_level"] = coherent_risk_level_for_payload(scan, scan.get("risk_level"))
-                if scan.get("scoring_v2") != previous_scoring:
-                    mapping = _extract_risk_and_signals(scan)
-                scan["risk_and_signals"] = mapping
+                scan["risk_and_signals"] = _extract_risk_and_signals(scan)
             except Exception as e:
                 logger.error(
                     f"[get_recent_scans] Error processing scan {scan.get('extension_id')}: {e}"

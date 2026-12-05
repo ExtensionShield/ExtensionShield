@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Literal, Tuple
 from pathlib import Path
 
+
 from .schemas import RuleResult, RuleResults
 
 logger = logging.getLogger(__name__)
@@ -290,7 +291,6 @@ class ConditionEvaluator:
         
         Supports nested dictionary access like:
         - facts.host_access_patterns
-        - facts.security_findings.virustotal_threat_level
         - manifest.permissions
         """
         path = path.strip()

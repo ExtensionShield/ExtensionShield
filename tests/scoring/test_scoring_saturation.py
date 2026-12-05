@@ -374,54 +374,6 @@ class TestSastSaturation:
             )
 
 
-class TestVTSaturation:
-    """Test VirusTotal saturation behavior."""
-    
-    @pytest.fixture
-    def engine(self):
-        return ScoringEngine(weights_version="v1")
-    
-    @pytest.fixture
-    def manifest(self):
-        return make_test_manifest()
-    
-    def test_vt_severity_mapping_not_linear(self, engine, manifest):
-        """
-        Test: VT severity uses tiered mapping, not linear.
-        
-        0 → 0
-        1 → 0.3
-        2-4 → 0.6
-        5-9 → 0.8
-        10+ → 1.0
-        """
-        from extension_shield.governance.signal_pack import VirusTotalSignalPack
-        
-        print("\nVT severity mapping:")
-        
-        results = []
-        for mal_count in [0, 1, 2, 5, 10, 20]:
-            pack = make_min_signal_pack(scan_id=f"vt-{mal_count}")
-            pack.virustotal = VirusTotalSignalPack(
-                enabled=True,
-                malicious_count=mal_count,
-                total_engines=70,
-            )
-            add_webstore_stats(pack, installs=10000)
-            
-            result = engine.calculate_scores(pack, manifest)
-            results.append((mal_count, result.security_score))
-            print(f"  {mal_count:2d} malicious: security={result.security_score}")
-        
-        # 10 and 20 should have same or very similar scores (both saturated)
-        score_10 = next(s for m, s in results if m == 10)
-        score_20 = next(s for m, s in results if m == 20)
-        
-        assert abs(score_10 - score_20) <= 3, (
-            f"VT severity should saturate: 10 detections ({score_10}) vs 20 ({score_20})"
-        )
-
-
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s"])
 

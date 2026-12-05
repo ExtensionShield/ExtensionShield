@@ -47,7 +47,6 @@ from scripts.scoring.compare_scoring_corpus import CorpusError, validate_entry
 # Fixture analyzer-section keys that the adapters read from ``analysis_results``
 # under the SAME name (identity mapping).
 _IDENTITY_KEYS: Tuple[str, ...] = (
-    "virustotal_analysis",
     "entropy_analysis",
     "webstore_analysis",
     "permissions_analysis",
@@ -111,8 +110,6 @@ def _coverage_warnings(fixture: Dict[str, Any], pack: SignalPack) -> List[str]:
     if had_sast and not pack.sast.deduped_findings and not pack.sast.raw_findings:
         warns.append("sast: fixture had findings but built SAST pack is empty")
 
-    if fixture.get("virustotal_analysis") and not pack.virustotal.enabled:
-        warns.append("virustotal: fixture had data but built VT pack is disabled")
 
     if fixture.get("entropy_analysis") and pack.entropy.files_analyzed == 0:
         warns.append("entropy: fixture had data but files_analyzed=0")
@@ -254,7 +251,7 @@ def extract_entries(
 # Scoring-relevant LEAF fields whose string values (host patterns / domains) may
 # contain brand substrings that ARE scoring inputs; the residual token sweep must
 # NOT touch these, so scoring neutrality holds. Everything else (developer
-# metadata, chromestats/virustotal/entropy corners, evidence, notes) IS swept so
+# metadata, chromestats/entropy corners, evidence, notes) IS swept so
 # brand names/ids/emails cannot hide there. manifest.name is handled separately by
 # the targeted scrub (it is read by the capture-signals heuristic).
 _SCORING_SUBTREE_KEYS = frozenset(

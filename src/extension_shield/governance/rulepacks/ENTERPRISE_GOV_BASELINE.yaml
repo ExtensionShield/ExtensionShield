@@ -127,22 +127,6 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # MALWARE/THREAT RULES
-  # ============================================================================
-  
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R8"
-    name: "Known Malware Detected"
-    description: "VirusTotal or threat intelligence indicates known malicious patterns"
-    condition: |
-      facts.security_findings.virustotal_threat_level == "malicious" OR
-      facts.security_findings.virustotal_malicious_count > 3
-    verdict: "BLOCK"
-    confidence: 0.95
-    recommended_action: "Block immediately — known malware signature detected"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_5"]
-    evidence_refs: []
-
-  # ============================================================================
   # PERMISSION ANALYSIS RULES
   # ============================================================================
   

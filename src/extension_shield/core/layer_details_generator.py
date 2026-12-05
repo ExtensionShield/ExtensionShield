@@ -40,7 +40,6 @@ class LayerDetailsGenerator:
         # Gate to layer mapping based on existing patterns
         gate_layer_map = {
             "CRITICAL_SAST": "security",
-            "VT_MALWARE": "security", 
             "MANIFEST_POSTURE": "security",
             "SENSITIVE_EXFIL": "privacy",
             "CAPTURE_SIGNALS": "privacy",
@@ -422,7 +421,6 @@ class LayerDetailsGenerator:
                         # If bullet mentions a gate, require a human explanation
                         gate_ids = [
                             "CRITICAL_SAST",
-                            "VT_MALWARE",
                             "SENSITIVE_EXFIL",
                             "PURPOSE_MISMATCH",
                             "TOS_VIOLATION",

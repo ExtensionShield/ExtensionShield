@@ -298,24 +298,6 @@ def calculate_security_score(state: WorkflowState) -> int:
                 if has_storage and has_network:
                     screenshot_score = 15
 
-    virustotal_score = 0
-    virustotal_analysis = analysis_results.get("virustotal_analysis", {})
-    if virustotal_analysis and isinstance(virustotal_analysis, dict):
-        if virustotal_analysis.get("enabled"):
-            total_malicious = virustotal_analysis.get("total_malicious", 0)
-            total_suspicious = virustotal_analysis.get("total_suspicious", 0)
-            if total_malicious > 0:
-                if total_malicious >= 10:
-                    virustotal_score = 50
-                elif total_malicious >= 5:
-                    virustotal_score = 40
-                elif total_malicious >= 2:
-                    virustotal_score = 30
-                else:
-                    virustotal_score = 15
-            elif total_suspicious > 0:
-                virustotal_score = min(20, total_suspicious * 5)
-
     entropy_score = 0
     entropy_analysis = analysis_results.get("entropy_analysis", {})
     if entropy_analysis and isinstance(entropy_analysis, dict):
@@ -354,7 +336,6 @@ def calculate_security_score(state: WorkflowState) -> int:
         + manifest_score
         + third_party_api_score
         + screenshot_score
-        + virustotal_score
         + entropy_score
         + chromestats_score
         + alignment_penalty

@@ -380,7 +380,7 @@ def validate_layer_details_references(
         return ValidationResult(ok=True, reasons=[])
     
     # Common gate IDs that need explanation
-    gate_ids = ["CRITICAL_SAST", "VT_MALWARE", "SENSITIVE_EXFIL", "PURPOSE_MISMATCH", 
+    gate_ids = ["CRITICAL_SAST", "SENSITIVE_EXFIL", "PURPOSE_MISMATCH",
                 "TOS_VIOLATION", "MANIFEST_POSTURE", "CAPTURE_SIGNALS"]
     
     # Common permission patterns

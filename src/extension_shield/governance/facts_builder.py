@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
+
 from .schemas import (
     Facts,
     ManifestFacts,
@@ -30,7 +31,6 @@ from .schemas import (
     SecurityFindings,
     PermissionAnalysisFinding,
     SastFinding,
-    VirusTotalFileFinding,
     EntropyFileFinding,
     ExtensionMetadata,
 )
@@ -157,7 +157,6 @@ class FactsBuilder:
             analysis_results={
                 "permissions_analysis": results.get("permissions_analysis"),
                 "sast_results": results.get("sast_results"),
-                "virustotal_analysis": results.get("virustotal_analysis"),
                 "entropy_analysis": results.get("entropy_analysis"),
                 "webstore_analysis": results.get("webstore_analysis"),
                 "summary": results.get("summary"),
@@ -436,31 +435,6 @@ class FactsBuilder:
                         findings.sast_risk_level = "low"
                     else:
                         findings.sast_risk_level = "low"
-        
-        # VirusTotal results
-        vt_analysis = analysis_results.get("virustotal_analysis", {})
-        if vt_analysis:
-            findings.virustotal_malicious_count = vt_analysis.get("total_malicious", 0)
-            # Default to "unknown" (not "clean"): absent VT intelligence must not
-            # be conflated with a clean result.
-            findings.virustotal_threat_level = vt_analysis.get("summary", {}).get("threat_level", "unknown")
-            
-            for file_result in vt_analysis.get("file_results", []):
-                vt_data = file_result.get("virustotal", {})
-                if vt_data.get("found"):
-                    detection_stats = vt_data.get("detection_stats", {})
-                    # Improved: Check if file was found in VT and has actual malicious detections
-                    malicious_count = detection_stats.get("malicious", 0)
-                    threat_level = "malicious" if malicious_count > 0 else "suspicious" if detection_stats.get("suspicious", 0) > 0 else "clean"
-                    
-                    findings.virustotal_findings.append(VirusTotalFileFinding(
-                        file_name=file_result.get("file_name", ""),
-                        file_path=file_result.get("file_path", ""),
-                        sha256=vt_data.get("sha256", ""),
-                        detection_stats=detection_stats,
-                        threat_level=threat_level,
-                        malware_families=vt_data.get("malware_families", []),
-                    ))
         
         # Entropy analysis
         entropy_analysis = analysis_results.get("entropy_analysis", {})
