@@ -88,11 +88,11 @@ class FactorScore(BaseModel):
     """
     Individual factor score with normalized severity and confidence.
 
-    Represents a single scoring factor (e.g., SAST findings, VirusTotal detections)
+    Represents a single scoring factor (e.g., SAST findings and manifest posture)
     with all information needed for explainability and weighted aggregation.
     """
 
-    name: str = Field(description="Unique identifier for this factor (e.g., 'SAST', 'VirusTotal')")
+    name: str = Field(description="Unique identifier for this factor (e.g., 'SAST', 'Manifest')")
     severity: float = Field(
         ge=0.0,
         le=1.0,
@@ -332,7 +332,7 @@ class ScoringResult(BaseModel):
     )
     insufficient_data_reason: Optional[str] = Field(
         default=None,
-        description="Reason coverage was deemed insufficient (e.g. no SAST/VT/network signals)",
+        description="Reason coverage was deemed insufficient (e.g. no SAST or network signals)",
     )
     decision_authority: Optional[str] = Field(
         default=None,

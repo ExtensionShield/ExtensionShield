@@ -12,9 +12,9 @@ Covers audit fixes:
 import pytest
 
 from extension_shield.governance.signal_pack import (
-    SastSignalPack,
+    NetworkSignalPack, SastSignalPack,
     SignalPack,
-    VirusTotalSignalPack,
+
 )
 from extension_shield.scoring.decision import (
     DecisionPolicy,
@@ -167,7 +167,7 @@ class TestEngineInsufficientData:
 
         covered = SignalPack(scan_id="covered", extension_id="b" * 32)
         covered.sast = SastSignalPack(deduped_findings=[], files_scanned=20, confidence=0.9)
-        covered.virustotal = VirusTotalSignalPack(enabled=True, malicious_count=0, total_engines=70)
+        covered.network = NetworkSignalPack(enabled=True, confidence=0.7)
         covered_result = engine.calculate_scores(
             covered, manifest={"name": "x", "manifest_version": 3}
         )

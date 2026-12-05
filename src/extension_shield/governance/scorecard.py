@@ -6,7 +6,6 @@ scored factors with points and confidence.
 
 Factors:
 - F_SAST_SEMGREP: SAST findings with test exclusion, deduping, severity weighting
-- F_VIRUSTOTAL_CONSENSUS: Ratio-based VT scoring (not binary)
 - F_ENTROPY_OBFUSCATION: Separate minified vs obfuscated
 - F_MANIFEST_SECURITY: Manifest security issues
 - F_NETWORK_BEHAVIOR_LITE: Network endpoint reputation (basic)
@@ -25,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional, Set, Tuple, TYPE_CHECKING
+
 
 from .signal_pack import SignalPack, SastFindingNormalized
 
@@ -321,117 +321,6 @@ class SastSemgrepFactor:
                 "message": f"{len(deduped_findings)} findings after filtering ({excluded_count} excluded, {duplicate_count} deduped)",
             },
             evidence_ids=evidence_ids,
-        )
-
-
-# =============================================================================
-# FACTOR: F_VIRUSTOTAL_CONSENSUS
-# =============================================================================
-
-
-class VirusTotalConsensusFactor:
-    """
-    F_VIRUSTOTAL_CONSENSUS: Ratio-based VirusTotal scoring.
-    
-    Uses detection ratios instead of binary all-or-nothing scoring.
-    Considers vendor consensus and malware family diversity.
-    """
-    
-    FACTOR_ID = "F_VIRUSTOTAL_CONSENSUS"
-    MAX_POINTS = 50.0
-    
-    # Thresholds for ratio-based scoring
-    MALICIOUS_RATIO_THRESHOLDS = [
-        (0.5, 50.0),   # >= 50% engines: max points
-        (0.3, 40.0),   # >= 30% engines: 40 points
-        (0.1, 25.0),   # >= 10% engines: 25 points
-        (0.05, 15.0),  # >= 5% engines: 15 points
-        (0.01, 8.0),   # >= 1% engines: 8 points
-        (0.0, 0.0),    # No detections: 0 points
-    ]
-    
-    SUSPICIOUS_RATIO_WEIGHT = 0.3  # Suspicious = 30% of malicious weight
-    
-    def evaluate(self, signal_pack: SignalPack) -> FactorResult:
-        """Evaluate VirusTotal results with ratio-based scoring."""
-        vt = signal_pack.virustotal
-        
-        if not vt.enabled:
-            return FactorResult(
-                factor_id=self.FACTOR_ID,
-                points=0.0,
-                max_points=self.MAX_POINTS,
-                confidence=0.5,  # Low confidence when not enabled
-                details={"message": "VirusTotal not enabled"},
-            )
-        
-        if vt.total_engines == 0:
-            return FactorResult(
-                factor_id=self.FACTOR_ID,
-                points=0.0,
-                max_points=self.MAX_POINTS,
-                confidence=0.5,
-                details={"message": "No VirusTotal engine results"},
-            )
-        
-        # Calculate ratios
-        malicious_ratio = vt.malicious_count / vt.total_engines
-        suspicious_ratio = vt.suspicious_count / vt.total_engines
-        
-        # Get base points from malicious ratio
-        base_points = 0.0
-        for threshold, pts in self.MALICIOUS_RATIO_THRESHOLDS:
-            if malicious_ratio >= threshold:
-                base_points = pts
-                break
-        
-        # Add weighted suspicious points
-        suspicious_points = 0.0
-        for threshold, pts in self.MALICIOUS_RATIO_THRESHOLDS:
-            if suspicious_ratio >= threshold:
-                suspicious_points = pts * self.SUSPICIOUS_RATIO_WEIGHT
-                break
-        
-        points = min(self.MAX_POINTS, base_points + suspicious_points)
-        
-        # Confidence based on number of engines and consensus
-        confidence = min(1.0, vt.total_engines / 70)  # Full confidence at 70+ engines
-        
-        # Bonus for diverse malware family detection
-        family_count = len(vt.malware_families)
-        if family_count >= 5:
-            points = min(self.MAX_POINTS, points * 1.15)  # 15% boost
-        
-        # Get evidence IDs
-        evidence_ids = [
-            e.evidence_id for e in signal_pack.evidence
-            if e.tool_name == "virustotal"
-        ]
-        
-        flags = []
-        if malicious_ratio >= 0.1:
-            flags.append("high_detection_consensus")
-        if family_count >= 3:
-            flags.append("multiple_malware_families")
-        
-        return FactorResult(
-            factor_id=self.FACTOR_ID,
-            points=points,
-            max_points=self.MAX_POINTS,
-            confidence=confidence,
-            details={
-                "malicious_count": vt.malicious_count,
-                "suspicious_count": vt.suspicious_count,
-                "total_engines": vt.total_engines,
-                "malicious_ratio": round(malicious_ratio, 4),
-                "suspicious_ratio": round(suspicious_ratio, 4),
-                "malware_families": vt.malware_families[:10],
-                "family_count": family_count,
-                "threat_level": vt.threat_level,
-                "message": f"{vt.malicious_count}/{vt.total_engines} engines ({malicious_ratio:.1%}) detected malicious",
-            },
-            evidence_ids=evidence_ids,
-            flags=flags,
         )
 
 
@@ -1236,7 +1125,7 @@ class GovernanceScorecard:
     
     Separates technical risk (SecurityScorecard) from governance decisions.
     Uses signals appropriately:
-    - High-confidence signals (SAST, VT) can drive BLOCK
+    - High-confidence code findings can drive BLOCK
     - Low-confidence signals (reviews) drive WARN for borderline cases
     """
     
@@ -1246,7 +1135,6 @@ class GovernanceScorecard:
     
     # Factors that can trigger hard BLOCK (high confidence)
     BLOCKING_FACTORS = {
-        "F_VIRUSTOTAL_CONSENSUS",  # Malware detection
         "F_SAST_SEMGREP",          # Critical security issues
     }
     
@@ -1436,7 +1324,6 @@ class ScorecardBuilder:
         # Initialize all factors
         self.factors = [
             SastSemgrepFactor(),
-            VirusTotalConsensusFactor(),
             EntropyObfuscationFactor(),
             ManifestSecurityFactor(),
             NetworkBehaviorLiteFactor(),

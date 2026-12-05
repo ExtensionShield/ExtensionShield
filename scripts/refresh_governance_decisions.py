@@ -45,10 +45,18 @@ def _refresh_container(container: dict, scan_id: str):
         return None
     decision = gb["decision"]
     prev = decision.get("final_verdict")
-    # A provider correction changes both scoring and its inputs. This script
-    # only persists verdicts, so it cannot write half of that correction.
-    refreshed, _, _ = replay_scan_decision(container, rebuild_provider=False, scan_id=scan_id)
-    if refreshed.get("decision_version") != DECISION_VERSION:
+    # A verdict-only refresh must leave scoring and its persisted inputs in sync.
+    refreshed, bundle = replay_scan_decision(container, scan_id=scan_id)
+    saved = gb.get("scoring_v2")
+    rebuilt = bundle["scoring_v2"]
+    if (
+        refreshed.get("decision_version") != DECISION_VERSION
+        or not isinstance(saved, dict)
+        or any(saved.get(key) != rebuilt.get(key) for key in (
+            "scoring_version", "weights_version", "overall_score",
+            "security_score", "privacy_score", "governance_score",
+        ))
+    ):
         return None
     decision.pop("replay_status", None)
     decision.update(refreshed)

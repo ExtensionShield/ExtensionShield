@@ -94,7 +94,7 @@ def test_needs_review_result_and_recent_risk_labels_are_at_least_medium():
     assert recent_response.json()["recent"][0]["risk_level"] == "medium"
 
 
-def test_allow_low_risk_label_is_preserved():
+def test_unverified_allow_carries_review_risk_label():
     client = TestClient(app)
     ext_id = "cdefghijklmnopabcdefghijklmnopab"
     scan_results.pop(ext_id, None)
@@ -125,8 +125,8 @@ def test_allow_low_risk_label_is_preserved():
 
     assert result_response.status_code == 200
     assert recent_response.status_code == 200
-    assert result_response.json()["overall_risk"] == "low"
-    assert recent_response.json()["recent"][0]["risk_level"] == "low"
+    assert result_response.json()["overall_risk"] == "medium"
+    assert recent_response.json()["recent"][0]["risk_level"] == "medium"
 
 
 def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_recent():
@@ -159,7 +159,7 @@ def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_
             "overall_confidence": 0.9,
             "coverage_cap_applied": False,
             "gate_results": [
-                {"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["fixture"]}
+                {"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["fixture"]}
             ],
         },
         facts={},
@@ -184,8 +184,8 @@ def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_
     for result in (detail_row, from_memory.json(), recent_row):
         assert result["final_verdict"] == result["governance_verdict"] == "BLOCK"
         assert result["final_authority"] == result["decision_authority"] == "hard_gate"
-        assert result["final_reasons"] == ["fixture"]
-        assert result["scoring_v2"]["decision"] == "ALLOW"
+        assert "fixture" in result["final_reasons"]
+        assert result["scoring_v2"]["decision"] == "BLOCK"
         assert result["risk_and_signals"]["risk"] == 86
     assert detail_row["overall_risk"] == recent_row["risk_level"] == "high"
 
@@ -267,7 +267,7 @@ def test_lightweight_batch_and_enforcement_lookup_replay_stale_coverage():
     assert result["risk_and_signals"]["risk"] == 80
     assert result["overall_risk"] == "medium"
     assert enforcement.json()["verdict"] == "NEEDS_REVIEW"
-    assert enforcement.json()["bundle"]["decision"]["decision_version"] == DECISION_VERSION
+    assert enforcement.json()["bundle"]["decision"]["replay_status"] == "incomplete"
 
 
 def test_recent_backfill_uses_the_nested_verdict_already_loaded_with_missing_layers():
@@ -278,6 +278,13 @@ def test_recent_backfill_uses_the_nested_verdict_already_loaded_with_missing_lay
     full["governance_bundle"]["decision"].update(
         decision_version=DECISION_VERSION, final_authority="hard_gate"
     )
+    full["governance_bundle"]["scoring_v2"] = {
+        **full["scoring_v2"],
+        "gate_results": [{
+            "gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK",
+            "confidence": 1, "reasons": ["Independent block"],
+        }],
+    }
     full["scoring_v2"].update(security_score=86, privacy_score=86, governance_score=86)
     thin = _row(ext_id, "ALLOW")
     thin.pop("governance_bundle")

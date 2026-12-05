@@ -12,7 +12,6 @@ Key Design Principles:
 4. Gate results can be combined with layer scores for final decision
 
 Gate Priority Order:
-1. VT_MALWARE      - Any VirusTotal malware detection → BLOCK
 2. CRITICAL_SAST   - High-confidence critical SAST findings → BLOCK
 3. TOS_VIOLATION   - Explicit ToS prohibition + matching behavior → BLOCK
 4. PURPOSE_MISMATCH - Claims one purpose but has credential capture patterns → WARN/BLOCK
@@ -33,7 +32,6 @@ from extension_shield.governance.signal_pack import (
     SastFindingNormalized,
     SastSignalPack,
     SignalPack,
-    VirusTotalSignalPack,
     WebstoreStatsSignalPack,
 )
 from extension_shield.scoring.models import Decision, LayerScore
@@ -99,11 +97,7 @@ class GateResult:
 class GateConfig:
     """Configuration thresholds for hard gates."""
     
-    # VT_MALWARE thresholds
     # Per Phase 1 fixups: >=5 BLOCK, 1-4 WARN, 0 no gate
-    vt_malicious_block_threshold: int = 5      # >=5 malicious detections = BLOCK
-    vt_malicious_warn_threshold: int = 1       # 1-4 malicious detections = WARN
-    vt_confidence_threshold: float = 0.95      # High confidence for VT
     
     # CRITICAL_SAST thresholds
     sast_critical_block_count: int = 1         # >=1 critical finding = BLOCK
@@ -339,7 +333,6 @@ class HardGates:
     short-circuits further evaluation and produces an immediate BLOCK decision.
     
     Gates:
-    1. VT_MALWARE      - VirusTotal malware detection → BLOCK
     2. CRITICAL_SAST   - Critical SAST findings → BLOCK
     3. TOS_VIOLATION   - Terms of Service violations → BLOCK
     4. PURPOSE_MISMATCH - Claimed purpose vs actual behavior → WARN/BLOCK
@@ -348,7 +341,6 @@ class HardGates:
     
     # Gate IDs in priority order
     GATES = [
-        "VT_MALWARE",
         "CRITICAL_SAST",
         "TOS_VIOLATION",
         "PURPOSE_MISMATCH",
@@ -371,113 +363,6 @@ class HardGates:
             re.compile(p, re.IGNORECASE)
             for p in self.config.tracking_patterns
         ]
-    
-    # =========================================================================
-    # GATE 1: VT_MALWARE
-    # =========================================================================
-    
-    def evaluate_vt_malware(self, vt: VirusTotalSignalPack) -> GateResult:
-        """
-        Evaluate VirusTotal malware gate.
-        
-        Thresholds (per Phase 1 fixups):
-        - >=5 malicious detections: BLOCK
-        - 1-4 malicious detections: WARN
-        - 0 malicious: no gate triggered
-        - VT missing/rate-limited: no gate (low confidence)
-        
-        Args:
-            vt: VirusTotal signal pack
-            
-        Returns:
-            GateResult with BLOCK/WARN/ALLOW based on detection count
-        """
-        gate_id = "VT_MALWARE"
-        
-        # Check if VT was enabled/available
-        if not vt.enabled:
-            return GateResult(
-                gate_id=gate_id,
-                decision="ALLOW",
-                triggered=False,
-                confidence=0.4,
-                reasons=["VirusTotal not enabled - cannot evaluate"],
-                details={"vt_enabled": False},
-            )
-        
-        # Rate-limited or no engine data = no gate
-        if vt.total_engines == 0:
-            return GateResult(
-                gate_id=gate_id,
-                decision="ALLOW",
-                triggered=False,
-                confidence=0.3,
-                reasons=["VirusTotal rate-limited or no engine data"],
-                details={"vt_enabled": True, "total_engines": 0},
-            )
-        
-        malicious_count = vt.malicious_count
-        
-        # Calculate confidence based on engine count
-        if vt.total_engines >= 50:
-            confidence = 0.98
-        elif vt.total_engines >= 30:
-            confidence = 0.95
-        else:
-            confidence = 0.85
-        
-        # >=5 malicious detections: BLOCK
-        if malicious_count >= self.config.vt_malicious_block_threshold:
-            return GateResult(
-                gate_id=gate_id,
-                decision="BLOCK",
-                triggered=True,
-                confidence=confidence,
-                reasons=[
-                    f"Antivirus scan flagged this extension as malware ({malicious_count} of {vt.total_engines} engines)",
-                    f"Threat level: {vt.threat_level}",
-                ],
-                evidence_ids=[f"vt:malicious:{malicious_count}"],
-                details={
-                    "malicious_count": malicious_count,
-                    "suspicious_count": vt.suspicious_count,
-                    "total_engines": vt.total_engines,
-                    "malware_families": vt.malware_families[:5],
-                },
-            )
-        
-        # 1-4 malicious detections: WARN
-        if malicious_count >= self.config.vt_malicious_warn_threshold:
-            return GateResult(
-                gate_id=gate_id,
-                decision="WARN",
-                triggered=True,
-                confidence=confidence * 0.8,  # Lower confidence for warn
-                reasons=[
-                    f"Antivirus scan flagged by {malicious_count} engine(s) — may be a false positive",
-                    "Review before installing",
-                ],
-                evidence_ids=[f"vt:suspicious:{malicious_count}"],
-                details={
-                    "malicious_count": malicious_count,
-                    "suspicious_count": vt.suspicious_count,
-                    "total_engines": vt.total_engines,
-                    "malware_families": vt.malware_families[:5],
-                },
-            )
-        
-        # 0 malicious: no gate
-        return GateResult(
-            gate_id=gate_id,
-            decision="ALLOW",
-            triggered=False,
-            confidence=self.config.vt_confidence_threshold,
-            reasons=["No malware detected by VirusTotal"],
-            details={
-                "malicious_count": 0,
-                "total_engines": vt.total_engines,
-            },
-        )
     
     # =========================================================================
     # GATE 2: CRITICAL_SAST
@@ -1256,8 +1141,7 @@ class HardGates:
         """
         manifest = manifest or {}
         
-        results = [
-            self.evaluate_vt_malware(signal_pack.virustotal),
+        return [
             self.evaluate_critical_sast(signal_pack.sast),
             self.evaluate_tos_violation(signal_pack.permissions, signal_pack.sast, signal_pack.network, manifest),
             self.evaluate_purpose_mismatch(manifest, signal_pack.sast, signal_pack.permissions),
@@ -1267,8 +1151,6 @@ class HardGates:
                 signal_pack.webstore_stats,
             ),
         ]
-        
-        return results
     
     def get_triggered_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
         """Get only the triggered gates from results."""

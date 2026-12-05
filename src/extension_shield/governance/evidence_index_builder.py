@@ -5,7 +5,7 @@ Builds an evidence index from security scan outputs with chain-of-custody.
 Evidence items are referenced by signals and rules for auditability.
 
 The Evidence Index:
-- Extracts evidence from SAST findings, VirusTotal, entropy analysis
+- Extracts evidence from SAST findings and entropy analysis
 - Assigns stable evidence IDs (ev_001, ev_002, etc.)
 - Includes file hashes for reproducibility
 - Provides snippets for human review
@@ -25,7 +25,6 @@ from .schemas import (
     EvidenceIndex,
     Facts,
     SastFinding,
-    VirusTotalFileFinding,
     EntropyFileFinding,
 )
 
@@ -36,7 +35,6 @@ logger = logging.getLogger(__name__)
 class EvidenceSource:
     """Evidence provenance/source constants."""
     SAST = "SAST"
-    VIRUSTOTAL = "VirusTotal"
     ENTROPY = "Entropy"
     MANIFEST = "Manifest"
     PERMISSION = "Permission"
@@ -76,7 +74,6 @@ class EvidenceIndexBuilder:
         
         # Extract evidence from all sources
         self._extract_sast_evidence(facts, evidence)
-        self._extract_virustotal_evidence(facts, evidence)
         self._extract_entropy_evidence(facts, evidence)
         self._extract_permission_evidence(facts, evidence)
         self._extract_manifest_evidence(facts, evidence)
@@ -162,48 +159,6 @@ class EvidenceIndexBuilder:
             )
         
         logger.debug("Extracted %d SAST evidence items", len(sast_findings))
-    
-    def _extract_virustotal_evidence(
-        self,
-        facts: Facts,
-        evidence: Dict[str, EvidenceItem]
-    ) -> None:
-        """Extract evidence from VirusTotal findings."""
-        vt_findings = facts.security_findings.virustotal_findings or []
-        
-        for finding in vt_findings:
-            # Only create evidence for suspicious/malicious files
-            if finding.threat_level in ["suspicious", "malicious"]:
-                ev_id = self._next_evidence_id()
-                
-                # Build detection summary
-                stats = finding.detection_stats or {}
-                malicious = stats.get("malicious", 0)
-                suspicious = stats.get("suspicious", 0)
-                total = stats.get("total", 0)
-                
-                detection_str = f"{malicious}/{total} malicious"
-                if suspicious > 0:
-                    detection_str += f", {suspicious} suspicious"
-                
-                provenance = f"{EvidenceSource.VIRUSTOTAL}: {detection_str}"
-                if finding.malware_families:
-                    provenance += f" - Families: {', '.join(finding.malware_families[:3])}"
-                
-                evidence[ev_id] = EvidenceItem(
-                    evidence_id=ev_id,
-                    file_path=finding.file_path,
-                    file_hash=f"sha256:{finding.sha256}" if finding.sha256 else self._get_file_hash(facts, finding.file_path),
-                    line_start=None,
-                    line_end=None,
-                    snippet=None,  # VT doesn't provide code snippets
-                    provenance=provenance,
-                    version=1,
-                    created_at=datetime.now(timezone.utc),
-                )
-        
-        vt_evidence_count = sum(1 for f in vt_findings if f.threat_level in ["suspicious", "malicious"])
-        logger.debug("Extracted %d VirusTotal evidence items", vt_evidence_count)
     
     def _extract_entropy_evidence(
         self,
@@ -364,7 +319,6 @@ def link_evidence_to_signals(
     """
     evidence_by_source: Dict[str, List[str]] = {
         EvidenceSource.SAST: [],
-        EvidenceSource.VIRUSTOTAL: [],
         EvidenceSource.ENTROPY: [],
         EvidenceSource.PERMISSION: [],
         EvidenceSource.MANIFEST: [],

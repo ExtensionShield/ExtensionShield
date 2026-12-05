@@ -8,6 +8,7 @@ Uses ReportLab for pure-Python PDF generation (no system dependencies).
 import io
 import logging
 from datetime import datetime
+from html import escape
 from typing import Dict, Optional, Any, List
 
 from reportlab.lib import colors
@@ -164,8 +165,6 @@ class ReportGenerator:
             overall_score = cls._coerce_int(scan_results.get("overall_security_score"))
         if overall_score is None:
             overall_score = cls._coerce_int(scan_results.get("security_score"))
-        if overall_score is None:
-            overall_score = 0
 
         overall_risk = (
             scoring_v2.get("risk_level")
@@ -277,8 +276,8 @@ class ReportGenerator:
         reasons = info["reasons"]
         if reasons:
             elements.append(Paragraph("Why this verdict:", self.styles["BodyTextCustom"]))
-            for reason in reasons[:8]:
-                elements.append(Paragraph(f"  - {reason}", self.styles["SmallText"]))
+            for reason in reasons:
+                elements.append(Paragraph(f"  - {escape(reason)}", self.styles["SmallText"]))
         if info["authority"]:
             elements.append(Spacer(1, 4))
             elements.append(
@@ -324,26 +323,31 @@ class ReportGenerator:
         """Create overall + layer score section for the three-layer model."""
         elements = []
 
-        overall_score = self._coerce_int(scoring_snapshot.get("overall_score")) or 0
+        overall_score = self._coerce_int(scoring_snapshot.get("overall_score"))
+        overall_score_label = "N/A" if overall_score is None else f"<b>{overall_score}</b>/100"
         overall_risk = str(scoring_snapshot.get("overall_risk") or "unknown")
         overall_confidence = self._coerce_float(scoring_snapshot.get("overall_confidence"))
         layers = scoring_snapshot.get("layers") or []
 
         score_color = self._get_risk_color(overall_risk)
 
+        summary_label_style = ParagraphStyle(
+            "ScoreLabelStyle", parent=self.styles["SmallText"], alignment=TA_CENTER
+        )
         overall_data = [
             [
                 Paragraph(
-                    f"<b>{overall_score}</b>/100",
+                    overall_score_label,
                     ParagraphStyle(
                         "ScoreStyle",
                         fontSize=28,
+                        leading=32,
                         textColor=score_color,
                         alignment=TA_CENTER,
                     ),
                 )
             ],
-            [Paragraph("Overall Score", self.styles["SmallText"])],
+            [Paragraph("Overall Score", summary_label_style)],
         ]
 
         risk_data = [
@@ -353,12 +357,13 @@ class ReportGenerator:
                     ParagraphStyle(
                         "RiskStyle",
                         fontSize=18,
+                        leading=22,
                         textColor=score_color,
                         alignment=TA_CENTER,
                     ),
                 )
             ],
-            [Paragraph("Overall Risk", self.styles["SmallText"])],
+            [Paragraph("Overall Risk", summary_label_style)],
         ]
 
         confidence_label = "N/A"
@@ -371,12 +376,13 @@ class ReportGenerator:
                     ParagraphStyle(
                         "ConfidenceStyle",
                         fontSize=18,
+                        leading=22,
                         textColor=colors.HexColor("#1f2937"),
                         alignment=TA_CENTER,
                     ),
                 )
             ],
-            [Paragraph("Confidence", self.styles["SmallText"])],
+            [Paragraph("Confidence", summary_label_style)],
         ]
 
         # Create side-by-side tables
@@ -451,77 +457,25 @@ class ReportGenerator:
 
         return elements
 
-    def _create_virustotal_section(self, vt_analysis: Dict) -> List:
-        """Create VirusTotal section."""
-        elements = []
-        elements.append(
-            Paragraph("2. VirusTotal Threat Intelligence", self.styles["SectionHeader"])
+    def _create_coverage_section(self, scan_results: Dict) -> List:
+        """Report independent analyzer availability alongside the final verdict."""
+        bundle = scan_results.get("governance_bundle") or {}
+        pack = bundle.get("signal_pack") or {}
+        scoring = scan_results.get("scoring_v2") or bundle.get("scoring_v2") or {}
+        network = pack.get("network") or {}
+        status = (
+            "Network analysis results available."
+            if network.get("enabled") is True
+            else "Independent network analysis was unavailable for this report."
         )
-
-        if not vt_analysis or not vt_analysis.get("enabled", True):
-            elements.append(
-                Paragraph(
-                    "VirusTotal analysis not available or disabled.", self.styles["BodyTextCustom"]
-                )
-            )
-            return elements
-
-        summary = vt_analysis.get("summary", {})
-        threat_level = summary.get("threat_level", "unknown")
-
-        # Stats table
-        stats_data = [
-            ["Files Scanned", "With Detections", "Malicious", "Suspicious"],
-            [
-                str(vt_analysis.get("files_analyzed", 0)),
-                str(vt_analysis.get("files_with_detections", 0)),
-                str(vt_analysis.get("total_malicious", 0)),
-                str(vt_analysis.get("total_suspicious", 0)),
-            ],
+        reasons = scoring.get("coverage_review_reasons")
+        reasons = [reason for reason in reasons if isinstance(reason, str)] if isinstance(reasons, list) else []
+        return [
+            Paragraph("2. Analysis Coverage", self.styles["SectionHeader"]),
+            Paragraph(status, self.styles["BodyTextCustom"]),
+            *[Paragraph(escape(reason), self.styles["SmallText"]) for reason in reasons],
+            Spacer(1, 15),
         ]
-        stats_table = Table(stats_data, colWidths=[1.5 * inch] * 4)
-        stats_table.setStyle(
-            TableStyle(
-                [
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 9),
-                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f4f6")),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e5e7eb")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 8),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-                ]
-            )
-        )
-        elements.append(stats_table)
-        elements.append(Spacer(1, 10))
-
-        # Threat level
-        threat_color = self._get_risk_color(threat_level)
-        elements.append(
-            Paragraph(
-                f"Threat Level: <b><font color='{threat_color.hexval()}'>{threat_level.upper()}</font></b>",
-                self.styles["BodyTextCustom"],
-            )
-        )
-
-        # Malware families
-        families = summary.get("detected_families", [])
-        if families:
-            elements.append(
-                Paragraph(
-                    f"Detected Families: {', '.join(families[:10])}", self.styles["BodyTextCustom"]
-                )
-            )
-
-        # Recommendation
-        recommendation = summary.get("recommendation", "")
-        if recommendation:
-            elements.append(Spacer(1, 5))
-            elements.append(Paragraph(recommendation, self.styles["SmallText"]))
-
-        elements.append(Spacer(1, 15))
-        return elements
 
     def _create_entropy_section(self, entropy_analysis: Dict) -> List:
         """Create entropy/obfuscation section."""
@@ -643,7 +597,7 @@ class ReportGenerator:
         elements.append(Spacer(1, 15))
         return elements
 
-    def _create_sast_section(self, sast_results: Dict) -> List:
+    def _create_sast_section(self, sast_results: Dict, saved_sast: Optional[Dict] = None) -> List:
         """Create SAST findings section."""
         elements = []
         elements.append(Paragraph("5. SAST Findings", self.styles["SectionHeader"]))
@@ -668,10 +622,31 @@ class ReportGenerator:
                     )
                     findings.append((fp, f))
 
+        saved_sast = saved_sast or {}
         if not findings:
-            elements.append(
-                Paragraph("No security findings detected.", self.styles["BodyTextCustom"])
-            )
+            findings = [
+                (finding.get("file_path"), finding)
+                for finding in saved_sast.get("deduped_findings", [])
+                if isinstance(finding, dict)
+            ]
+        files_scanned = self._coerce_int(saved_sast.get("files_scanned"))
+        if files_scanned is None:
+            files_scanned = self._coerce_int(sast_results.get("files_scanned"))
+        if saved_sast.get("scan_error") or sast_results.get("scan_error"):
+            status = "Code analysis did not complete."
+        elif files_scanned:
+            status = f"Code analysis ran on {files_scanned} files."
+        elif not findings:
+            status = "No code analysis coverage was recorded."
+        else:
+            status = None
+        if status:
+            elements.append(Paragraph(status, self.styles["BodyTextCustom"]))
+        if not findings:
+            if files_scanned and not (saved_sast.get("scan_error") or sast_results.get("scan_error")):
+                elements.append(
+                    Paragraph("No security findings were recorded.", self.styles["BodyTextCustom"])
+                )
             return elements
 
         # Findings table
@@ -796,7 +771,6 @@ class ReportGenerator:
         # Get analysis sections
         permissions_analysis = scan_results.get("permissions_analysis", {})
         sast_results = scan_results.get("sast_results", scan_results.get("javascript_analysis", {}))
-        vt_analysis = scan_results.get("virustotal_analysis", {})
         entropy_analysis = scan_results.get("entropy_analysis", {})
         summary = scan_results.get("summary", {})
 
@@ -819,10 +793,11 @@ class ReportGenerator:
         elements.extend(self._create_verdict_section(scan_results))
         elements.extend(self._create_score_section(scoring_snapshot))
         elements.extend(self._create_executive_summary(summary))
-        elements.extend(self._create_virustotal_section(vt_analysis))
+        elements.extend(self._create_coverage_section(scan_results))
         elements.extend(self._create_entropy_section(entropy_analysis))
         elements.extend(self._create_permissions_section(permissions_analysis))
-        elements.extend(self._create_sast_section(sast_results))
+        saved_pack = (scan_results.get("governance_bundle") or {}).get("signal_pack") or {}
+        elements.extend(self._create_sast_section(sast_results, saved_pack.get("sast")))
         elements.extend(self._create_recommendations_section(summary))
         elements.extend(self._create_footer())
 

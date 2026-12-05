@@ -16,42 +16,19 @@ from extension_shield.core.report_view_model import (
     build_report_view_model,
 )
 
-CLEAN_VT = {
-    "enabled": True,
-    "files_analyzed": 1,
-    "files_found_in_vt": 1,
-    "total_malicious": 0,
-    "total_suspicious": 0,
-    "file_results": [
-        {
-            "file_name": "x.js",
-            "virustotal": {
-                "found": True,
-                "detection_stats": {
-                    "malicious": 0,
-                    "suspicious": 0,
-                    "undetected": 70,
-                    "harmless": 0,
-                    "total_engines": 70,
-                },
-                "malware_families": [],
-            },
-        }
-    ],
-    "summary": {"threat_level": "clean", "detected_families": [], "recommendation": ""},
-}
+NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 
 SOFTENING = ["appears safe", "safe for general use", "low risk — appears safe"]
 
 
-def _build(governance_verdict=None, with_vt=True, governance_authority=None):
+def _build(governance_verdict=None, with_network=True, governance_authority=None):
     manifest = {"manifest_version": 3, "name": "t", "version": "1.0"}
     analysis_results = {
         "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
         "permissions_analysis": {},
     }
-    if with_vt:
-        analysis_results["virustotal_analysis"] = CLEAN_VT
+    if with_network:
+        analysis_results["network_analysis"] = NETWORK_RESULT
     return build_report_view_model(
         manifest=manifest,
         analysis_results=analysis_results,
@@ -114,13 +91,13 @@ def test_governance_review_escalates_consumer_verdict():
 def test_governance_allow_never_downgrades_engine_review():
     """Engine NEEDS_REVIEW (no threat coverage) must stay at review even if a
     stale/permissive governance verdict says ALLOW."""
-    vm = _build(governance_verdict="ALLOW", with_vt=False)
+    vm = _build(governance_verdict="ALLOW", with_network=False)
     assert vm["scorecard"]["score_label"] != "LOW RISK"
 
 
 def test_explicit_org_exception_has_precedence_without_changing_numeric_score():
-    baseline = _build(with_vt=False)
-    allowed = _build("ALLOW", with_vt=False, governance_authority="org_allow_exception")
+    baseline = _build(with_network=False)
+    allowed = _build("ALLOW", with_network=False, governance_authority="org_allow_exception")
 
     assert allowed["scorecard"]["score"] == baseline["scorecard"]["score"]
     assert allowed["consumer_summary"]["verdict"] == "Allowed by organization policy exception."

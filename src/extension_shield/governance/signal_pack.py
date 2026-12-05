@@ -181,68 +181,6 @@ class SastSignalPack(BaseModel):
 
 
 # =============================================================================
-# VIRUSTOTAL SIGNAL PACK
-# =============================================================================
-
-
-class VendorHit(BaseModel):
-    """Individual vendor detection from VirusTotal."""
-    vendor_name: str
-    result: str
-    category: str = "undetected"
-
-
-class VirusTotalSignalPack(BaseModel):
-    """
-    VirusTotal Signal Pack - normalized VT output.
-    
-    Contains:
-    - malicious_count: Number of malicious detections
-    - suspicious_count: Number of suspicious detections
-    - total_engines: Total engines that analyzed
-    - vendor_hits: List of vendor detections
-    - ratios: Detection ratios
-    - timestamp: When the scan was performed
-    """
-    malicious_count: int = Field(default=0)
-    suspicious_count: int = Field(default=0)
-    harmless_count: int = Field(default=0)
-    undetected_count: int = Field(default=0)
-    total_engines: int = Field(default=0)
-    vendor_hits: List[VendorHit] = Field(
-        default_factory=list,
-        description="List of vendor detections"
-    )
-    malware_families: List[str] = Field(
-        default_factory=list,
-        description="Detected malware family names"
-    )
-    ratios: Dict[str, float] = Field(
-        default_factory=dict,
-        description="Detection ratios (malicious_ratio, suspicious_ratio)"
-    )
-    files_analyzed: int = Field(default=0)
-    enabled: bool = Field(default=False)
-    timestamp: Optional[datetime] = None
-    
-    @property
-    def malicious_ratio(self) -> float:
-        """Calculate malicious detection ratio."""
-        if self.total_engines == 0:
-            return 0.0
-        return self.malicious_count / self.total_engines
-    
-    @property
-    def threat_level(self) -> str:
-        """Determine threat level from detections."""
-        if self.malicious_count > 0:
-            return "malicious"
-        if self.suspicious_count > 0:
-            return "suspicious"
-        return "clean"
-
-
-# =============================================================================
 # ENTROPY SIGNAL PACK
 # =============================================================================
 
@@ -498,7 +436,6 @@ class SignalPack(BaseModel):
     
     # Tool signal packs
     sast: SastSignalPack = Field(default_factory=SastSignalPack)
-    virustotal: VirusTotalSignalPack = Field(default_factory=VirusTotalSignalPack)
     entropy: EntropySignalPack = Field(default_factory=EntropySignalPack)
     webstore_stats: WebstoreStatsSignalPack = Field(default_factory=WebstoreStatsSignalPack)
     webstore_reviews: WebstoreReviewsSignalPack = Field(default_factory=WebstoreReviewsSignalPack)

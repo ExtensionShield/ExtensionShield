@@ -19,30 +19,7 @@ from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.models import Decision
 
-CLEAN_VT = {
-    "enabled": True,
-    "files_analyzed": 1,
-    "files_found_in_vt": 1,
-    "total_malicious": 0,
-    "total_suspicious": 0,
-    "file_results": [
-        {
-            "file_name": "x.js",
-            "virustotal": {
-                "found": True,
-                "detection_stats": {
-                    "malicious": 0,
-                    "suspicious": 0,
-                    "undetected": 70,
-                    "harmless": 0,
-                    "total_engines": 70,
-                },
-                "malware_families": [],
-            },
-        }
-    ],
-    "summary": {"threat_level": "clean", "detected_families": [], "recommendation": ""},
-}
+NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 
 MANIFEST = {"manifest_version": 3, "name": "t", "version": "1.0"}
 
@@ -231,7 +208,7 @@ def test_analyze_reports_scan_error_when_semgrep_unavailable(tmp_path, monkeypat
 # --- engine forces NEEDS_REVIEW on scan_error (the false-safe is closed) -----
 
 
-def test_scan_error_forces_review_even_with_clean_vt():
+def test_scan_error_forces_review_even_with_network_coverage():
     sp, res = _score(
         {
             "javascript_analysis": {
@@ -239,7 +216,7 @@ def test_scan_error_forces_review_even_with_clean_vt():
                 "scan_error": True,
                 "scan_error_detail": "timeout",
             },
-            "virustotal_analysis": CLEAN_VT,
+            "network_analysis": NETWORK_RESULT,
         }
     )
     assert sp.sast.scan_error is True
@@ -247,13 +224,13 @@ def test_scan_error_forces_review_even_with_clean_vt():
     assert res.decision != Decision.ALLOW
 
 
-def test_clean_scan_with_clean_vt_still_allows():
+def test_clean_scan_with_network_coverage_still_allows():
     """Control: identical inputs but no scan error must still clear as ALLOW,
     proving the NEEDS_REVIEW above is caused specifically by scan_error."""
     sp, res = _score(
         {
             "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
-            "virustotal_analysis": CLEAN_VT,
+            "network_analysis": NETWORK_RESULT,
         }
     )
     assert sp.sast.scan_error is False

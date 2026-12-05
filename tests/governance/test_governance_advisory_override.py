@@ -38,7 +38,7 @@ def test_vague_rules_are_marked_advisory():
 def test_evidence_backed_rules_are_not_advisory():
     ent = _load("ENTERPRISE_GOV_BASELINE")
     # Threat-intel / malware rules must still be able to escalate.
-    assert not ent["ENTERPRISE_GOV_BASELINE::R8"].get("advisory", False)  # VT/threat intel
+    assert "ENTERPRISE_GOV_BASELINE::R8" not in ent
     assert not ent["ENTERPRISE_GOV_BASELINE::R3"].get("advisory", False)  # evidence-backed dataflow rule (may escalate to review)
 
 

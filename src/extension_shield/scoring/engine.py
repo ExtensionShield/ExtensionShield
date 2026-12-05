@@ -44,6 +44,7 @@ from extension_shield.scoring.normalizers import (
     normalize_privacy_factors,
 )
 from extension_shield.scoring.weights import (
+    DEFAULT_PRESET,
     WeightPreset,
     get_weight_preset,
     GovernanceFactors,
@@ -66,7 +67,7 @@ logger = logging.getLogger(__name__)
 
 
 # Overall score is capped into the review band when analysis coverage is too low
-# to clear an extension as safe (no SAST / VirusTotal / network signals).
+# to clear an extension as safe (no SAST or network signals).
 INSUFFICIENT_DATA_SCORE_CAP = 65
 
 
@@ -101,40 +102,38 @@ class ScoringEngine:
 
     # Bumped 2.0.0 -> 2.1.0 for the SAST/governance recalibration (over-broad
     # CRITICAL/ERROR rule downgrades, CRITICAL_SAST corroboration, restricted-
-    # permission gate rework). Rows stamped with an older version are treated as
-    # model_stale so they are re-scored on read and rescanned on trigger, instead
-    # of serving pre-recalibration verdicts.
+    # permission gate rework). Older scoring versions are replayed on reads.
     # Bumped 2.1.0 -> 2.1.1: privacy-policy absence is no longer scored by the
     # Security/Webstore factor (it was a double-count); Governance/DisclosureAlignment
     # is now the sole scored owner. See docs/adr/0002-scoring-layer-ownership.md.
     # Bumped 2.1.1 -> 2.1.2: bare broad-host access is no longer scored by the
     # Security/Manifest factor (it was an unconditional double-count);
     # Privacy/PermissionCombos is now the sole scored owner. Compound broad-host
-    # uses (ToSViolations+VT, CaptureSignals, NetworkExfil, DisclosureAlignment)
+    # uses (CaptureSignals, NetworkExfil, DisclosureAlignment)
     # are unchanged. See docs/adr/0002-scoring-layer-ownership.md.
     # Bumped 2.1.2 -> 2.1.3: bare ToS prohibited-permission declaration
     # (debugger/proxy/nativeMessaging) is no longer scored by the
     # Governance/ToSViolations factor (it was a double-count with the
     # TOS_VIOLATION gate, which is unchanged and remains the sole WARN/BLOCK
     # authority for this signal); the factor still emits prohibited_perm:{perm}
-    # as evidence/context. Compound ToS use (broad-host + VT malicious) and the
-    # travel-docs/visa heuristic are unchanged. See docs/adr/0002-scoring-layer-ownership.md.
-    VERSION = "2.1.3"
+    # as evidence/context. See docs/adr/0002-scoring-layer-ownership.md.
+    # 2.2.0 adds the independent scoring preset.
+    VERSION = "2.2.0"
 
     def __init__(
         self,
-        weights_version: str = "v1",
+        weights_version: str = DEFAULT_PRESET,
         gate_config: Optional[GateConfig] = None,
     ):
         """
         Initialize ScoringEngine with weight preset and gate configuration.
 
         Args:
-            weights_version: Version of weight preset to use (e.g., "v1")
+            weights_version: Version of weight preset to use (e.g., "v2")
             gate_config: Optional custom gate configuration
         """
-        self.weights = get_weight_preset(weights_version)
-        self.weights_version = weights_version
+        self.weights_version = DEFAULT_PRESET if weights_version == "v1" else weights_version
+        self.weights = get_weight_preset(self.weights_version)
         self.gates = HardGates(gate_config)
 
         # Cache for last computation (for explanation generation)
@@ -145,7 +144,7 @@ class ScoringEngine:
         logger.debug(
             "ScoringEngine initialized: version=%s, weights=%s",
             self.VERSION,
-            weights_version,
+            self.weights_version,
         )
 
     def calculate_scores(
@@ -196,7 +195,6 @@ class ScoringEngine:
         # Security factors
         security_factors = normalize_security_factors(
             sast=signal_pack.sast,
-            vt=signal_pack.virustotal,
             entropy=signal_pack.entropy,
             manifest=manifest,
             perms=signal_pack.permissions,
@@ -351,37 +349,21 @@ class ScoringEngine:
         # alone cannot clear an extension as safe. A zero-data extension must not
         # look like a confident 80/100. Cap into the review band and force review.
         sast_ran = signal_pack.sast.files_scanned > 0 or bool(signal_pack.sast.deduped_findings)
-        vt_available = signal_pack.virustotal.enabled and signal_pack.virustotal.total_engines > 0
-        network_ran = bool(getattr(signal_pack.network, "enabled", False))
-        insufficient_data = (not sast_ran) and (not vt_available) and (not network_ran)
+        network_ran = signal_pack.network.enabled
+        insufficient_data = not sast_ran and not network_ran
         insufficient_data_reason: Optional[str] = None
 
-        # Partial-coverage guard (audit finding #11): even when SAST ran, an
-        # extension whose malware scan (VirusTotal) AND network/exfiltration
-        # analysis BOTH did not run must not be cleared as a confident high-score
-        # ALLOW. SAST finding nothing is not evidence of safety when the two
-        # highest-signal analyzers are absent. This is distinct from the
-        # all-or-nothing insufficient_data case above.
-        threat_coverage_missing = (not vt_available) and (not network_ran)
-
         if insufficient_data:
-            insufficient_data_reason = (
-                "Insufficient analysis coverage (no SAST, VirusTotal, or network signals)"
-            )
+            insufficient_data_reason = "Insufficient analysis coverage (no SAST or network signals)"
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             extra_review_reasons.append(insufficient_data_reason)
-        elif threat_coverage_missing:
-            # SAST ran, but neither VirusTotal nor network analysis did. Cap into
-            # the review band and force NEEDS_REVIEW so a clean SAST pass alone
-            # cannot produce a high-score ALLOW without malware/exfil coverage.
+        elif not network_ran:
+            # A clean code scan alone does not establish network coverage.
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             coverage_cap_applied = True
-            coverage_cap_reason = (
-                "Limited threat coverage: neither VirusTotal nor network analysis "
-                "ran; cannot clear as safe without malware/exfiltration coverage"
-            )
+            coverage_cap_reason = "Limited threat coverage: independent network analysis did not run"
             extra_review_reasons.append(coverage_cap_reason)
         elif sast_missing_coverage:
             # SAST-only coverage gap (other analyzers present). The cap only lowers
@@ -613,12 +595,6 @@ class ScoringEngine:
         if found_prohibited:
             tos_flags.extend([f"prohibited_perm:{p}" for p in found_prohibited])
 
-        # Check for concerning permission combinations
-        if signal_pack.permissions.has_broad_host_access:
-            if signal_pack.virustotal.malicious_count > 0:
-                tos_severity += 0.4
-                tos_flags.append("broad_access_with_vt_detection")
-
         # Travel-docs / visa portal ToS automation risk (deterministic)
         # If an extension targets protected visa scheduling portals and can inject scripts
         # or capture screens, treat as a severe governance/compliance concern.
@@ -781,7 +757,6 @@ class ScoringEngine:
         # BLOCK gates get higher penalty than WARN gates
         gate_penalties = {
             "CRITICAL_SAST": ("security", 50),  # BLOCK gate
-            "VT_MALWARE": ("security", 45),  # BLOCK gate
             "TOS_VIOLATION": ("governance", 60),  # BLOCK gate - severe governance issue
             "PURPOSE_MISMATCH": ("governance", 45),  # WARN/BLOCK gate - major consistency issue
             "SENSITIVE_EXFIL": ("privacy", 40),  # WARN gate
@@ -919,7 +894,7 @@ def calculate_extension_score(
     signal_pack: SignalPack,
     manifest: Optional[Dict[str, Any]] = None,
     user_count: Optional[int] = None,
-    weights_version: str = "v1",
+    weights_version: str = DEFAULT_PRESET,
 ) -> ScoringResult:
     """
     Convenience function to calculate extension score.
@@ -947,7 +922,7 @@ def get_score_explanation(
     signal_pack: SignalPack,
     manifest: Optional[Dict[str, Any]] = None,
     user_count: Optional[int] = None,
-    weights_version: str = "v1",
+    weights_version: str = DEFAULT_PRESET,
 ) -> Tuple[ScoringResult, ExplanationPayload]:
     """
     Calculate scores and return both result and explanation.

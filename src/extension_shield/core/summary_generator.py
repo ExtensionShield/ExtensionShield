@@ -189,7 +189,7 @@ class SummaryGenerator:
                     except ValueError:
                         user_count = None
 
-            scoring_engine = ScoringEngine(weights_version="v1")
+            scoring_engine = ScoringEngine()
             scoring_result = scoring_engine.calculate_scores(
                 signal_pack=signal_pack,
                 manifest=manifest,
@@ -281,7 +281,6 @@ class SummaryGenerator:
             "permissions_summary": analysis_results.get("permissions_analysis") or {},
             "webstore": analysis_results.get("webstore_analysis") or {},
             "sast": analysis_results.get("javascript_analysis") or {},
-            "virustotal": analysis_results.get("virustotal_analysis") or {},
             "entropy": analysis_results.get("entropy_analysis") or {},
             "gates_triggered": gate_summaries,
             "capability_flags": capability_flags,

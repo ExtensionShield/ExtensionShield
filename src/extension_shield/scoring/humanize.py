@@ -56,7 +56,6 @@ class LayerHumanizer:
         "CRITICAL_SAST": "dangerous code pattern found",
         "SENSITIVE_EXFIL": "signals that sensitive data could be sent out", 
         "PURPOSE_MISMATCH": "behavior doesn't match what it claims",
-        "VT_MALWARE": "flagged by antivirus engines",
         "TOS_VIOLATION": "violates Chrome Web Store policies",
         "MANIFEST_POSTURE": "suspicious manifest configuration",
         "CAPTURE_SIGNALS": "may capture user input/data",
@@ -65,7 +64,6 @@ class LayerHumanizer:
     # Factor name mappings
     FACTOR_EXPLANATIONS = {
         "SAST": "code analysis findings",
-        "VirusTotal": "antivirus scan results", 
         "Entropy": "code complexity analysis",
         "ManifestPosture": "manifest configuration check",
         "ChromeStats": "Chrome Web Store metrics",
@@ -118,7 +116,7 @@ class LayerHumanizer:
         risk_level = cls._get_risk_level_from_score(score)
         
         # Get security-related gates
-        security_gates = [g for g in gate_results if g.triggered and g.gate_id in ["CRITICAL_SAST", "VT_MALWARE", "MANIFEST_POSTURE"]]
+        security_gates = [g for g in gate_results if g.triggered and g.gate_id in ["CRITICAL_SAST", "MANIFEST_POSTURE"]]
         
         # Get security factors
         security_factors = []

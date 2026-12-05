@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # Bump when the governance decision logic changes in a way that can alter a
 # stored verdict: rulepack `advisory` semantics, a rule's verdict, the resolve()
 # precedence chain, or this recompute. Only complete replay receives this stamp.
-DECISION_VERSION = "2.1.2"
+DECISION_VERSION = "2.2.0"
 
 _RULEPACKS_DIR = Path(__file__).parent / "rulepacks"
 
@@ -322,6 +322,7 @@ def replay_final_decision(
     coverage_fallbacks: tuple[dict, ...] = (),
     qualified: bool = False,
     provider_review_reason: str | None = None,
+    manual_review_reasons: tuple[str, ...] = (),
     legacy_block_authorities: frozenset[str | None] = frozenset(),
     insufficient_data: bool = False,
     org_policy: OrgPolicy | None = None,
@@ -331,6 +332,7 @@ def replay_final_decision(
     """Resolve jointly from validated baseline inputs using ADR 0001."""
     records = [_read_evidence(bundle, coverage_fallbacks, scan_id) for bundle in bundles or ({},)]
     coverage = _merge_values([record.coverage for record in records])
+    coverage.extend(reason for reason in manual_review_reasons if reason not in coverage)
     if provider_review_reason:
         coverage = [*coverage, provider_review_reason]
     rule_blocks = _merge_values([record.rule_blocks for record in records])

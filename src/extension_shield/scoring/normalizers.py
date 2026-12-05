@@ -26,12 +26,11 @@ from extension_shield.governance.signal_pack import (
     PermissionsSignalPack,
     SastFindingNormalized,
     SastSignalPack,
-    VirusTotalSignalPack,
     WebstoreStatsSignalPack,
 )
 from extension_shield.scoring.models import FactorScore
 from extension_shield.scoring.weights import (
-    SECURITY_WEIGHTS_V1,
+    SECURITY_WEIGHTS,
     PRIVACY_WEIGHTS_V1,
     SecurityFactors,
     PrivacyFactors,
@@ -248,7 +247,7 @@ def normalize_sast(
         name=SecurityFactors.SAST,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.SAST],
+        weight=SECURITY_WEIGHTS[SecurityFactors.SAST],
         evidence_ids=evidence_ids,
         details={
             "raw_findings": len(sast_pack.deduped_findings),
@@ -259,87 +258,6 @@ def normalize_sast(
             "files_scanned": sast_pack.files_scanned,
         },
         flags=["sast_issues_found"] if severity > 0.3 else [],
-    )
-
-
-def normalize_virustotal(vt_pack: VirusTotalSignalPack) -> FactorScore:
-    """
-    Normalize VirusTotal results to severity and confidence.
-    
-    Formula:
-        - Malicious count mapping: 0→0, 1→0.3, 2-4→0.6, 5-9→0.8, >=10→1.0
-        - Add suspicious: +0.05 each up to +0.2
-        - confidence = 1.0 if VT present, 0.4 if missing, 0.7 if rate-limited
-    
-    Args:
-        vt_pack: VirusTotal signal pack
-        
-    Returns:
-        FactorScore with normalized severity and confidence
-    """
-    # When VT is unavailable, exclude it from the weighted formula entirely
-    # by setting confidence=0.0. This prevents missing data from artificially
-    # inflating scores (severity=0 + confidence>0 adds to the denominator
-    # without adding risk, which makes the extension look safer than warranted).
-    if not vt_pack.enabled:
-        return FactorScore(
-            name=SecurityFactors.VIRUSTOTAL,
-            severity=0.0,
-            confidence=0.0,
-            weight=SECURITY_WEIGHTS_V1[SecurityFactors.VIRUSTOTAL],
-            evidence_ids=[],
-            details={"message": "VirusTotal not enabled or unavailable"},
-            flags=["signal_unavailable"],
-        )
-    
-    # Map malicious count to severity
-    mal_count = vt_pack.malicious_count
-    if mal_count >= 10:
-        base_severity = 1.0
-    elif mal_count >= 5:
-        base_severity = 0.8
-    elif mal_count >= 2:
-        base_severity = 0.6
-    elif mal_count >= 1:
-        base_severity = 0.3
-    else:
-        base_severity = 0.0
-    
-    # Add suspicious contribution (+0.05 each, up to +0.2)
-    suspicious_add = min(0.2, vt_pack.suspicious_count * 0.05)
-    severity = min(1.0, base_severity + suspicious_add)
-    
-    # Determine confidence
-    if vt_pack.total_engines == 0:
-        confidence = 0.0  # No engine data (rate-limited) — exclude from formula
-    elif vt_pack.total_engines < 30:
-        confidence = 0.7  # Partial scan (rate-limited or timeout)
-    else:
-        confidence = 1.0  # Full scan
-    
-    # Build flags
-    flags = []
-    if mal_count > 0:
-        flags.append("malware_detected")
-    if mal_count >= 5:
-        flags.append("high_detection_consensus")
-    if vt_pack.malware_families:
-        flags.append(f"malware_families:{len(vt_pack.malware_families)}")
-    
-    return FactorScore(
-        name=SecurityFactors.VIRUSTOTAL,
-        severity=round(severity, 4),
-        confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.VIRUSTOTAL],
-        evidence_ids=[f"vt:detection:{vt_pack.malicious_count}"],
-        details={
-            "malicious_count": vt_pack.malicious_count,
-            "suspicious_count": vt_pack.suspicious_count,
-            "total_engines": vt_pack.total_engines,
-            "malware_families": vt_pack.malware_families[:5],
-            "threat_level": vt_pack.threat_level,
-        },
-        flags=flags,
     )
 
 
@@ -402,7 +320,7 @@ def normalize_entropy(
         name=SecurityFactors.OBFUSCATION,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.OBFUSCATION],
+        weight=SECURITY_WEIGHTS[SecurityFactors.OBFUSCATION],
         evidence_ids=[f"entropy:file:{f}" for f in entropy_pack.suspected_obfuscation_files[:5]],
         details={
             "obfuscated_count": obfuscated,
@@ -459,7 +377,7 @@ def normalize_manifest_posture(
     # manifest context/evidence only; it no longer contributes to the
     # Security/Manifest severity (previously an unconditional double-count with
     # PermissionCombos). Compound/conditional broad-host uses elsewhere
-    # (ToSViolations+VT, CaptureSignals+capture, NetworkExfil, DisclosureAlignment)
+    # (CaptureSignals+capture, NetworkExfil, DisclosureAlignment)
     # are distinct AND-conditions and remain unchanged.
     if perms.has_broad_host_access:
         issues.append("broad_host_access")
@@ -474,7 +392,7 @@ def normalize_manifest_posture(
         name=SecurityFactors.MANIFEST,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.MANIFEST],
+        weight=SECURITY_WEIGHTS[SecurityFactors.MANIFEST],
         evidence_ids=[f"manifest:issue:{issue}" for issue in issues],
         details={
             "has_csp": bool(csp),
@@ -504,7 +422,7 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
             name=SecurityFactors.CHROMESTATS,
             severity=0.0,
             confidence=0.0,
-            weight=SECURITY_WEIGHTS_V1[SecurityFactors.CHROMESTATS],
+            weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
             evidence_ids=[],
             details={"message": "ChromeStats not enabled"},
             flags=["signal_unavailable"],
@@ -523,7 +441,7 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
         name=SecurityFactors.CHROMESTATS,
         severity=round(severity, 4),
         confidence=0.8,  # ChromeStats is generally reliable
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.CHROMESTATS],
+        weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
         evidence_ids=[f"chromestats:{ind}" for ind in chromestats.risk_indicators[:5]],
         details={
             "total_risk_score": raw_score,
@@ -623,7 +541,7 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
         name=SecurityFactors.WEBSTORE,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.WEBSTORE],
+        weight=SECURITY_WEIGHTS[SecurityFactors.WEBSTORE],
         evidence_ids=[f"webstore:issue:{issue}" for issue in issues],
         details={
             "rating_avg": stats.rating_avg,
@@ -695,7 +613,7 @@ def normalize_maintenance_health(
         name=SecurityFactors.MAINTENANCE,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.MAINTENANCE],
+        weight=SECURITY_WEIGHTS[SecurityFactors.MAINTENANCE],
         evidence_ids=[f"maintenance:days:{days_since_update}"] if days_since_update else [],
         details={
             "last_updated": stats.last_updated,
@@ -1053,7 +971,6 @@ def normalize_capture_signals(
 
 def normalize_security_factors(
     sast: SastSignalPack,
-    vt: VirusTotalSignalPack,
     entropy: EntropySignalPack,
     manifest: Dict[str, Any],
     perms: PermissionsSignalPack,
@@ -1068,7 +985,6 @@ def normalize_security_factors(
     
     Args:
         sast: SAST signal pack
-        vt: VirusTotal signal pack
         entropy: Entropy signal pack
         manifest: Raw manifest data
         perms: Permissions signal pack
@@ -1081,7 +997,6 @@ def normalize_security_factors(
     """
     return [
         normalize_sast(sast, user_count),
-        normalize_virustotal(vt),
         normalize_entropy(entropy, user_count),
         normalize_manifest_posture(manifest, perms),
         normalize_chromestats(chromestats),

@@ -82,6 +82,10 @@ def governance_node(state: dict) -> Command:
     extracted_files = state.get("extracted_files", [])
     extension_dir = state.get("extension_dir")
     chrome_extension_path = state.get("chrome_extension_path", "")
+    extension_id = _extract_extension_id(chrome_extension_path)
+    if extension_id is None:
+        # API upload scans use the workflow ID as their persisted report identity.
+        extension_id = scan_id
 
     try:
         # =====================================================================
@@ -94,15 +98,14 @@ def governance_node(state: dict) -> Command:
             analysis_results=analysis_results or {},
             metadata=extension_metadata or {},
             manifest=manifest_data or {},
-            extension_id=_extract_extension_id(chrome_extension_path),
+            extension_id=extension_id,
         )
         signal_pack_dict = signal_pack.model_dump(mode="json")
 
         logger.info(
-            "Layer 0 complete: %d evidence items, SAST=%d findings, VT=%s",
+            "Layer 0 complete: %d evidence items, SAST=%d findings",
             len(signal_pack.evidence),
             len(signal_pack.sast.deduped_findings),
-            signal_pack.virustotal.threat_level if signal_pack.virustotal.enabled else "disabled",
         )
 
         # =====================================================================
@@ -112,11 +115,12 @@ def governance_node(state: dict) -> Command:
         logger.info("Layer 1 (V2): Computing v2 scores via ScoringEngine...")
 
         user_count = signal_pack.webstore_stats.installs  # May be None
-        scoring_engine = ScoringEngine(weights_version="v1")
+        scoring_engine = ScoringEngine()
         scoring_result = scoring_engine.calculate_scores(
             signal_pack=signal_pack,
             manifest=manifest_data if manifest_data else None,
             user_count=user_count,
+            as_of=signal_pack.created_at,
         )
 
         # Get explanation and gate results for full transparency
@@ -207,7 +211,7 @@ def governance_node(state: dict) -> Command:
             manifest_data=manifest_data or {},
             analysis_results=analysis_results or {},
             extracted_files=extracted_files or [],
-            extension_id=_extract_extension_id(chrome_extension_path),
+            extension_id=extension_id,
             metadata=extension_metadata,
             artifact_path=extension_dir,
         )
@@ -392,6 +396,7 @@ def governance_node(state: dict) -> Command:
                 "reasons": scoring_result.reasons,
                 "hard_gates_triggered": scoring_result.hard_gates_triggered,
                 "scoring_version": scoring_result.scoring_version,
+                "weights_version": scoring_engine.weights_version,
                 "base_overall": getattr(scoring_result, "base_overall", None),
                 "gate_penalty": getattr(scoring_result, "gate_penalty", None),
                 "gate_reasons": getattr(scoring_result, "gate_reasons", None),

@@ -16,8 +16,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scoring.utils import (
     make_min_signal_pack,
+    add_network_analysis,
     add_sast_findings,
-    add_vt_detections,
+
     add_permissions,
     add_webstore_stats,
     make_test_manifest,
@@ -55,13 +56,13 @@ class TestScoringResolution:
         # Create moderate risk pack: 10 ERROR findings
         pack_moderate = make_min_signal_pack(scan_id="moderate-sast")
         add_sast_findings(pack_moderate, n=10, severity="ERROR")
-        add_vt_detections(pack_moderate, malicious_count=0)  # Clean VT
+        add_network_analysis(pack_moderate)
         add_webstore_stats(pack_moderate, installs=10000, rating_avg=4.0)
         
         # Create high risk pack: 50 CRITICAL findings
         pack_high = make_min_signal_pack(scan_id="high-sast")
         add_sast_findings(pack_high, n=50, severity="CRITICAL")
-        add_vt_detections(pack_high, malicious_count=0)  # Clean VT
+        add_network_analysis(pack_high)
         add_webstore_stats(pack_high, installs=10000, rating_avg=4.0)
         
         # Score both
@@ -99,13 +100,13 @@ class TestScoringResolution:
         # Few findings
         pack_few = make_min_signal_pack(scan_id="few-findings")
         add_sast_findings(pack_few, n=2, severity="HIGH")
-        add_vt_detections(pack_few, malicious_count=0, total_engines=70)
+        add_network_analysis(pack_few)
         add_webstore_stats(pack_few, installs=5000)
 
         # Many findings
         pack_many = make_min_signal_pack(scan_id="many-findings")
         add_sast_findings(pack_many, n=20, severity="HIGH")
-        add_vt_detections(pack_many, malicious_count=0, total_engines=70)
+        add_network_analysis(pack_many)
         add_webstore_stats(pack_many, installs=5000)
         
         result_few = engine.calculate_scores(pack_few, manifest, user_count=5000)
@@ -117,55 +118,6 @@ class TestScoringResolution:
         assert result_many.overall_score < result_few.overall_score, (
             "More findings should produce lower score"
         )
-    
-    def test_vt_detection_resolution(self, engine, manifest):
-        """
-        Test: More VT detections should produce lower scores.
-        
-        - 0 detections: Clean
-        - 2 detections: Suspicious (WARN)
-        - 10 detections: Malware (BLOCK)
-        """
-        from extension_shield.governance.signal_pack import SastSignalPack
-
-        # Clean
-        pack_clean = make_min_signal_pack(scan_id="vt-clean")
-        pack_clean.sast = SastSignalPack(deduped_findings=[], files_scanned=10, confidence=0.9)
-        add_vt_detections(pack_clean, malicious_count=0)
-        add_webstore_stats(pack_clean, installs=10000)
-        
-        # Suspicious (triggers WARN, not BLOCK)
-        pack_suspicious = make_min_signal_pack(scan_id="vt-suspicious")
-        pack_suspicious.sast = SastSignalPack(deduped_findings=[], files_scanned=10, confidence=0.9)
-        add_vt_detections(pack_suspicious, malicious_count=2)
-        add_webstore_stats(pack_suspicious, installs=10000)
-        
-        # Malware (triggers BLOCK)
-        pack_malware = make_min_signal_pack(scan_id="vt-malware")
-        pack_malware.sast = SastSignalPack(deduped_findings=[], files_scanned=10, confidence=0.9)
-        add_vt_detections(pack_malware, malicious_count=10)
-        add_webstore_stats(pack_malware, installs=10000)
-        
-        result_clean = engine.calculate_scores(pack_clean, manifest)
-        result_suspicious = engine.calculate_scores(pack_suspicious, manifest)
-        result_malware = engine.calculate_scores(pack_malware, manifest)
-        
-        print(f"\nVT Clean: overall={result_clean.overall_score}, decision={result_clean.decision.value}")
-        print(f"VT Suspicious (2): overall={result_suspicious.overall_score}, decision={result_suspicious.decision.value}")
-        print(f"VT Malware (10): overall={result_malware.overall_score}, decision={result_malware.decision.value}")
-        
-        # Score resolution
-        assert result_suspicious.overall_score < result_clean.overall_score, (
-            "Suspicious should score lower than clean"
-        )
-        assert result_malware.overall_score < result_suspicious.overall_score, (
-            "Malware should score lower than suspicious"
-        )
-        
-        # Decision escalation
-        assert result_clean.decision == Decision.ALLOW
-        assert result_malware.decision == Decision.BLOCK
-        assert "VT_MALWARE" in result_malware.hard_gates_triggered
     
     def test_permission_risk_resolution(self, engine, manifest):
         """
@@ -205,14 +157,14 @@ class TestScoringResolution:
         # Single risk: just SAST findings
         pack_single = make_min_signal_pack(scan_id="single-risk")
         add_sast_findings(pack_single, n=5, severity="HIGH")
-        add_vt_detections(pack_single, malicious_count=0)
+        add_network_analysis(pack_single)
         add_permissions(pack_single, api_permissions=["storage"])
         add_webstore_stats(pack_single, installs=50000, rating_avg=4.5)
         
-        # Multiple risks: SAST + suspicious VT + risky permissions
+        # Multiple risks: SAST + risky permissions
         pack_multi = make_min_signal_pack(scan_id="multi-risk")
         add_sast_findings(pack_multi, n=5, severity="HIGH")
-        add_vt_detections(pack_multi, malicious_count=2)
+        add_network_analysis(pack_multi)
         add_permissions(
             pack_multi,
             api_permissions=["cookies", "webRequest"],
@@ -238,14 +190,15 @@ class TestScoringResolution:
         """
         # Very clean extension
         pack_clean = make_min_signal_pack(scan_id="very-clean")
-        add_vt_detections(pack_clean, malicious_count=0)
+        add_network_analysis(pack_clean)
+        pack_clean.sast.files_scanned = 10
         add_permissions(pack_clean, api_permissions=["storage"])
         add_webstore_stats(pack_clean, installs=1000000, rating_avg=4.8, has_privacy_policy=True)
         
         # Very risky extension
         pack_risky = make_min_signal_pack(scan_id="very-risky")
         add_sast_findings(pack_risky, n=30, severity="HIGH")
-        add_vt_detections(pack_risky, malicious_count=3)  # WARN level
+        add_network_analysis(pack_risky)
         add_permissions(
             pack_risky,
             api_permissions=["cookies", "webRequest", "history", "tabs", "clipboardRead"],
@@ -262,12 +215,12 @@ class TestScoringResolution:
         score_range = result_clean.overall_score - result_risky.overall_score
         print(f"Score range: {score_range} points")
         
-        # Expect clean to be high (>=75) and risky to be low (<=50)
+        # Expect clean to be high (>=75) and risky to be in the review band (<=65)
         assert result_clean.overall_score >= 75, (
             f"Clean extension should score >=75, got {result_clean.overall_score}"
         )
-        assert result_risky.overall_score <= 50, (
-            f"Risky extension should score <=50, got {result_risky.overall_score}"
+        assert result_risky.overall_score <= 65, (
+            f"Risky extension should score <=65, got {result_risky.overall_score}"
         )
         assert score_range >= 30, (
             f"Score range should be at least 30 points, got {score_range}"

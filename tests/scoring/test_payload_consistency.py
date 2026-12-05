@@ -5,9 +5,9 @@ match freshly-scanned payloads (see ADR 0001).
 """
 
 from extension_shield.governance.signal_pack import (
-    SastSignalPack,
+    NetworkSignalPack, SastSignalPack,
     SignalPack,
-    VirusTotalSignalPack,
+
 )
 from extension_shield.scoring.engine import ScoringEngine
 
@@ -15,7 +15,7 @@ from extension_shield.scoring.engine import ScoringEngine
 def _covered_pack() -> SignalPack:
     pack = SignalPack(scan_id="covered", extension_id="b" * 32)
     pack.sast = SastSignalPack(deduped_findings=[], files_scanned=20, confidence=0.9)
-    pack.virustotal = VirusTotalSignalPack(enabled=True, malicious_count=0, total_engines=70)
+    pack.network = NetworkSignalPack(enabled=True, confidence=0.7)
     return pack
 
 

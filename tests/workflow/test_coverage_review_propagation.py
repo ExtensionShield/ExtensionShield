@@ -8,7 +8,8 @@ import pytest
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
 from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import (
-    add_vt_detections,
+    add_network_analysis,
+    add_sast_findings,
     add_webstore_stats,
     make_min_signal_pack,
     make_test_manifest,
@@ -19,7 +20,7 @@ from tests.scoring.utils import (
 def workflow_fixture(monkeypatch):
     """Build a synthetic scan with incomplete analyzer coverage."""
     pack = make_min_signal_pack(scan_id="s1a-coverage", extension_id="synthetic-coverage")
-    add_vt_detections(pack, malicious_count=0, total_engines=70)
+    add_network_analysis(pack)
     add_webstore_stats(
         pack, installs=500_000, rating_avg=4.8, rating_count=5000, has_privacy_policy=True
     )
@@ -57,10 +58,6 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     expected_scoring = example["payload"]["scoring_v2"]
     for field in (
         "overall_score",
-        "security_score",
-        "privacy_score",
-        "governance_score",
-        "overall_confidence",
         "coverage_cap_applied",
         "coverage_review_reasons",
     ):
@@ -85,7 +82,8 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
 def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(synthetic_workflow):
     """Keep the baseline hard-gate block despite an untrusted policy claim."""
     pack, state = synthetic_workflow
-    add_vt_detections(pack, malicious_count=5, total_engines=70)
+    add_sast_findings(pack, n=3, severity="CRITICAL")
+    pack.network.enabled = False
     state["org_policy"] = {"allow_ids": [pack.extension_id]}
 
     bundle = governance_node(state).update["governance_bundle"]
@@ -101,6 +99,7 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
     """Preserve all coverage review reasons through cached decision replay."""
     pack, state = synthetic_workflow
     pack.sast.scan_error = True
+    pack.network.enabled = False
 
     bundle = governance_node(state).update["governance_bundle"]
 

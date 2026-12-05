@@ -40,14 +40,6 @@ citations:
     standard: "CWS Developer Program Policies"
     url: "https://developer.chrome.com/docs/webstore/program_policies/"
     
-  ENTERPRISE_GOV_BASELINE::GUIDE_5:
-    title: "Malware Detection and Threat Intelligence"
-    description: |
-      Extensions flagged as malware by VirusTotal (>3 vendors) or threat feeds
-      must be blocked immediately from installation.
-    standard: "NIST SP 800-53 SI-3"
-    url: "https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_6:
     title: "Dangerous Permission Analysis"
     description: |
@@ -239,12 +231,6 @@ citations:
     section: "Sensitive APIs - Network Interception"
     summary: "Extensions using webRequest, webRequestBlocking, or proxy APIs require security team justification review."
     severity: "high"
-
-  - citation_id: "ENT_SEC_003"
-    source: "Enterprise Security Baseline"
-    section: "Malware Detection - VirusTotal"
-    summary: "Extensions with any VirusTotal malicious detection must be blocked immediately and reported to security operations."
-    severity: "critical"
 
   - citation_id: "ENT_SEC_004"
     source: "Enterprise Security Baseline"

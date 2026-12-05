@@ -101,7 +101,7 @@ def _annotate_needs_rescan(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _promote_summary_fields(record: Dict[str, Any]) -> None:
     """Copy the modern report fields up from the stored `summary` JSONB blob to
     top-level keys, so API consumers get scoring_v2 / report_view_model /
-    governance_bundle / virustotal_analysis without unpacking `summary`.
+    governance_bundle without unpacking `summary`.
 
     Mutates `record` in place; no-op when `summary` is absent or not a dict.
     """
@@ -112,8 +112,6 @@ def _promote_summary_fields(record: Dict[str, Any]) -> None:
     for field in ("scoring_v2", "report_view_model", "governance_bundle"):
         if field in summary and record.get(field) is None:
             record[field] = summary[field]
-    if "virustotal_analysis" in summary:
-        record["virustotal_analysis"] = summary["virustotal_analysis"]
 
 
 class Database:
@@ -475,8 +473,6 @@ class Database:
                     summary_data["report_view_model"] = result.get("report_view_model")
                 if result.get("governance_bundle"):
                     summary_data["governance_bundle"] = result.get("governance_bundle")
-                if result.get("virustotal_analysis"):
-                    summary_data["virustotal_analysis"] = result.get("virustotal_analysis")
 
                 slug = _generate_slug(extension_name) if extension_name else ""
 
@@ -765,7 +761,9 @@ class Database:
                         r.medium_risk_count,
                         r.low_risk_count,
                         r.visibility,
-                        r.source
+                        r.source,
+                        r.manifest,
+                        r.summary
                     FROM user_scan_history h
                     LEFT JOIN scan_results r
                         ON r.extension_id = h.extension_id
@@ -777,7 +775,7 @@ class Database:
 
                 cursor.execute(base_query, (user_id, limit))
                 rows = cursor.fetchall()
-                return _annotate_needs_rescan([dict(row) for row in rows])
+                return _annotate_needs_rescan([self._row_to_dict(row) for row in rows])
         except Exception as e:
             print(f"Error getting user scan history: {e}")
             return []
@@ -828,7 +826,7 @@ class Database:
                     SELECT
                         extension_id, extension_name, url, timestamp, status,
                         security_score, risk_level, total_findings, total_files,
-                        high_risk_count, medium_risk_count, low_risk_count
+                        high_risk_count, medium_risk_count, low_risk_count, manifest, summary
                     FROM scan_results
                     ORDER BY timestamp DESC
                     LIMIT ?
@@ -837,7 +835,7 @@ class Database:
                 )
 
                 rows = cursor.fetchall()
-                return [dict(row) for row in rows]
+                return [self._row_to_dict(row) for row in rows]
         except Exception as e:
             print(f"Error getting scan history: {e}")
             return []
@@ -1376,8 +1374,6 @@ class SupabaseDatabase:
                 summary_data["report_view_model"] = result.get("report_view_model")
             if result.get("governance_bundle"):
                 summary_data["governance_bundle"] = result.get("governance_bundle")
-            if result.get("virustotal_analysis"):
-                summary_data["virustotal_analysis"] = result.get("virustotal_analysis")
 
             slug = _generate_slug(extension_name) if extension_name else ""
             row = {
@@ -1685,8 +1681,6 @@ class SupabaseDatabase:
             # If not found in summary, check top-level (for backward compatibility with old scans)
             # Note: Supabase might return these as top-level fields if they were stored that way
             if "scoring_v2" not in result and result.get("scoring_v2"):
-                pass  # Already at top level
-            if "virustotal_analysis" not in result and result.get("virustotal_analysis"):
                 pass  # Already at top level
 
             return result

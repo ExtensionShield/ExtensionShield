@@ -13,14 +13,13 @@ from typing import Dict, Optional
 
 
 # =============================================================================
-# SECURITY LAYER WEIGHTS (V1)
+# SECURITY LAYER WEIGHT PROPORTIONS
 # =============================================================================
-# Total: 1.0
+# Normalized below.
 # Factors focused on technical security vulnerabilities and threats
 
-SECURITY_WEIGHTS_V1: Dict[str, float] = {
+_SECURITY_PROPORTIONS: Dict[str, float] = {
     "SAST": 0.30,           # Static analysis findings (highest impact on security)
-    "VirusTotal": 0.15,     # Malware detection consensus
     "Obfuscation": 0.15,    # Code obfuscation detection
     "Manifest": 0.10,       # Manifest security configuration
     "ChromeStats": 0.10,    # Behavioral threat intelligence
@@ -132,19 +131,22 @@ class WeightPreset:
 # PRESET REGISTRY
 # =============================================================================
 
+DEFAULT_PRESET = "v2"
+_security_total = sum(_SECURITY_PROPORTIONS.values())
+SECURITY_WEIGHTS = {
+    name: weight / _security_total for name, weight in _SECURITY_PROPORTIONS.items()
+}
+
 WEIGHT_PRESETS: Dict[str, WeightPreset] = {
-    "v1": WeightPreset(
-        version="1.0.0",
-        security_weights=SECURITY_WEIGHTS_V1,
+    DEFAULT_PRESET: WeightPreset(
+        version="2.0.0",
+        security_weights=SECURITY_WEIGHTS,
         privacy_weights=PRIVACY_WEIGHTS_V1,
         governance_weights=GOVERNANCE_WEIGHTS_V1,
         layer_weights=LAYER_WEIGHTS,
-        description="Initial V2 scoring weights based on scoring_v2_design.md spec",
+        description="Scoring with independent threat evidence",
     ),
 }
-
-# Default preset
-DEFAULT_PRESET = "v1"
 
 
 def get_weight_preset(version: Optional[str] = None) -> WeightPreset:
@@ -152,7 +154,7 @@ def get_weight_preset(version: Optional[str] = None) -> WeightPreset:
     Get a weight preset by version.
     
     Args:
-        version: Preset version (e.g., "v1"). Defaults to DEFAULT_PRESET.
+        version: Preset version. The retired "v1" selector resolves to the current preset.
         
     Returns:
         WeightPreset configuration
@@ -160,7 +162,7 @@ def get_weight_preset(version: Optional[str] = None) -> WeightPreset:
     Raises:
         KeyError: If version not found in registry
     """
-    preset_key = version or DEFAULT_PRESET
+    preset_key = DEFAULT_PRESET if version in (None, "", "v1") else version
     if preset_key not in WEIGHT_PRESETS:
         raise KeyError(
             f"Weight preset '{preset_key}' not found. "
@@ -177,7 +179,6 @@ def get_weight_preset(version: Optional[str] = None) -> WeightPreset:
 class SecurityFactors:
     """Security layer factor names."""
     SAST = "SAST"
-    VIRUSTOTAL = "VirusTotal"
     OBFUSCATION = "Obfuscation"
     MANIFEST = "Manifest"
     CHROMESTATS = "ChromeStats"

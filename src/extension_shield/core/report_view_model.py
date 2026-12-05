@@ -516,7 +516,6 @@ def build_unified_consumer_summary(
             # (and any deterministic fallback) never surfaces jargon.
             _factor_plain_names = {
                 "SAST": "Code security scan",
-                "VirusTotal": "Antivirus scan",
                 "Obfuscation": "Code obfuscation check",
                 "Manifest": "Extension configuration",
                 "ChromeStats": "Chrome Web Store reputation",
@@ -608,7 +607,6 @@ def build_unified_consumer_summary(
                 "CRITICAL_SAST": "Dangerous code patterns detected",
                 "SENSITIVE_EXFIL": "Requests permissions that could send data externally",
                 "PURPOSE_MISMATCH": "Behavior doesn't match its stated purpose",
-                "VT_MALWARE": "Flagged by antivirus engines",
                 "TOS_VIOLATION": "Chrome Web Store policy violation detected",
                 "CAPTURE_SIGNALS": "May capture your screen or input",
             }
@@ -852,7 +850,6 @@ def _fallback_unified_consumer_summary(
     _jargon_replacements = {
         "SENSITIVE_EXFIL": "sensitive data transfer risk",
         "CRITICAL_SAST": "dangerous code patterns",
-        "VT_MALWARE": "antivirus flags",
         "PURPOSE_MISMATCH": "behavior mismatch",
         "TOS_VIOLATION": "policy violation",
         "CAPTURE_SIGNALS": "screen or input capture",
@@ -1754,7 +1751,7 @@ def build_report_view_model(
     user_count = (
         metadata.get("user_count") or metadata.get("users") or signal_pack.webstore_stats.installs
     )
-    scoring_engine = ScoringEngine(weights_version="v1")
+    scoring_engine = ScoringEngine()
     scoring_result = scoring_engine.calculate_scores(
         signal_pack=signal_pack,
         manifest=manifest,

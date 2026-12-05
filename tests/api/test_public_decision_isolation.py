@@ -100,6 +100,7 @@ def test_public_org_exception_cannot_override_baseline_block(route, version):
         "org_allow_exception",
         [
             {
+                "gate_id": "CRITICAL_SAST",
                 "triggered": True,
                 "decision": "BLOCK",
                 "confidence": 1,
@@ -123,7 +124,7 @@ def test_authenticated_history_uses_baseline_for_scoped_results(private):
     scoped = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
     scoped["unavailable"] = True
@@ -151,7 +152,9 @@ def test_authenticated_history_uses_baseline_for_scoped_results(private):
     result = response.json()
     assert result["total"] == 2
     item, unchanged = result["history"]
-    assert unchanged == baseline
+    assert unchanged["final_verdict"] == "NEEDS_REVIEW"
+    assert unchanged["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert unchanged["overall_security_score"] == baseline["security_score"]
     assert item["final_verdict"] == item["governance_verdict"] == "BLOCK"
     assert item["risk_level"] == "high"
     assert item["security_score"] == 89
@@ -212,11 +215,11 @@ def test_current_invalid_evidence_cannot_use_existing_allow(field, value):
     assert "decision_version" not in decision
 
 
-def test_missing_gates_and_confidence_are_distinct_from_explicit_clean_evidence():
+def test_historical_aggregates_do_not_prove_independent_coverage():
     clean = _row("ALLOW", "score_pass", [])
     _, decision, _ = _get("detail", clean)
-    assert decision["final_verdict"] == "ALLOW"
-    assert decision["decision_version"] == DECISION_VERSION
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["replay_status"] == "incomplete"
     for field in ("gate_results", "overall_confidence", "coverage_cap_applied"):
         row = deepcopy(clean)
         row.pop("summary")
@@ -239,11 +242,11 @@ def test_contradictory_modern_coverage_and_legacy_indicators_require_review():
     assert "decision_version" not in decision
 
 
-def test_positive_baseline_block_survives_incomplete_gate_details_and_bad_scores():
+def test_valid_baseline_gate_survives_bad_aggregate_scores():
     row = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": "bad", "reasons": 1}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 0.9, "reasons": ["Valid independent code finding"]}],
         reason=PRIVATE_REASON,
     )
     row.pop("summary")
@@ -257,13 +260,13 @@ def test_positive_baseline_block_survives_incomplete_gate_details_and_bad_scores
     assert PRIVATE_REASON not in body
 
 
-def test_verified_clean_baseline_does_not_inherit_stored_organization_block():
+def test_unverified_baseline_does_not_inherit_stored_organization_block():
     row = _row("BLOCK", "org_block", [], reason=PRIVATE_REASON)
 
     payload, decision, body = _get("detail", row)
-    assert decision["final_verdict"] == "ALLOW"
-    assert decision["final_authority"] == "score_pass"
-    assert decision["decision_version"] == DECISION_VERSION
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["final_authority"] == "score_threshold"
+    assert decision["replay_status"] == "incomplete"
     assert payload["risk_and_signals"]["risk"] == 89
     assert PRIVATE_REASON not in body
 
@@ -273,7 +276,7 @@ def test_conflicting_scope_copies_cannot_use_clean_top_level_snapshot_to_clear()
     scoped = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
     row["summary"] = scoped["summary"]
@@ -308,7 +311,7 @@ def test_authenticated_unrelated_viewer_receives_only_baseline_and_pdf_copy():
     row = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
     generate = main.ReportGenerator.generate_pdf
@@ -360,6 +363,7 @@ def test_conflicting_baseline_bundles_do_not_erase_positive_block(route):
         "hard_gate",
         [
             {
+                "gate_id": "CRITICAL_SAST",
                 "triggered": True,
                 "decision": "BLOCK",
                 "confidence": 1,
@@ -423,7 +427,8 @@ def test_scope_marker_in_database_row_is_checked_before_hydration():
     row["organization_decision"] = {"final_verdict": "ALLOW"}
 
     _, decision, body = _get("detail", row)
-    assert decision["final_verdict"] == "ALLOW"  # Complete and verified baseline.
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["replay_status"] == "incomplete"
     assert PRIVATE_REASON not in body
 
 
@@ -434,6 +439,7 @@ def test_conflicting_copies_remain_qualified_on_repeated_reads():
         "hard_gate",
         [
             {
+                "gate_id": "CRITICAL_SAST",
                 "triggered": True,
                 "decision": "BLOCK",
                 "confidence": 1,
@@ -474,7 +480,7 @@ def test_database_promotion_preserves_scoped_copy_for_projection(route):
     row = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         reason=PRIVATE_REASON,
     )
     row["summary"] = _row("ALLOW", "score_pass", [])["summary"]
@@ -528,7 +534,7 @@ def test_scoped_partial_record_preserves_positive_gate(route, scoring_location):
     row = _row(
         "ALLOW",
         "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": [PRIVATE_REASON]}],
         version=DECISION_VERSION,
         reason=PRIVATE_REASON,
     )
@@ -556,7 +562,7 @@ def test_disputed_block_uses_adr_precedence_without_version_stamp(route, reverse
     gate = _row(
         "BLOCK",
         "hard_gate",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
         version=DECISION_VERSION,
     )
     row, other = (gate, threshold) if reverse else (threshold, gate)
@@ -578,7 +584,7 @@ def test_incomplete_nested_snapshot_preserves_legacy_gate(route, scope):
     row = _row(
         "ALLOW",
         "score_pass" if scope == "baseline" else "org_allow_exception",
-        [{"triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
+        [{"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}],
         version=DECISION_VERSION,
     )
     row.pop("summary")
