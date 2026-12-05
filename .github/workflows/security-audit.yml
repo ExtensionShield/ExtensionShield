@@ -59,6 +59,28 @@ jobs:
       - name: Build the Linux production image
         run: docker build --platform linux/amd64 --tag extensionshield:runtime-audit .
 
+      - name: Verify production image startup offline
+        shell: bash
+        run: |
+          container_id=$(docker run --detach --network none --platform linux/amd64 \
+            --env EXTSHIELD_MODE=oss --env DB_BACKEND=sqlite --env AUTH_ENABLED=false \
+            --env OPENAI_API_KEY=sk-test-placeholder extensionshield:runtime-audit)
+          trap 'docker rm --force "$container_id" >/dev/null' EXIT
+
+          for attempt in {1..30}; do
+            if health=$(docker exec "$container_id" curl --fail --silent --max-time 2 \
+              http://127.0.0.1:8007/health); then
+              python -c 'import json, sys; health = json.load(sys.stdin); assert (health["status"], health["mode"]) == ("healthy", "oss"), health' <<< "$health"
+              echo "Linux production image started and passed its OSS health check."
+              exit 0
+            fi
+            sleep 1
+          done
+
+          docker inspect --format 'Container status={{.State.Status}} exit code={{.State.ExitCode}}' "$container_id"
+          echo "::error::Production image did not become healthy"
+          exit 1
+
       - name: Record installed Python distributions
         run: |
           docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' extensionshield:runtime-audit \
