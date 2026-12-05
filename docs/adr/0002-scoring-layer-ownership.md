@@ -115,6 +115,19 @@ scoring formulas and ADR 0001 decision authority. Records without enough
 evidence for a faithful rebuild keep the historical score with an incomplete
 replay marker and a coverage reason.
 
+Current scoring uses preset `v2` (`2.0.0`), ScoringEngine `2.2.0`,
+and decision version `2.2.0`. It keeps the 34/33/33 layer split and divides
+each remaining Security factor's v1 weight by 0.85. The legacy v1 selector resolves
+to v2 for current calculations. Coverage requires an independent network
+result to avoid the 65-point threat coverage cap. A network result with
+missing SAST coverage retains the 80-point cap and review.
+
+Read-time replay uses the saved independent inputs and the scoring timestamp.
+An unverifiable report keeps its historical overall score and is marked
+incomplete. Affirmative independent blocks still apply. A previous baseline
+block that independent replay cannot reproduce requires manual review. A scoring
+or package version mismatch alone never triggers a new package scan.
+
 ### 4. Factor-vs-gate audit outcomes (PR-3b docs/tests + PR-3c dedup)
 
 PR-3b (docs/tests only — no scoring formula, weight, gate, threshold, rulepack,

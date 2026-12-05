@@ -8,7 +8,7 @@ This directory documents the **open-core boundary**. The **Core (MIT) = trust la
 
 - **Scoring engine**: `scoring/` (layers, normalizers, weights, gates, explainability)
 - **Signal pack models**: `governance/signal_pack.py`, `governance/signal_extractor.py`
-- **Local analyzers**: `core/analyzers/` (permissions, manifest, entropy, SAST, ChromeStats, webstore, VirusTotal wrapper — no API keys in code)
+- **Local analyzers**: `core/analyzers/` (permissions, manifest, entropy, SAST, ChromeStats, webstore)
 - **Storage**: SQLite implementation in `api/database.py` (`Database` class)
 - **CLI**: `cli/main.py` (local scan, JSON output, report generation)
 - **Report schema**: Same report structure for OSS and Cloud; no cloud-only fields required for local use
