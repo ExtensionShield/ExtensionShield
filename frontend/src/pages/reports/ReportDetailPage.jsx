@@ -1129,7 +1129,7 @@ const ReportDetailPage = () => {
                       <span className="action-icon">✅</span>
                       <div className="action-text">
                         <h4>Allow</h4>
-                        <p>The available evidence supports allowing this scanned build.</p>
+                        <p>No blocking issue in the checks performed. Network behavior and threat-intelligence reputation were not assessed.</p>
                       </div>
                     </div>
                   );

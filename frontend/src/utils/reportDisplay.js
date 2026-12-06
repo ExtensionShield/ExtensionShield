@@ -34,9 +34,11 @@ export function resolveVerdictDisplay(decision) {
         key,
         label: 'ALLOW',
         tone: 'good',
-        headline: 'Allowed based on current evidence.',
+        headline: 'Allowed, limited to the checks performed.',
         body:
-          'The available evidence supports allowing this scanned build. Review permissions and updates over time.',
+          'Static analysis covered every code file in this build and found no blocking issue. ' +
+          'Network behavior and threat-intelligence reputation were not assessed. ' +
+          'Review permissions and updates over time.',
       };
     case 'BLOCK':
       return {
@@ -117,23 +119,43 @@ export function resolveAnalyzerCoverage(raw) {
   const sast = sp.sast || raw.sast_results || null;
   {
     const checks = 'Code patterns, security anti-patterns, risky functions';
+    const coverageState = sast && typeof sast.coverage_state === 'string' ? sast.coverage_state : null;
+    const codeFiles = num(sast?.code_files);
+    const unanalyzed = num(sast?.unanalyzed_files);
+    const plural = (n) => `${n} code file${n === 1 ? '' : 's'}`;
     if (!sast) {
       rows.push(coverageRow('sast', 'SAST', checks, 'not_run',
         'Analyzer did not run at scan time.', lastUpdated));
-    } else if (sast.scan_error) {
+    } else if (sast.scan_error || coverageState === 'failed') {
       rows.push(coverageRow('sast', 'SAST', checks, 'failed',
         'Analyzer encountered an error; results unavailable.', lastUpdated));
+    } else if (coverageState === 'complete') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'full',
+        `Analyzed every code file in the package (${plural(codeFiles)}).`, lastUpdated,
+        `Analyzed ${codeFiles} of ${codeFiles} files`));
+    } else if (coverageState === 'partial') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'partial',
+        `${plural(unanalyzed)} of ${codeFiles} were not analyzed, so the code cannot be cleared.`,
+        lastUpdated, `Analyzed ${codeFiles - unanalyzed} of ${codeFiles} files`));
+    } else if (coverageState === 'no_code') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
+        'No JavaScript or WebAssembly files were found in the package.', lastUpdated));
+    } else if (coverageState === 'not_analyzed') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
+        `None of the package's ${plural(codeFiles)} were analyzed. This does not mean the code is clean.`,
+        lastUpdated));
     } else {
       const files = num(sast.files_scanned ?? sast.filesScanned);
       if (files <= 0) {
         rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
           'SAST analyzed 0 files. This does not mean the code is clean.', lastUpdated));
       } else {
-        // We know how many files were scanned but not the total scannable count,
-        // so we report what was done ("Analyzed N files") rather than claiming
+        // Older scans did not record the package's total code-file count, so we
+        // report what was done ("Analyzed N files") rather than claiming
         // "Full coverage" the payload cannot prove.
         rows.push(coverageRow('sast', 'SAST', checks, 'scanned',
-          'Completed on scanned files.', lastUpdated,
+          'Completed on scanned files. This scan did not record whether every code file was analyzed.',
+          lastUpdated,
           `Analyzed ${files} file${files === 1 ? '' : 's'}`));
       }
     }
@@ -144,7 +166,7 @@ export function resolveAnalyzerCoverage(raw) {
     ? coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
       'scanned', 'Network analysis results available.', lastUpdated)
     : coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
-      'not_run', 'Independent network analysis did not run.', lastUpdated));
+      'not_run', 'Not assessed. This scan does not analyze network behavior.', lastUpdated));
 
   // --- Chrome Web Store listing -------------------------------------------
   {
@@ -476,7 +498,7 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';
     case 'score_pass':
-      return 'All checks passed.';
+      return 'No blocking issue in the checks performed.';
     default:
       return null;
   }

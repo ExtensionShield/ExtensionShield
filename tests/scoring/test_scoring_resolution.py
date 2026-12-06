@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from scoring.utils import (
     make_min_signal_pack,
     add_network_analysis,
+    set_code_coverage,
     add_sast_findings,
 
     add_permissions,
@@ -94,19 +95,20 @@ class TestScoringResolution:
         
         All findings same severity, but different counts.
         """
-        # Both packs get clean VT coverage so the partial-coverage guard
-        # (audit #11: missing VT AND missing network caps into the review band)
-        # does not fire — this test isolates SAST-count -> score resolution.
+        # Both packs record complete code coverage so the coverage cap does not
+        # fire; this test isolates SAST-count -> score resolution.
         # Few findings
         pack_few = make_min_signal_pack(scan_id="few-findings")
         add_sast_findings(pack_few, n=2, severity="HIGH")
         add_network_analysis(pack_few)
+        set_code_coverage(pack_few)
         add_webstore_stats(pack_few, installs=5000)
 
         # Many findings
         pack_many = make_min_signal_pack(scan_id="many-findings")
         add_sast_findings(pack_many, n=20, severity="HIGH")
         add_network_analysis(pack_many)
+        set_code_coverage(pack_many)
         add_webstore_stats(pack_many, installs=5000)
         
         result_few = engine.calculate_scores(pack_few, manifest, user_count=5000)
@@ -192,6 +194,7 @@ class TestScoringResolution:
         pack_clean = make_min_signal_pack(scan_id="very-clean")
         add_network_analysis(pack_clean)
         pack_clean.sast.files_scanned = 10
+        set_code_coverage(pack_clean)
         add_permissions(pack_clean, api_permissions=["storage"])
         add_webstore_stats(pack_clean, installs=1000000, rating_avg=4.8, has_privacy_policy=True)
         
@@ -199,6 +202,7 @@ class TestScoringResolution:
         pack_risky = make_min_signal_pack(scan_id="very-risky")
         add_sast_findings(pack_risky, n=30, severity="HIGH")
         add_network_analysis(pack_risky)
+        set_code_coverage(pack_risky)
         add_permissions(
             pack_risky,
             api_permissions=["cookies", "webRequest", "history", "tabs", "clipboardRead"],

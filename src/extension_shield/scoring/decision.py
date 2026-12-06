@@ -96,6 +96,14 @@ def _gate_reasons(gates: Iterable[Any], limit: int = 2) -> List[str]:
     return out
 
 
+# An automated ALLOW covers only the checks the scanner ran (ADR 0002, 2026-12 exception).
+ALLOW_SCOPE_NOTE = (
+    "Limited to the checks performed: static analysis of every code file, plus the manifest, "
+    "permissions and available store listing data. Network behavior and threat-intelligence "
+    "reputation were not assessed."
+)
+
+
 # =============================================================================
 # THE ONE PRECEDENCE CHAIN
 # =============================================================================
@@ -218,5 +226,8 @@ def resolve(
     return FinalDecision(
         verdict=Decision.ALLOW,
         authority="score_pass",
-        reasons=[f"All checks passed. Overall score: {overall_score}/100"],
+        reasons=[
+            f"No blocking issue in the checks performed. Overall score: {overall_score}/100",
+            ALLOW_SCOPE_NOTE,
+        ],
     )

@@ -17,6 +17,11 @@ from extension_shield.core.analyzers import BaseAnalyzer
 load_dotenv()
 logger = logging.getLogger(__name__)
 
+# Files a static scan of the package has to read before it can call itself complete.
+# WebAssembly cannot be read by the JavaScript rules, so its presence keeps coverage partial.
+CODE_FILE_SUFFIXES = frozenset({".js", ".mjs", ".cjs", ".wasm"})
+COVERAGE_EXAMPLE_LIMIT = 20
+
 
 class JavaScriptAnalyzer(BaseAnalyzer):
     """Analyzes JavaScript files in Chrome extensions using SAST techniques."""
@@ -116,16 +121,18 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         root = Path(extension_dir).resolve()
         paths = []
         invalid_reference = False
-        background = manifest.get("background", {})
+        # The manifest parser stores a missing background as None and a missing
+        # service worker or script list as None; neither is an invalid reference.
+        background = manifest.get("background") or {}
         if isinstance(background, dict):
-            if "service_worker" in background:
+            if background.get("service_worker") is not None:
                 paths.append([background["service_worker"]])
-            if "scripts" in background:
+            if background.get("scripts") is not None:
                 paths.append(background["scripts"])
         else:
             invalid_reference = True
 
-        content_scripts = manifest.get("content_scripts", [])
+        content_scripts = manifest.get("content_scripts") or []
         if isinstance(content_scripts, list):
             for script in content_scripts:
                 if not isinstance(script, dict):
@@ -155,6 +162,64 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         logger.info("Extracted %d unique JavaScript files from manifest", len(scripts))
         return sorted(scripts), invalid_reference
+
+    @staticmethod
+    def _inventory_code_files(extension_dir: str) -> List[str]:
+        """List every code file in the package that static analysis would need to read."""
+        root = Path(extension_dir).resolve()
+        found = []
+        for path in root.rglob("*"):
+            if path.suffix.lower() not in CODE_FILE_SUFFIXES or not path.is_file():
+                continue
+            try:
+                if path.resolve().is_relative_to(root):
+                    found.append(str(path))
+            except (OSError, RuntimeError, ValueError):
+                continue
+        return sorted(found)
+
+    @staticmethod
+    def _coverage_record(
+        extension_dir: str,
+        code_files: List[str],
+        files_to_scan: List[str],
+        skipped: List[Dict],
+        scan_error: bool,
+    ) -> Dict:
+        """Describe which package code files Semgrep analyzed.
+
+        Coverage is complete only when every code file in the package was
+        handed to Semgrep and the scan finished without an error.
+        """
+        root = Path(extension_dir).resolve()
+
+        def rel(path: str) -> str:
+            try:
+                return Path(path).resolve().relative_to(root).as_posix()
+            except (OSError, RuntimeError, ValueError):
+                return Path(path).name
+
+        analyzed = {rel(path) for path in files_to_scan}
+        skipped_rel = {rel(os.path.join(extension_dir, item["file"])) for item in skipped}
+        unanalyzed = sorted(({rel(path) for path in code_files} - analyzed) | skipped_rel)
+        if scan_error:
+            state = "failed"
+        elif not code_files:
+            state = "no_code"
+        elif not analyzed:
+            state = "not_analyzed"
+        elif unanalyzed:
+            state = "partial"
+        else:
+            state = "complete"
+        return {
+            "state": state,
+            "code_files": len(code_files),
+            "analyzed_files": len(analyzed),
+            "unanalyzed_files": len(unanalyzed),
+            "unanalyzed_examples": unanalyzed[:COVERAGE_EXAMPLE_LIMIT],
+            "skipped_files": skipped[:COVERAGE_EXAMPLE_LIMIT],
+        }
 
     @staticmethod
     def _is_semgrep_installed() -> bool:
@@ -709,6 +774,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if manifest is None:
             return None
 
+        code_files = self._inventory_code_files(extension_dir)
         is_semgrep_available = self._is_semgrep_installed()
         if not is_semgrep_available:
             return {
@@ -716,22 +782,27 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 "sast_findings": {},
                 "scan_error": True,
                 "scan_error_detail": "Semgrep executable unavailable",
+                "coverage": self._coverage_record(extension_dir, code_files, [], [], True),
             }
 
         js_files, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
-        files_to_scan, _ = self._filter_files(js_files, extension_dir)
+        files_to_scan, skipped_files = self._filter_files(js_files, extension_dir)
         scan_error_detail = (
             "Manifest contains invalid script references" if invalid_reference else None
         )
         if not files_to_scan:
             logger.info("No files to scan after filtering")
+            coverage = self._coverage_record(
+                extension_dir, code_files, [], skipped_files, bool(scan_error_detail)
+            )
             if scan_error_detail:
                 return {
                     "sast_findings": {},
                     "scan_error": True,
                     "scan_error_detail": scan_error_detail,
+                    "coverage": coverage,
                 }
-            return {"sast_findings": {}}
+            return {"sast_findings": {}, "coverage": coverage}
 
         all_findings = {}
 
@@ -822,4 +893,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "sast_findings": all_findings,
             "scan_error": scan_error,
             "scan_error_detail": scan_error_detail,
+            "coverage": self._coverage_record(
+                extension_dir, code_files, files_to_scan, skipped_files, scan_error
+            ),
         }

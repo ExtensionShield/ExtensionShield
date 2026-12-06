@@ -8,10 +8,10 @@ import './RiskVerdictBadge.scss';
  *
  * Rules:
  * - The badge label/color come ONLY from the verdict (via resolveVerdictBadge):
- *   ALLOW -> Safe, NEEDS_REVIEW -> Review, BLOCK -> Blocked. Score band is a
- *   fallback that never upgrades to Safe.
+ *   ALLOW -> Allowed, NEEDS_REVIEW -> Review, BLOCK -> Blocked. Score band is a
+ *   fallback that never upgrades to Allowed.
  * - Listing trust never replaces or recolors the verdict badge — it renders as
- *   its own small secondary chip so an ALLOW stays visibly Safe while the
+ *   its own small secondary chip so an ALLOW stays visibly Allowed while the
  *   listing caveat is still shown.
  * - `warnings` (from resolveRowProvenance) carries specific caveats (Edge
  *   listing, version mismatch, missing metadata, unverified URL). To avoid

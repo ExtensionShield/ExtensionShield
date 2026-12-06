@@ -241,7 +241,8 @@
           "final_verdict": "ALLOW",
           "final_authority": "score_pass",
           "final_reasons": [
-            "All checks passed. Overall score: 75/100"
+            "No blocking issue in the checks performed. Overall score: 75/100",
+            "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
           ]
         }
       }
@@ -251,7 +252,8 @@
       "verdict": "ALLOW",
       "authority": "score_pass",
       "reasons": [
-        "All checks passed. Overall score: 75/100"
+        "No blocking issue in the checks performed. Overall score: 75/100",
+            "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
       ]
     },
     "threshold": true
@@ -272,7 +274,8 @@
           "final_verdict": "ALLOW",
           "final_authority": "score_pass",
           "final_reasons": [
-            "All checks passed. Overall score: 85/100"
+            "No blocking issue in the checks performed. Overall score: 85/100",
+            "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
           ]
         }
       },
@@ -285,7 +288,8 @@
       "verdict": "ALLOW",
       "authority": "score_pass",
       "reasons": [
-        "All checks passed. Overall score: 85/100"
+        "No blocking issue in the checks performed. Overall score: 85/100",
+            "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
       ]
     },
     "installedVersion": "2.0.0"

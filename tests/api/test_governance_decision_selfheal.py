@@ -14,7 +14,7 @@ import pytest
 
 from extension_shield.api.payload_helpers import refresh_governance_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
-from extension_shield.scoring.decision import OrgPolicy
+from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, OrgPolicy
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.weights import DEFAULT_PRESET
 
@@ -99,7 +99,10 @@ def test_current_baseline_with_complete_evidence_is_stable():
     )
     bundle["decision"].update(
         final_authority="score_pass",
-        final_reasons=["All checks passed. Overall score: 89/100"],
+        final_reasons=[
+            "No blocking issue in the checks performed. Overall score: 89/100",
+            ALLOW_SCOPE_NOTE,
+        ],
         insufficient_data=False,
     )
     payload = _payload(bundle)
@@ -420,7 +423,7 @@ def test_successful_maintenance_replay_clears_old_incomplete_status():
     from datetime import datetime, timezone
 
     from extension_shield.api.commercial_replay import score_saved_pack
-    from tests.scoring.utils import add_network_analysis, make_min_signal_pack
+    from tests.scoring.utils import add_network_analysis, make_min_signal_pack, set_code_coverage
 
     payload = _payload(_bundle(signals=[], declared_categories=[], overall=80, stale_final="NEEDS_REVIEW"))
     bundle = payload["governance_bundle"]
@@ -428,6 +431,7 @@ def test_successful_maintenance_replay_clears_old_incomplete_status():
     pack.created_at = datetime(2026, 12, 4, tzinfo=timezone.utc)
     pack.sast.files_scanned = 12
     add_network_analysis(pack)
+    set_code_coverage(pack)
     payload["manifest"] = {"manifest_version": 3, "version": "1.0.0"}
     bundle["signal_pack"] = pack.model_dump(mode="json")
     bundle["decision"]["replay_status"] = "incomplete"

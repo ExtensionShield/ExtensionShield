@@ -21,10 +21,20 @@ NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 SOFTENING = ["appears safe", "safe for general use", "low risk — appears safe"]
 
 
-def _build(governance_verdict=None, with_network=True, governance_authority=None):
+def _build(
+    governance_verdict=None, with_network=True, governance_authority=None, complete_coverage=True
+):
     manifest = {"manifest_version": 3, "name": "t", "version": "1.0"}
     analysis_results = {
-        "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
+        "javascript_analysis": {
+            "sast_findings": {"app.js": []},
+            "scan_error": False,
+            "coverage": {
+                "state": "complete" if complete_coverage else "partial",
+                "code_files": 1 if complete_coverage else 2,
+                "unanalyzed_files": 0 if complete_coverage else 1,
+            },
+        },
         "permissions_analysis": {},
     }
     if with_network:
@@ -89,9 +99,9 @@ def test_governance_review_escalates_consumer_verdict():
 
 
 def test_governance_allow_never_downgrades_engine_review():
-    """Engine NEEDS_REVIEW (no threat coverage) must stay at review even if a
+    """Engine NEEDS_REVIEW (partial code coverage) must stay at review even if a
     stale/permissive governance verdict says ALLOW."""
-    vm = _build(governance_verdict="ALLOW", with_network=False)
+    vm = _build(governance_verdict="ALLOW", with_network=False, complete_coverage=False)
     assert vm["scorecard"]["score_label"] != "LOW RISK"
 
 

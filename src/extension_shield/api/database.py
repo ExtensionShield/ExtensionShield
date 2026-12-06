@@ -40,7 +40,7 @@ _STATISTICS_PATHS = {
     "decision_version": "decision.decision_version",
 }
 # 2.2.0 was the first version whose fresh decisions were based on independent evidence.
-_INDEPENDENT_DECISION_VERSIONS = ("2.2.0", DECISION_VERSION)
+_INDEPENDENT_DECISION_VERSIONS = ("2.2.0", "2.2.1", DECISION_VERSION)
 
 
 def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:

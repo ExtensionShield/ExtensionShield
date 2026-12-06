@@ -229,7 +229,11 @@ def test_clean_scan_with_network_coverage_still_allows():
     proving the NEEDS_REVIEW above is caused specifically by scan_error."""
     sp, res = _score(
         {
-            "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
+            "javascript_analysis": {
+                "sast_findings": {"app.js": []},
+                "scan_error": False,
+                "coverage": {"state": "complete", "code_files": 1, "unanalyzed_files": 0},
+            },
             "network_analysis": NETWORK_RESULT,
         }
     )

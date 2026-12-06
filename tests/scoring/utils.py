@@ -358,3 +358,17 @@ def make_test_manifest(
         "version": "1.0.0",
     }
 
+
+
+def set_code_coverage(
+    pack: SignalPack,
+    state: str = "complete",
+    unanalyzed: int = 0,
+) -> SignalPack:
+    """Record the analyzer's code coverage on a SignalPack (complete by default)."""
+    files = pack.sast.files_scanned or 1
+    pack.sast.files_scanned = files
+    pack.sast.coverage_state = state
+    pack.sast.code_files = files + unanalyzed
+    pack.sast.unanalyzed_files = unanalyzed
+    return pack

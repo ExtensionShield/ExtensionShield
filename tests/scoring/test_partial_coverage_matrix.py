@@ -1,45 +1,48 @@
 """
-Regression tests for the partial-coverage guard (audit finding #11).
+ALLOW coverage policy (ADR 0002, 2026-12 exception).
 
-The bug: insufficient-data handling was all-or-nothing — it only fired when SAST,
-VirusTotal, AND network analysis ALL produced no coverage. So a SAST-only scan
-(SAST ran, found nothing) with NO VirusTotal and NO network analysis produced a
-high-score clean ALLOW (~96/100), even though the two highest-signal analyzers
-(malware + exfiltration) never ran.
-
-The fix: when VirusTotal AND network coverage are both missing, the score is
-capped into the review band and the verdict is forced to NEEDS_REVIEW — even when
-SAST ran. This file pins that across the full coverage matrix.
-
-Note: the in-repo network analyzer does not yet populate network signals, so in
-practice "no network" is the common case; this guard means a scan without
-VirusTotal cannot self-clear as a confident high-score ALLOW.
+No analyzer produces network results and VirusTotal is gone, so ALLOW rests on
+static analysis alone. It is reachable only when Semgrep analyzed every code file
+in the package without an error. Partial, failed, missing, and unrecorded code
+coverage stay in review, and hard blocks are unchanged.
 """
 
 import pytest
 
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.models import Decision
-from extension_shield.scoring.decision import DecisionPolicy
 from extension_shield.governance.signal_pack import SastSignalPack
+from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, DecisionPolicy
+from extension_shield.scoring.engine import INSUFFICIENT_DATA_SCORE_CAP, ScoringEngine
+from extension_shield.scoring.models import Decision
 from tests.scoring.utils import (
-    make_min_signal_pack,
     add_network_analysis,
+    add_sast_findings,
     add_webstore_stats,
+    make_min_signal_pack,
     make_test_manifest,
 )
 
+COVERAGE_CASES = {
+    # state: (files_scanned, code_files, unanalyzed_files, scan_error)
+    "complete": (12, 12, 0, False),
+    "partial": (12, 15, 3, False),
+    "not_analyzed": (0, 4, 4, False),
+    "failed": (12, 12, 0, True),
+    "no_code": (0, 0, 0, False),
+    None: (12, None, 0, False),  # scan predates coverage recording
+}
 
-def _sast_clean(pack, files=12):
-    pack.sast = SastSignalPack(deduped_findings=[], files_scanned=files, confidence=0.9)
-    return pack
 
-
-def _build(sast, network):
-    """Build an otherwise-clean pack with selectable independent coverage."""
-    pack = make_min_signal_pack(scan_id=f"cov-{sast}-{network}")
-    if sast:
-        _sast_clean(pack)
+def _build(state, network=False):
+    files, code_files, unanalyzed, scan_error = COVERAGE_CASES[state]
+    pack = make_min_signal_pack(scan_id=f"cov-{state}-{network}")
+    pack.sast = SastSignalPack(
+        files_scanned=files,
+        confidence=0.9,
+        scan_error=scan_error,
+        coverage_state="failed" if scan_error else state,
+        code_files=code_files,
+        unanalyzed_files=unanalyzed,
+    )
     if network:
         add_network_analysis(pack, domains=[], confidence=0.7)
     add_webstore_stats(
@@ -49,82 +52,80 @@ def _build(sast, network):
     return pack
 
 
-class TestPartialCoverageGuard:
-    def test_sast_only_still_needs_review(self):
-        """The exact audit #11 case: SAST-only, no network."""
-        engine = ScoringEngine()
-        pack = _build(sast=True, network=False)
-        result = engine.calculate_scores(pack, make_test_manifest())
+def _score(pack):
+    return ScoringEngine().calculate_scores(pack, make_test_manifest())
 
-        assert result.decision != Decision.ALLOW, "must not ALLOW without network coverage"
-        assert result.decision == Decision.NEEDS_REVIEW
-        assert result.overall_score <= DecisionPolicy.REVIEW_SCORE
-        assert result.coverage_cap_applied is True
-        assert result.coverage_cap_reason and "coverage" in result.coverage_cap_reason.lower()
 
-    def test_sast_plus_network_can_allow(self):
-        """With network coverage present, the threat cap does not fire."""
-        engine = ScoringEngine()
-        pack = _build(sast=True, network=True)
-        result = engine.calculate_scores(pack, make_test_manifest())
-
-        # The dedicated threat-coverage cap must not apply (network is present).
-        assert result.coverage_cap_reason is None or "Limited threat coverage" not in (
-            result.coverage_cap_reason or ""
-        )
-        assert result.decision == Decision.ALLOW
-
-    def test_all_coverage_allows(self):
-        engine = ScoringEngine()
-        pack = _build(sast=True, network=True)
-        result = engine.calculate_scores(pack, make_test_manifest())
+@pytest.mark.parametrize("network", [False, True])
+@pytest.mark.parametrize("state", list(COVERAGE_CASES))
+def test_only_complete_code_coverage_can_allow(state, network):
+    result = _score(_build(state, network))
+    if state == "complete":
         assert result.decision == Decision.ALLOW
         assert result.coverage_cap_applied is not True
-
-    def test_no_coverage_at_all_is_insufficient_data(self):
-        """Existing all-or-nothing insufficient-data path still works."""
-        engine = ScoringEngine()
-        pack = _build(sast=False, network=False)
-        result = engine.calculate_scores(pack, make_test_manifest())
-        assert result.insufficient_data is True
+        assert result.overall_score > DecisionPolicy.REVIEW_SCORE
+    else:
         assert result.decision == Decision.NEEDS_REVIEW
-        assert result.overall_score <= 65
+        # Without code files the older SAST-missing branch keeps its 80 cap.
+        cap = 80 if network and state in ("not_analyzed", "no_code") else INSUFFICIENT_DATA_SCORE_CAP
+        assert result.overall_score <= cap
+        assert result.coverage_review_reasons
 
-    def test_sast_missing_always_flags_partial_coverage(self):
-        """SAST did not run but network did: the coverage flag MUST be set so
-        the UI can honestly show "Partial coverage" instead of "Full coverage",
-        and the verdict must not ALLOW.
 
-        Regression (recent-scans trust fix): previously coverage_cap_applied was
-        only set on the SAST-missing branch when the score exceeded 80, so a
-        SAST-missing scan that already computed <= 80 silently reported as fully
-        covered. The flag must now be emitted for every SAST-missing scan.
-        """
-        engine = ScoringEngine()
-        pack = _build(sast=False, network=True)
-        result = engine.calculate_scores(pack, make_test_manifest())
-        assert result.coverage_cap_applied is True
-        assert result.coverage_cap_reason and "sast" in result.coverage_cap_reason.lower()
-        assert result.decision != Decision.ALLOW
+def test_complete_coverage_allows_without_network():
+    result = _score(_build("complete"))
+    assert result.decision == Decision.ALLOW
+    assert not any("network" in reason.lower() for reason in result.coverage_review_reasons)
 
-    @pytest.mark.parametrize(
-        "sast,network,expect_allow",
-        [
-            (True, False, False),
-            (True, True, True),
-            (False, True, False),
-            (False, False, False),
-        ],
+
+def test_allow_is_labeled_as_limited_to_the_checks_performed():
+    result = _score(_build("complete"))
+    assert result.decision == Decision.ALLOW
+    assert ALLOW_SCOPE_NOTE in result.reasons
+    assert "Network behavior" in ALLOW_SCOPE_NOTE
+    assert "were not assessed" in ALLOW_SCOPE_NOTE
+
+
+@pytest.mark.parametrize(
+    "state, expected",
+    [
+        ("partial", "SAST coverage was partial: 3 of 15 code files were not analyzed"),
+        (None, "SAST coverage was not recorded"),
+        ("failed", "SAST scan failed or was incomplete"),
+        ("not_analyzed", "Insufficient analysis coverage"),
+        ("no_code", "Insufficient analysis coverage"),
+    ],
+)
+def test_review_reason_names_the_coverage_gap(state, expected):
+    result = _score(_build(state))
+    assert any(reason.startswith(expected) for reason in result.coverage_review_reasons)
+
+
+@pytest.mark.parametrize("state", list(COVERAGE_CASES))
+def test_critical_sast_blocks_regardless_of_coverage(state):
+    pack = _build(state)
+    add_sast_findings(pack, n=3, severity="CRITICAL")
+    result = _score(pack)
+    assert result.decision == Decision.BLOCK
+    assert "CRITICAL_SAST" in result.hard_gates_triggered
+
+
+def test_coverage_cap_lowers_a_block_score_but_not_the_verdict():
+    pack = _build("partial")
+    add_sast_findings(pack, n=3, severity="CRITICAL")
+    result = _score(pack)
+    assert result.decision == Decision.BLOCK
+    assert result.overall_score <= INSUFFICIENT_DATA_SCORE_CAP
+
+
+def test_sast_missing_with_network_keeps_the_80_cap():
+    pack = make_min_signal_pack(scan_id="sast-missing-network")
+    add_network_analysis(pack, domains=[], confidence=0.7)
+    add_webstore_stats(
+        pack, installs=500000, rating_avg=4.8, rating_count=5000,
+        has_privacy_policy=True, last_updated="2025-12-01",
     )
-    def test_coverage_matrix(self, sast, network, expect_allow):
-        engine = ScoringEngine()
-        pack = _build(sast=sast, network=network)
-        result = engine.calculate_scores(pack, make_test_manifest())
-        if expect_allow:
-            assert result.decision == Decision.ALLOW, (
-                f"sast={sast} net={network}: expected ALLOW, got {result.decision}"
-            )
-        else:
-            assert result.decision != Decision.ALLOW, (
-                f"sast={sast} net={network}: must NOT ALLOW (got {result.decision})"
-            )
+    result = _score(pack)
+    assert result.decision == Decision.NEEDS_REVIEW
+    assert result.coverage_cap_applied is True
+    assert result.coverage_cap_reason.startswith("SAST coverage missing")

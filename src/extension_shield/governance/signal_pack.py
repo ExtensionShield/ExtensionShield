@@ -140,6 +140,10 @@ class SastFindingNormalized(BaseModel):
     code_snippet: Optional[str] = None
 
 
+# Fields added in scoring 2.3.0. Packs saved before then do not carry them.
+SAST_COVERAGE_FIELDS = ("coverage_state", "code_files", "unanalyzed_files", "unanalyzed_examples")
+
+
 class SastSignalPack(BaseModel):
     """
     SAST Signal Pack - normalized SAST output.
@@ -178,6 +182,36 @@ class SastSignalPack(BaseModel):
             "result, and must not clear an extension as safe."
         ),
     )
+    coverage_state: Optional[str] = Field(
+        default=None,
+        description=(
+            "How much of the package's code Semgrep analyzed: complete, partial, "
+            "not_analyzed, failed, or no_code. None means the scan predates "
+            "coverage recording, so completeness cannot be confirmed."
+        ),
+    )
+    code_files: Optional[int] = Field(
+        default=None,
+        description="Code files found in the package (.js, .mjs, .cjs, .wasm)",
+    )
+    unanalyzed_files: int = Field(
+        default=0,
+        description="Package code files Semgrep did not analyze (skipped or not referenced)",
+    )
+    unanalyzed_examples: List[str] = Field(
+        default_factory=list,
+        description="Up to 20 package-relative paths of code files that were not analyzed",
+    )
+
+    @property
+    def coverage_complete(self) -> bool:
+        """True only when every package code file was analyzed without a scan error."""
+        return (
+            self.coverage_state == "complete"
+            and not self.scan_error
+            and self.files_scanned > 0
+            and self.unanalyzed_files == 0
+        )
 
 
 # =============================================================================

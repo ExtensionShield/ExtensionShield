@@ -1279,6 +1279,7 @@ function buildCoverageKeyFindings(
   const sast = (sp.sast || anyRaw.sast_results || {}) as {
     scan_error?: boolean; files_scanned?: number; filesScanned?: number;
     sast_findings?: Record<string, unknown>; sastFindings?: Record<string, unknown>;
+    coverage_state?: string | null; code_files?: number | null; unanalyzed_files?: number;
   };
   const sastFiles = Number(sast.files_scanned ?? sast.filesScanned ?? 0);
   const sastFindings = sast.sast_findings || sast.sastFindings;
@@ -1295,10 +1296,18 @@ function buildCoverageKeyFindings(
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'No analyzable code was scanned', coverageState: 'no_code_scanned', label: 'Coverage: no code scanned' }));
   }
 
+  if (!sast.scan_error && sast.coverage_state === 'partial') {
+    const total = Number(sast.code_files) || 0;
+    const missed = Number(sast.unanalyzed_files) || 0;
+    findings.push(mk('Partial code coverage',
+      `${missed} of ${total} code files were not analyzed, so the code cannot be cleared. This is why it needs review — not a confirmed threat.`,
+      { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'Code analysis (SAST) did not cover every code file', coverageState: 'partial', label: 'Coverage: SAST partial' }));
+  }
+
   if (sp.network?.enabled !== true) {
-    findings.push(mk('Limited network coverage',
-      'Independent network analysis did not run for this scan.',
-      { kind: 'coverage', available: true, analyzer: 'Network / exfiltration', reason: 'Independent network analysis did not run', coverageState: 'not_run', label: 'Coverage: network analysis unavailable' }));
+    findings.push(mk('Network behavior not assessed',
+      'This scan does not analyze network behavior.',
+      { kind: 'coverage', available: true, analyzer: 'Network / exfiltration', reason: 'Network behavior was not assessed', coverageState: 'not_run', label: 'Coverage: network behavior not assessed' }));
   }
 
   if (findings.length === 0) {

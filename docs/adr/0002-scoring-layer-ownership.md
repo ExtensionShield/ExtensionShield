@@ -115,12 +115,13 @@ scoring formulas and ADR 0001 decision authority. Records without enough
 evidence for a faithful rebuild keep the historical score with an incomplete
 replay marker and a coverage reason.
 
-Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.2.0`.
+Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.3.0`.
 It keeps the 34/33/33 layer split and divides
 each remaining Security factor's v1 weight by 0.85. The legacy v1 selector resolves
-to v2 for current calculations. Coverage requires an independent network
-result to avoid the 65-point threat coverage cap. A network result with
-missing SAST coverage retains the 80-point cap and review.
+to v2 for current calculations. ScoringEngine `2.2.0` required an independent
+network result to avoid a 65-point threat coverage cap. No analyzer produces that
+result, so `2.3.0` replaces the rule with the code coverage requirement in §5.
+A network result with missing SAST coverage retains the 80-point cap and review.
 
 Read-time replay uses saved independent inputs and their original timestamp.
 When those inputs cannot support a complete replay, the report marks the
@@ -130,7 +131,8 @@ a new package scan.
 
 Decision version `2.2.1` also applies the independent evidence requirement
 to standalone replay. Historical scores and unsupported verdicts cannot decide
-that replay.
+that replay. Decision version `2.2.2` adds the §5 scope statement to every
+automated ALLOW and replays saved scans under ScoringEngine `2.3.0`.
 
 Scan totals include completed historical records. Average scores and risk counts
 use persisted snapshots from the independent model. A historical report can still
@@ -209,6 +211,54 @@ bumping `ScoringEngine.VERSION` to `2.1.3`.
   `PROTECTED_SERVICE_AUTOMATION` rulepack). That triplication and its
   gate-comment retirement plan are tracked under **ADR 0001** and are **not**
   touched by PR-3b or PR-3c.
+
+### 5. ALLOW on static analysis alone (time-limited exception, December 2026)
+
+**Status:** Accepted with an exception, pending owner sign-off at merge.
+
+VirusTotal was removed for commercial licensing reasons (#317). That removal is
+a fixed constraint and is not revisited here. This section covers the scoring
+decision that followed it.
+
+PR #313 (ScoringEngine `2.2.0`) made ALLOW depend on an independent network
+result. No analyzer writes one, so from 613b9f4 onward no fresh scan or replay
+could reach ALLOW. #313 recorded no before/after verdict diff, which §3 requires.
+This section records that diff after the fact and replaces the rule.
+
+Decision (ScoringEngine `2.3.0`, `DECISION_VERSION` `2.2.2`, weights `v2`
+`2.0.0` unchanged):
+
+- The SAST analyzer records code coverage for the whole package: every `.js`,
+  `.mjs`, `.cjs` and `.wasm` file. Coverage is `complete` only when Semgrep
+  analyzed all of them and reported no error. Files skipped by the library or
+  size exclusions, and files the manifest does not declare as background or
+  content scripts (popup and options pages, for example), make it `partial`.
+- ALLOW requires `complete` coverage. `partial` coverage caps the score at 65
+  and forces review. `failed` keeps the existing scan-error cap. A package where
+  no code was analyzed, or that has no code, remains insufficient data.
+- Scans saved before `2.3.0` did not record coverage. Replay keeps them in review
+  with the reason "SAST coverage was not recorded" until they are rescanned.
+- The network requirement and its 65-point cap are removed.
+- Hard gates and baseline governance blocks are unchanged and still take
+  precedence over the score. The coverage cap can lower the score shown on a
+  BLOCK but never its verdict.
+- Every automated ALLOW states that it is limited to the checks performed and
+  that network behavior and threat-intelligence reputation were not assessed.
+  The report labels it "Allowed", never "Safe".
+
+**Accepted risk.** An extension that only a reputation source would catch, such
+as known malware whose code looks clean to the rules, can now be allowed.
+Fixture `synthetic-malicious-001` shows this: BLOCK at 9c06821 (VirusTotal
+only), review at caba792, and ALLOW on a rescan with complete coverage under
+`2.3.0`.
+
+**Exception ends** when a hash-based reputation provider runs in shadow mode on
+persisted package and file hashes, or when the ADR 0003 calibration corpus signs
+off the static-only ALLOW, whichever comes first. Review it by 2027-03-31.
+
+The pinned before/after record is in
+`docs/scoring/2026-12-allow-coverage-diff.md`. Golden snapshots read static
+fixture values and do not change.
 
 ## Scope of this PR (PR-1)
 

@@ -90,7 +90,7 @@ def test_workflow_scores_and_legacy_calculation_ignore_retired_analyzer_input(mo
     assert observed["decision"] == control["decision"]
 
 
-def saved_report(monkeypatch, mode, **kwargs):
+def saved_report(monkeypatch, mode, complete_coverage=False, **kwargs):
     mode("oss")
 
     def fixed_pack(*args, **pack_kwargs):
@@ -103,6 +103,9 @@ def saved_report(monkeypatch, mode, **kwargs):
     report["manifest"]["version"] = "1.0.0"
     report["scoring_v2"]["scoring_version"] = "2.1.3"
     report["governance_bundle"]["decision"]["decision_version"] = "2.1.2"
+    if complete_coverage:
+        sast = report["governance_bundle"]["signal_pack"]["sast"]
+        sast.update(coverage_state="complete", code_files=sast["files_scanned"], unanalyzed_files=0)
     return report
 
 
@@ -110,24 +113,32 @@ def decision(payload):
     return payload["governance_bundle"]["decision"]
 
 
+UNRECORDED = "SAST coverage was not recorded"
+
+
 @pytest.mark.parametrize(
     "case, options, expected_score, expected_verdict, expected_reason",
     [
-        ("zero completed", {}, 65, "NEEDS_REVIEW", "independent network analysis"),
-        (
-            "completed clean",
-            {"stats": {"undetected": 50}},
-            65,
-            "NEEDS_REVIEW",
-            "independent network analysis",
-        ),
-        ("network covered", {"independent_network": True}, 98, "ALLOW", None),
+        ("zero completed", {}, 65, "NEEDS_REVIEW", UNRECORDED),
+        ("completed clean", {"stats": {"undetected": 50}}, 65, "NEEDS_REVIEW", UNRECORDED),
+        # Network evidence alone no longer clears a scan; code coverage must be recorded.
+        ("network covered", {"independent_network": True}, 65, "NEEDS_REVIEW", UNRECORDED),
         (
             "VirusTotal gate",
             {"stats": {"malicious": 5, "undetected": 45}, "independent_network": True},
+            65,
+            "NEEDS_REVIEW",
+            UNRECORDED,
+        ),
+        ("complete code coverage", {"complete_coverage": True}, 98, "ALLOW", "Limited to the checks performed"),
+        # Accepted regression (ADR 0002, 2026-12 exception): a block that only the
+        # retired provider supported becomes ALLOW once code coverage is complete.
+        (
+            "VirusTotal-only block with complete code coverage",
+            {"stats": {"malicious": 5, "undetected": 45}, "complete_coverage": True},
             98,
             "ALLOW",
-            None,
+            "Limited to the checks performed",
         ),
     ],
 )
@@ -140,7 +151,7 @@ def test_fixed_time_commercial_replay_goldens(
             98,
             "ALLOW",
         )
-    if case == "VirusTotal gate":
+    if case.startswith("VirusTotal"):
         assert decision(report)["final_verdict"] == "BLOCK"
     mode("cloud")
     refresh_governance_decision(report)
@@ -156,7 +167,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
     assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
-    assert scoring["scoring_version"] == "2.2.0"
+    assert scoring["scoring_version"] == "2.3.0"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
     assert decision(report) == res
@@ -193,9 +204,9 @@ def test_unverified_independent_inputs_have_no_current_score(monkeypatch, mode, 
 
 
 def test_retired_provider_block_has_same_replay_as_control(monkeypatch, mode):
-    control = saved_report(monkeypatch, mode, independent_network=True)
+    control = saved_report(monkeypatch, mode, complete_coverage=True)
     blocked = saved_report(
-        monkeypatch, mode, independent_network=True, stats={"malicious": 5, "undetected": 45}
+        monkeypatch, mode, complete_coverage=True, stats={"malicious": 5, "undetected": 45}
     )
     blocked["final_verdict"] = "BLOCK"
     blocked["governance_bundle"]["decision"]["historical_block_review"] = True
@@ -292,7 +303,7 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
 def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay(
     monkeypatch, mode, independent_block
 ):
-    report = saved_report(monkeypatch, mode, independent_network=True)
+    report = saved_report(monkeypatch, mode, complete_coverage=True)
     bundle = report["governance_bundle"]
     bundle["facts"]["security_findings"]["virustotal_threat_level"] = "malicious"
     bundle["facts"]["security_findings"]["virustotal_malicious_count"] = 10
@@ -519,3 +530,17 @@ def test_api_and_pdf_preserve_mixed_sast_filenames(monkeypatch, mode, tmp_path):
     assert retired_facts.keys().isdisjoint(served_bundle["facts"]["security_findings"])
     assert served["report_view_model"]["evidence"] == {"notes": ["Independent code analysis"]}
     assert retired_claim.encode() not in pdf.content
+
+
+def test_pack_saved_before_coverage_recording_replays_completely_in_review(monkeypatch, mode):
+    report = saved_report(monkeypatch, mode)
+    sast = report["governance_bundle"]["signal_pack"]["sast"]
+    for key in ("coverage_state", "code_files", "unanalyzed_files", "unanalyzed_examples"):
+        sast.pop(key)
+    mode("cloud")
+    refresh_governance_decision(report)
+    res = decision(report)
+    assert "replay_status" not in res
+    assert res["final_verdict"] == "NEEDS_REVIEW"
+    assert report["scoring_v2"]["overall_score"] == 65
+    assert any(UNRECORDED in reason for reason in res["final_reasons"])
