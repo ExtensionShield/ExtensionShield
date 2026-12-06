@@ -11,16 +11,21 @@ import shutil
 import sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import yaml
 from dotenv import load_dotenv
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.core.analyzers.code_inventory import (
+    INVENTORY_VERSION,
+    CodeInventory,
+    build_inventory,
+    relative,
+)
 
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-# Files a static scan of the package has to read before it can call itself complete.
-# WebAssembly cannot be read by the JavaScript rules, so its presence keeps coverage partial.
-CODE_FILE_SUFFIXES = frozenset({".js", ".mjs", ".cjs", ".wasm"})
 COVERAGE_EXAMPLE_LIMIT = 20
+BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 
 
 class JavaScriptAnalyzer(BaseAnalyzer):
@@ -48,28 +53,33 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("Error parsing SAST config file: %s", exc)
             return {"enabled": False, "exclusion_patterns": {}, "max_file_size_kb": 500}
 
-    def _get_semgrep_config(self) -> str:
-        """Get the Semgrep configuration to use for scanning."""
-        config_name = self.sast_config.get("semgrep_config", "javascript")
-        config_options = self.sast_config.get("semgrep_config_options", {})
+    def _get_semgrep_config(self) -> Optional[str]:
+        """Return the bundled Semgrep rules file, or None when it is missing or invalid.
 
-        semgrep_config = config_options.get(config_name, "p/javascript")
-
-        # If it's a relative path (custom ruleset), resolve it
-        if not semgrep_config.startswith("p/") and not semgrep_config == "auto":
-            config_path = Path(__file__).parent.parent.parent / semgrep_config
-            if config_path.exists():
-                semgrep_config = str(config_path)
-                logger.info("Using custom Semgrep ruleset: %s", semgrep_config)
-            else:
-                logger.warning(
-                    "Custom ruleset not found at %s, falling back to p/javascript", config_path
-                )
-                semgrep_config = "p/javascript"
+        Only the bundled rules run. Registry rule packs (p/..., auto) are never
+        used as a fallback: they carry their own license terms and need network
+        access, and a scan without the bundled rules is a SAST failure.
+        """
+        self.semgrep_config_error: Optional[str] = None
+        path = BUNDLED_RULES_PATH
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            self.semgrep_config_error = "Bundled Semgrep rules are missing"
+        except (OSError, yaml.YAMLError):
+            self.semgrep_config_error = "Bundled Semgrep rules could not be read"
         else:
-            logger.info("Using Semgrep config: %s", semgrep_config)
-
-        return semgrep_config
+            rules = document.get("rules") if isinstance(document, dict) else None
+            if not isinstance(rules, list) or not rules or not all(
+                isinstance(rule, dict) and isinstance(rule.get("id"), str) and rule["id"]
+                for rule in rules
+            ):
+                self.semgrep_config_error = "Bundled Semgrep rules are invalid"
+        if self.semgrep_config_error:
+            logger.error("%s: %s", self.semgrep_config_error, path)
+            return None
+        logger.info("Using bundled Semgrep rules: %s", path)
+        return str(path)
 
     def _should_skip_file(self, file_path: str) -> tuple[bool, Optional[str]]:
         """
@@ -164,47 +174,27 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return sorted(scripts), invalid_reference
 
     @staticmethod
-    def _inventory_code_files(extension_dir: str) -> List[str]:
-        """List every code file in the package that static analysis would need to read."""
-        root = Path(extension_dir).resolve()
-        found = []
-        for path in root.rglob("*"):
-            if path.suffix.lower() not in CODE_FILE_SUFFIXES or not path.is_file():
-                continue
-            try:
-                if path.resolve().is_relative_to(root):
-                    found.append(str(path))
-            except (OSError, RuntimeError, ValueError):
-                continue
-        return sorted(found)
-
-    @staticmethod
     def _coverage_record(
         extension_dir: str,
-        code_files: List[str],
+        inventory: CodeInventory,
         files_to_scan: List[str],
         skipped: List[Dict],
         scan_error: bool,
     ) -> Dict:
-        """Describe which package code files Semgrep analyzed.
+        """Describe which of the package's code Semgrep analyzed.
 
-        Coverage is complete only when every code file in the package was
-        handed to Semgrep and the scan finished without an error.
+        Coverage is complete only when every file in the code inventory was
+        handed to Semgrep, the scan finished without an error, and the package
+        has no inline, remote, or unresolved code that a file scan cannot cover.
         """
-        root = Path(extension_dir).resolve()
-
-        def rel(path: str) -> str:
-            try:
-                return Path(path).resolve().relative_to(root).as_posix()
-            except (OSError, RuntimeError, ValueError):
-                return Path(path).name
-
-        analyzed = {rel(path) for path in files_to_scan}
-        skipped_rel = {rel(os.path.join(extension_dir, item["file"])) for item in skipped}
-        unanalyzed = sorted(({rel(path) for path in code_files} - analyzed) | skipped_rel)
+        analyzed = relative(files_to_scan, extension_dir)
+        skipped_rel = relative(
+            (os.path.join(extension_dir, item["file"]) for item in skipped), extension_dir
+        )
+        unanalyzed = sorted(((inventory.files - analyzed) | skipped_rel)) + inventory.unaccounted
         if scan_error:
             state = "failed"
-        elif not code_files:
+        elif not inventory.total:
             state = "no_code"
         elif not analyzed:
             state = "not_analyzed"
@@ -213,12 +203,16 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         else:
             state = "complete"
         return {
+            "inventory_version": INVENTORY_VERSION,
             "state": state,
-            "code_files": len(code_files),
+            "code_files": inventory.total,
             "analyzed_files": len(analyzed),
             "unanalyzed_files": len(unanalyzed),
             "unanalyzed_examples": unanalyzed[:COVERAGE_EXAMPLE_LIMIT],
             "skipped_files": skipped[:COVERAGE_EXAMPLE_LIMIT],
+            "inline_code": len(inventory.inline),
+            "unresolved_references": len(inventory.unresolved),
+            "remote_references": len(inventory.remote),
         }
 
     @staticmethod
@@ -774,15 +768,19 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if manifest is None:
             return None
 
-        code_files = self._inventory_code_files(extension_dir)
-        is_semgrep_available = self._is_semgrep_installed()
-        if not is_semgrep_available:
+        inventory = build_inventory(extension_dir, manifest)
+        unavailable = None
+        if not self.semgrep_config:
+            unavailable = getattr(self, "semgrep_config_error", None) or "Bundled Semgrep rules are missing"
+        elif not self._is_semgrep_installed():
+            unavailable = "Semgrep executable unavailable"
+        if unavailable:
             return {
                 "sast_analysis": None,
                 "sast_findings": {},
                 "scan_error": True,
-                "scan_error_detail": "Semgrep executable unavailable",
-                "coverage": self._coverage_record(extension_dir, code_files, [], [], True),
+                "scan_error_detail": unavailable,
+                "coverage": self._coverage_record(extension_dir, inventory, [], [], True),
             }
 
         js_files, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
@@ -793,7 +791,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if not files_to_scan:
             logger.info("No files to scan after filtering")
             coverage = self._coverage_record(
-                extension_dir, code_files, [], skipped_files, bool(scan_error_detail)
+                extension_dir, inventory, [], skipped_files, bool(scan_error_detail)
             )
             if scan_error_detail:
                 return {
@@ -894,6 +892,6 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "scan_error": scan_error,
             "scan_error_detail": scan_error_detail,
             "coverage": self._coverage_record(
-                extension_dir, code_files, files_to_scan, skipped_files, scan_error
+                extension_dir, inventory, files_to_scan, skipped_files, scan_error
             ),
         }

@@ -28,6 +28,7 @@ from extension_shield.governance.signal_pack import (
     SignalPack,
     SastSignalPack,
     SastFindingNormalized,
+    CODE_INVENTORY_VERSION,
 
     EntropySignalPack,
     WebstoreStatsSignalPack,
@@ -369,6 +370,7 @@ def set_code_coverage(
     files = pack.sast.files_scanned or 1
     pack.sast.files_scanned = files
     pack.sast.coverage_state = state
+    pack.sast.coverage_version = CODE_INVENTORY_VERSION
     pack.sast.code_files = files + unanalyzed
     pack.sast.unanalyzed_files = unanalyzed
     return pack

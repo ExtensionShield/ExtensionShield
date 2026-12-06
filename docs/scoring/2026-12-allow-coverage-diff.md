@@ -88,3 +88,52 @@ ADR 0002 §5 accepts. The same case is pinned in
 
 None. There are 0 labeled cases. Nothing in this record measures accuracy.
 ADR 0003 tracks the corpus.
+
+## 5. Addendum: code inventory v2 (ScoringEngine `2.3.1`, decision `2.2.3`)
+
+Before: `eec980a` (#318, deployed to production). After: this change. Same
+offline real-workflow runner, Semgrep `1.182.1`, bundled rules only.
+
+### Inert fixtures
+
+| Fixture | eec980a | This change | Coverage after |
+|---|---|---|---|
+| Two declared scripts, clean | 98 ALLOW | 98 ALLOW | complete (2/2) |
+| Popup with a JSON data script only | 98 ALLOW | 98 ALLOW | complete (1/1) |
+| Sandbox page with no script, `javascript:void(0)` link | 98 ALLOW | 98 ALLOW | complete (1/1) |
+| Inline script with `eval` in a sandboxed page | **98 ALLOW** | 65 NEEDS_REVIEW | partial (inline script) |
+| Inline event handler in a sandboxed page | **98 ALLOW** | 65 NEEDS_REVIEW | partial (handler) |
+| Inline script in a non-sandboxed page | **98 ALLOW** | 65 NEEDS_REVIEW | partial (inline script) |
+| Popup loading a remote script | **98 ALLOW** | 65 NEEDS_REVIEW | partial (remote) |
+| `importScripts` of a clean `.dat` file | 85 BLOCK | 65 BLOCK | partial (`lib.dat`) |
+| `importScripts` of a `.dat` file that runs `eval` | 85 BLOCK | 65 BLOCK | partial (`lib.dat`) |
+| `importScripts` with a computed path | 65 BLOCK | 65 BLOCK | partial (computed) |
+| Sandbox page loading an external `.js` | 65 NEEDS_REVIEW | 65 NEEDS_REVIEW | partial |
+| Earlier fixtures (popup, `dist/`, parse failure, no code, critical `eval`) | unchanged | unchanged | unchanged |
+| Clean package, bundled rules missing | not run* | 65 NEEDS_REVIEW | failed ("Bundled Semgrep rules are missing") |
+| Clean package, bundled rules invalid | not run* | 65 NEEDS_REVIEW | failed ("Bundled Semgrep rules are invalid") |
+
+\* At `eec980a` a missing or invalid ruleset fell back to the `p/javascript`
+registry pack, which needs network access, so these rows were run on this change
+only. A clean package that would otherwise ALLOW, and one with a critical `eval`
+finding, both go to review when the rules are missing or invalid.
+
+The three `importScripts`/`.dat` BLOCKs come from the existing `PURPOSE_MISMATCH`
+gate ("Loads and runs code from a remote/external source") on both revisions.
+Their verdict does not change.
+
+### Saved packages (96: 58 store, 38 local test)
+
+Verdicts are identical: 66 review, 27 block, 3 ALLOW on both revisions. No ALLOW
+was lost and no BLOCK was lost. Coverage states differ on three large packages
+only because Semgrep intermittently reports scan errors on them (`failed` ↔
+`partial`); a sequential rerun reproduced the flip on `eec980a` too, and the
+verdict was review either way.
+
+### Saved scans
+
+Scans saved by `eec980a` with `complete` coverage carry no inventory version.
+On read they replay to review with "SAST coverage was recorded by an older code
+inventory" until rescanned. Pinned in
+`tests/workflow/test_commercial_provider_removal.py`
+(`test_allow_from_an_older_code_inventory_replays_in_review`).

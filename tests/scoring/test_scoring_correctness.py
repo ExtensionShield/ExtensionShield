@@ -150,7 +150,7 @@ class TestCoverageCapEnforcement:
         from extension_shield.governance.signal_pack import SastSignalPack
         pack.sast = SastSignalPack(
             deduped_findings=[], files_scanned=10, confidence=0.9,
-            coverage_state="complete", code_files=10,
+            coverage_state="complete", coverage_version=2, code_files=10,
         )
 
         add_network_analysis(pack)

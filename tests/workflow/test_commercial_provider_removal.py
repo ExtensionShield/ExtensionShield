@@ -105,7 +105,9 @@ def saved_report(monkeypatch, mode, complete_coverage=False, **kwargs):
     report["governance_bundle"]["decision"]["decision_version"] = "2.1.2"
     if complete_coverage:
         sast = report["governance_bundle"]["signal_pack"]["sast"]
-        sast.update(coverage_state="complete", code_files=sast["files_scanned"], unanalyzed_files=0)
+        sast.update(
+            coverage_state="complete", coverage_version=2, code_files=sast["files_scanned"], unanalyzed_files=0
+        )
     return report
 
 
@@ -167,7 +169,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
     assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
-    assert scoring["scoring_version"] == "2.3.0"
+    assert scoring["scoring_version"] == "2.3.1"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
     assert decision(report) == res
@@ -544,3 +546,16 @@ def test_pack_saved_before_coverage_recording_replays_completely_in_review(monke
     assert res["final_verdict"] == "NEEDS_REVIEW"
     assert report["scoring_v2"]["overall_score"] == 65
     assert any(UNRECORDED in reason for reason in res["final_reasons"])
+
+
+def test_allow_from_an_older_code_inventory_replays_in_review(monkeypatch, mode):
+    """An ALLOW saved with inventory v1 coverage is not shown as current until a rescan."""
+    report = saved_report(monkeypatch, mode, complete_coverage=True)
+    assert decision(report)["final_verdict"] == "ALLOW"
+    report["governance_bundle"]["signal_pack"]["sast"].pop("coverage_version")
+    mode("cloud")
+    refresh_governance_decision(report)
+    res = decision(report)
+    assert res["final_verdict"] == "NEEDS_REVIEW"
+    assert report["scoring_v2"]["overall_score"] == 65
+    assert any("older code inventory" in reason for reason in res["final_reasons"])

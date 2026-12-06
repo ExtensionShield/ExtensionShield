@@ -994,7 +994,17 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
       } } },
     } as RawScanResult);
     const finding = vm.keyFindings.find((item) => item.title === 'Partial code coverage');
-    expect(finding?.summary).toMatch(/3 of 8 code files were not analyzed/);
+    expect(finding?.summary).toMatch(/3 of 8 code units were not analyzed/);
+  });
+
+  it('asks for a rescan when complete coverage came from an older code inventory', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      governance_bundle: { signal_pack: { sast: {
+        files_scanned: 5, coverage_state: 'complete', code_files: 5, unanalyzed_files: 0,
+      } } },
+    } as RawScanResult);
+    expect(vm.keyFindings.some((item) => item.title === 'Rescan needed')).toBe(true);
   });
 
   it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {

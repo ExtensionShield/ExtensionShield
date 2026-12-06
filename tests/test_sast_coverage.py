@@ -101,7 +101,7 @@ def _adapt(js_analysis):
 def test_adapter_carries_complete_coverage():
     sast = _adapt({
         "sast_findings": {"worker.js": []},
-        "coverage": {"state": "complete", "code_files": 1, "unanalyzed_files": 0},
+        "coverage": {"inventory_version": 2, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
     })
     assert sast.coverage_state == "complete"
     assert sast.coverage_complete is True
@@ -127,7 +127,7 @@ def test_adapter_scan_error_overrides_a_complete_record():
     sast = _adapt({
         "sast_findings": {"worker.js": []},
         "scan_error": True,
-        "coverage": {"state": "complete", "code_files": 1, "unanalyzed_files": 0},
+        "coverage": {"inventory_version": 2, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
     })
     assert sast.coverage_state == "failed"
     assert sast.coverage_complete is False
@@ -144,3 +144,84 @@ def test_parsed_manifest_without_scripts_is_not_a_scan_error(monkeypatch, tmp_pa
     result = _analyze(monkeypatch, root, manifest)
     assert not result.get("scan_error")
     assert result["coverage"]["state"] == "not_analyzed"
+
+
+def test_coverage_record_carries_the_inventory_version(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "1"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["inventory_version"] == 2
+    assert coverage["state"] == "complete"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"worker.js": "1", "sandbox.html": "<script>eval(location.hash.slice(1))</script>"},
+        {"worker.js": "1", "popup.html": '<button onclick="go()">x</button>'},
+        {"worker.js": "importScripts('lib.dat');", "lib.dat": "eval(1)"},
+        {"worker.js": "importScripts(base + 'x.js');"},
+        {"worker.js": "1", "popup.html": '<script src="https://cdn.example.test/x.js"></script>'},
+    ],
+)
+def test_code_the_scan_cannot_cover_makes_coverage_partial(monkeypatch, tmp_path, files):
+    coverage = _analyze(monkeypatch, _package(tmp_path, files), WORKER)["coverage"]
+    assert coverage["state"] == "partial"
+    assert coverage["unanalyzed_files"] >= 1
+
+
+def test_adapter_without_inventory_version_is_not_complete():
+    sast = _adapt({
+        "sast_findings": {"worker.js": []},
+        "coverage": {"state": "complete", "code_files": 1, "unanalyzed_files": 0},
+    })
+    assert sast.coverage_state == "complete"
+    assert sast.coverage_version is None
+    assert sast.coverage_complete is False
+
+
+# Bundled rules -------------------------------------------------------------------
+
+
+def _analyzer_with_rules(monkeypatch, tmp_path, text):
+    from extension_shield.core.analyzers import sast as sast_module
+
+    rules = tmp_path / "rules.yaml"
+    if text is not None:
+        rules.write_text(text)
+    monkeypatch.setattr(sast_module, "BUNDLED_RULES_PATH", rules)
+    return JavaScriptAnalyzer()
+
+
+def test_bundled_rules_are_the_only_config():
+    analyzer = JavaScriptAnalyzer()
+    assert analyzer.semgrep_config.endswith("custom_semgrep_rules.yaml")
+    assert "p/" not in analyzer.semgrep_config
+
+
+@pytest.mark.parametrize(
+    "text, detail",
+    [
+        (None, "Bundled Semgrep rules are missing"),
+        ("rules: [", "Bundled Semgrep rules could not be read"),
+        ("rules: []", "Bundled Semgrep rules are invalid"),
+        ("rules:\n  - message: no id\n", "Bundled Semgrep rules are invalid"),
+        ("just text", "Bundled Semgrep rules are invalid"),
+    ],
+)
+def test_missing_or_invalid_rules_fail_the_scan(monkeypatch, tmp_path, text, detail):
+    analyzer = _analyzer_with_rules(monkeypatch, tmp_path, text)
+    assert analyzer.semgrep_config is None
+    monkeypatch.setattr(analyzer, "_is_semgrep_installed", lambda: True)
+
+    def no_scan(*args, **kwargs):
+        raise AssertionError("Semgrep must not run without the bundled rules")
+
+    monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", no_scan)
+    monkeypatch.setattr(analyzer, "_run_parallel_batch_scans", no_scan)
+    monkeypatch.setattr(analyzer, "_run_semgrep_scan", no_scan)
+    pkg = tmp_path / "pkg"
+    root = _package(pkg, {"worker.js": "1"})
+    result = analyzer.analyze(root, manifest=WORKER)
+    assert result["scan_error"] is True
+    assert result["scan_error_detail"] == detail
+    assert result["coverage"]["state"] == "failed"

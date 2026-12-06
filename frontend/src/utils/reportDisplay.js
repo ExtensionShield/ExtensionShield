@@ -12,6 +12,8 @@
  * NEEDS_REVIEW or BLOCK.
  */
 
+import { CODE_INVENTORY_VERSION } from './scanDecision';
+
 /** Normalize any decision string to one of the three canonical verdicts. */
 export function normalizeVerdictKey(decision) {
   const d = String(decision || '').toUpperCase();
@@ -36,7 +38,7 @@ export function resolveVerdictDisplay(decision) {
         tone: 'good',
         headline: 'Allowed, limited to the checks performed.',
         body:
-          'Static analysis covered every code file in this build and found no blocking issue. ' +
+          'Static analysis covered every code unit in this build and found no blocking issue. ' +
           'Network behavior and threat-intelligence reputation were not assessed. ' +
           'Review permissions and updates over time.',
       };
@@ -119,10 +121,15 @@ export function resolveAnalyzerCoverage(raw) {
   const sast = sp.sast || raw.sast_results || null;
   {
     const checks = 'Code patterns, security anti-patterns, risky functions';
-    const coverageState = sast && typeof sast.coverage_state === 'string' ? sast.coverage_state : null;
+    const recordedState = sast && typeof sast.coverage_state === 'string' ? sast.coverage_state : null;
+    // Coverage recorded by an older code inventory may have missed inline HTML
+    // code or scripts with other extensions, so it cannot count as complete.
+    const coverageState = recordedState === 'complete' && sast.coverage_version !== CODE_INVENTORY_VERSION
+      ? 'outdated'
+      : recordedState;
     const codeFiles = num(sast?.code_files);
     const unanalyzed = num(sast?.unanalyzed_files);
-    const plural = (n) => `${n} code file${n === 1 ? '' : 's'}`;
+    const plural = (n) => `${n} code unit${n === 1 ? '' : 's'}`;
     if (!sast) {
       rows.push(coverageRow('sast', 'SAST', checks, 'not_run',
         'Analyzer did not run at scan time.', lastUpdated));
@@ -131,12 +138,16 @@ export function resolveAnalyzerCoverage(raw) {
         'Analyzer encountered an error; results unavailable.', lastUpdated));
     } else if (coverageState === 'complete') {
       rows.push(coverageRow('sast', 'SAST', checks, 'full',
-        `Analyzed every code file in the package (${plural(codeFiles)}).`, lastUpdated,
-        `Analyzed ${codeFiles} of ${codeFiles} files`));
+        `Analyzed every code unit in the package (${plural(codeFiles)}).`, lastUpdated,
+        `Analyzed ${codeFiles} of ${codeFiles} code units`));
+    } else if (coverageState === 'outdated') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'scanned',
+        'Coverage was recorded by an older code inventory. A rescan is needed to confirm every code unit was analyzed.',
+        lastUpdated, 'Rescan needed'));
     } else if (coverageState === 'partial') {
       rows.push(coverageRow('sast', 'SAST', checks, 'partial',
         `${plural(unanalyzed)} of ${codeFiles} were not analyzed, so the code cannot be cleared.`,
-        lastUpdated, `Analyzed ${codeFiles - unanalyzed} of ${codeFiles} files`));
+        lastUpdated, `Analyzed ${codeFiles - unanalyzed} of ${codeFiles} code units`));
     } else if (coverageState === 'no_code') {
       rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
         'No JavaScript or WebAssembly files were found in the package.', lastUpdated));
@@ -154,7 +165,7 @@ export function resolveAnalyzerCoverage(raw) {
         // report what was done ("Analyzed N files") rather than claiming
         // "Full coverage" the payload cannot prove.
         rows.push(coverageRow('sast', 'SAST', checks, 'scanned',
-          'Completed on scanned files. This scan did not record whether every code file was analyzed.',
+          'Completed on scanned files. This scan did not record whether every code unit was analyzed.',
           lastUpdated,
           `Analyzed ${files} file${files === 1 ? '' : 's'}`));
       }

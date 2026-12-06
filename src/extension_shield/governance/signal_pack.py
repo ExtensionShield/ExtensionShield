@@ -140,8 +140,21 @@ class SastFindingNormalized(BaseModel):
     code_snippet: Optional[str] = None
 
 
-# Fields added in scoring 2.3.0. Packs saved before then do not carry them.
-SAST_COVERAGE_FIELDS = ("coverage_state", "code_files", "unanalyzed_files", "unanalyzed_examples")
+# Fields added in scoring 2.3.0 (coverage_version in 2.3.1). Packs saved before
+# then do not carry them.
+SAST_COVERAGE_FIELDS = (
+    "coverage_state",
+    "coverage_version",
+    "code_files",
+    "unanalyzed_files",
+    "unanalyzed_examples",
+)
+
+# The code inventory that coverage must have been measured with before it can
+# clear a package. Must match code_inventory.INVENTORY_VERSION. Coverage recorded
+# by an older inventory (missing HTML inline code, non-.js script references)
+# is not trusted until the package is rescanned.
+CODE_INVENTORY_VERSION = 2
 
 
 class SastSignalPack(BaseModel):
@@ -190,24 +203,40 @@ class SastSignalPack(BaseModel):
             "coverage recording, so completeness cannot be confirmed."
         ),
     )
+    coverage_version: Optional[int] = Field(
+        default=None,
+        description=(
+            "Version of the code inventory the coverage was measured with. "
+            "None means coverage from before inventory versioning."
+        ),
+    )
     code_files: Optional[int] = Field(
         default=None,
-        description="Code files found in the package (.js, .mjs, .cjs, .wasm)",
+        description=(
+            "Code units found in the package: code files, script files referenced "
+            "from HTML or code, inline HTML scripts, and unresolved or remote references"
+        ),
     )
     unanalyzed_files: int = Field(
         default=0,
-        description="Package code files Semgrep did not analyze (skipped or not referenced)",
+        description="Code units Semgrep did not analyze (skipped, inline, unresolved, or remote)",
     )
     unanalyzed_examples: List[str] = Field(
         default_factory=list,
-        description="Up to 20 package-relative paths of code files that were not analyzed",
+        description="Up to 20 package-relative descriptions of code units that were not analyzed",
     )
 
     @property
+    def coverage_outdated(self) -> bool:
+        """True when coverage was recorded by an older code inventory."""
+        return self.coverage_state is not None and self.coverage_version != CODE_INVENTORY_VERSION
+
+    @property
     def coverage_complete(self) -> bool:
-        """True only when every package code file was analyzed without a scan error."""
+        """True only when every code unit was analyzed by the current inventory, without a scan error."""
         return (
             self.coverage_state == "complete"
+            and self.coverage_version == CODE_INVENTORY_VERSION
             and not self.scan_error
             and self.files_scanned > 0
             and self.unanalyzed_files == 0
