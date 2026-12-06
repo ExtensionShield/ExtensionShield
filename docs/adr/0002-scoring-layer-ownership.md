@@ -115,7 +115,7 @@ scoring formulas and ADR 0001 decision authority. Records without enough
 evidence for a faithful rebuild keep the historical score with an incomplete
 replay marker and a coverage reason.
 
-Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.3.0`.
+Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.3.1`.
 It keeps the 34/33/33 layer split and divides
 each remaining Security factor's v1 weight by 0.85. The legacy v1 selector resolves
 to v2 for current calculations. ScoringEngine `2.2.0` required an independent
@@ -132,7 +132,9 @@ a new package scan.
 Decision version `2.2.1` also applies the independent evidence requirement
 to standalone replay. Historical scores and unsupported verdicts cannot decide
 that replay. Decision version `2.2.2` adds the §5 scope statement to every
-automated ALLOW and replays saved scans under ScoringEngine `2.3.0`.
+automated ALLOW and replays saved scans under ScoringEngine `2.3.0`. Decision
+version `2.2.3` replays them under `2.3.1`, which requires code inventory v2
+(§5 addendum).
 
 Scan totals include completed historical records. Average scores and risk counts
 use persisted snapshots from the independent model. A historical report can still
@@ -245,6 +247,39 @@ Decision (ScoringEngine `2.3.0`, `DECISION_VERSION` `2.2.2`, weights `v2`
 - Every automated ALLOW states that it is limited to the checks performed and
   that network behavior and threat-intelligence reputation were not assessed.
   The report labels it "Allowed", never "Safe".
+
+#### Addendum: code inventory v2 (ScoringEngine `2.3.1`, `DECISION_VERSION` `2.2.3`)
+
+After `2.3.0` shipped, an inert package with a script inside a sandboxed HTML
+page received ALLOW with coverage marked `complete`. The `2.3.0` inventory
+counted files by extension only, so inline HTML code and scripts saved under
+other extensions were never counted. Sandboxed pages may run inline script and
+`eval()`, so this was a real gap.
+
+- Coverage is measured against code inventory v2
+  (`core/analyzers/code_inventory.py`). It parses every packaged HTML file with
+  BeautifulSoup and counts inline scripts, inline event handlers, non-trivial
+  `javascript:` URLs and `srcdoc` frames. It resolves local script references
+  from HTML, the manifest, `importScripts`, module imports, workers and
+  `chrome.scripting` file lists, whatever the referenced file's extension.
+- Code the scan cannot account for keeps coverage `partial`: inline code, remote
+  scripts, references with a computed path, and references to files that are
+  missing or outside the package. Data-only script types (JSON, templates) and
+  no-op `javascript:void(0)` links are not code.
+- The analyzer records `inventory_version` with its coverage. Coverage counts
+  as complete only when it comes from the current inventory. A saved ALLOW
+  whose coverage came from an older inventory replays to review with the reason
+  "SAST coverage was recorded by an older code inventory" until the package is
+  rescanned.
+- Semgrep runs only the bundled rules (`config/custom_semgrep_rules.yaml`).
+  The `p/javascript` registry fallback is removed. Missing or invalid bundled
+  rules are a SAST failure (scan error, `failed` coverage, review), not a
+  silent switch to other rules.
+- The inventory counts referenced files but does not widen what Semgrep scans.
+  A referenced file the analyzer does not scan keeps coverage `partial`.
+
+Bump the inventory version, ScoringEngine version and `DECISION_VERSION`
+together whenever the inventory can find code it missed before.
 
 **Accepted risk.** An extension that only a reputation source would catch, such
 as known malware whose code looks clean to the rules, can now be allowed.

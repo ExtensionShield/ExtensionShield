@@ -1,4 +1,8 @@
 /** Display the decision already made by the API (ADR 0001). */
+
+// Code inventory that SAST coverage must come from to count as complete.
+// Must match CODE_INVENTORY_VERSION in governance/signal_pack.py.
+export const CODE_INVENTORY_VERSION = 2;
 type RecordValue = Record<string, unknown>;
 type Verdict = 'ALLOW' | 'BLOCK' | 'NEEDS_REVIEW';
 type Decision = {

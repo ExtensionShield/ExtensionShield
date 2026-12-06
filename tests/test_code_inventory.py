@@ -1,0 +1,127 @@
+"""Code inventory: executable HTML content and script references of any extension."""
+
+import pytest
+
+from extension_shield.core.analyzers import code_inventory
+from extension_shield.core.analyzers.code_inventory import build_inventory
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
+
+WORKER = {"manifest_version": 3, "background": {"service_worker": "worker.js"}}
+
+
+def _inventory(tmp_path, files, manifest=WORKER):
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return build_inventory(str(tmp_path), manifest)
+
+
+def test_scoring_and_inventory_versions_match():
+    assert CODE_INVENTORY_VERSION == code_inventory.INVENTORY_VERSION
+
+
+def test_plain_package_has_only_files(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "chrome.runtime.onInstalled.addListener(() => {});"})
+    assert inv.files == {"worker.js"}
+    assert inv.unaccounted == []
+
+
+@pytest.mark.parametrize(
+    "html, label",
+    [
+        ("<script>eval(location.hash.slice(1))</script>", "sandbox.html#inline-script-1"),
+        ('<button onclick="run()">go</button>', "sandbox.html#onclick-handler-1"),
+        ('<a href="javascript:alert(1)">x</a>', "sandbox.html#javascript-url-1"),
+        ('<iframe srcdoc="&lt;script&gt;x()&lt;/script&gt;"></iframe>', "sandbox.html#srcdoc#inline-script-1"),
+    ],
+)
+def test_inline_html_code_is_unaccounted(tmp_path, html, label):
+    inv = _inventory(tmp_path, {"worker.js": "1", "sandbox.html": html})
+    assert inv.inline == [label]
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<script type="application/json">{"a": 1}</script>',
+        '<script type="text/template"><b>x</b></script>',
+        '<a href="javascript:void(0)">x</a>',
+        "<script></script>",
+    ],
+)
+def test_data_scripts_and_no_op_links_are_not_code(tmp_path, html):
+    inv = _inventory(tmp_path, {"worker.js": "1", "popup.html": html})
+    assert inv.unaccounted == []
+
+
+def test_script_src_is_resolved_whatever_the_extension(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": "1", "ui/page.html": '<script src="../lib/core.txt"></script>', "lib/core.txt": "2"},
+    )
+    assert "lib/core.txt" in inv.files
+    assert inv.unaccounted == []
+
+
+def test_import_scripts_with_a_data_extension_is_counted(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "importScripts('lib.dat');", "lib.dat": "3"})
+    assert inv.files == {"worker.js", "lib.dat"}
+
+
+def test_referenced_files_are_followed(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": "importScripts('a.bin');", "a.bin": "import './b.data';", "b.data": "new Worker('c.x')", "c.x": "4"},
+    )
+    assert inv.files == {"worker.js", "a.bin", "b.data", "c.x"}
+
+
+@pytest.mark.parametrize(
+    "files, expected",
+    [
+        ({"worker.js": "importScripts(base + 'x.js');"}, "worker.js: importScripts() with a computed path"),
+        ({"worker.js": "import(name)"}, "worker.js: import() with a computed path"),
+        ({"worker.js": "importScripts('gone.js');"}, "worker.js: 'gone.js' is not in the package"),
+        ({"worker.js": "importScripts('../up.js');"}, "worker.js: '../up.js' is outside the package"),
+        (
+            {"worker.js": "chrome.scripting.executeScript({target, files: [f]})"},
+            "worker.js: chrome.scripting file list with a computed path",
+        ),
+    ],
+)
+def test_unresolvable_references_are_unaccounted(tmp_path, files, expected):
+    inv = _inventory(tmp_path, files)
+    assert expected in inv.unresolved
+
+
+def test_pieces_of_a_computed_path_are_not_looked_up(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "const base = 'lib/'; importScripts(base + 'helper.js');"})
+    assert inv.unresolved == ["worker.js: importScripts() with a computed path"]
+
+
+def test_remote_script_is_unaccounted(tmp_path):
+    inv = _inventory(
+        tmp_path, {"worker.js": "1", "popup.html": '<script src="https://cdn.example.test/x.js"></script>'}
+    )
+    assert inv.remote == ["popup.html: https://cdn.example.test/x.js"]
+
+
+def test_scripting_file_list_is_resolved_from_the_package_root(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"bg/worker.js": "chrome.scripting.executeScript({target, files: ['inject/a.payload']})", "inject/a.payload": "5"},
+        {"background": {"service_worker": "bg/worker.js"}},
+    )
+    assert inv.files == {"bg/worker.js", "inject/a.payload"}
+    assert inv.unaccounted == []
+
+
+def test_missing_manifest_script_is_unaccounted(tmp_path):
+    inv = _inventory(tmp_path, {"other.js": "1"})
+    assert inv.unresolved == ["manifest background.service_worker: 'worker.js' is not in the package"]
+
+
+def test_bare_module_specifier_is_unaccounted(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "import x from 'lodash';"})
+    assert inv.unresolved == ["worker.js: unresolved module 'lodash'"]

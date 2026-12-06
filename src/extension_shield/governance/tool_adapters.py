@@ -111,8 +111,10 @@ class SastAdapter(BaseToolAdapter):
             return {}
         examples = coverage.get("unanalyzed_examples")
         state = "failed" if scan_error else coverage["state"]
+        version = coverage.get("inventory_version")
         return {
             "coverage_state": state,
+            "coverage_version": version if type(version) is int else None,
             "code_files": max(code_files, 0),
             "unanalyzed_files": max(unanalyzed, 0),
             "unanalyzed_examples": [

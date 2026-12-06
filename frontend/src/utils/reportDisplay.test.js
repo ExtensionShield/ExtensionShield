@@ -100,14 +100,14 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
   it('complete package coverage is Full coverage with the file count', () => {
     const rows = resolveAnalyzerCoverage({
       governance_bundle: { signal_pack: { sast: {
-        scan_error: false, files_scanned: 4, coverage_state: 'complete', code_files: 4, unanalyzed_files: 0,
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: 2, code_files: 4, unanalyzed_files: 0,
       } } },
     });
     expect(at(rows, 'sast').state).toBe('full');
-    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 4 of 4 files');
+    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 4 of 4 code units');
   });
 
-  it('partial package coverage says how many code files were not analyzed', () => {
+  it('partial package coverage says how many code units were not analyzed', () => {
     const rows = resolveAnalyzerCoverage({
       governance_bundle: { signal_pack: { sast: {
         scan_error: false, files_scanned: 2, coverage_state: 'partial', code_files: 9, unanalyzed_files: 7,
@@ -115,8 +115,20 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     });
     const sast = at(rows, 'sast');
     expect(sast.state).toBe('partial');
-    expect(sast.coverageLabel).toBe('Analyzed 2 of 9 files');
-    expect(sast.statusText).toMatch(/7 code files of 9 were not analyzed/);
+    expect(sast.coverageLabel).toBe('Analyzed 2 of 9 code units');
+    expect(sast.statusText).toMatch(/7 code units of 9 were not analyzed/);
+  });
+
+  it('complete coverage from an older code inventory needs a rescan', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', code_files: 4, unanalyzed_files: 0,
+      } } },
+    });
+    const sast = at(rows, 'sast');
+    expect(sast.state).not.toBe('full');
+    expect(sast.coverageLabel).toBe('Rescan needed');
+    expect(sast.statusText).toMatch(/older code inventory/);
   });
 
   it('a package without code is not described as unscanned code', () => {

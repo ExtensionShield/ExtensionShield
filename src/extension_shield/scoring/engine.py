@@ -77,14 +77,19 @@ def _partial_code_coverage_reason(sast) -> str:
     if sast.coverage_state is None:
         return (
             "SAST coverage was not recorded for this scan; a rescan is needed to "
-            "confirm every code file was analyzed"
+            "confirm every code unit was analyzed"
+        )
+    if sast.coverage_outdated:
+        return (
+            "SAST coverage was recorded by an older code inventory; a rescan is "
+            "needed to confirm every code unit was analyzed"
         )
     if sast.code_files:
         return (
             f"SAST coverage was partial: {sast.unanalyzed_files} of {sast.code_files} "
-            "code files were not analyzed"
+            "code units were not analyzed"
         )
-    return "SAST coverage was partial: not every code file was analyzed"
+    return "SAST coverage was partial: not every code unit was analyzed"
 
 
 # =============================================================================
@@ -135,7 +140,9 @@ class ScoringEngine:
     # as evidence/context. See docs/adr/0002-scoring-layer-ownership.md.
     # 2.2.0 adds the independent scoring preset.
     # 2.3.0 replaces the network coverage cap with package code coverage (ADR 0002 §5).
-    VERSION = "2.3.0"
+    # 2.3.1 requires coverage from code inventory v2 (inline HTML code, script
+    # references with any extension); older coverage needs a rescan.
+    VERSION = "2.3.1"
 
     def __init__(
         self,

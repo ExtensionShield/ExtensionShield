@@ -9,7 +9,7 @@ coverage stay in review, and hard blocks are unchanged.
 
 import pytest
 
-from extension_shield.governance.signal_pack import SastSignalPack
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SastSignalPack
 from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, DecisionPolicy
 from extension_shield.scoring.engine import INSUFFICIENT_DATA_SCORE_CAP, ScoringEngine
 from extension_shield.scoring.models import Decision
@@ -40,6 +40,7 @@ def _build(state, network=False):
         confidence=0.9,
         scan_error=scan_error,
         coverage_state="failed" if scan_error else state,
+        coverage_version=CODE_INVENTORY_VERSION if state else None,
         code_files=code_files,
         unanalyzed_files=unanalyzed,
     )
@@ -89,7 +90,7 @@ def test_allow_is_labeled_as_limited_to_the_checks_performed():
 @pytest.mark.parametrize(
     "state, expected",
     [
-        ("partial", "SAST coverage was partial: 3 of 15 code files were not analyzed"),
+        ("partial", "SAST coverage was partial: 3 of 15 code units were not analyzed"),
         (None, "SAST coverage was not recorded"),
         ("failed", "SAST scan failed or was incomplete"),
         ("not_analyzed", "Insufficient analysis coverage"),
@@ -129,3 +130,13 @@ def test_sast_missing_with_network_keeps_the_80_cap():
     assert result.decision == Decision.NEEDS_REVIEW
     assert result.coverage_cap_applied is True
     assert result.coverage_cap_reason.startswith("SAST coverage missing")
+
+
+@pytest.mark.parametrize("version", [None, 1])
+def test_complete_coverage_from_an_older_inventory_stays_in_review(version):
+    pack = _build("complete")
+    pack.sast.coverage_version = version
+    result = _score(pack)
+    assert result.overall_score == INSUFFICIENT_DATA_SCORE_CAP
+    assert result.decision == Decision.NEEDS_REVIEW
+    assert any("older code inventory" in reason for reason in result.coverage_review_reasons)
