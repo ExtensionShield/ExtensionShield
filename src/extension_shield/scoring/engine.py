@@ -67,8 +67,24 @@ logger = logging.getLogger(__name__)
 
 
 # Overall score is capped into the review band when analysis coverage is too low
-# to clear an extension as safe (no SAST or network signals).
+# to clear an extension as safe (no SAST or network signals, or code that static
+# analysis did not fully cover).
 INSUFFICIENT_DATA_SCORE_CAP = 65
+
+
+def _partial_code_coverage_reason(sast) -> str:
+    """Explain why static analysis cannot clear the package."""
+    if sast.coverage_state is None:
+        return (
+            "SAST coverage was not recorded for this scan; a rescan is needed to "
+            "confirm every code file was analyzed"
+        )
+    if sast.code_files:
+        return (
+            f"SAST coverage was partial: {sast.unanalyzed_files} of {sast.code_files} "
+            "code files were not analyzed"
+        )
+    return "SAST coverage was partial: not every code file was analyzed"
 
 
 # =============================================================================
@@ -118,7 +134,8 @@ class ScoringEngine:
     # authority for this signal); the factor still emits prohibited_perm:{perm}
     # as evidence/context. See docs/adr/0002-scoring-layer-ownership.md.
     # 2.2.0 adds the independent scoring preset.
-    VERSION = "2.2.0"
+    # 2.3.0 replaces the network coverage cap with package code coverage (ADR 0002 §5).
+    VERSION = "2.3.0"
 
     def __init__(
         self,
@@ -358,13 +375,6 @@ class ScoringEngine:
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             extra_review_reasons.append(insufficient_data_reason)
-        elif not network_ran:
-            # A clean code scan alone does not establish network coverage.
-            if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
-                overall_score = INSUFFICIENT_DATA_SCORE_CAP
-            coverage_cap_applied = True
-            coverage_cap_reason = "Limited threat coverage: independent network analysis did not run"
-            extra_review_reasons.append(coverage_cap_reason)
         elif sast_missing_coverage:
             # SAST-only coverage gap (other analyzers present). The cap only lowers
             # scores above 80, but the coverage flag + review reason MUST be emitted
@@ -378,6 +388,15 @@ class ScoringEngine:
             else:
                 coverage_cap_reason = "SAST coverage missing; code was not analyzed"
             coverage_cap_applied = True
+            extra_review_reasons.append(coverage_cap_reason)
+        elif not signal_pack.sast.coverage_complete and not signal_pack.sast.scan_error:
+            # ALLOW rests on static analysis alone (ADR 0002, 2026-12 exception), so
+            # it needs every code file in the package analyzed. Partial or unrecorded
+            # coverage stays in the review band.
+            if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
+                overall_score = INSUFFICIENT_DATA_SCORE_CAP
+            coverage_cap_applied = True
+            coverage_cap_reason = _partial_code_coverage_reason(signal_pack.sast)
             extra_review_reasons.append(coverage_cap_reason)
 
         # SAST scan failure (D2): a Semgrep crash/timeout means the primary code

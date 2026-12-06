@@ -148,7 +148,10 @@ class TestCoverageCapEnforcement:
         add_sast_findings(pack, n=0, severity="INFO")
         # Manually set files_scanned > 0 to indicate SAST ran
         from extension_shield.governance.signal_pack import SastSignalPack
-        pack.sast = SastSignalPack(deduped_findings=[], files_scanned=10, confidence=0.9)
+        pack.sast = SastSignalPack(
+            deduped_findings=[], files_scanned=10, confidence=0.9,
+            coverage_state="complete", code_files=10,
+        )
 
         add_network_analysis(pack)
         add_webstore_stats(

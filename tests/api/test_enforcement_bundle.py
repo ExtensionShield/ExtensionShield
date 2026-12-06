@@ -10,7 +10,12 @@ from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 from extension_shield.api.main import app, scan_results, scan_status
-from tests.scoring.utils import add_network_analysis, make_min_signal_pack, make_test_manifest
+from tests.scoring.utils import (
+    add_network_analysis,
+    make_min_signal_pack,
+    make_test_manifest,
+    set_code_coverage,
+)
 
 
 @pytest.fixture
@@ -85,6 +90,7 @@ def _with_independent_evidence(bundle, extension_id):
     pack = make_min_signal_pack(extension_id=extension_id)
     pack.sast.files_scanned = 5
     add_network_analysis(pack)
+    set_code_coverage(pack)
     bundle["signal_pack"] = pack.model_dump(mode="json")
 
 

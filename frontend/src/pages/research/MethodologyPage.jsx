@@ -291,7 +291,10 @@ const MethodologyPage = () => {
               gate, or a coverage review reason produces NEEDS_REVIEW. An otherwise allowing
               result still requires review if coverage is insufficient or confidence falls below
               0.5. An overall and security score of at least 75 can produce ALLOW when nothing
-              else requires review. The server applies organization policy only in its authorized context.
+              else requires review and the code scan analyzed every JavaScript and WebAssembly
+              file in the package. ALLOW is limited to the checks performed: network behavior and
+              threat-intelligence reputation are not assessed. The server applies organization
+              policy only in its authorized context.
             </p>
 
             <h3>What the score is not</h3>
@@ -313,7 +316,7 @@ const MethodologyPage = () => {
               </li>
               <li>
                 <strong>Coverage depends on the saved evidence.</strong> The report identifies when
-                code or independent network analysis was unavailable and manual review is required.
+                some or all of the package's code was not analyzed and manual review is required.
                 An older report shows a score only when its independent evidence supports recalculation.
               </li>
               <li>

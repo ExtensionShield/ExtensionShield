@@ -459,7 +459,7 @@ export function resolveScanVerdict(scan) {
  * score band. The verdict wins over the number: a NEEDS_REVIEW/BLOCK scan must
  * never render "Safe" just because its (possibly SAST-capped) score is high.
  *
- *   ALLOW        -> Safe    (green)
+ *   ALLOW        -> Allowed (green)
  *   NEEDS_REVIEW -> Review  (amber)
  *   BLOCK        -> Blocked (red)
  *
@@ -475,7 +475,8 @@ export function resolveScanVerdict(scan) {
 export function resolveVerdictBadge({ decision, level, score } = {}) {
   const verdict = normalizeVerdict(decision);
   if (verdict === 'ALLOW') {
-    return { label: 'Safe', colorClass: 'risk-low', hex: '#10B981', tone: 'good' };
+    // ALLOW covers only the checks performed, so the badge never says "Safe".
+    return { label: 'Allowed', colorClass: 'risk-low', hex: '#10B981', tone: 'good' };
   }
   if (verdict === 'BLOCK') {
     return { label: 'Blocked', colorClass: 'risk-high', hex: '#EF4444', tone: 'bad' };

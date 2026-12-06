@@ -8,7 +8,7 @@ from extension_shield.governance.decision_refresh import (
     replay_final_decision,
 )
 from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
-from extension_shield.governance.signal_pack import SignalPack
+from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring.engine import ScoringEngine
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
@@ -40,6 +40,20 @@ def _independent_bundle(bundle: dict) -> dict:
     return strip_retired_provider(safe)
 
 
+def _round_trip(pack: SignalPack, saved_pack: dict) -> dict:
+    """Dump the validated pack, leaving out coverage fields an older pack never saved.
+
+    Their absence reads as unrecorded coverage, which keeps the replay in review.
+    """
+    dumped = pack.model_dump(mode="json")
+    saved_sast = saved_pack.get("sast")
+    if isinstance(saved_sast, dict):
+        for key in SAST_COVERAGE_FIELDS:
+            if key not in saved_sast:
+                dumped["sast"].pop(key, None)
+    return dumped
+
+
 def _saved_pack(sources, bundles) -> tuple[SignalPack, dict] | None:
     if not bundles or any(
         any(item.get(field) != bundles[0].get(field) for field in (*_POLICY_FIELDS, "signal_pack"))
@@ -59,7 +73,7 @@ def _saved_pack(sources, bundles) -> tuple[SignalPack, dict] | None:
     pack = SignalPack.model_validate(saved_pack, strict=False)
     if (
         pack.created_at.utcoffset() is None
-        or pack.model_dump(mode="json") != saved_pack
+        or _round_trip(pack, saved_pack) != saved_pack
         or any(
             source.get("extension_id") not in (None, "", pack.extension_id) for source in sources
         )

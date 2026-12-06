@@ -34,7 +34,8 @@ describe('resolveVerdictDisplay — verdict is the single source of truth', () =
     expect(v.key).toBe('ALLOW');
     expect(v.label).toBe('ALLOW');
     expect(v.tone).toBe('good');
-    expect(v.headline).toMatch(/Allowed based on current evidence/i);
+    expect(v.headline).toMatch(/limited to the checks performed/i);
+    expect(v.body).toMatch(/Network behavior and threat-intelligence reputation were not assessed/);
   });
 
   it('NEEDS_REVIEW (and WARN alias) never says "Safe"', () => {
@@ -94,6 +95,43 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     expect(sast.coverageLabel).toBe('Analyzed 5 files');
     expect(sast.coverageLabel).not.toBe('Full coverage');
     expect(sast.tone).toBe('good');
+  });
+
+  it('complete package coverage is Full coverage with the file count', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', code_files: 4, unanalyzed_files: 0,
+      } } },
+    });
+    expect(at(rows, 'sast').state).toBe('full');
+    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 4 of 4 files');
+  });
+
+  it('partial package coverage says how many code files were not analyzed', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 2, coverage_state: 'partial', code_files: 9, unanalyzed_files: 7,
+      } } },
+    });
+    const sast = at(rows, 'sast');
+    expect(sast.state).toBe('partial');
+    expect(sast.coverageLabel).toBe('Analyzed 2 of 9 files');
+    expect(sast.statusText).toMatch(/7 code files of 9 were not analyzed/);
+  });
+
+  it('a package without code is not described as unscanned code', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 0, coverage_state: 'no_code', code_files: 0, unanalyzed_files: 0,
+      } } },
+    });
+    expect(at(rows, 'sast').statusText).toMatch(/No JavaScript or WebAssembly files were found/);
+    expect(at(rows, 'sast').statusText).not.toMatch(/does not mean the code is clean/);
+  });
+
+  it('network is reported as not assessed', () => {
+    const rows = resolveAnalyzerCoverage({ governance_bundle: { signal_pack: {} } });
+    expect(at(rows, 'network').statusText).toMatch(/Not assessed/);
   });
 
   it('SAST with a coverage cap still reports the analyzed files', () => {
@@ -280,7 +318,7 @@ describe('describeDecisionAuthority — verdict authority explanation', () => {
   });
 
   it('reports a clean pass and organization overrides', () => {
-    expect(describeDecisionAuthority('score_pass')).toBe('All checks passed.');
+    expect(describeDecisionAuthority('score_pass')).toBe('No blocking issue in the checks performed.');
     expect(describeDecisionAuthority('org_block')).toBe('Decided by organization policy (blocklist).');
     expect(describeDecisionAuthority('org_allow_exception')).toBe('Decided by organization policy (allow exception).');
   });

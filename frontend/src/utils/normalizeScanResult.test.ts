@@ -978,12 +978,23 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     expect(maint!.severity).toBe('medium');
   });
 
-  it('uses saved independent network coverage in coverage findings', () => {
+  it('names missing network assessment in coverage findings', () => {
     const vm = normalizeScanResult({
       extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
       governance_bundle: { signal_pack: { sast: { files_scanned: 5 } } },
     } as RawScanResult);
-    expect(vm.keyFindings.some((item) => item.title === 'Limited network coverage')).toBe(true);
+    expect(vm.keyFindings.some((item) => item.title === 'Network behavior not assessed')).toBe(true);
+  });
+
+  it('names partial code coverage in coverage findings', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      governance_bundle: { signal_pack: { sast: {
+        files_scanned: 5, coverage_state: 'partial', code_files: 8, unanalyzed_files: 3,
+      } } },
+    } as RawScanResult);
+    const finding = vm.keyFindings.find((item) => item.title === 'Partial code coverage');
+    expect(finding?.summary).toMatch(/3 of 8 code files were not analyzed/);
   });
 
   it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {

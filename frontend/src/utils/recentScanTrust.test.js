@@ -3,7 +3,7 @@
  *
  * Covers:
  *  - the recent-scans badge is driven by the authoritative verdict, not the score band
- *  - "Safe" is NEVER rendered when decision != ALLOW
+ *  - "Allowed" (and never "Safe") is rendered only when decision == ALLOW
  *  - missing SAST / partial coverage never resolves to "Full coverage"
  */
 import { describe, it, expect } from 'vitest';
@@ -89,9 +89,9 @@ describe('resolveScanVerdict', () => {
 });
 
 describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
-  it('ALLOW -> Safe (green)', () => {
+  it('ALLOW -> Allowed (green)', () => {
     const b = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 });
-    expect(b.label).toBe('Safe');
+    expect(b.label).toBe('Allowed');
     expect(b.colorClass).toBe('risk-low');
   });
 
@@ -100,7 +100,7 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     const b = resolveVerdictBadge({ decision: 'NEEDS_REVIEW', level: 'low', score: 80 });
     expect(b.label).toBe('Review');
     expect(b.colorClass).toBe('risk-medium');
-    expect(b.label).not.toBe('Safe');
+    expect(b.label).not.toBe('Allowed');
   });
 
   it('WARN alias -> Review', () => {
@@ -115,7 +115,7 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
 
   it('no verdict + LOW band -> never "Safe" (neutral Unrated)', () => {
     const b = resolveVerdictBadge({ decision: null, level: 'low', score: 80 });
-    expect(b.label).not.toBe('Safe');
+    expect(b.label).not.toBe('Allowed');
     expect(b.label).toBe('Unrated');
   });
 
@@ -124,7 +124,7 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     expect(resolveVerdictBadge({ decision: null, level: 'medium', score: 60 }).label).toBe('Review');
   });
 
-  it('INVARIANT: "Safe" is only ever produced by an ALLOW verdict', () => {
+  it('INVARIANT: "Allowed" is only ever produced by an ALLOW verdict', () => {
     const cases = [
       { decision: 'NEEDS_REVIEW', level: 'low', score: 80 },
       { decision: 'BLOCK', level: 'low', score: 95 },
@@ -134,9 +134,9 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
       { decision: 'garbage', level: 'low', score: 90 },
     ];
     for (const c of cases) {
-      expect(resolveVerdictBadge(c).label).not.toBe('Safe');
+      expect(resolveVerdictBadge(c).label).not.toBe('Allowed');
     }
-    expect(resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 }).label).toBe('Safe');
+    expect(resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 }).label).toBe('Allowed');
   });
 });
 
@@ -414,16 +414,16 @@ describe('resolveRowProvenance — row payload provenance, no over-inference', (
 });
 
 describe('verdict badge and provenance are separate concerns', () => {
-  it('an ALLOW stays visibly "Safe" regardless of listing trust', () => {
+  it('an ALLOW stays visibly "Allowed" regardless of listing trust', () => {
     // Provenance must never replace or recolor the verdict badge.
     const b = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 90 });
-    expect(b.label).toBe('Safe');
+    expect(b.label).toBe('Allowed');
     expect(b.colorClass).toBe('risk-low');
   });
 
   it('resolveVerdictBadge has no provenance input — verdict only', () => {
     const withFlag = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 90, provenanceUnverified: true });
-    expect(withFlag.label).toBe('Safe'); // extraneous key is ignored
+    expect(withFlag.label).toBe('Allowed'); // extraneous key is ignored
   });
 });
 

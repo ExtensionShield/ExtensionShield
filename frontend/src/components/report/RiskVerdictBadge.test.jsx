@@ -4,10 +4,10 @@ import { render, screen } from '@testing-library/react';
 import RiskVerdictBadge from './RiskVerdictBadge';
 
 describe('RiskVerdictBadge — verdict badge and provenance chip are separate', () => {
-  it('ALLOW with an unverified listing keeps the visible "Safe" badge AND shows a separate chip', () => {
+  it('ALLOW with an unverified listing keeps the visible "Allowed" badge AND shows a separate chip', () => {
     render(<RiskVerdictBadge decision="ALLOW" level="low" score={90} unverified />);
 
-    const badgeLabel = screen.getByText('Safe');
+    const badgeLabel = screen.getByText('Allowed');
     const chip = screen.getByText('Unverified listing');
     expect(badgeLabel).toBeInTheDocument();
     expect(chip).toBeInTheDocument();
@@ -30,7 +30,7 @@ describe('RiskVerdictBadge — verdict badge and provenance chip are separate', 
 
   it('verified listing renders no provenance chip', () => {
     render(<RiskVerdictBadge decision="ALLOW" level="low" score={90} unverified={false} />);
-    expect(screen.getByText('Safe')).toBeInTheDocument();
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
     expect(screen.queryByText('Unverified listing')).toBeNull();
   });
 
@@ -44,7 +44,7 @@ describe('RiskVerdictBadge — verdict badge and provenance chip are separate', 
       />
     );
     // Verdict badge stays authoritative and separate.
-    expect(screen.getByText('Safe')).toBeInTheDocument();
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
     // One chip only: first warning + overflow count, full list in the tooltip.
     const chip = screen.getByText(/Edge listing/);
     expect(chip.textContent).toBe('Edge listing +1');

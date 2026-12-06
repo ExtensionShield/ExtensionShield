@@ -97,6 +97,28 @@ class SastAdapter(BaseToolAdapter):
     """
     
     TOOL_NAME = "sast"
+
+    _COVERAGE_STATES = frozenset({"complete", "partial", "not_analyzed", "failed", "no_code"})
+
+    @classmethod
+    def _coverage_fields(cls, coverage: Any, scan_error: bool) -> Dict[str, Any]:
+        """Read the analyzer's coverage record. A malformed record counts as unrecorded."""
+        if not isinstance(coverage, dict) or coverage.get("state") not in cls._COVERAGE_STATES:
+            return {}
+        code_files = coverage.get("code_files")
+        unanalyzed = coverage.get("unanalyzed_files")
+        if type(code_files) is not int or type(unanalyzed) is not int:
+            return {}
+        examples = coverage.get("unanalyzed_examples")
+        state = "failed" if scan_error else coverage["state"]
+        return {
+            "coverage_state": state,
+            "code_files": max(code_files, 0),
+            "unanalyzed_files": max(unanalyzed, 0),
+            "unanalyzed_examples": [
+                item for item in examples if isinstance(item, str)
+            ][:20] if isinstance(examples, list) else [],
+        }
     
     def adapt(
         self,
@@ -117,12 +139,15 @@ class SastAdapter(BaseToolAdapter):
         
         sast_findings = js_analysis.get("sast_findings", {})
         scan_error = bool(js_analysis.get("scan_error", False))
+        coverage = self._coverage_fields(js_analysis.get("coverage"), scan_error)
         if not sast_findings:
             # D2: a failed/incomplete Semgrep run is missing coverage, not a clean
             # result. Even with zero findings, record the error so scoring forces
             # review rather than treating the absence of findings as safe.
-            if scan_error:
-                signal_pack.sast = SastSignalPack(files_scanned=0, scan_error=True)
+            if scan_error or coverage:
+                signal_pack.sast = SastSignalPack(
+                    files_scanned=0, scan_error=scan_error, **coverage
+                )
             return
         
         # Initialize counters
@@ -202,6 +227,7 @@ class SastAdapter(BaseToolAdapter):
             files_scanned=files_scanned,
             files_with_findings=files_with_findings,
             scan_error=scan_error,
+            **coverage,
         )
         
         logger.info(
