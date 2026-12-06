@@ -15,6 +15,8 @@ import pytest
 from extension_shield.api.payload_helpers import refresh_governance_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
 from extension_shield.scoring.decision import OrgPolicy
+from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.weights import DEFAULT_PRESET
 
 
 def _bundle(
@@ -46,7 +48,8 @@ def _bundle(
             "overall_confidence": 0.85,
             "decision": "ALLOW",
             "gate_results": [],
-            "scoring_version": "2.0.0",
+            "scoring_version": ScoringEngine.VERSION,
+            "weights_version": DEFAULT_PRESET,
             "coverage_cap_applied": False,
         },
         "decision": decision,
@@ -257,6 +260,62 @@ def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict)
     assert result["final_verdict"] == verdict
 
 
+@pytest.mark.parametrize("overall", [5, 98])
+def test_standalone_replay_does_not_use_pre_removal_scores(overall):
+    bundle = _bundle(signals=[], declared_categories=[], overall=overall)
+    bundle["scoring_v2"].update(scoring_version="2.1.3", weights_version="v1")
+
+    result = recompute_final_decision(bundle)
+
+    assert result["final_verdict"] == "NEEDS_REVIEW"
+    assert result["replay_status"] == "incomplete"
+    assert all("/100" not in reason for reason in result["final_reasons"])
+
+
+def test_retired_gate_and_coverage_cannot_override_current_independent_scoring():
+    bundle = _bundle(signals=[], declared_categories=[], overall=98, stale_final="ALLOW")
+    retired_gate = {
+        "gate_id": "VT_MALWARE",
+        "triggered": True,
+        "decision": "BLOCK",
+        "confidence": 0.95,
+        "reasons": ["VirusTotal reported a match"],
+    }
+    fallback = {
+        "scoring_version": "2.1.3",
+        "coverage_review_reasons": ["VirusTotal did not run"],
+        "gate_results": [retired_gate],
+    }
+    expected = recompute_final_decision(bundle)
+    assert expected["final_verdict"] == "ALLOW"
+    assert recompute_final_decision(bundle, scoring_fallback=fallback) == expected
+
+    bundle["scoring_v2"]["gate_results"] = [retired_gate]
+    bundle["decision"].update(final_verdict="BLOCK", final_authority="hard_gate")
+    result = recompute_final_decision(bundle)
+    assert result["final_verdict"] == "NEEDS_REVIEW"
+    assert result["replay_status"] == "incomplete"
+    assert all("VirusTotal" not in reason for reason in result["final_reasons"])
+
+
+@pytest.mark.parametrize("legacy", [
+    {"report_view_model": {"scorecard": {"score": 98, "score_label": "LOW RISK"}}},
+    {"risk_and_signals": {"risk": 12, "signals": {"security": 12}}},
+    {"securityScore": 98, "overallSecurityScore": 98},
+    {"decision_v2": "BLOCK", "decision_authority": "hard_gate"},
+])
+def test_legacy_result_aliases_without_evidence_require_review(legacy):
+    payload = {"extension_id": "synthetic-alias", **copy.deepcopy(legacy)}
+
+    refresh_governance_decision(payload)
+
+    assert payload["final_verdict"] == payload["decision_v2"] == "NEEDS_REVIEW"
+    assert payload["scoring_v2"]["overall_score"] is None
+    assert payload["overall_security_score"] is None
+    assert payload["report_view_model"]["scorecard"]["score"] is None
+    assert all(key not in payload for key in ("risk_and_signals", "securityScore", "overallSecurityScore"))
+
+
 def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
     bundle = _bundle(signals=[], declared_categories=[], overall=80, stale_final="ALLOW")
     bundle["scoring_v2"].update(
@@ -322,11 +381,12 @@ def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
     assert payload["final_verdict"] == "NEEDS_REVIEW"
 
 
-def test_trusted_org_exception_outranks_a_legacy_hard_gate_block_without_gate_records():
+def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable():
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="BLOCK")
     bundle["decision"]["final_authority"] = "hard_gate"
     bundle["signal_pack"] = {"extension_id": extension_id}
+    bundle["scoring_v2"].update(scoring_version="2.1.3", weights_version="v1")
     bundle["scoring_v2"].pop("gate_results")
 
     policy = OrgPolicy(allow_ids={extension_id})
@@ -335,7 +395,7 @@ def test_trusted_org_exception_outranks_a_legacy_hard_gate_block_without_gate_re
             recompute_final_decision(bundle, org_policy=policy, extension_id=identity)[
                 "final_verdict"
             ]
-            == "BLOCK"
+            == "NEEDS_REVIEW"
         )
     result = recompute_final_decision(bundle, org_policy=policy, extension_id=extension_id)
 

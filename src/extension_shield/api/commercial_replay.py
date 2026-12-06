@@ -1,7 +1,5 @@
 """Replay saved scans using independent evidence and filter retired provider data."""
 
-import re
-
 from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
@@ -9,84 +7,16 @@ from extension_shield.governance.decision_refresh import (
     _validated_gates,
     replay_final_decision,
 )
+from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.gates import HardGates
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
-INDEPENDENT_GATES = frozenset(HardGates.GATES)
-_RETIRED_IDS = {
-    "CWS_LIMITED_USE::R10", "ENTERPRISE_GOV_BASELINE::R8",
-    "VT_MALWARE", "VIRUSTOTAL_HIT", "F_VIRUSTOTAL_CONSENSUS",
-    "broad_access_with_vt_detection", "ENT_SEC_003", "ENTERPRISE_GOV_BASELINE::GUIDE_5",
-}
-_RETIRED_NAMES = (
-    "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
-    "Malware Scan", "Malware scan (VirusTotal)", "Malware Free",
-)
-_RETIRED_KEY = re.compile(r"virus[\s_.-]*total", re.IGNORECASE)
-_RETIRED_CLAIM = re.compile(
-    r"virus[\s_.-]*total|\bVT_MALWARE\b|\bantivirus (?:engines?|flags?|scan(?: results)?)\b|"
-    r"\b(?:known malware (?:signature )?detected|malware/adware detected|malware free)\b",
-    re.IGNORECASE,
-)
-_REPORT_COPY_FIELDS = {
-    "executive_summary", "consumer_insights", "consumerInsights", "consumer_summary",
-    "unified_summary", "layer_details", "layerDetails", "governance_report", "rule_results",
-    "highlights", "scorecard", "impact_cards", "impact_analysis", "privacy_snapshot",
-    "privacy_compliance", "raw", "summary", "error", "governance_error", "report_view_model",
-}
-_SOURCE_FIELDS = {"manifest", "metadata", "meta", "store_listing", "webstore_metadata"}
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
 
 
 def _dict(value):
     return value if isinstance(value, dict) else {}
-
-
-def mentions_retired_provider(text):
-    return isinstance(text, str) and (
-        _RETIRED_CLAIM.search(text) is not None or text.strip().lower() == "0 flags"
-    )
-
-
-def _retired_entry(value, *, named=False):
-    if isinstance(value, str):
-        return value in _RETIRED_IDS or value.startswith(
-            ("vt:detection:", "vt:malicious:", "vt:suspicious:")
-        )
-    if not isinstance(value, dict):
-        return False
-    return (
-        any(_retired_entry(value.get(field)) for field in (
-            "gate_id", "type", "rule_id", "factor_id", "citation_id", "evidence_id",
-        ))
-        or mentions_retired_provider(value.get("tool_name"))
-        or (named and any(value.get(field) in _RETIRED_NAMES for field in ("name", "label")))
-        or mentions_retired_provider(value.get("provenance"))
-    )
-
-
-def strip_retired_provider(value, *, prose=False):
-    """Strip retired evidence and generated claims from copies of stored reports."""
-    if isinstance(value, dict):
-        return {
-            key: strip_retired_provider(
-                child, prose=(prose or key in _REPORT_COPY_FIELDS) and key not in _SOURCE_FIELDS
-            )
-            for key, child in value.items()
-            if not (isinstance(key, str) and _RETIRED_KEY.match(key))
-            and not _retired_entry(key)
-            and not (isinstance(child, dict) and _retired_entry(child))
-            and not ((prose or key in _REPORT_COPY_FIELDS) and mentions_retired_provider(child))
-        }
-    if isinstance(value, list):
-        return [
-            strip_retired_provider(child, prose=prose) for child in value
-            if not _retired_entry(child, named=True)
-            and not (prose and mentions_retired_provider(child))
-        ]
-    return value
 
 
 def _independent_bundle(bundle: dict) -> dict:
@@ -144,17 +74,10 @@ def _independent_block_gates(scoring: dict) -> list[dict]:
         return []
     blocks = []
     for gate in gates:
-        gate_id = _dict(gate).get("gate_id")
-        if (
-            isinstance(gate_id, str)
-            and gate_id in INDEPENDENT_GATES
-            and gate.get("decision") == "BLOCK"
-            and not _retired_entry(gate, named=True)
-            and _validated_gates({"gate_results": [gate]})[2]
-        ):
+        reasons, _, complete = _validated_gates({"gate_results": [gate]})
+        if complete and reasons:
             cleaned = strip_retired_provider(gate, prose=True)
-            if not cleaned["reasons"]:
-                cleaned["reasons"] = ["A stored baseline security gate requires blocking."]
+            cleaned["reasons"] = list(reasons[0])
             blocks.append(cleaned)
     return blocks
 

@@ -56,7 +56,7 @@ class DatabaseService {
         high_risk_extensions: 0,
         total_files_analyzed: 0,
         total_vulnerabilities: 0,
-        avg_security_score: 0,
+        avg_security_score: null,
         risk_distribution: { high: 0, medium: 0, low: 0 },
       };
     }
@@ -256,7 +256,7 @@ class DatabaseService {
         highRisk: { value: 0, sparkline: [0] },
         totalFiles: { value: 0, sparkline: [0] },
         totalVulnerabilities: { value: 0, sparkline: [0] },
-        avgSecurityScore: 0,
+        avgSecurityScore: stats.avg_security_score ?? null,
         riskDistribution: { high: 0, medium: 0, low: 0 }
       };
     }
@@ -297,7 +297,7 @@ class DatabaseService {
         value: stats.total_vulnerabilities || 0,
         sparkline: findingsSparkline.length > 0 ? findingsSparkline : [0]
       },
-      avgSecurityScore: stats.avg_security_score || 0,
+      avgSecurityScore: stats.avg_security_score ?? null,
       riskDistribution: stats.risk_distribution || { high: 0, medium: 0, low: 0 }
     };
   }

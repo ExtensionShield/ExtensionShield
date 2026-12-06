@@ -12,19 +12,18 @@ from typing import Any, Dict, Optional
 from extension_shield.api.commercial_replay import (
     INDEPENDENT_REVIEW,
     replay_independent_scan,
-    strip_retired_provider,
 )
 from extension_shield.core.report_view_model import (
     build_consumer_insights,
     build_report_view_model,
     reconcile_cached_report_decision,
 )
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.weights import DEFAULT_PRESET
 from extension_shield.governance.decision_refresh import (
+    has_current_scoring_version,
     valid_confidence,
     valid_score,
 )
+from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.utils.verdict_risk import (
     coherent_risk_level,
     is_organization_authority,
@@ -324,10 +323,12 @@ def _project_independent_replay(payload: dict) -> bool:
     risk = coherent_risk_level(decision["final_verdict"], scoring.get("risk_level", "unknown"))
     stored_scoring = payload.get("scoring_v2")
     current = (
-        isinstance(stored_scoring, dict)
-        and stored_scoring.get("scoring_version") == ScoringEngine.VERSION
-        and stored_scoring.get("weights_version") == DEFAULT_PRESET
+        has_current_scoring_version(stored_scoring)
         and "replay_status" not in decision
+        and all(
+            stored_scoring.get(key) == scoring.get(key)
+            for key in ("overall_score", "security_score", "privacy_score", "governance_score")
+        )
     )
     # Legacy prose and layer commentary may still assert a VirusTotal finding.
     report = payload.get("report_view_model")
@@ -345,6 +346,7 @@ def _project_independent_replay(payload: dict) -> bool:
     for field in (
         "risk_and_signals", "gate_results",
         "hard_gates_triggered", "gate_reasons", "gate_penalty",
+        "overall_score", "overallSecurityScore", "securityScore",
     ):
         payload.pop(field, None)
     if not current:
@@ -378,6 +380,21 @@ def _project_independent_replay(payload: dict) -> bool:
     return previous is None or previous.verdict != decision["final_verdict"]
 
 
+def _has_saved_analysis(source: dict) -> bool:
+    report = source.get("report_view_model")
+    return (
+        source.get("status") == "completed"
+        or source.get("governance_bundle") is not None
+        or any(isinstance(source.get(key), dict) for key in ("scoring_v2", "risk_and_signals"))
+        or any(source.get(key) is not None for key in (
+            "overall_security_score", "security_score", "overall_score",
+            "overallSecurityScore", "securityScore",
+        ))
+        or (isinstance(report, dict) and isinstance(report.get("scorecard"), dict))
+        or resolve_authoritative_decision({**source, "summary": None}) is not None
+    )
+
+
 def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
     """Validate and project a baseline verdict on a response payload.
 
@@ -392,14 +409,7 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
         payload.clear()
         payload.update(scoped_view)
         return changed
-    if not any(
-        source.get("governance_bundle") is not None
-        or isinstance(source.get("scoring_v2"), dict)
-        or valid_score(source.get("overall_security_score"))
-        or valid_score(source.get("security_score"))
-        or resolve_authoritative_decision({**source, "summary": None})
-        for source in (payload, _summary_dict(payload))
-    ):
+    if not any(_has_saved_analysis(source) for source in (payload, _summary_dict(payload))):
         if isinstance(payload.get("summary"), str) and (summary := _summary_dict(payload)):
             payload["summary"] = summary
         clean = strip_retired_provider(payload)

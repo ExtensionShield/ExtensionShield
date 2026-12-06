@@ -9,12 +9,15 @@ import pytest
 
 from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
 from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.scoring_legacy import calculate_security_score
 from extension_shield.core import extension_analyzer
+from extension_shield.governance import tool_adapters
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.weights import get_weight_preset
 from extension_shield.utils.mode import reset_feature_flags_cache
+from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import add_sast_findings, make_min_signal_pack, make_test_manifest
 from tests.workflow import test_provider_evidence as historical
 
@@ -55,6 +58,36 @@ def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_pat
     }
     assert all(result == {"ran": True} for result in analysis.values())
     connect.assert_not_called()
+
+
+@pytest.mark.parametrize("archived", [
+    {"enabled": True, "file_results": [], "total_malicious": 0},
+    {"enabled": True, "total_malicious": 20, "total_suspicious": 12, "summary": {"threat_level": "malicious"}},
+])
+def test_workflow_scores_and_legacy_calculation_ignore_retired_analyzer_input(monkeypatch, archived):
+    monkeypatch.setattr(
+        tool_adapters, "SignalPack", lambda **kwargs: SignalPack(created_at=FIXED_TIME, **kwargs),
+    )
+    analysis = {"javascript_analysis": {"sast_findings": {"background.js": []}}}
+    state = {
+        "workflow_id": "synthetic-audit",
+        "manifest_data": make_test_manifest(),
+        "analysis_results": analysis,
+    }
+    control = governance_node(state).update["governance_bundle"]
+    tagged = {**state, "analysis_results": {**analysis, "virustotal_analysis": archived}}
+    observed = governance_node(tagged).update["governance_bundle"]
+
+    assert calculate_security_score(tagged) == calculate_security_score(state)
+    assert observed["signal_pack"] == control["signal_pack"]
+    assert "virustotal" not in observed["signal_pack"]
+    assert observed["scoring_v2"]["overall_score"] == control["scoring_v2"]["overall_score"] == 65
+    for key in (
+        "security_score", "privacy_score", "governance_score", "overall_confidence",
+        "decision", "gate_results", "coverage_review_reasons",
+    ):
+        assert observed["scoring_v2"][key] == control["scoring_v2"][key]
+    assert observed["decision"] == control["decision"]
 
 
 def saved_report(monkeypatch, mode, **kwargs):
@@ -115,7 +148,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert scoring["overall_score"] == expected_score
     res = decision(report)
     assert res["final_verdict"] == expected_verdict
-    assert res["decision_version"] == DECISION_VERSION == "2.2.0"
+    assert res["decision_version"] == DECISION_VERSION
     assert "replay_status" not in res
     if expected_reason:
         assert any(expected_reason in reason for reason in res["final_reasons"])
@@ -310,7 +343,6 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     report["extension_name"] = "Fixture 東京"
     extension_id = report["extension_id"]
     db = Database(str(tmp_path / "commercial.sqlite3"))
-    monkeypatch.setattr(db, "_update_statistics", lambda: None)
     assert db.save_scan_result(report)
     original = db.get_scan_result(extension_id)
     mode("cloud")
