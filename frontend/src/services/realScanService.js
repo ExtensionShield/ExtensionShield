@@ -273,17 +273,15 @@ class RealScanService {
         }
       }
 
+      const securityScore = cliResults.overall_security_score === undefined
+        ? (sastResults.overall_security_score ?? null)
+        : cliResults.overall_security_score;
       return {
         // Map CLI fields to frontend fields
-        securityScore:
-          cliResults.overall_security_score ||
-          sastResults.overall_security_score ||
-          0,
-        riskLevel: this.determineRiskLevel(
-          cliResults.overall_security_score ||
-          sastResults.overall_security_score ||
-          0,
-        ),
+        securityScore,
+        riskLevel: securityScore === null
+          ? (cliResults.overall_risk || cliResults.risk_level || "UNKNOWN")
+          : this.determineRiskLevel(securityScore),
         totalFiles: cliResults.extracted_files?.length || 0,
         totalFindings:
           cliResults.total_findings || sastFindings.length || 0,
@@ -325,8 +323,6 @@ class RealScanService {
         totalRiskScore:
           cliResults.total_risk_score || sastResults.total_risk_score || 0,
 
-        // VirusTotal threat intelligence
-        virustotalAnalysis: cliResults.virustotal_analysis || null,
 
         // Entropy/Obfuscation analysis
         entropyAnalysis: cliResults.entropy_analysis || null,
@@ -358,7 +354,7 @@ class RealScanService {
     } catch (error) {
       // console.error("Error formatting CLI results:", error); // prod: no console
       return {
-        securityScore: 0,
+        securityScore: null,
         riskLevel: "UNKNOWN",
         totalFiles: 0,
         totalFindings: 0,

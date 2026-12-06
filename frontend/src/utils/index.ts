@@ -13,7 +13,6 @@ export {
   // Legacy signals (kept for backward compatibility with old scans)
   calculateCodeSignal,
   calculatePermsSignal,
-  calculateIntelSignal,
   // Common utilities
   calculateAllSignals,
   getRiskLevel,
@@ -36,8 +35,6 @@ export type {
   RawPermissionsAnalysis,
   RawSASTFinding,
   RawSASTResults,
-  RawVirusTotalAnalysis,
-  RawVTFileResult,
   RawEntropyAnalysis,
   RawEntropyFileResult,
   RawSummary,

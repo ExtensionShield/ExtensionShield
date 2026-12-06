@@ -463,8 +463,8 @@ describe('topContributingFactors — hide zero-contribution factors', () => {
 });
 
 describe('resolveAnalyzerStatus — never treats a missing analyzer as clean', () => {
-  const gb = (sast, vt, network) => ({
-    governance_bundle: { signal_pack: { sast, virustotal: vt, network } },
+  const gb = (sast, network) => ({
+    governance_bundle: { signal_pack: { sast, network } },
   });
 
   it('SAST that did not run reads "did not run", not clean', () => {
@@ -479,21 +479,7 @@ describe('resolveAnalyzerStatus — never treats a missing analyzer as clean', (
     expect(st.find((a) => a.key === 'sast').status).toMatch(/failed/i);
   });
 
-  it('VirusTotal with engines and no detections reads "checked", not "clean/unknown"', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: true, total_engines: 75, malicious_count: 0 }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/checked \(75 engines/i);
-  });
 
-  it('VirusTotal with no engine coverage reads "unknown", never clean', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: true, total_engines: 0 }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/unknown/i);
-    expect(st.find((a) => a.key === 'vt').ok).toBe(false);
-  });
-
-  it('VirusTotal disabled reads "disabled / no API key"', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: false }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/disabled|no api key/i);
-  });
 });
 
 describe('recent row verdict equals detail payload verdict', () => {

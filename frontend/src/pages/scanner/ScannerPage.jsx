@@ -27,7 +27,6 @@ const SignalTooltip = ({ type, children }) => {
     // Legacy tooltips for backward compatibility
     code: "Code Analysis: SAST scanning, entropy detection, and obfuscation checks",
     perms: "Permissions: Analysis of requested browser permissions and access levels",
-    intel: "Threat Intel: VirusTotal scan results and malware detection flags"
   };
 
   return (
@@ -46,7 +45,6 @@ const SignalChip = ({ type, signal }) => {
     // Legacy labels for backward compatibility
     code: "Code", 
     perms: "Perms", 
-    intel: "Intel" 
   };
   
   const icons = {
@@ -82,13 +80,6 @@ const SignalChip = ({ type, signal }) => {
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       </svg>
     ),
-    intel: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="8" x2="12" y2="12" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
-    )
   };
 
   const colorClass = getSignalColorClass(signal?.level);
@@ -450,7 +441,7 @@ const ScannerPage = () => {
       "priceCurrency": "USD",
       "description": "Free Chrome extension scanner and security audit"
     },
-    "description": "Free Chrome extension scanner and security audit. Scan any extension by URL for risk score, permissions, malware check. For developers: audit extensions before release.",
+    "description": "Free Chrome extension scanner and security audit. Scan an extension by URL to review its risk score, permissions, and code findings. Developers can audit extensions before release.",
     "url": "https://extensionshield.com/scan"
   };
 
@@ -581,7 +572,7 @@ const ScannerPage = () => {
               <svg className="scanner-scan-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M20 6L9 17l-5-5" />
               </svg>
-              Checks permissions, network access, code behavior, and known threats.
+              Reviews permissions, network access, and suspicious code patterns.
             </p>
             <button
               type="button"

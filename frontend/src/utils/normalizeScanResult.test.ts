@@ -60,6 +60,24 @@ const minimalRawResult: RawScanResult = {
   extension_id: 'test123',
 };
 
+describe('incomplete replay', () => {
+  it('keeps the decision and ignores stale score and confidence aliases', () => {
+    const report = normalizeScanResult({
+      ...minimalRawResult,
+      overall_security_score: 98,
+      overall_confidence: 0.9,
+      scoring_v2: { overall_score: null },
+      governance_bundle: {
+        decision: { final_verdict: 'NEEDS_REVIEW', replay_status: 'incomplete' },
+      },
+    });
+    expect(report.scores.overall.score).toBeNull();
+    expect(report.scores.overall.confidence).toBeNull();
+    expect(report.scores.security.score).toBeNull();
+    expect(report.scores.decision).toBe('WARN');
+  });
+});
+
 /**
  * Complete raw result with scoring_v2
  */
@@ -216,8 +234,8 @@ const blockedRawResult: RawScanResult = {
     overall_score: 21,
     overall_confidence: 0.95,
     decision: 'BLOCK',
-    decision_reasons: ['VirusTotal: 8 malware detections'],
-    hard_gates_triggered: ['VT_MALWARE'],
+    decision_reasons: ['Dangerous code pattern found'],
+    hard_gates_triggered: ['CRITICAL_SAST'],
     risk_level: 'critical',
   },
 };
@@ -349,7 +367,7 @@ describe('normalizeScanResult', () => {
 
       expect(result.scores.decision).toBe('BLOCK');
       expect(result.scores.overall.band).toBe('BAD');
-      expect(result.keyFindings.some(f => f.title === 'Flagged by antivirus engines')).toBe(true);
+      expect(result.keyFindings.some(f => f.title === 'Dangerous code pattern detected')).toBe(true);
       expect(result.keyFindings[0].severity).toBe('high');
     });
 
@@ -503,7 +521,7 @@ describe('normalizeScanResult', () => {
   describe('key findings extraction', () => {
     it('should prioritize hard gates as high severity', () => {
       const result = normalizeScanResult(blockedRawResult);
-      const hardGateFinding = result.keyFindings.find(f => f.title === 'Flagged by antivirus engines');
+      const hardGateFinding = result.keyFindings.find(f => f.title === 'Dangerous code pattern detected');
 
       expect(hardGateFinding).toBeDefined();
       expect(hardGateFinding?.severity).toBe('high');
@@ -960,32 +978,14 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     expect(maint!.severity).toBe('medium');
   });
 
-  it.each([0, 1])('VirusTotal unavailable surfaces a coverage finding with a historical found count of %i', (found) => {
-    const raw: RawScanResult = {
-      extension_id: 'vtunknown1234567890abcdefghijklmn',
-      scoring_v2: {
-        overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium',
-        coverage_cap_applied: true,
-        hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 84, risk: 0.16, confidence: 0.9, factors: [] },
-        privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-      sast_results: { scan_error: false, files_scanned: 8, sast_findings: { 'a.js': [{}] } },
-      governance_bundle: { signal_pack: { virustotal: { enabled: true, total_engines: 0 } } },
-      virustotal_analysis: { enabled: true, files_found_in_vt: found },
-    } as unknown as RawScanResult;
-
-    const vm = normalizeScanResult(raw);
-    const cov = vm.keyFindings.find((f) => f.title === 'Limited malware reputation coverage');
-    expect(cov).toBeDefined();
-    expect(/malware reputation could not be confirmed/i.test(cov!.summary)).toBe(true);
-    // Never presented as a confirmed malware finding.
-    expect(vm.keyFindings.some((f) => /flagged by antivirus/i.test(f.title))).toBe(false);
+  it('uses saved independent network coverage in coverage findings', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      governance_bundle: { signal_pack: { sast: { files_scanned: 5 } } },
+    } as RawScanResult);
+    expect(vm.keyFindings.some((item) => item.title === 'Limited network coverage')).toBe(true);
   });
-});
 
-describe('Microsoft Defender-style regression: coverage cap, not Update Freshness', () => {
   it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {
     const raw: RawScanResult = {
       extension_id: 'defenderlike1234567890abcdefghij',
@@ -1298,25 +1298,6 @@ describe('Key Findings evidence links', () => {
     expect(policy).toBeDefined();
     expect(policy!.summary).toMatch(/Potential policy issue/i);
     expect(policy!.summary).not.toMatch(/Chrome Web Store policy violation/i);
-  });
-
-  it('VirusTotal finding includes hash and result counts when present', () => {
-    const raw = {
-      extension_id: 'vtev123456789012abcdefghijklmnop',
-      final_verdict: 'ALLOW',
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 5, total_malicious: 3, total_suspicious: 1, summary: { threat_level: 'malicious' }, file_results: [{ hashes: { sha256: 'abc123def456' } }] },
-      scoring_v2: {
-        overall_score: 40, decision: 'ALLOW', risk_level: 'medium', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 40, risk: 0.6, confidence: 0.9,
-          factors: [{ name: 'VirusTotal', severity: 0.8, confidence: 1.0, weight: 0.3, contribution: 0.24, evidence_ids: [] }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const f = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'virustotal' && k.evidence.available);
-    expect(f).toBeDefined();
-    expect(f!.evidence!.hash).toBe('abc123def456');
-    expect(f!.evidence!.malicious).toBe(3);
-    expect(f!.evidence!.coverageState).toBe('malicious');
   });
 
   it('coverage-cap finding includes analyzer and coverage reason', () => {

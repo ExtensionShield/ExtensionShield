@@ -79,7 +79,7 @@ export function createFallbackScan(scan) {
     rating: null,
     rating_count: null,
     logo: null,
-    score: scan.security_score || 0,
+    score: scan.security_score ?? null,
     risk_level: scan.risk_level || 'UNKNOWN',
     findings_count: scan.total_findings || 0,
     signals: {
@@ -106,7 +106,9 @@ export async function enrichScan(scan, options = {}) {
   const summary = parseObjectField(scan.summary);
   // Extract risk and signals from new API mapping if available
   const riskAndSignals = scan.risk_and_signals || {};
-  const riskScore = riskAndSignals.risk ?? scan.security_score ?? scan.score ?? 0;
+  const riskScore = riskAndSignals.risk === undefined
+    ? (scan.security_score ?? scan.score ?? null)
+    : riskAndSignals.risk;
   const totalFindings = riskAndSignals.total_findings ?? scan.total_findings ?? 0;
 
   // Build base scan object with available data
@@ -142,7 +144,6 @@ export async function enrichScan(scan, options = {}) {
       metadata: metadata || {},
       sast_results: scan.sast_results || metadata?.sast_results,
       permissions_analysis: scan.permissions_analysis || metadata?.permissions_analysis,
-      virustotal_analysis: scan.virustotal_analysis || metadata?.virustotal_analysis || scan.virustotal_analysis,
       manifest: scan.manifest || metadata?.manifest,
       scoring_v2: scan.scoring_v2 || summary?.scoring_v2,
       report_view_model: scan.report_view_model || summary?.report_view_model,

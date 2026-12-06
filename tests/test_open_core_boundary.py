@@ -75,8 +75,7 @@ class TestOSSModeTrustLayer:
 
     def test_statistics_returns_200(self, client):
         with patch.object(db, "get_statistics", return_value={"total_scans": 0}):
-            with patch.object(db, "get_risk_distribution", return_value=[]):
-                r = client.get("/api/statistics")
+            r = client.get("/api/statistics")
         assert r.status_code == 200
 
     def test_feedback_accepts_post(self, client):

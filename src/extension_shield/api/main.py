@@ -67,7 +67,10 @@ from extension_shield.utils.mode import (
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from extension_shield.api.commercial_replay import mentions_retired_provider, strip_retired_provider
+from extension_shield.governance.retired_evidence import (
+    mentions_retired_provider,
+    strip_retired_provider,
+)
 from extension_shield.api.payload_helpers import (
     _summary_dict,
     build_publisher_disclosures,
@@ -1943,7 +1946,7 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
     Extract risk and signals mapping from scan results payload.
 
     Returns:
-        {"risk": int, "signals": {"security": int, "privacy": int, "gov": int}, "total_findings": int}
+        {"risk": int | None, "signals": {"security": int, "privacy": int, "gov": int}, "total_findings": int}
     """
     bundle = payload.get("governance_bundle")
     bundle = bundle if isinstance(bundle, dict) else {}
@@ -2086,7 +2089,7 @@ def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
         signals["gov"] = max(0, min(100, governance_score))
 
     return {
-        "risk": max(0, min(100, int(overall_score))),
+        "risk": overall_score,
         "signals": signals,
         "total_findings": max(0, int(total_findings)),
     }
@@ -3329,16 +3332,15 @@ async def get_statistics():
     Returns:
         Statistics including total scans, high risk count, etc.
     """
-    stats = db.get_statistics()
-    risk_dist = db.get_risk_distribution()
+    stats = await run_in_threadpool(db.get_statistics)
 
     return {
         "total_scans": stats.get("total_scans", 0),
         "high_risk_extensions": stats.get("high_risk_extensions", 0),
         "total_files_analyzed": stats.get("total_files_analyzed", 0),
         "total_vulnerabilities": stats.get("total_vulnerabilities", 0),
-        "avg_security_score": stats.get("avg_security_score", 0),
-        "risk_distribution": risk_dist,
+        "avg_security_score": stats.get("avg_security_score"),
+        "risk_distribution": stats.get("risk_distribution", {"high": 0, "medium": 0, "low": 0}),
     }
 
 
@@ -3573,7 +3575,7 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         "Stored scan evidence is incomplete; manual review is required."
                     ],
                     "risk_level": "medium",
-                    "risk_and_signals": {"risk": 0, "signals": {}},
+                    "risk_and_signals": {"risk": None, "signals": {}},
                 }
 
         # Slim the list payload before returning. The scan-list view derives its badges

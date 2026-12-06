@@ -5,6 +5,8 @@
 - **Area:** Corpus tooling (`scripts/scoring/`), existing analyzers (`src/extension_shield/core/analyzers/`, `governance/tool_adapters.py`), docs (`docs/scoring/`, `docs/adr/`)
 - **Related:** [ADR 0003](0003-scoring-calibration-corpus.md) (corpus sourcing / labeling / anonymization / sign-off — status unchanged by this ADR), [`malicious_source_decision.md`](../scoring/malicious_source_decision.md) (#282 — malicious source-of-record + deferral), [ADR 0002](0002-scoring-layer-ownership.md) (weight changes gated on a labeled corpus)
 
+The analyzer inventory below records the 2026-07-10 review. See [ADR 0002](0002-scoring-layer-ownership.md) for the current evidence model.
+
 ## Context
 
 The scoring calibration corpus needs a `malicious` class (MVP target **15**;

@@ -168,7 +168,6 @@ const MethodologyPage = () => {
                     <div className="pipeline-features">
                       <div className="feature-tag">Semgrep SAST</div>
                       <div className="feature-tag">36 ExtensionShield Rules</div>
-                      <div className="feature-tag">VirusTotal Hash Lookup</div>
                       <div className="feature-tag">Obfuscation Signals</div>
                     </div>
                   </div>
@@ -276,10 +275,9 @@ const MethodologyPage = () => {
             <h3>Hard gates</h3>
             <p>
               A blocking gate can decide the verdict independently of the numeric score.
-              Warning gates contribute reasons for review. Five gates ship today:
+              Warning gates contribute reasons for review. The engine evaluates four gates.
             </p>
             <ul>
-              <li><strong>VT_MALWARE</strong> — five or more antivirus engines flagging the package forces BLOCK. One to four detections trigger review.</li>
               <li><strong>CRITICAL_SAST</strong> — high-confidence critical static findings force BLOCK.</li>
               <li><strong>TOS_VIOLATION</strong> — an explicit terms-of-service prohibition plus matching code patterns forces BLOCK.</li>
               <li><strong>PURPOSE_MISMATCH</strong> — a stated purpose contradicted by credential-capture patterns raises WARN or BLOCK.</li>
@@ -314,9 +312,9 @@ const MethodologyPage = () => {
                 capability or patterns worth a human look — never proven misconduct.
               </li>
               <li>
-                <strong>VirusTotal is a hash lookup and is optional.</strong> We submit the package
-                SHA-256 and read existing vendor verdicts. Nothing is detonated, and when no API key
-                is configured that signal is absent rather than clean.
+                <strong>Coverage depends on the saved evidence.</strong> The report identifies when
+                code or independent network analysis was unavailable and manual review is required.
+                An older report shows a score only when its independent evidence supports recalculation.
               </li>
               <li>
                 <strong>Written summaries are generated separately.</strong> Where a report includes

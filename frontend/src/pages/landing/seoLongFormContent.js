@@ -1,14 +1,14 @@
 export const freeExtensionScannerContent = {
   title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
   description:
-    "Free Chrome extension scanner. Paste a Web Store URL to check permissions, privacy risks, malware signals, and a 0–100 risk score before you install. No signup. Open-source.",
+    "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
   pathname: "/free-extension-scanner",
   keywords:
     "free extension scanner, free chrome extension scanner, extension scanner, chrome extension scanner, scan chrome extension",
   h1: "Free Chrome Extension Scanner",
   intro: [
     "A free extension scanner lets you check what a browser extension can access — and whether it shows risky behavior — before you install it. Paste a Chrome Web Store URL and ExtensionShield returns a risk report in under a minute. No account, no download.",
-    "Most users judge an extension by its star rating. Ratings measure sentiment, not code. This scanner looks at the things ratings miss: requested permissions, host access, external network calls, obfuscation, known-threat signals, and how well the extension's access matches its stated purpose.",
+    "Most users judge an extension by its star rating. The scan adds evidence from requested permissions, host access, referenced network destinations, suspicious code patterns, obfuscation, and its stated purpose.",
     "The scan is free for any public Chrome Web Store extension. Developers can inspect CRX or ZIP files in the browser or use the CLI to scan a local build.",
   ],
   heroCtas: [
@@ -25,7 +25,7 @@ export const freeExtensionScannerContent = {
       operatingSystem: "Web",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       description:
-        "Free scanner for Chrome Web Store extensions: permissions, privacy risks, malware signals, and a 0–100 risk score before you install.",
+        "Free scanner for Chrome Web Store extensions. Review permissions, privacy risks, code findings, and a 0–100 risk score before you install.",
       url: "https://extensionshield.com/free-extension-scanner",
     },
     {
@@ -45,7 +45,7 @@ export const freeExtensionScannerContent = {
           name: "What does a free extension scan check?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "It reviews requested permissions and host access, external network destinations, code indicators such as obfuscation, known-threat signals, and whether the extension's access matches its stated purpose, then summarizes them as a risk score.",
+            text: "It reviews requested permissions, host access, referenced network destinations, suspicious code patterns, and how the extension's access matches its stated purpose. The report summarizes the available evidence in a risk score.",
           },
         },
         {
@@ -85,7 +85,7 @@ export const freeExtensionScannerContent = {
       heading: "What a free extension scanner does",
       paragraphs: [
         "An extension scanner inspects the parts of an extension a Chrome Web Store listing does not explain. The listing shows a name, screenshots, a rating, and a short permission warning. It does not show which external servers the extension contacts, whether its code is obfuscated, how its permissions combine, or whether its access is larger than its feature needs.",
-        "ExtensionShield turns that hidden surface into a readable report. It separates Security (code and malware signals), Privacy (data and host access), and Governance (publisher, disclosure, and policy fit) so you can see why an extension looks low risk, needs review, or should be avoided.",
+        "The report groups findings by Security (code and configuration), Privacy (data and host access), and Governance (publisher, disclosure, and policy fit). You can see which evidence informed the verdict.",
         "The goal is not a single safe-or-unsafe verdict. It is evidence you can act on: install, skip, or look for a narrower alternative.",
       ],
       cta: { label: "Run a free scan", to: "/scan" },

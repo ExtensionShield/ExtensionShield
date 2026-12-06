@@ -23,14 +23,14 @@ describe('AnalyzerCoverage', () => {
     render(
       <AnalyzerCoverage
         rawScanResult={{
-          governance_bundle: { signal_pack: { sast: { files_scanned: 5 }, virustotal: { enabled: true, files_analyzed: 5, malicious_count: 0 } } },
+          governance_bundle: { signal_pack: { sast: { files_scanned: 5 }, network: { enabled: true } } },
           virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 5 },
           metadata: { user_count: 1000, rating: 4.5, version: '1.0' },
         }}
       />
     );
     expect(screen.getByText('SAST')).toBeInTheDocument();
-    expect(screen.getByText('VirusTotal')).toBeInTheDocument();
+    expect(screen.getByText('Network / exfiltration')).toBeInTheDocument();
     expect(screen.getByText('Chrome Web Store')).toBeInTheDocument();
     expect(screen.getByText('ChromeStats')).toBeInTheDocument();
     expect(screen.getAllByText('Full coverage').length).toBeGreaterThan(0);

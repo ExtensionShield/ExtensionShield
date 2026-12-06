@@ -12,15 +12,92 @@ import sqlite3
 import json
 import uuid
 import logging
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 
 from extension_shield.core.config import get_settings
+from extension_shield.governance.decision_refresh import (
+    DECISION_VERSION,
+    has_current_scoring_version,
+    valid_score,
+)
+from extension_shield.scoring.models import Decision, RiskLevel
 from extension_shield.utils.json_encoder import safe_json_dumps
+from extension_shield.utils.verdict_risk import coherent_risk_level, is_organization_authority
 
 logger = logging.getLogger(__name__)
+
+# Only read the scalar fields needed for aggregates, even for very large reports.
+_STATISTICS_PATHS = {
+    "overall_score": "scoring_v2.overall_score",
+    "scoring_version": "scoring_v2.scoring_version",
+    "weights_version": "scoring_v2.weights_version",
+    "final_verdict": "decision.final_verdict",
+    "final_authority": "decision.final_authority",
+    "decision_version": "decision.decision_version",
+}
+# 2.2.0 was the first version whose fresh decisions were based on independent evidence.
+_INDEPENDENT_DECISION_VERSIONS = ("2.2.0", DECISION_VERSION)
+
+
+def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
+    distribution = {"high": 0, "medium": 0, "low": 0}
+    scans = files = findings = score_total = scored = 0
+    for row in rows:
+        scans += 1
+        files += row.get("total_files") or 0
+        findings += row.get("total_findings") or 0
+        score = row.get("overall_score")
+        verdict = row.get("final_verdict")
+        if (
+            not has_current_scoring_version(row)
+            or row.get("decision_version") not in _INDEPENDENT_DECISION_VERSIONS
+            or verdict not in (Decision.ALLOW, Decision.NEEDS_REVIEW, Decision.BLOCK)
+            or is_organization_authority(row.get("final_authority"))
+            or not valid_score(score)
+        ):
+            continue
+        scored += 1
+        score_total += score
+        level = coherent_risk_level(verdict, RiskLevel.from_score(score).value)
+        if level in ("critical", "high"):
+            distribution["high"] += 1
+        elif level == "medium":
+            distribution["medium"] += 1
+        else:
+            distribution["low"] += 1
+    return {
+        "total_scans": scans,
+        "high_risk_extensions": distribution["high"],
+        "total_files_analyzed": files,
+        "total_vulnerabilities": findings,
+        "avg_security_score": score_total // scored if scored else None,
+        "risk_distribution": distribution,
+    }
+
+
+def _sqlite_statistics(conn: sqlite3.Connection) -> dict:
+    # The JSON arrow operator preserves types, including booleans versus integers.
+    score_fields = ", ".join(
+        f"CASE WHEN json_valid(summary) THEN summary -> '$.governance_bundle.{path}' END AS {key}"
+        for key, path in _STATISTICS_PATHS.items()
+    )
+    cursor = conn.execute(
+        f"SELECT total_files, total_findings, {score_fields} FROM scan_results WHERE status = 'completed'"
+    )
+    rows = (
+        {
+            **dict(row),
+            **{
+                key: json.loads(row[key]) for key in _STATISTICS_PATHS if row[key] is not None
+            },
+        }
+        for row in cursor
+    )
+    return _summarize_scan_statistics(rows)
 
 
 def _generate_slug(name: str) -> str:
@@ -522,7 +599,7 @@ class Database:
                 )
 
                 # Update statistics
-                self._update_statistics()
+                self._update_statistics(conn)
 
                 logger.info(f"[save_scan_result SQLite] Saved scan for extension_id={extension_id}")
                 return True
@@ -840,79 +917,17 @@ class Database:
             print(f"Error getting scan history: {e}")
             return []
 
-    def get_statistics(self) -> Dict[str, int]:
-        """Get aggregated statistics."""
+    def get_statistics(self) -> dict:
+        """Get scan counts and aggregates from independently scored snapshots."""
         try:
             with self.get_connection() as conn:
-                cursor = conn.cursor()
-
-                # Get basic stats from statistics table
-                cursor.execute("SELECT metric_name, metric_value FROM statistics")
-                stats = {row["metric_name"]: row["metric_value"] for row in cursor.fetchall()}
-
-                # Get additional computed stats
-                cursor.execute(
-                    """
-                    SELECT
-                        COUNT(*) as total_scans,
-                        SUM(CASE WHEN risk_level = 'high' THEN 1 ELSE 0 END) as high_risk,
-                        SUM(total_files) as total_files,
-                        SUM(total_findings) as total_findings,
-                        AVG(security_score) as avg_security_score
-                    FROM scan_results
-                    WHERE status = 'completed'
-                """
-                )
-
-                row = cursor.fetchone()
-                if row:
-                    stats.update(
-                        {
-                            "total_scans": row["total_scans"] or 0,
-                            "high_risk_extensions": row["high_risk"] or 0,
-                            "total_files_analyzed": row["total_files"] or 0,
-                            "total_vulnerabilities": row["total_findings"] or 0,
-                            "avg_security_score": int(row["avg_security_score"] or 0),
-                        }
-                    )
-
-                return stats
+                return _sqlite_statistics(conn)
         except Exception as e:
             print(f"Error getting statistics: {e}")
-            return {
-                "total_scans": 0,
-                "high_risk_extensions": 0,
-                "total_files_analyzed": 0,
-                "total_vulnerabilities": 0,
-                "avg_security_score": 0,
-            }
+            return _summarize_scan_statistics(())
 
     def get_risk_distribution(self) -> Dict[str, int]:
-        """Get distribution of risk levels."""
-        try:
-            with self.get_connection() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    """
-                    SELECT
-                        risk_level,
-                        COUNT(*) as count
-                    FROM scan_results
-                    WHERE status = 'completed'
-                    GROUP BY risk_level
-                """
-                )
-
-                distribution = {"high": 0, "medium": 0, "low": 0}
-                for row in cursor.fetchall():
-                    risk_level = row["risk_level"]
-                    if risk_level in distribution:
-                        distribution[risk_level] = row["count"]
-
-                return distribution
-        except Exception as e:
-            print(f"Error getting risk distribution: {e}")
-            return {"high": 0, "medium": 0, "low": 0}
+        return self.get_statistics()["risk_distribution"]
 
     def get_recent_scans(
         self, limit: int = 10, search: Optional[str] = None, include_all: bool = False
@@ -1084,7 +1099,7 @@ class Database:
                     (extension_id,),
                 )
 
-                self._update_statistics()
+                self._update_statistics(conn)
                 return True
         except Exception as e:
             print(f"Error deleting scan result: {e}")
@@ -1096,7 +1111,7 @@ class Database:
             with self.get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("DELETE FROM scan_results")
-                self._update_statistics()
+                self._update_statistics(conn)
                 return True
         except Exception as e:
             print(f"Error clearing results: {e}")
@@ -1112,73 +1127,27 @@ class Database:
                     (cutoff_iso,),
                 )
                 n = cursor.rowcount
-                self._update_statistics()
+                self._update_statistics(conn)
                 return n
         except Exception as e:
             print(f"Error delete_scans_before: {e}")
             return 0
 
-    def _update_statistics(self):
-        """Update aggregated statistics."""
+    def _update_statistics(self, conn: sqlite3.Connection):
+        """Refresh the stored totals in the scan write transaction."""
         try:
-            with self.get_connection() as conn:
-                cursor = conn.cursor()
-
-                # Update total scans
-                cursor.execute(
-                    """
-                    UPDATE statistics
-                    SET metric_value = (
-                        SELECT COUNT(*) FROM scan_results WHERE status = 'completed'
-                    ),
-                        updated_at = ?
-                    WHERE metric_name = 'total_scans'
-                """,
-                    (datetime.now().isoformat(),),
-                )
-
-                # Update high risk count
-                cursor.execute(
-                    """
-                    UPDATE statistics
-                    SET metric_value = (
-                        SELECT COUNT(*) FROM scan_results
-                        WHERE status = 'completed' AND risk_level = 'high'
-                    ),
-                    updated_at = ?
-                    WHERE metric_name = 'high_risk_extensions'
-                """,
-                    (datetime.now().isoformat(),),
-                )
-
-                # Update total files
-                cursor.execute(
-                    """
-                    UPDATE statistics
-                    SET metric_value = (
-                        SELECT COALESCE(SUM(total_files), 0) FROM scan_results
-                        WHERE status = 'completed'
-                    ),
-                    updated_at = ?
-                    WHERE metric_name = 'total_files_analyzed'
-                """,
-                    (datetime.now().isoformat(),),
-                )
-
-                # Update total vulnerabilities
-                cursor.execute(
-                    """
-                    UPDATE statistics
-                    SET metric_value = (
-                        SELECT COALESCE(SUM(total_findings), 0) FROM scan_results
-                        WHERE status = 'completed'
-                    ),
-                    updated_at = ?
-                    WHERE metric_name = 'total_vulnerabilities'
-                """,
-                    (datetime.now().isoformat(),),
-                )
-
+            stats = _sqlite_statistics(conn)
+            now = datetime.now().isoformat()
+            conn.executemany(
+                "UPDATE statistics SET metric_value = ?, updated_at = ? WHERE metric_name = ?",
+                [
+                    (stats[metric], now, metric)
+                    for metric in (
+                        "total_scans", "high_risk_extensions",
+                        "total_files_analyzed", "total_vulnerabilities",
+                    )
+                ],
+            )
         except Exception as e:
             print(f"Error updating statistics: {e}")
 
@@ -1935,77 +1904,38 @@ class SupabaseDatabase:
             return 0
 
     def get_risk_distribution(self) -> Dict[str, int]:
-        dist = {"high": 0, "medium": 0, "low": 0}
-        try:
-            resp = (
-                self.client.table(self.table_scan_results)
-                .select("risk_level")
-                .eq("status", "completed")
-                .execute()
-            )
-            rows = getattr(resp, "data", None) or []
-            for r in rows:
-                level = (r.get("risk_level") or "").lower()
-                if level in dist:
-                    dist[level] += 1
-            return dist
-        except Exception as e:
-            print(f"Error getting risk distribution (Supabase): {e}")
-            return dist
+        return self.get_statistics()["risk_distribution"]
 
-    def get_statistics(self) -> Dict[str, int]:
-        """
-        Compute stats on-the-fly from scan_results.
-        (For large datasets you can replace with a materialized stats table or RPC.)
-        """
-        try:
-            resp = (
+    def _statistics_rows(self) -> Iterator[dict]:
+        score_fields = [
+            f"{key}:summary->governance_bundle->{path.replace('.', '->')}"
+            for key, path in _STATISTICS_PATHS.items()
+        ]
+        columns = ",".join(["extension_id", "total_files", "total_findings", *score_fields])
+        last_extension_id = None
+        while True:
+            query = (
                 self.client.table(self.table_scan_results)
-                .select("security_score, risk_level, total_files, total_findings")
+                .select(columns)
                 .eq("status", "completed")
-                .execute()
+                .order("extension_id")
+                .limit(500)
             )
-            rows = getattr(resp, "data", None) or []
-            total_scans = None
-            try:
-                count_resp = (
-                    self.client.table(self.table_scan_results)
-                    .select("extension_id", count="exact")
-                    .eq("status", "completed")
-                    .limit(1)
-                    .execute()
-                )
-                total_scans = getattr(count_resp, "count", None)
-            except Exception:
-                total_scans = None
-            if total_scans is None:
-                total_scans = len(rows)
-            high_risk = sum(1 for r in rows if (r.get("risk_level") or "").lower() == "high")
-            total_files = sum(int(r.get("total_files") or 0) for r in rows)
-            total_findings = sum(int(r.get("total_findings") or 0) for r in rows)
-            security_scores = [
-                int(r["security_score"]) for r in rows if r.get("security_score") is not None
-            ]
-            avg_security_score = (
-                int(sum(security_scores) / len(security_scores)) if security_scores else 0
-            )
+            if last_extension_id is not None:
+                query = query.gt("extension_id", last_extension_id)
+            rows = query.execute().data or []
+            if not rows:
+                return
+            yield from rows
+            last_extension_id = rows[-1]["extension_id"]
 
-            return {
-                "total_scans": total_scans,
-                "high_risk_extensions": high_risk,
-                "total_files_analyzed": total_files,
-                "total_vulnerabilities": total_findings,
-                "avg_security_score": avg_security_score,
-            }
+    def get_statistics(self) -> dict:
+        """Get scan counts and aggregates from independently scored snapshots."""
+        try:
+            return _summarize_scan_statistics(self._statistics_rows())
         except Exception as e:
             print(f"Error getting statistics (Supabase): {e}")
-            return {
-                "total_scans": 0,
-                "high_risk_extensions": 0,
-                "total_files_analyzed": 0,
-                "total_vulnerabilities": 0,
-                "avg_security_score": 0,
-            }
+            return _summarize_scan_statistics(())
 
     def increment_page_view(self, day: str, path: str) -> int:
         """

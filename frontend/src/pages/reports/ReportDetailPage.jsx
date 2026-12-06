@@ -425,7 +425,7 @@ const VersionHistorySection = ({ scanHistory }) => {
 
   // Calculate score delta indicator
   const getScoreDelta = (currentScore, previousScore) => {
-    if (previousScore === null || previousScore === undefined) return null;
+    if (!Number.isFinite(currentScore) || !Number.isFinite(previousScore)) return null;
     const delta = currentScore - previousScore;
     if (delta > 0) return { direction: 'up', value: delta, icon: <TrendingUp size={14} /> };
     if (delta < 0) return { direction: 'down', value: Math.abs(delta), icon: <TrendingDown size={14} /> };
@@ -1081,13 +1081,6 @@ const ReportDetailPage = () => {
           {/* Security Tab */}
           <TabsContent value="security" className="tab-content">
             <div className="security-checks">
-              <div className={`check-item ${(scanResults?.virustotalAnalysis?.total_malicious || 0) === 0 ? "pass" : "fail"}`}>
-                <span className="check-icon">{(scanResults?.virustotalAnalysis?.total_malicious || 0) === 0 ? "✅" : "❌"}</span>
-                <div className="check-info">
-                  <span className="check-name">Malware Free</span>
-                  <span className="check-desc">No known malware detected</span>
-                </div>
-              </div>
               <div className={`check-item ${(scanResults?.entropyAnalysis?.obfuscated_files || 0) === 0 ? "pass" : "warn"}`}>
                 <span className="check-icon">{(scanResults?.entropyAnalysis?.obfuscated_files || 0) === 0 ? "✅" : "⚠️"}</span>
                 <div className="check-info">
@@ -1107,12 +1100,7 @@ const ReportDetailPage = () => {
 
           {/* History Tab */}
           <TabsContent value="history" className="tab-content">
-            <VersionHistorySection
-              currentVersion={scanResults?.version || scanResults?.manifest?.version}
-              currentScore={scanResults?.securityScore || scanResults?.overall_security_score || 0}
-              extensionId={reportId}
-              scanHistory={versionHistory}
-            />
+            <VersionHistorySection scanHistory={versionHistory} />
           </TabsContent>
 
           {/* Actions Tab */}

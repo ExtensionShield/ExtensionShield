@@ -137,8 +137,7 @@ export function resolveCoverage(
 
 /**
  * Explicit per-analyzer status for the coverage/evidence UI. Never infers "clean"
- * from a missing analyzer: SAST that did not run is "not run", VirusTotal with no
- * hash hit is "unknown", not "clean". Reads the persisted signal pack
+ * from an analyzer that did not run. Reads the persisted signal pack
  * (governance_bundle.signal_pack) which records what each analyzer actually did.
  */
 export function resolveAnalyzerStatus(
@@ -147,7 +146,6 @@ export function resolveAnalyzerStatus(
   const anyRaw = (raw || {}) as {
     governance_bundle?: { signal_pack?: Record<string, unknown> };
     sast_results?: { files_scanned?: number; scan_error?: boolean };
-    virustotal_analysis?: { enabled?: boolean };
   };
   const sp = (anyRaw.governance_bundle?.signal_pack || {}) as Record<string, any>;
   const out: Array<{ key: string; label: string; status: string; ok: boolean }> = [];
@@ -161,21 +159,6 @@ export function resolveAnalyzerStatus(
     out.push({ key: 'sast', label: 'Code analysis (SAST)', status: `ran on ${sastFiles} file${sastFiles === 1 ? '' : 's'}`, ok: true });
   } else {
     out.push({ key: 'sast', label: 'Code analysis (SAST)', status: 'did not run — code not analyzed', ok: false });
-  }
-
-  // VirusTotal
-  const vt = sp.virustotal || {};
-  const vtEnabled = vt.enabled ?? anyRaw.virustotal_analysis?.enabled;
-  const vtEngines = Number(vt.total_engines ?? 0);
-  const vtMal = Number(vt.malicious_count ?? 0);
-  if (vtEnabled === false) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: 'disabled / no API key', ok: false });
-  } else if (vtEngines > 0 && vtMal > 0) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: `${vtMal} engine(s) flagged malicious`, ok: false });
-  } else if (vtEngines > 0) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: `checked (${vtEngines} engines, no detections)`, ok: true });
-  } else {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: 'unknown — hash not in database', ok: false });
   }
 
   // Network
@@ -364,7 +347,6 @@ const GATE_HUMAN_TITLE: Record<string, string> = {
   CRITICAL_SAST: 'Dangerous code pattern detected',
   SENSITIVE_EXFIL: 'Requests permissions that could send data externally',
   PURPOSE_MISMATCH: "Behavior doesn't match stated purpose",
-  VT_MALWARE: 'Flagged by antivirus engines',
   TOS_VIOLATION: 'Potential Chrome Web Store policy issue',
   MANIFEST_POSTURE: 'Suspicious extension configuration',
   CAPTURE_SIGNALS: 'May capture your screen or input',
@@ -375,7 +357,6 @@ const GATE_HUMAN_TITLE: Record<string, string> = {
 // in Key Findings and in the layer modal.
 const FACTOR_HUMAN_TITLE: Record<string, string> = {
   SAST: 'Code Safety',
-  VirusTotal: 'Malware Scan',
   Obfuscation: 'Hidden Code',
   Manifest: 'Extension Config',
   ChromeStats: 'Threat Intel',
@@ -484,7 +465,6 @@ function humanizeRiskToken(token: unknown): string {
     .replace(/broad_host_access/g, 'broad host access')
     .replace(/travel_docs_tos_automation_risk/g, 'travel-docs automation policy risk')
     .replace(/travel_docs_third_party_processor_risk/g, 'travel-docs third-party processor policy risk')
-    .replace(/broad_access_with_vt_detection/g, 'broad access with malware reputation detection')
     .replace(/\+/g, ' + ')
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ')
@@ -560,7 +540,7 @@ function humanizeFactorSummary(factor: RawFactorScore, layer: string): string {
 export function gateIdToLayer(gateId: string): 'security' | 'privacy' | 'governance' {
   const upper = gateId.toUpperCase();
   // Security gates
-  if (upper === 'CRITICAL_SAST' || upper === 'VT_MALWARE') {
+  if (upper === 'CRITICAL_SAST') {
     return 'security';
   }
   // Privacy gates
@@ -908,8 +888,8 @@ function getScoringV2(raw: RawScanResult): RawScoringV2 | null {
 /**
  * Select the real top contributing factors for a layer tile.
  *
- * Factors are stored in a fixed order (SAST, VirusTotal, ...), so slicing the
- * first N surfaces default labels ("SAST"/"VirusTotal") even when they scored
+ * Factors are stored in a fixed order, so slicing the
+ * first N surfaces default labels even when they scored
  * zero and did not contribute. This keeps only factors that actually added risk
  * (severity or contribution > 0), ranked by contribution. Returns [] when the
  * layer is clean — the tile then shows just its score, no misleading chips.
@@ -1062,7 +1042,7 @@ function buildEvidenceIndex(raw: RawScanResult): Record<string, EvidenceItemVM> 
 /**
  * Build "limited coverage" key findings from the coverage-cap / insufficient-data
  * state. When an analyzer could not clear the extension (SAST failed, no
- * analyzable code was scanned, or VirusTotal reputation was unavailable), THAT —
+ * analyzable code was scanned, or network analysis was unavailable), THAT —
  * not an ordinary factor like publisher update age — is the real reason the
  * extension needs review. These are surfaced ahead of factor findings so the
  * headline reason matches the score driver. They are coverage limitations, not
@@ -1169,7 +1149,6 @@ function resolveFactorEvidence(
   const name = factor.name;
   const ids = Array.isArray(factor.evidenceIds) ? factor.evidenceIds : [];
   const anyRaw = raw as unknown as {
-    virustotal_analysis?: any;
     manifest?: { permissions?: unknown; host_permissions?: unknown };
     metadata?: { last_updated?: unknown };
   };
@@ -1191,24 +1170,6 @@ function resolveFactorEvidence(
       };
     }
     return { kind: 'sast', available: false, evidenceIds: ids };
-  }
-
-  // VirusTotal / threat intel — reputation counts + first file hash.
-  if (name === 'VirusTotal' || name === 'ChromeStats') {
-    const vt = anyRaw.virustotal_analysis || {};
-    const fileResults = Array.isArray(vt.file_results) ? vt.file_results : [];
-    const hash = fileResults[0]?.hashes?.sha256 || fileResults[0]?.hashes?.sha1;
-    const threat = vt.summary?.threat_level;
-    const available = vt.enabled !== false && (Number(vt.files_found_in_vt ?? 0) > 0 || Number(vt.files_analyzed ?? 0) > 0);
-    if (available) {
-      return {
-        kind: 'virustotal', available: true, hash,
-        malicious: Number(vt.total_malicious ?? 0), suspicious: Number(vt.total_suspicious ?? 0),
-        coverageState: threat,
-        label: threat ? `VirusTotal: ${threat}` : `VirusTotal: ${Number(vt.total_malicious ?? 0)} malicious`,
-      };
-    }
-    return { kind: 'virustotal', available: false };
   }
 
   // Manifest / permission factors — surface the SPECIFIC permission or manifest
@@ -1299,7 +1260,6 @@ function buildCoverageKeyFindings(
     scoring_v2?: { coverage_cap_applied?: boolean };
     governance_bundle?: { scoring_v2?: { coverage_cap_applied?: boolean; coverage_cap_reason?: string }; signal_pack?: Record<string, any> };
     sast_results?: { scan_error?: boolean; files_scanned?: number; filesScanned?: number; sast_findings?: Record<string, unknown>; sastFindings?: Record<string, unknown> };
-    virustotal_analysis?: { enabled?: boolean; files_found_in_vt?: number };
   };
 
   const capApplied = Boolean(
@@ -1335,15 +1295,10 @@ function buildCoverageKeyFindings(
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'No analyzable code was scanned', coverageState: 'no_code_scanned', label: 'Coverage: no code scanned' }));
   }
 
-  const vt = (sp.virustotal || {}) as { enabled?: boolean; total_engines?: number; files_found_in_vt?: number };
-  const vtSummary = anyRaw.virustotal_analysis || {};
-  const vtEnabled = vt.enabled ?? vtSummary.enabled;
-  const vtFound = Number(vtSummary.files_found_in_vt ?? vt.files_found_in_vt ?? 0);
-  const vtAvailable = vtEnabled !== false && (vt.total_engines == null ? vtFound > 0 : Number(vt.total_engines) > 0);
-  if (!vtAvailable) {
-    findings.push(mk('Limited malware reputation coverage',
-      'No completed VirusTotal checks were available, so malware reputation could not be confirmed.',
-      { kind: 'coverage', available: true, analyzer: 'VirusTotal', reason: 'No completed VirusTotal checks were available', coverageState: 'unavailable', label: 'Coverage: VirusTotal unavailable' }));
+  if (sp.network?.enabled !== true) {
+    findings.push(mk('Limited network coverage',
+      'Independent network analysis did not run for this scan.',
+      { kind: 'coverage', available: true, analyzer: 'Network / exfiltration', reason: 'Independent network analysis did not run', coverageState: 'not_run', label: 'Coverage: network analysis unavailable' }));
   }
 
   if (findings.length === 0) {
@@ -1720,11 +1675,12 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const limitations = readScanLimitations(raw);
 
   // Get scores from scoring_v2 or fallback to legacy (also support formatted camelCase)
-  const securityScore = scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const privacyScore = scoringV2?.privacy_score ?? raw.privacy_score ?? null;
-  const governanceScore = scoringV2?.governance_score ?? raw.governance_score ?? null;
-  const overallScore = scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const overallConfidence = scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
+  const scoreUnavailable = scoringV2?.overall_score === null || (limitations.incomplete && !limitations.scoped);
+  const securityScore = scoreUnavailable ? null : scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const privacyScore = scoreUnavailable ? null : scoringV2?.privacy_score ?? raw.privacy_score ?? null;
+  const governanceScore = scoreUnavailable ? null : scoringV2?.governance_score ?? raw.governance_score ?? null;
+  const overallScore = scoreUnavailable ? null : scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const overallConfidence = scoreUnavailable ? null : scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
 
   // Helper: get band for a layer (prefer risk_level from scoring_v2, fallback to score thresholds)
   const getLayerBand = (layer: RawLayerScore | null | undefined, score: number | null): ScoreBand => {
@@ -1814,17 +1770,17 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     security: {
       score: securityScore,
       band: securityEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.security_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.security_layer?.confidence ?? null,
     },
     privacy: {
       score: privacyScore,
       band: privacyEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.privacy_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.privacy_layer?.confidence ?? null,
     },
     governance: {
       score: governanceScore,
       band: governanceEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.governance_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.governance_layer?.confidence ?? null,
     },
     overall: {
       score: overallScore,

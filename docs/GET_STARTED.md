@@ -126,7 +126,6 @@ Replace the URL with any Chrome Web Store extension detail page.
 | Upload & scan CRX/ZIP files     | ✅  | ✅    |
 | Security scoring + risk analysis | ✅  | ✅    |
 | SAST, permissions, entropy      | ✅  | ✅    |
-| VirusTotal integration          | ✅  | ✅    |
 | AI-powered summaries            | ✅  | ✅    |
 | CLI analysis                    | ✅  | ✅    |
 | SQLite local storage            | ✅  | ✅    |

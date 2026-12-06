@@ -1,48 +1,17 @@
 """Replay saved scans using independent evidence and filter retired provider data."""
 
-import re
-
 from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
     _validated_coverage,
     _validated_gates,
     replay_final_decision,
-    valid_score,
 )
+from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.gates import HardGates
-from extension_shield.utils.verdict_risk import (
-    is_organization_authority,
-    resolve_authoritative_decision,
-)
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
-HISTORICAL_BLOCK_REVIEW = (
-    "The historical block requires manual review under independent commercial scoring."
-)
-INDEPENDENT_GATES = frozenset(HardGates.GATES)
-RETIRED_RULE_IDS = {"CWS_LIMITED_USE::R10", "ENTERPRISE_GOV_BASELINE::R8"}
-_RETIRED_IDS = RETIRED_RULE_IDS | {
-    "VT_MALWARE", "VIRUSTOTAL_HIT", "F_VIRUSTOTAL_CONSENSUS",
-    "broad_access_with_vt_detection", "ENT_SEC_003", "ENTERPRISE_GOV_BASELINE::GUIDE_5",
-}
-_RETIRED_NAMES = (
-    "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
-)
-_RETIRED_CLAIM = re.compile(
-    r"virus[\s_.-]*total|\bVT_MALWARE\b|\bantivirus (?:engines?|flags?|scan(?: results)?)\b|"
-    r"\b(?:known malware signature detected|malware/adware detected)\b",
-    re.IGNORECASE,
-)
-_REPORT_COPY_FIELDS = {
-    "executive_summary", "consumer_insights", "consumerInsights", "consumer_summary",
-    "unified_summary", "layer_details", "layerDetails", "governance_report", "rule_results",
-    "highlights", "scorecard", "impact_cards", "impact_analysis", "privacy_snapshot",
-    "privacy_compliance", "raw", "summary", "error", "governance_error",
-}
-_SOURCE_FIELDS = {"manifest", "metadata", "meta", "store_listing", "webstore_metadata"}
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
 
 
@@ -50,88 +19,14 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
-def mentions_retired_provider(text):
-    return isinstance(text, str) and _RETIRED_CLAIM.search(text) is not None
-
-
-def _retired_entry(value, *, named=False):
-    if isinstance(value, str):
-        return value in _RETIRED_IDS or value.startswith("vt:detection:")
-    if not isinstance(value, dict):
-        return False
-    return (
-        any(_retired_entry(value.get(field)) for field in (
-            "gate_id", "type", "rule_id", "factor_id", "citation_id",
-        ))
-        or value.get("tool_name") == "virustotal"
-        or (named and value.get("name") in _RETIRED_NAMES)
-        or mentions_retired_provider(value.get("provenance"))
-    )
-
-
-def strip_retired_provider(value, *, prose=False):
-    """Strip retired evidence and generated claims from copies of stored reports."""
-    if isinstance(value, dict):
-        return {
-            key: strip_retired_provider(
-                child, prose=(prose or key in _REPORT_COPY_FIELDS) and key not in _SOURCE_FIELDS
-            )
-            for key, child in value.items()
-            if not (isinstance(key, str) and key.lower().replace("_", "").startswith("virustotal"))
-            and not _retired_entry(key)
-            and not (isinstance(child, dict) and _retired_entry(child))
-            and not ((prose or key in _REPORT_COPY_FIELDS) and mentions_retired_provider(child))
-        }
-    if isinstance(value, list):
-        return [
-            strip_retired_provider(child, prose=prose) for child in value
-            if not _retired_entry(child, named=True)
-            and not (prose and mentions_retired_provider(child))
-        ]
-    return value
-
-
-def _independent_pack(raw: dict) -> dict:
-    cleaned = {key: value for key, value in raw.items() if key != "virustotal"}
-    if isinstance(cleaned.get("evidence"), list):
-        cleaned["evidence"] = [
-            item for item in cleaned["evidence"] if _dict(item).get("tool_name") != "virustotal"
-        ]
-    return cleaned
-
-
 def _independent_bundle(bundle: dict) -> dict:
     safe = {key: bundle[key] for key in (*_POLICY_FIELDS, "signal_pack") if key in bundle}
-    if isinstance(safe.get("signal_pack"), dict):
-        safe["signal_pack"] = _independent_pack(safe["signal_pack"])
-    if isinstance(safe.get("facts"), dict):
-        safe["facts"] = dict(safe["facts"])
-        findings = safe["facts"].get("security_findings")
-        if isinstance(findings, dict):
-            safe["facts"]["security_findings"] = {
-                key: value for key, value in findings.items() if not key.startswith("virustotal_")
-            }
-    signal_obj = safe.get("signals")
-    signals = signal_obj.get("signals") if isinstance(signal_obj, dict) else signal_obj
-    if isinstance(signals, list):
-        retained = [
-            item for item in signals if _dict(item).get("type") != "VIRUSTOTAL_HIT"
-        ]
-        safe["signals"] = (
-            {**signal_obj, "signals": retained} if isinstance(signal_obj, dict) else retained
-        )
     index = _dict(bundle.get("evidence_index"))
     if index:
-        safe["evidence_index"] = {"scan_id": index.get("scan_id"), "evidence": {}}
-    if isinstance(index.get("evidence"), dict):
-        safe["evidence_index"] = {
-            **index,
-            "evidence": {
-                key: item
-                for key, item in index["evidence"].items()
-                if not _retired_entry(item)
-            },
-        }
+        safe["evidence_index"] = (
+            index if isinstance(index.get("evidence"), dict)
+            else {"scan_id": index.get("scan_id"), "evidence": {}}
+        )
     rules = bundle.get("rule_results")
     if isinstance(rules, dict) and isinstance(rules.get("rule_results"), list):
         safe["rule_results"] = {
@@ -140,26 +35,9 @@ def _independent_bundle(bundle: dict) -> dict:
                 rule
                 for rule in rules["rule_results"]
                 if isinstance(_dict(rule).get("rule_id"), str)
-                and rule["rule_id"] not in RETIRED_RULE_IDS
             ],
         }
-    return safe
-
-
-def _historical_block(sources: tuple[dict, ...], evidence: list[dict]) -> bool:
-    if any(
-        _dict(bundle.get("decision")).get("historical_block_review") is True for bundle in evidence
-    ):
-        return True
-    for source in sources:
-        historical = resolve_authoritative_decision({**source, "summary": None})
-        if (
-            historical
-            and historical.verdict == "BLOCK"
-            and not is_organization_authority(historical.authority)
-        ):
-            return True
-    return False
+    return strip_retired_provider(safe)
 
 
 def _saved_pack(sources, bundles) -> tuple[SignalPack, dict] | None:
@@ -192,24 +70,16 @@ def _saved_pack(sources, bundles) -> tuple[SignalPack, dict] | None:
 
 def _independent_block_gates(scoring: dict) -> list[dict]:
     gates = scoring.get("gate_results")
-    return (
-        [
-            {
-                **gate,
-                "reasons": [
-                    reason for reason in gate["reasons"] if not mentions_retired_provider(reason)
-                ] or ["A stored baseline security gate requires blocking."],
-            }
-            for gate in gates
-            if isinstance(gate, dict)
-            and isinstance(gate.get("gate_id"), str)
-            and gate["gate_id"] in INDEPENDENT_GATES
-            and gate.get("decision") == "BLOCK"
-            and _validated_gates({"gate_results": [gate]})[2]
-        ]
-        if isinstance(gates, list)
-        else []
-    )
+    if not isinstance(gates, list):
+        return []
+    blocks = []
+    for gate in gates:
+        reasons, _, complete = _validated_gates({"gate_results": [gate]})
+        if complete and reasons:
+            cleaned = strip_retired_provider(gate, prose=True)
+            cleaned["reasons"] = list(reasons[0])
+            blocks.append(cleaned)
+    return blocks
 
 
 def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
@@ -219,10 +89,11 @@ def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
     )
     scoring = result.model_dump_for_api()
     explanation = engine.get_explanation()
+    snapshot_time = pack.created_at.isoformat()
     scoring.update(
         weights_version=engine.weights_version,
-        created_at=pack.created_at.isoformat(),
-        explanation=explanation.to_dict() if explanation else None,
+        created_at=snapshot_time,
+        explanation={**explanation.to_dict(), "computed_at": snapshot_time} if explanation else None,
         gate_results=[
             {
                 "gate_id": gate.gate_id,
@@ -259,7 +130,6 @@ def replay_independent_scan(
         and INDEPENDENT_REVIEW in stored["final_reasons"]
         for stored in (_dict(bundle.get("decision")) for bundle in evidence)
     )
-    historical_block = _historical_block(sources, evidence)
     if rebuild and not already_incomplete:
         try:
             inputs = _saved_pack(sources, bundles)
@@ -270,13 +140,6 @@ def replay_independent_scan(
                 decision = replay_final_decision((bundle,), scan_id=scan_id)
                 rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates(scoring)}
                 if "replay_status" not in decision and saved_blocks <= rebuilt_blocks:
-                    if historical_block and decision["final_verdict"] != "BLOCK":
-                        decision = replay_final_decision(
-                            (bundle,),
-                            manual_review_reasons=(HISTORICAL_BLOCK_REVIEW,),
-                            scan_id=scan_id,
-                        )
-                        decision["historical_block_review"] = True
                     return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass
@@ -286,7 +149,10 @@ def replay_independent_scan(
     coverage = list(dict.fromkeys(
         reason for scores in saved_scores
         for reason in _validated_coverage(scores, {})[0]
-        if reason.startswith(("SAST ", "Limited threat coverage: independent network", "Analysis coverage was limited"))
+        if not mentions_retired_provider(reason)
+        and reason.startswith((
+            "SAST ", "Limited threat coverage: independent network", "Analysis coverage was limited",
+        ))
     ))
     # Without sufficient inputs, historic numeric scores cannot substantiate an
     # independent block. Keep only affirmative, validated independent evidence.
@@ -298,27 +164,13 @@ def replay_independent_scan(
         manual_review_reasons=tuple(coverage),
         scan_id=scan_id,
     )
-    fallback = next(
-        (score for score in saved_scores if valid_score(score.get("overall_score"))), {}
-    )
-    historical_score = fallback.get("overall_score")
-    if historical_score is None:
-        historical_score = next(
-            (
-                source[key]
-                for source in sources
-                for key in ("overall_security_score", "security_score")
-                if valid_score(source.get(key))
-            ),
-            None,
-        )
     gates = []
     for entry in gate_evidence:
         for gate in entry["gate_results"]:
             if gate not in gates:
                 gates.append(gate)
     scoring = {
-        "overall_score": historical_score,
+        "overall_score": None,
         "decision": decision["final_verdict"],
         "reasons": decision["final_reasons"],
         "decision_authority": decision["final_authority"],

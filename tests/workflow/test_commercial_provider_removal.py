@@ -7,13 +7,17 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from extension_shield.api.commercial_replay import HISTORICAL_BLOCK_REVIEW, INDEPENDENT_REVIEW
+from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
 from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.scoring_legacy import calculate_security_score
+from extension_shield.core import extension_analyzer
+from extension_shield.governance import tool_adapters
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.weights import get_weight_preset
 from extension_shield.utils.mode import reset_feature_flags_cache
+from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import add_sast_findings, make_min_signal_pack, make_test_manifest
 from tests.workflow import test_provider_evidence as historical
 
@@ -28,6 +32,62 @@ def mode(monkeypatch):
 
     yield switch
     reset_feature_flags_cache()
+
+
+@pytest.mark.parametrize("runtime", ["oss", "cloud", "enterprise"])
+def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_path, runtime):
+    import socket
+
+    (tmp_path / "background.js").write_text("// synthetic")
+    for key in ("VIRUSTOTAL_API_KEY", "VIRUSTOTAL_API_KEYS", "VT_API_KEY"):
+        monkeypatch.setenv(key, "synthetic-key")
+    mode(runtime)
+    for name in (
+        "PermissionsAnalyzer", "JavaScriptAnalyzer", "WebstoreAnalyzer", "EntropyAnalyzer",
+        "ChromeStatsAnalyzer",
+    ):
+        replacement = MagicMock()
+        replacement.return_value.analyze.return_value = {"ran": True}
+        monkeypatch.setattr(extension_analyzer, name, replacement)
+    connect = MagicMock(side_effect=AssertionError("unexpected network request"))
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    analysis = extension_analyzer.ExtensionAnalyzer(str(tmp_path)).analyze()
+    assert set(analysis) == {
+        "permissions_analysis", "javascript_analysis", "webstore_analysis", "entropy_analysis",
+        "chromestats_analysis",
+    }
+    assert all(result == {"ran": True} for result in analysis.values())
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize("archived", [
+    {"enabled": True, "file_results": [], "total_malicious": 0},
+    {"enabled": True, "total_malicious": 20, "total_suspicious": 12, "summary": {"threat_level": "malicious"}},
+])
+def test_workflow_scores_and_legacy_calculation_ignore_retired_analyzer_input(monkeypatch, archived):
+    monkeypatch.setattr(
+        tool_adapters, "SignalPack", lambda **kwargs: SignalPack(created_at=FIXED_TIME, **kwargs),
+    )
+    analysis = {"javascript_analysis": {"sast_findings": {"background.js": []}}}
+    state = {
+        "workflow_id": "synthetic-audit",
+        "manifest_data": make_test_manifest(),
+        "analysis_results": analysis,
+    }
+    control = governance_node(state).update["governance_bundle"]
+    tagged = {**state, "analysis_results": {**analysis, "virustotal_analysis": archived}}
+    observed = governance_node(tagged).update["governance_bundle"]
+
+    assert calculate_security_score(tagged) == calculate_security_score(state)
+    assert observed["signal_pack"] == control["signal_pack"]
+    assert "virustotal" not in observed["signal_pack"]
+    assert observed["scoring_v2"]["overall_score"] == control["scoring_v2"]["overall_score"] == 65
+    for key in (
+        "security_score", "privacy_score", "governance_score", "overall_confidence",
+        "decision", "gate_results", "coverage_review_reasons",
+    ):
+        assert observed["scoring_v2"][key] == control["scoring_v2"][key]
+    assert observed["decision"] == control["decision"]
 
 
 def saved_report(monkeypatch, mode, **kwargs):
@@ -66,8 +126,8 @@ def decision(payload):
             "VirusTotal gate",
             {"stats": {"malicious": 5, "undetected": 45}, "independent_network": True},
             98,
-            "NEEDS_REVIEW",
-            HISTORICAL_BLOCK_REVIEW,
+            "ALLOW",
+            None,
         ),
     ],
 )
@@ -88,7 +148,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert scoring["overall_score"] == expected_score
     res = decision(report)
     assert res["final_verdict"] == expected_verdict
-    assert res["decision_version"] == DECISION_VERSION == "2.2.0"
+    assert res["decision_version"] == DECISION_VERSION
     assert "replay_status" not in res
     if expected_reason:
         assert any(expected_reason in reason for reason in res["final_reasons"])
@@ -102,12 +162,17 @@ def test_fixed_time_commercial_replay_goldens(
     assert decision(report) == res
 
 
-@pytest.mark.parametrize("incomplete", ["missing pack", "conflicting pack", "conflicting manifest"])
-def test_unverified_independent_inputs_keep_historical_score(monkeypatch, mode, incomplete):
+@pytest.mark.parametrize(
+    "incomplete", ["missing pack", "invalid pack", "conflicting pack", "conflicting manifest"]
+)
+def test_unverified_independent_inputs_have_no_current_score(monkeypatch, mode, incomplete):
     report = saved_report(monkeypatch, mode)
-    original_score = report["scoring_v2"]["overall_score"]
+    report["overall_security_score"] = 98
+    report["total_risk_score"] = 12
     if incomplete == "missing pack":
         report["governance_bundle"].pop("signal_pack")
+    elif incomplete == "invalid pack":
+        report["governance_bundle"]["signal_pack"]["sast"]["files_scanned"] = "invalid"
     elif incomplete == "conflicting pack":
         copy = deepcopy(report["governance_bundle"])
         copy["signal_pack"]["sast"]["files_scanned"] += 1
@@ -120,8 +185,31 @@ def test_unverified_independent_inputs_keep_historical_score(monkeypatch, mode, 
         assert decision(report)["final_verdict"] == "NEEDS_REVIEW"
         assert decision(report)["replay_status"] == "incomplete"
         assert INDEPENDENT_REVIEW in decision(report)["final_reasons"]
-        assert report["scoring_v2"]["overall_score"] == original_score
+        assert report["scoring_v2"]["overall_score"] is None
+        assert report["overall_security_score"] is None
+        assert report["report_view_model"]["scorecard"]["score"] is None
+        assert "total_risk_score" not in report
         assert "security_score" not in report["scoring_v2"]
+
+
+def test_retired_provider_block_has_same_replay_as_control(monkeypatch, mode):
+    control = saved_report(monkeypatch, mode, independent_network=True)
+    blocked = saved_report(
+        monkeypatch, mode, independent_network=True, stats={"malicious": 5, "undetected": 45}
+    )
+    blocked["final_verdict"] = "BLOCK"
+    blocked["governance_bundle"]["decision"]["historical_block_review"] = True
+    blocked["virustotalAnalysis"] = {"total_malicious": 5}
+    blocked["summary"] = json.dumps({"governance_bundle": blocked["governance_bundle"]})
+    mode("cloud")
+
+    for _ in range(2):
+        refresh_governance_decision(control)
+        refresh_governance_decision(blocked)
+        assert decision(blocked) == decision(control)
+        assert decision(blocked)["final_verdict"] == "ALLOW"
+        assert blocked["scoring_v2"] == control["scoring_v2"]
+        assert "virustotalAnalysis" not in blocked
 
 
 def test_weights_and_independent_coverage_controls(monkeypatch, mode):
@@ -156,9 +244,9 @@ def test_weights_and_independent_coverage_controls(monkeypatch, mode):
     assert first_snapshot == clean_snapshot
 
 
-@pytest.mark.parametrize("missing_pack", [False, True])
+@pytest.mark.parametrize("missing_pack, retired_reason", [(False, False), (True, False), (True, True)])
 def test_independent_hard_block_survives_even_with_unverified_inputs(
-    monkeypatch, mode, missing_pack
+    monkeypatch, mode, missing_pack, retired_reason
 ):
     report = saved_report(monkeypatch, mode, stats={"malicious": 5, "undetected": 45})
     bundle = report["governance_bundle"]
@@ -170,13 +258,18 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         gate for gate in engine.get_gate_results() if gate.gate_id == "CRITICAL_SAST"
     )
     assert independent_gate.decision == "BLOCK"
+    saved_reasons = independent_gate.reasons
+    expected_reason = saved_reasons[0]
+    if retired_reason:
+        saved_reasons = [f"{expected_reason} (formerly shown alongside VirusTotal)"]
+        expected_reason = "A stored baseline security gate requires blocking."
     bundle["scoring_v2"]["gate_results"].append(
         {
             "gate_id": independent_gate.gate_id,
             "decision": independent_gate.decision,
             "triggered": independent_gate.triggered,
             "confidence": independent_gate.confidence,
-            "reasons": independent_gate.reasons,
+            "reasons": saved_reasons,
         }
     )
     bundle["signal_pack"] = pack.model_dump(mode="json")
@@ -188,8 +281,11 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         result = decision(report)
         assert result["final_verdict"] == "BLOCK"
         assert result["final_authority"] == "hard_gate"
-        assert independent_gate.reasons[0] in result["final_reasons"]
+        assert expected_reason in result["final_reasons"]
+        assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
+        if missing_pack:
+            assert report["scoring_v2"]["overall_score"] is None
 
 
 @pytest.mark.parametrize("independent_block", [False, True])
@@ -209,20 +305,20 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
     bundle["decision"].update(final_verdict="BLOCK", final_authority="baseline_governance")
     other = deepcopy(bundle)
     other["signal_pack"]["virustotal"] = {"invalid": "obsolete provider snapshot"}
+    other["signal_pack"]["virusTotalAnalysis"] = {"total_malicious": 10}
+    other["signal_pack"]["evidence"].append({"tool_name": "VirusTotal", "evidence_id": "vt:malicious:10"})
     other["facts"]["security_findings"]["virustotal_malicious_count"] = 100
     report["summary"] = {"governance_bundle": other}
     mode("cloud")
     refresh_governance_decision(report)
     result = decision(report)
-    assert result["final_verdict"] == ("BLOCK" if independent_block else "NEEDS_REVIEW")
+    assert result["final_verdict"] == ("BLOCK" if independent_block else "ALLOW")
     assert "replay_status" not in result
     if independent_block:
         assert result["final_authority"] == "baseline_governance"
         assert any(
             "captures government-portal credentials" in reason for reason in result["final_reasons"]
         )
-    else:
-        assert HISTORICAL_BLOCK_REVIEW in result["final_reasons"]
     assert not any("malware" in reason.lower() for reason in result["final_reasons"])
     rule_ids = {
         rule["rule_id"] for rule in report["governance_bundle"]["rule_results"]["rule_results"]
@@ -247,7 +343,6 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     report["extension_name"] = "Fixture 東京"
     extension_id = report["extension_id"]
     db = Database(str(tmp_path / "commercial.sqlite3"))
-    monkeypatch.setattr(db, "_update_statistics", lambda: None)
     assert db.save_scan_result(report)
     original = db.get_scan_result(extension_id)
     mode("cloud")
@@ -281,7 +376,7 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     assert "filename*=UTF-8" in response.headers["content-disposition"]
     pdf_input = generate.call_args.args[0]
 
-    expected_score = 98 if ambiguous else 65
+    expected_score = None if ambiguous else 65
     expected_decision = decision(detail)
     assert expected_decision["final_verdict"] == "NEEDS_REVIEW"
     assert (expected_decision.get("replay_status") == "incomplete") is ambiguous
@@ -292,6 +387,10 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
         assert "virustotal_analysis" not in view
     assert enforcement["bundle"]["decision"] == expected_decision
     assert enforcement["bundle"]["scoring_v2"]["overall_score"] == expected_score
+    for view in (detail, warm_detail, recent, batch.json()[extension_id]):
+        assert view["risk_and_signals"]["risk"] == expected_score
+        if ambiguous:
+            assert view["risk_and_signals"]["signals"] == {}
     assert db.get_scan_result(extension_id) == original
 
 
@@ -347,3 +446,76 @@ def test_saved_file_omits_retired_prose_and_nested_evidence(monkeypatch, mode, t
     assert set(enforcement["evidence_index"]["evidence"]) == {"independent"}
     assert all(rule["rule_id"] != "CWS_LIMITED_USE::R10" for rule in enforcement["rule_results"]["rule_results"])
     assert result_file.read_text() == original
+
+
+def test_api_and_pdf_preserve_mixed_sast_filenames(monkeypatch, mode, tmp_path):
+    from fastapi.testclient import TestClient
+    from reportlab import rl_config
+
+    from extension_shield.api import main as api
+
+    mode("oss")
+    extension_id = "a" * 32
+    filenames = ("background.js", "virus-total-client.js")
+    sast_findings = {
+        path: [{
+            "check_id": "synthetic.independent-finding",
+            "start": {"line": line},
+            "extra": {"severity": "ERROR", "message": "Independent code finding"},
+        }]
+        for line, path in enumerate(filenames, start=1)
+    }
+    sast_results = {"sast_findings": sast_findings}
+    manifest = make_test_manifest()
+    bundle = governance_node({
+        "workflow_id": extension_id,
+        "manifest_data": manifest,
+        "analysis_results": {"javascript_analysis": sast_results},
+    }).update["governance_bundle"]
+    bundle["signal_pack"]["virustotal"] = {"malicious_count": 5}
+    bundle["evidence_index"]["evidence"]["vt:detection:archived"] = {"tool_name": "VirusTotal"}
+    retired_facts = {
+        "virustotal_findings": [{"file_path": "archive.js"}],
+        "virustotal_malicious_count": 5,
+        "virustotal_threat_level": "malicious",
+    }
+    bundle["facts"]["security_findings"].update(retired_facts)
+    retired_claim = "Flagged by antivirus engines"
+    report = {
+        "extension_id": extension_id,
+        "extension_name": "Synthetic SAST report",
+        "status": "completed",
+        "manifest": manifest,
+        "governance_bundle": bundle,
+        "sast_results": sast_results,
+        "virustotal_analysis": {"total_malicious": 5},
+        "report_view_model": {"evidence": {
+            "virustotalAnalysis": {"total_malicious": 5},
+            "notes": [retired_claim, "Independent code analysis"],
+        }},
+    }
+    (tmp_path / f"{extension_id}_results.json").write_text(json.dumps(report))
+    monkeypatch.setattr(api, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(api, "scan_results", {})
+    monkeypatch.setattr(api.db, "get_scan_result", lambda _: None)
+    monkeypatch.setattr(api, "_attach_store_status", lambda _: None)
+    # Keep the actual PDF text operators readable without a PDF parser dependency.
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+
+    client = TestClient(api.app)
+    pdf = client.get(f"/api/scan/report/{extension_id}")
+    detail = client.get(f"/api/scan/results/{extension_id}")
+    assert pdf.status_code == detail.status_code == 200
+    assert pdf.content.startswith(b"%PDF")
+    served = detail.json()
+    assert served["sast_results"]["sast_findings"] == sast_findings
+    for path in filenames:
+        assert f"({path})".encode() in pdf.content
+    served_bundle = served["governance_bundle"]
+    assert served_bundle["signal_pack"]["sast"]["raw_findings"] == {path: 1 for path in filenames}
+    assert "virustotal_analysis" not in served
+    assert "virustotal" not in served_bundle["signal_pack"]
+    assert "vt:detection:archived" not in served_bundle["evidence_index"]["evidence"]
+    assert retired_facts.keys().isdisjoint(served_bundle["facts"]["security_findings"])
+    assert served["report_view_model"]["evidence"] == {"notes": ["Independent code analysis"]}
+    assert retired_claim.encode() not in pdf.content

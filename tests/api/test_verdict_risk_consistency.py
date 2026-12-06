@@ -186,7 +186,7 @@ def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_
         assert result["final_authority"] == result["decision_authority"] == "hard_gate"
         assert "fixture" in result["final_reasons"]
         assert result["scoring_v2"]["decision"] == "BLOCK"
-        assert result["risk_and_signals"]["risk"] == 86
+        assert result["risk_and_signals"]["risk"] is None
     assert detail_row["overall_risk"] == recent_row["risk_level"] == "high"
 
 
@@ -264,7 +264,7 @@ def test_lightweight_batch_and_enforcement_lookup_replay_stale_coverage():
     assert batch.status_code == enforcement.status_code == 200
     result = batch.json()[ext_id]
     assert result["final_verdict"] == "NEEDS_REVIEW"
-    assert result["risk_and_signals"]["risk"] == 80
+    assert result["risk_and_signals"]["risk"] is None
     assert result["overall_risk"] == "medium"
     assert enforcement.json()["verdict"] == "NEEDS_REVIEW"
     assert enforcement.json()["bundle"]["decision"]["replay_status"] == "incomplete"
@@ -298,5 +298,5 @@ def test_recent_backfill_uses_the_nested_verdict_already_loaded_with_missing_lay
     recent = response.json()["recent"][0]
     assert recent["final_verdict"] == "BLOCK"
     assert recent["final_authority"] == "hard_gate"
-    assert recent["risk_and_signals"]["risk"] == 86
+    assert recent["risk_and_signals"]["risk"] is None
     assert recent["risk_level"] == "high"

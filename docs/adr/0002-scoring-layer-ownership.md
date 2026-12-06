@@ -106,7 +106,7 @@ tests **before** any recalibration is the OSS-safe order.
   version differs, so a version bump is the migration mechanism; a revert of the
   version constants is the rollback.
 
-The cached provider-evidence correction bumps `DECISION_VERSION` from `2.1.1`
+The earlier cached provider-evidence correction bumped `DECISION_VERSION` from `2.1.1`
 to `2.1.2` because completed-outcome validation can change a saved verdict on
 replay. Replay checks both old and current stamps and issues the new stamp only
 after complete evaluation. `ScoringEngine.VERSION` stays `2.1.3` and weight
@@ -114,6 +114,27 @@ preset `v1` stays at `1.0.0`. Replay supplies saved inputs to the existing
 scoring formulas and ADR 0001 decision authority. Records without enough
 evidence for a faithful rebuild keep the historical score with an incomplete
 replay marker and a coverage reason.
+
+Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.2.0`.
+It keeps the 34/33/33 layer split and divides
+each remaining Security factor's v1 weight by 0.85. The legacy v1 selector resolves
+to v2 for current calculations. Coverage requires an independent network
+result to avoid the 65-point threat coverage cap. A network result with
+missing SAST coverage retains the 80-point cap and review.
+
+Read-time replay uses saved independent inputs and their original timestamp.
+When those inputs cannot support a complete replay, the report marks the
+replay incomplete and shows the score as unavailable. Validated independent
+blocks still apply. A scoring or package version mismatch alone never triggers
+a new package scan.
+
+Decision version `2.2.1` also applies the independent evidence requirement
+to standalone replay. Historical scores and unsupported verdicts cannot decide
+that replay.
+
+Scan totals include completed historical records. Average scores and risk counts
+use persisted snapshots from the independent model. A historical report can still
+be replayed on read when its saved independent inputs are sufficient.
 
 ### 4. Factor-vs-gate audit outcomes (PR-3b docs/tests + PR-3c dedup)
 

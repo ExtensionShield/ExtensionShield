@@ -14,8 +14,16 @@ from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple, TypeVar
 
 from extension_shield.governance import RulesEngine
+from extension_shield.governance.retired_evidence import (
+    is_retired_evidence,
+    mentions_retired_provider,
+    strip_retired_provider,
+)
 from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
+from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring.models import Decision
+from extension_shield.scoring.weights import DEFAULT_PRESET
 from extension_shield.utils.verdict_risk import is_organization_authority
 
 logger = logging.getLogger(__name__)
@@ -23,7 +31,7 @@ logger = logging.getLogger(__name__)
 # Bump when the governance decision logic changes in a way that can alter a
 # stored verdict: rulepack `advisory` semantics, a rule's verdict, the resolve()
 # precedence chain, or this recompute. Only complete replay receives this stamp.
-DECISION_VERSION = "2.2.0"
+DECISION_VERSION = "2.2.1"
 
 _RULEPACKS_DIR = Path(__file__).parent / "rulepacks"
 
@@ -49,6 +57,16 @@ _COVERAGE_FIELDS = (
 )
 _INCOMPLETE_REASON = "Stored scan evidence is incomplete; manual review is required."
 _MISSING_WARNING_REASON = "A stored security or privacy warning requires manual review."
+_INDEPENDENT_GATES = frozenset(HardGates.GATES)
+_MISSING_BLOCK_REASON = "A stored baseline security gate requires blocking."
+
+
+def has_current_scoring_version(scoring: Any) -> bool:
+    return (
+        isinstance(scoring, dict)
+        and scoring.get("scoring_version") == ScoringEngine.VERSION
+        and scoring.get("weights_version") == DEFAULT_PRESET
+    )
 
 
 def valid_score(value: Any) -> bool:
@@ -79,6 +97,14 @@ def _validated_gates(
         if not isinstance(gate, dict) or type(gate.get("triggered")) is not bool:
             complete = False
             continue
+        gate_id = gate.get("gate_id")
+        if (
+            not isinstance(gate_id, str)
+            or gate_id not in _INDEPENDENT_GATES
+            or is_retired_evidence(gate, named=True)
+        ):
+            complete = False
+            continue
         triggered = gate["triggered"]
         verdict = gate.get("decision")
         if verdict not in ("ALLOW", "WARN", "BLOCK") or triggered != (verdict != "ALLOW"):
@@ -93,9 +119,10 @@ def _validated_gates(
             and (not triggered or bool(reasons))
         )
         if triggered:
-            triggered_ids.append(gate.get("gate_id"))
+            triggered_ids.append(gate_id)
+        reasons = [reason for reason in reasons if not mentions_retired_provider(reason)]
         if verdict == "BLOCK":
-            blocking.append(tuple(reasons))
+            blocking.append(tuple(reasons or [_MISSING_BLOCK_REASON]))
         elif verdict == "WARN":
             warning.append(tuple(reasons or [_MISSING_WARNING_REASON]))
 
@@ -236,7 +263,6 @@ class _ReplayEvidence:
     coverage: list[str]
     rule_blocks: list[str]
     rule_reviews: list[str]
-    stored_gate_block: bool
     require_review_to_clear: bool
     insufficient_data: bool
     complete: bool
@@ -247,29 +273,25 @@ def _read_evidence(
 ) -> _ReplayEvidence:
     scoring = bundle.get("scoring_v2")
     scoring = scoring if isinstance(scoring, dict) else {}
-    scores = {field: scoring.get(field) for field in _NUMERIC_SCORES}
-    confidence = scoring.get("overall_confidence")
-    scoring_verdict = scoring.get("decision")
+    # A saved score or bare verdict from the retired model cannot decide a replay.
+    current = has_current_scoring_version(scoring) and strip_retired_provider(scoring) == scoring
+    scores = {field: scoring.get(field) if current else None for field in _NUMERIC_SCORES}
+    confidence = scoring.get("overall_confidence") if current else None
+    scoring_verdict = scoring.get("decision") if current else None
     block, warn, gates_complete = _validated_gates(scoring)
+    current_fallbacks = tuple(
+        fallback for fallback in coverage_fallbacks if has_current_scoring_version(fallback)
+    )
     coverage = [
-        _validated_coverage(scoring, fallback) for fallback in (coverage_fallbacks or ({},))
+        _validated_coverage(scoring, fallback) for fallback in (current_fallbacks or ({},))
     ]
     rule_blocks, rule_reviews, rules_complete = _validated_rules(bundle, scan_id)
     stored = bundle.get("decision")
     stored = stored if isinstance(stored, dict) else {}
-    recorded_insufficient = stored.get("insufficient_data")
-    stored_block = stored.get("final_verdict") == "BLOCK" and not is_organization_authority(
-        stored.get("final_authority")
-    )
-    stored_gate_block = stored_block and stored.get("final_authority") == "hard_gate"
-    if (
-        stored_block
-        and stored.get("final_authority") == "baseline_governance"
-        and not rules_complete
-    ):
-        rule_blocks.append("A stored baseline governance finding requires blocking.")
+    recorded_insufficient = stored.get("insufficient_data") if current else None
     complete = (
-        all(valid_score(score) for score in scores.values())
+        current
+        and all(valid_score(score) for score in scores.values())
         and valid_confidence(confidence)
         and ("decision" not in scoring or scoring_verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK"))
         and gates_complete
@@ -283,14 +305,16 @@ def _read_evidence(
         confidence=confidence if valid_confidence(confidence) else 0.0,
         blocking=block,
         warnings=warn,
-        coverage=_merge_values([reasons for reasons, _ in coverage]),
+        coverage=[
+            reason for reason in _merge_values([reasons for reasons, _ in coverage])
+            if not mentions_retired_provider(reason)
+        ],
         rule_blocks=rule_blocks,
         rule_reviews=rule_reviews,
-        stored_gate_block=stored_gate_block and not block,
         require_review_to_clear=(
             scoring_verdict in ("BLOCK", "NEEDS_REVIEW") or recorded_insufficient is True
         ),
-        insufficient_data=scoring.get("insufficient_data") is True,
+        insufficient_data=current and scoring.get("insufficient_data") is True,
         complete=complete,
     )
 
@@ -323,7 +347,6 @@ def replay_final_decision(
     qualified: bool = False,
     provider_review_reason: str | None = None,
     manual_review_reasons: tuple[str, ...] = (),
-    legacy_block_authorities: frozenset[str | None] = frozenset(),
     insufficient_data: bool = False,
     org_policy: OrgPolicy | None = None,
     extension_id: str = "",
@@ -348,13 +371,6 @@ def replay_final_decision(
         and records[0].complete
         and all(record == records[0] for record in records)
     )
-    if not blocking and (
-        any(record.stored_gate_block for record in records)
-        or (not complete and "hard_gate" in legacy_block_authorities)
-    ):
-        blocking = [("A stored baseline security gate requires blocking.",)]
-        complete = False
-
     trusted_policy = None
     if (
         org_policy is not None
@@ -376,10 +392,6 @@ def replay_final_decision(
         org_policy=trusted_policy,
     )
     final = resolve_decision(**inputs)
-    if final.verdict == Decision.NEEDS_REVIEW and not complete and legacy_block_authorities:
-        # Retain an explicit legacy baseline block when its evidence cannot be recovered.
-        inputs["baseline_block_reasons"] = ["A stored baseline finding requires blocking."]
-        final = resolve_decision(**inputs)
     if final.authority == "score_pass" and any(
         record.require_review_to_clear for record in records
     ):

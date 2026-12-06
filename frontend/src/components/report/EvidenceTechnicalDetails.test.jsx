@@ -165,14 +165,9 @@ describe('EvidenceTechnicalDetails', () => {
     expect(screen.queryByText(/code is clean/i)).toBeNull();
   });
 
-  it('renders VirusTotal coverage, counts, hash, and file details', () => {
-    renderDetails();
-    clickTab(/VirusTotal/);
-    expect(screen.getByText('Files analyzed')).toBeInTheDocument();
-    expect(screen.getByText('Malicious')).toBeInTheDocument();
-    expect(screen.getByText('js/background.js')).toBeInTheDocument();
-    expect(screen.getByText(/abc123def456/)).toBeInTheDocument();
-    expect(screen.getByText('1 malicious')).toBeInTheDocument();
+  it('does not offer a tab for retired evidence even if stored files contain it', () => {
+    renderDetails({ virustotal_analysis: { total_malicious: 7 } });
+    expect(screen.queryByRole('tab', { name: /VirusTotal/ })).not.toBeInTheDocument();
   });
 
   it('renders governance rulepack, rule, reason, and action', () => {
@@ -189,9 +184,9 @@ describe('EvidenceTechnicalDetails', () => {
     clickTab(/Coverage/);
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByText('SAST')).toBeInTheDocument();
-    expect(within(panel).getByText('VirusTotal')).toBeInTheDocument();
+    expect(within(panel).getByText('Network / exfiltration')).toBeInTheDocument();
     expect(within(panel).getByText(/Code patterns, security anti-patterns, risky functions/)).toBeInTheDocument();
-    expect(within(panel).getByText(/Known malicious files, URLs, and domains/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Network behavior and exfiltration patterns/)).toBeInTheDocument();
     expect(within(panel).getByText(/Completed on scanned files/)).toBeInTheDocument();
     expect(within(panel).getAllByText('Jul 8, 2026').length).toBeGreaterThan(0);
   });
