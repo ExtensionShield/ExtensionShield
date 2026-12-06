@@ -11,7 +11,12 @@ _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
     "Malware Scan", "Malware scan (VirusTotal)", "Malware Free",
 )
-_RETIRED_KEY = re.compile(r"virus[\s_.-]*total", re.IGNORECASE)
+# Match complete historical field names across snake case and camel case.
+_RETIRED_FIELD = re.compile(
+    r"virus[\s_.-]*total"
+    r"(?:[\s_.-]*(?:analysis|findings|malicious[\s_.-]*count|threat[\s_.-]*level))?",
+    re.IGNORECASE,
+)
 _RETIRED_CLAIM = re.compile(
     r"virus[\s_.-]*total|\bVT_MALWARE\b|\bantivirus (?:engines?|flags?|scan(?: results)?)\b|"
     r"\b(?:known malware (?:signature )?detected|malware/adware detected|malware free)\b",
@@ -24,6 +29,7 @@ _REPORT_COPY_FIELDS = {
     "privacy_compliance", "raw", "summary", "error", "governance_error", "report_view_model",
 }
 _SOURCE_FIELDS = {"manifest", "metadata", "meta", "store_listing", "webstore_metadata"}
+_SAST_FILE_MAPS = {"sast_findings", "sastFindings", "raw_findings"}
 
 
 def mentions_retired_provider(text):
@@ -52,16 +58,25 @@ def is_retired_evidence(value, *, named=False):
 def strip_retired_provider(value, *, prose=False):
     """Strip retired evidence and generated claims from copies of stored reports."""
     if isinstance(value, dict):
-        return {
-            key: strip_retired_provider(
+        stripped = {}
+        for key, child in value.items():
+            if key in _SAST_FILE_MAPS and isinstance(child, dict):
+                # Outer keys in these maps are file paths.
+                stripped[key] = {
+                    path: strip_retired_provider(findings) for path, findings in child.items()
+                }
+                continue
+            if (
+                (isinstance(key, str) and _RETIRED_FIELD.fullmatch(key))
+                or is_retired_evidence(key)
+                or (isinstance(child, dict) and is_retired_evidence(child))
+                or ((prose or key in _REPORT_COPY_FIELDS) and mentions_retired_provider(child))
+            ):
+                continue
+            stripped[key] = strip_retired_provider(
                 child, prose=(prose or key in _REPORT_COPY_FIELDS) and key not in _SOURCE_FIELDS
             )
-            for key, child in value.items()
-            if not (isinstance(key, str) and _RETIRED_KEY.match(key))
-            and not is_retired_evidence(key)
-            and not (isinstance(child, dict) and is_retired_evidence(child))
-            and not ((prose or key in _REPORT_COPY_FIELDS) and mentions_retired_provider(child))
-        }
+        return stripped
     if isinstance(value, list):
         return [
             strip_retired_provider(child, prose=prose) for child in value

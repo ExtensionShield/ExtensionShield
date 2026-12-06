@@ -446,3 +446,76 @@ def test_saved_file_omits_retired_prose_and_nested_evidence(monkeypatch, mode, t
     assert set(enforcement["evidence_index"]["evidence"]) == {"independent"}
     assert all(rule["rule_id"] != "CWS_LIMITED_USE::R10" for rule in enforcement["rule_results"]["rule_results"])
     assert result_file.read_text() == original
+
+
+def test_api_and_pdf_preserve_mixed_sast_filenames(monkeypatch, mode, tmp_path):
+    from fastapi.testclient import TestClient
+    from reportlab import rl_config
+
+    from extension_shield.api import main as api
+
+    mode("oss")
+    extension_id = "a" * 32
+    filenames = ("background.js", "virus-total-client.js")
+    sast_findings = {
+        path: [{
+            "check_id": "synthetic.independent-finding",
+            "start": {"line": line},
+            "extra": {"severity": "ERROR", "message": "Independent code finding"},
+        }]
+        for line, path in enumerate(filenames, start=1)
+    }
+    sast_results = {"sast_findings": sast_findings}
+    manifest = make_test_manifest()
+    bundle = governance_node({
+        "workflow_id": extension_id,
+        "manifest_data": manifest,
+        "analysis_results": {"javascript_analysis": sast_results},
+    }).update["governance_bundle"]
+    bundle["signal_pack"]["virustotal"] = {"malicious_count": 5}
+    bundle["evidence_index"]["evidence"]["vt:detection:archived"] = {"tool_name": "VirusTotal"}
+    retired_facts = {
+        "virustotal_findings": [{"file_path": "archive.js"}],
+        "virustotal_malicious_count": 5,
+        "virustotal_threat_level": "malicious",
+    }
+    bundle["facts"]["security_findings"].update(retired_facts)
+    retired_claim = "Flagged by antivirus engines"
+    report = {
+        "extension_id": extension_id,
+        "extension_name": "Synthetic SAST report",
+        "status": "completed",
+        "manifest": manifest,
+        "governance_bundle": bundle,
+        "sast_results": sast_results,
+        "virustotal_analysis": {"total_malicious": 5},
+        "report_view_model": {"evidence": {
+            "virustotalAnalysis": {"total_malicious": 5},
+            "notes": [retired_claim, "Independent code analysis"],
+        }},
+    }
+    (tmp_path / f"{extension_id}_results.json").write_text(json.dumps(report))
+    monkeypatch.setattr(api, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(api, "scan_results", {})
+    monkeypatch.setattr(api.db, "get_scan_result", lambda _: None)
+    monkeypatch.setattr(api, "_attach_store_status", lambda _: None)
+    # Keep the actual PDF text operators readable without a PDF parser dependency.
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+
+    client = TestClient(api.app)
+    pdf = client.get(f"/api/scan/report/{extension_id}")
+    detail = client.get(f"/api/scan/results/{extension_id}")
+    assert pdf.status_code == detail.status_code == 200
+    assert pdf.content.startswith(b"%PDF")
+    served = detail.json()
+    assert served["sast_results"]["sast_findings"] == sast_findings
+    for path in filenames:
+        assert f"({path})".encode() in pdf.content
+    served_bundle = served["governance_bundle"]
+    assert served_bundle["signal_pack"]["sast"]["raw_findings"] == {path: 1 for path in filenames}
+    assert "virustotal_analysis" not in served
+    assert "virustotal" not in served_bundle["signal_pack"]
+    assert "vt:detection:archived" not in served_bundle["evidence_index"]["evidence"]
+    assert retired_facts.keys().isdisjoint(served_bundle["facts"]["security_findings"])
+    assert served["report_view_model"]["evidence"] == {"notes": ["Independent code analysis"]}
+    assert retired_claim.encode() not in pdf.content
