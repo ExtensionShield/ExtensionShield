@@ -58,7 +58,10 @@ logger = logging.getLogger(__name__)
 #    unknown part is covered when it starts in a known folder and ends in a
 #    script extension. Text that cannot be a call or a property name
 #    ("import(...)" in a message, "file://" in a string, a method called
-#    import) is not a reference.
+#    import) is not a reference. A reference from a page or script is looked
+#    up as the browser reads it: without the control characters, tabs and
+#    line breaks a URL drops, with "/" for a backslash, and by a file name
+#    compared without case.
 INVENTORY_VERSION = 6
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
@@ -170,6 +173,12 @@ def _script_text(data: bytes) -> str:
     return data.decode("utf-8-sig", errors="ignore")
 
 
+def _name_key(name: str) -> str:
+    """A file name as Windows and macOS compare it: without case. Windows also
+    drops dots and spaces from the end."""
+    return name.casefold().rstrip(". ")
+
+
 def _can_be_a_key(text: str, start: int) -> bool:
     """Whether the name at ``start`` can be a property name in an object.
 
@@ -215,7 +224,10 @@ class _Builder:
         ``declared`` marks a manifest entry: the browser requires that file, so a
         missing one stays unaccounted.
         """
-        value = reference.strip()
+        stripped = reference.strip()
+        value = stripped
+        if not declared:
+            value = script_paths.url_input(value)
         lowered = value.lower()
         if not value:
             self.inventory.unresolved.append(f"{source}: empty script reference")
@@ -223,15 +235,18 @@ class _Builder:
         if lowered.startswith(("http:", "https:", "//", "ftp:")):
             self.inventory.remote.append(f"{source}: {value[:200]}")
             return
-        if lowered.startswith(("data:", "blob:", "javascript:")):
+        if lowered.startswith(("data:", "blob:", "filesystem:", "javascript:")):
             self.inventory.unresolved.append(f"{source}: {value[:40]} script")
             return
         if lowered.startswith("chrome-extension://"):
             value = "/" + value.split("/", 3)[3] if value.count("/") >= 3 else "/"
-        elif not bare_ok and not value.startswith(("./", "../", "/")):
-            self.inventory.unresolved.append(f"{source}: unresolved module '{value[:100]}'")
+        elif not bare_ok and not stripped.startswith(("./", "../", "/")):
+            self.inventory.unresolved.append(f"{source}: unresolved module '{stripped[:100]}'")
             return
         path = unquote(value.split("#", 1)[0].split("?", 1)[0])
+        if not declared:
+            # "%5C" is a backslash, which separates folders on Windows.
+            path = path.replace("\\", "/")
         joined = path.lstrip("/") if path.startswith("/") else posixpath.join(base_dir, path)
         normalized = posixpath.normpath(joined) if joined else "."
         outside = normalized.startswith("../") or normalized in (".", "..")
@@ -257,15 +272,17 @@ class _Builder:
 
         The path a script is resolved against is a guess (a worker resolves
         against its page, not its file), so a missing path whose file name exists
-        elsewhere in the package counts that file as code. Otherwise the file is
-        absent, unless a fetch handler could answer for it.
+        elsewhere in the package counts that file as code. Names are compared
+        as ``_name_key`` has them. Otherwise the file is absent, unless a fetch
+        handler could answer for it.
         """
         by_name: Dict[str, List[str]] = {}
         for path in package_files:
-            by_name.setdefault(path.name, []).append(self._rel(path))
+            by_name.setdefault(_name_key(path.name), []).append(self._rel(path))
         missing, self._missing = self._missing, []
         for message, name in missing:
-            same_name = by_name.get(name) if name not in ("", ".", "..") else None
+            key = _name_key(name)
+            same_name = by_name.get(key) if key else None
             if same_name:
                 for rel in same_name:
                     self.add_file(rel)
@@ -397,7 +414,7 @@ class _Builder:
                 if value.url:
                     computed = True
                 elif value.exact:
-                    self.resolve(value.start, "", rel)
+                    self._file_path(value.start, rel)
                 else:
                     scripts = self._scripts_named(value)
                     for script in scripts:
@@ -411,6 +428,19 @@ class _Builder:
                         computed = True
         if computed:
             self.inventory.unresolved.append(f"{rel}: {what} with a computed path")
+
+    def _file_path(self, path: str, source: str) -> None:
+        """Record the file a chrome.scripting path names.
+
+        Chrome takes the text as the name of a file under the package root, so
+        "%41" or "#" in it is part of the name. Where no file has that name the
+        text is read as a URL, as every other reference is.
+        """
+        rel = self._rel(self.root / path.lstrip("/")) if path.strip("/") else None
+        if rel is not None and (self.root / rel).is_file():
+            self.add_file(rel)
+        else:
+            self.resolve(path, "", source)
 
     def _scripts_named(self, value: ScriptPath) -> List[str]:
         """Packaged files a path with an unknown part can name.

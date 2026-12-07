@@ -433,6 +433,71 @@ def test_a_reference_that_cannot_be_read_stays_unaccounted(tmp_path, load):
     assert inv.unresolved[0].endswith("with a computed path")
 
 
+def test_a_scripting_path_is_a_file_name_not_a_url(tmp_path):
+    """Chrome opens the file the text names: "%41" and "#" are part of the name."""
+    inv = _inventory(
+        tmp_path,
+        {
+            "worker.js": SCRIPTING % "'inject/p%41yload.dat', 'inject/b#1.dat'",
+            "inject/p%41yload.dat": "1",
+            "inject/b#1.dat": "2",
+        },
+    )
+    assert inv.files == {"worker.js", "inject/p%41yload.dat", "inject/b#1.dat"}
+    assert inv.absent == []
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        r"lib\\core.dat",
+        r"lib%5Ccore.dat",
+        r"\x01lib/core.dat",
+        r"lib/co\nre.dat",
+        r"lib/co\tre.dat",
+        "LIB/CORE.DAT",
+        "lib/core.dat.",
+    ],
+)
+def test_a_reference_is_looked_up_as_the_browser_reads_it(tmp_path, reference):
+    """A URL loses control characters, tabs and line breaks, and "\\" is "/".
+    Windows and macOS open a file whatever the case of its name."""
+    inv = _inventory(tmp_path, {"worker.js": f"importScripts('{reference}')", "lib/core.dat": "1"})
+    assert "lib/core.dat" in {name.lower() for name in inv.files}
+    assert inv.absent == []
+
+
+def test_a_remote_address_with_a_tab_in_it_is_remote(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": "1", "popup.html": '<script src="ht&#9;tps://cdn.example.test/x.js"></script>'},
+    )
+    assert inv.remote == ["popup.html: https://cdn.example.test/x.js"]
+    assert inv.absent == []
+
+
+@pytest.mark.parametrize("address", ["blob:made-at-run-time", "filesystem:chrome-extension://x/temporary/a.js"])
+def test_an_address_for_a_script_made_at_run_time_is_unaccounted(tmp_path, address):
+    """It names nothing in the package, and something can still load from it."""
+    inv = _inventory(tmp_path, {"worker.js": f"importScripts('{address}')", "a.js": "1"})
+    assert len(inv.unresolved) == 1
+    assert inv.absent == []
+
+
+def test_a_manifest_path_is_a_file_name_and_is_not_cleaned_up(tmp_path):
+    inv = _inventory(
+        tmp_path, {"lib/worker.js": "1"}, {"background": {"service_worker": "lib\\worker.js"}}
+    )
+    assert inv.unresolved == [
+        "manifest background.service_worker: 'lib\\worker.js' is not in the package"
+    ]
+
+
+def test_a_module_name_is_bare_whatever_a_url_would_make_of_it(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": r"import('.\\lib\\core.js')", "lib/core.js": "1"})
+    assert inv.unresolved == ["worker.js: unresolved module '.\\lib\\core.js'"]
+
+
 def test_every_importscripts_argument_is_read(tmp_path):
     inv = _inventory(
         tmp_path, {"worker.js": "importScripts('a.dat', name, 'b.dat')", "a.dat": "1", "b.dat": "2"}
