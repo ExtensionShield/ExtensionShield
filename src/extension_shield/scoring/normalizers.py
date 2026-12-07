@@ -906,7 +906,7 @@ def normalize_capture_signals(
     
     Formula:
         - Check for screenshot_capture_analysis detected
-        - Check for captureVisibleTab, canvas.toDataURL, getUserMedia permissions
+        - Check for the tabCapture and desktopCapture permissions (not activeTab)
         - Context-aware: disclosed screenshot tool → low severity, covert → high severity
     
     Args:
@@ -920,12 +920,14 @@ def normalize_capture_signals(
     severity = 0.0
     capture_signals: List[str] = []
     
-    # Check for capture-related permissions
-    capture_permissions = {"tabCapture", "desktopCapture", "activeTab"}
+    # Check for capture-related permissions. activeTab is not one: it grants
+    # temporary access to the tab the user just clicked on and cannot capture
+    # anything by itself. Screenshot code is counted from the analyzer below.
+    capture_permissions = {"tabCapture", "desktopCapture"}
     found_capture_perms = capture_permissions.intersection(set(perms.api_permissions))
     
     if found_capture_perms:
-        capture_signals.extend(found_capture_perms)
+        capture_signals.extend(sorted(found_capture_perms))
         severity += 0.2 * len(found_capture_perms)
     
     # Check screenshot analysis from permissions analyzer
