@@ -231,8 +231,11 @@ class StoreListingExtractor:
             StoreListing object
         """
         # Extract privacy policy URL and hash
-        privacy_text = metadata.get("privacy_policy", "")
+        privacy_text = metadata.get("privacy_policy") or ""
         privacy_url, privacy_hash = self._extract_privacy_policy_url(privacy_text)
+        captured_url = metadata.get("privacy_policy_url")
+        if isinstance(captured_url, str) and captured_url.lower().startswith(("http://", "https://")):
+            privacy_url = captured_url
         
         # Parse data categories from privacy section
         data_categories = self._parse_data_categories(privacy_text)

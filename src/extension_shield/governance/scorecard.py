@@ -873,7 +873,7 @@ class WebstoreReputationBehaviorFactor:
                 issues.append(f"Low rating: {stats.rating_avg}")
         
         # Missing privacy policy
-        if not stats.has_privacy_policy:
+        if stats.has_privacy_policy is False:
             points += 2.0
             issues.append("No privacy policy")
         

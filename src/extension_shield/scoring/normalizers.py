@@ -528,7 +528,7 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     # as of scoring_version 2.1.1 — see docs/adr/0002-scoring-layer-ownership.md.
     # Webstore keeps it as listing context/evidence only; it no longer contributes
     # to the Security/Webstore severity (previously a double-count).
-    if not stats.has_privacy_policy:
+    if stats.has_privacy_policy is False:
         issues.append("no_privacy_policy")
 
     # Cap at 1.0

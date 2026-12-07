@@ -645,7 +645,7 @@ class SignalExtractor:
             low_trust_reasons.append(f"low rating ({stats.rating_avg})")
 
         # Missing privacy policy is a concrete compliance gap
-        if not stats.has_privacy_policy:
+        if stats.has_privacy_policy is False:
             low_trust_reasons.append("no privacy policy")
 
         # NOTE: Low user count is NOT included as a trust signal.
