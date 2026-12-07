@@ -26,6 +26,8 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 COVERAGE_EXAMPLE_LIMIT = 20
+# Key under which a scan returns the files Semgrep was given but did not finish.
+INCOMPLETE_KEY = "__sast_incomplete__"
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 
 
@@ -309,16 +311,34 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             <= {os.path.abspath(path) for path in scanned}
         )
         errors = payload.get("errors")
+        # A rule timeout or a partial parse is a warning about ONE file: Semgrep
+        # finished, but did not fully read that file. Those files are returned as
+        # incomplete so coverage counts them as not analyzed. Any other error, or
+        # one that names no requested file, still fails the scan.
+        incomplete: Dict[str, str] = {}
+        unplaced_errors = False
+        if isinstance(errors, list):
+            requested = {os.path.abspath(path): path for path in targets}
+            for error in errors:
+                path = error.get("path") if isinstance(error, dict) else None
+                target = requested.get(os.path.abspath(path)) if isinstance(path, str) else None
+                if target is None or error.get("level") != "warn":
+                    unplaced_errors = True
+                    continue
+                kind = error.get("type")
+                if isinstance(kind, list) and kind:
+                    kind = kind[0]
+                incomplete.setdefault(target, str(kind or "scan warning"))
         detail = None
         if result.returncode != 0 and (result.returncode != 1 or not findings):
             detail = f"Semgrep exited with status {result.returncode}"
         elif len(findings) != len(payload["results"]) or not isinstance(errors, list):
             detail = "Semgrep returned invalid evidence"
-        elif errors:
+        elif unplaced_errors:
             detail = "Semgrep reported scan errors"
         elif not covered:
             detail = "Semgrep did not analyze every requested file"
-        return {"results": findings, "scan_error": detail}
+        return {"results": findings, "scan_error": detail, "incomplete": incomplete}
 
     @staticmethod
     def _run_semgrep_scan(file_path: str, config: str = "auto") -> Optional[Dict]:
@@ -488,6 +508,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             )
             if evidence["scan_error"]:
                 findings_by_file["__sast_error__"] = [{"detail": evidence["scan_error"]}]
+            if evidence.get("incomplete"):
+                findings_by_file[INCOMPLETE_KEY] = [
+                    {
+                        "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
+                        "reason": f"Semgrep did not finish this file ({kind})",
+                    }
+                    for path, kind in sorted(evidence["incomplete"].items())
+                ]
             return findings_by_file
 
         except subprocess.TimeoutExpired:
@@ -543,7 +571,10 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 batch = future_to_batch[future]
                 try:
                     batch_findings = future.result()
+                    incomplete = batch_findings.pop(INCOMPLETE_KEY, [])
                     all_findings.update(batch_findings)
+                    if incomplete:
+                        all_findings.setdefault(INCOMPLETE_KEY, []).extend(incomplete)
                     logger.info("Completed parallel batch scan of %d files", len(batch))
                 except Exception as exc:
                     logger.error(
@@ -851,6 +882,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 )
                 if error:
                     all_findings["__sast_error__"] = [{"detail": error}]
+                if security_findings and security_findings.get("incomplete"):
+                    kind = next(iter(security_findings["incomplete"].values()))
+                    all_findings.setdefault(INCOMPLETE_KEY, []).append(
+                        {"file": rel_path, "reason": f"Semgrep did not finish this file ({kind})"}
+                    )
 
         # D2: detect a genuine Semgrep execution failure (distinct from a clean
         # scan that found nothing). A failed scan must NOT be reported as clean;
@@ -864,6 +900,16 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 scan_error_detail = scan_error_detail or "SAST scan failed"
             logger.error("SAST scan error detected: %s", scan_error_detail)
         scan_error = scan_error_detail is not None
+
+        # Files Semgrep was given but did not finish. Their findings are kept;
+        # coverage counts them as not analyzed.
+        incomplete_files = all_findings.pop(INCOMPLETE_KEY, [])
+        incomplete_rel = {item["file"] for item in incomplete_files}
+        analyzed_files = [
+            path for path in files_to_scan
+            if self._get_relative_path(path, extension_dir) not in incomplete_rel
+        ]
+        skipped_files = skipped_files + sorted(incomplete_files, key=lambda item: item["file"])
 
         # Fallback: Check if third-party API was detected, if not scan directly
         third_party_found = any(
@@ -896,6 +942,6 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "scan_error": scan_error,
             "scan_error_detail": scan_error_detail,
             "coverage": self._coverage_record(
-                extension_dir, inventory, files_to_scan, skipped_files, scan_error
+                extension_dir, inventory, analyzed_files, skipped_files, scan_error
             ),
         }
