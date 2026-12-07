@@ -1,136 +1,238 @@
-# ADR 0005: Scan Evidence Model — Artifact Identity, Scan History, Typed Findings, Calibration
+# ADR 0005: Scan Evidence Model — Coverage, Layer Proof, Evidence Contract, Calibration
 
-- **Status:** Proposed (draft for owner review; not yet Accepted)
-- **Date:** 2026-12-06
-- **Area:** Download and extraction (`core/extension_downloader.py`), analyzers (`core/analyzers/`), governance (`governance/`), storage (`api/database.py`, Supabase migrations), scoring (`scoring/`)
-- **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW and its code inventory addendum), [ADR 0003](0003-scoring-calibration-corpus.md) (calibration corpus), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion scope)
+- **Status:** Proposed (revision 3, for owner review; not yet Accepted)
+- **Date:** 2026-12-06 (revision 1 merged with #319 as `4fa2837`; revision 2 was a draft and is superseded by this one; corrected 2026-12-07 after owner review)
+- **Area:** Extraction (`utils/extension.py`), code inventory and analyzers (`core/analyzers/`), gates and rules (`scoring/gates.py`, `config/custom_semgrep_rules.yaml`), decision (`scoring/decision.py`), storage (`api/database.py`), replay (`api/payload_helpers.py`, `governance/decision_refresh.py`)
+- **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW exception), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion, **deferred**)
+- **Baselines:** historical control `eec980a` (#318); engineering baseline `4fa2837f78a2929ee63639e2df5fe0608ace5d13` (#319)
+- **Evidence:** [independent review](../scoring/2026-12-independent-review.md), [test-rule removal record](../scoring/2026-12-test-rule-removal-diff.md)
+
+## What changed from revision 2
+
+1. A real store package is blocked only by the test Semgrep rule. Removing that
+   rule is now the first change (§1.1).
+2. A version bump does **not** make rollback safe. Older code treats withdrawn
+   coverage claims as current. Rollback rules are now part of the decision (§1.4)
+   and the history schema (§4.5).
+3. Rules-and-review is **not** adopted as the verdict policy. It runs in shadow
+   mode until stated evidence exists (§2.3). The weighted thresholds stay.
+4. Archives with duplicate or case-colliding member names are unaccounted code
+   (§1.2).
+5. Provider subject matching is hash-only, and source independence is defined
+   (§4.4).
+6. HTML decoding is delegated to the parser already in use instead of a new
+   sniffing implementation (§1.2).
 
 ## Context
 
-ADR 0002 §5 lets a scan reach ALLOW on static analysis alone, as a time-limited
-exception. That ALLOW is only as good as the answers to four questions the
-system cannot answer today:
+`resolve()` (ADR 0001) is sound and remains the single authority. The defects are
+in the evidence it receives and in how that evidence is stored.
 
-1. **Which package was scanned?** The downloader computes a SHA-256 of the CRX
-   (`extension_downloader.py`) and then drops it. Nothing persisted identifies
-   the bytes behind a verdict. `Facts.file_inventory` has a `sha256` field per
-   file, but it is filled only when the input carries a hash.
-2. **What did earlier scans say?** `scan_results` has one row per
-   `extension_id` (`UNIQUE`), and a rescan overwrites it. A small
-   `previous_scan_state` snapshot keeps the last score and store counts, not the
-   evidence. A verdict cannot be traced to the package version it was made on,
-   and a regression between versions cannot be seen.
-3. **What exactly was found?** Findings are stored in analyzer-specific shapes
-   (`sast_findings` keyed by file, entropy lists, permission lists), and the
-   report, PDF, scoring and frontend each re-read them. Coverage was added to
-   SAST as loose fields (#318, #319) because there was no common place for it.
-4. **Is the score right?** There are 0 real labeled cases (ADR 0003,
-   `docs/scoring/corpus_inventory.md`). Thresholds, caps and weights have no
-   measured error rate. The §5 exception ends when a hash reputation provider
-   runs in shadow mode or the corpus signs off the static-only ALLOW, and both
-   need (1)–(3) first.
-
-The coverage hotfix (#319) shows the cost: an ALLOW made under an older code
-inventory can only be invalidated by version stamps on loose fields, because a
-scan has no identity or history to attach the evidence to.
+- **A test rule blocks.** `test.import_scripts` matches any `importScripts()`.
+  PURPOSE_MISMATCH classifies rule ids by their last segment and treats
+  `import_scripts` as remote code. One of 58 store packages in the saved set is
+  blocked for this reason alone; without the rule it is reviewed.
+- **Coverage can be wrong.** HTML that is UTF-16 or over 20 MB is read as empty,
+  so its inline script is not inventoried and the scan reports complete coverage
+  (98 ALLOW on inert fixtures at both baselines). An archive with two entries of
+  the same name is extracted last-entry-wins and also reports complete coverage.
+- **Most code is not analyzed.** 2,807 code units are inventoried across 96 saved
+  packages and 173 are analyzed. No store package reaches ALLOW.
+- **Withdrawn claims are not durable.** Coverage eligibility is decided by code at
+  read time and the single stored row is overwritten by rescans. Deploying older
+  code makes withdrawn ALLOWs current again.
+- **The score's authority is unmeasured.** No verdict in the saved set is decided
+  by a score threshold alone, but direct controls show the thresholds do decide
+  reviews for code findings that match no gate. There are 0 labeled cases.
 
 ## Decision
 
-Adopt the following model. This ADR is design only; each part ships as its own
-PR with the before/after record ADR 0002 §3 requires when a verdict can change.
+### 1. Coverage and immediate fixes
 
-### 1. Artifact identity
+1.1 **Test rules never reach a gate** (`DECISION_VERSION` `2.2.4`).
+`test.import_scripts` is removed from the bundled rules and `import_scripts`
+leaves the remote-code class, which no other rule used. A local `importScripts`
+of a packaged file is a code reference for the inventory, not remote code.
 
-- Every scan records an **artifact record**: CRX SHA-256 (as downloaded or
-  uploaded), extension ID, manifest `version`, store `version` when known,
-  source (store download, upload, local path), and acquisition time.
-- Every packaged file records path, size and SHA-256 in the artifact's file
-  manifest. The code inventory (ADR 0002 §5 addendum) refers to files by these
-  hashes, so a coverage claim names exact bytes.
-- The **artifact key** is the CRX SHA-256. Two scans of the same bytes are the
-  same artifact; an extension ID with a new version is a new artifact.
-- Hashes are identifiers only. Sending them to any outside service is a
-  separate decision (ADR 0002 §5 exit, licensing review), and nothing here
-  uploads files.
+A saved report is corrected on read, without a rescan, only when its own evidence
+proves the cause: the saved signal pack rebuilds, the only block the rebuild no
+longer produces is PURPOSE_MISMATCH, that gate's only saved reason is remote
+code, and the saved findings include the retired rule. A valid remote-code
+finding still blocks the rebuild, so it cannot be withdrawn this way.
 
-### 2. Scan history
+A report without a saved signal pack cannot show which rule produced the block.
+It **stays BLOCK**, marked as an incomplete replay, until the package is scanned
+again. Rescan paths: a store extension is rescanned by the next
+`/api/scan/trigger` lookup once `SCAN_FRESHNESS_CUTOFF` is set to the deploy time
+of this change, or at once with `force` and the admin rescan token; an uploaded
+package is uploaded again.
 
-- A **scan** is one analysis of one artifact by one analyzer build. It is
-  append-only and records: artifact key, start and end time, analyzer and rule
-  versions (Semgrep version, bundled rules hash, code inventory version),
-  `ScoringEngine.VERSION`, weights preset, `DECISION_VERSION`, and the outcome.
-- `scan_results` stays as the **current view** per extension (latest completed
-  scan of the latest artifact), so existing reads keep working. It gains a
-  pointer to the scan and artifact it shows.
-- A rescan of unchanged bytes under a newer analyzer creates a new scan, not a
-  new artifact. A replay (re-deciding saved evidence under new scoring) creates
-  a decision record on the existing scan, never a new scan.
-- The report states which artifact and version a verdict applies to, and when
-  the shown verdict is older than the current analyzers ("rescan needed")
-  instead of silently presenting it as current.
-- Retention: scans of the same artifact are pruned to the latest per analyzer
-  build after a set period; the artifact record and its verdict trail are kept.
-  The period is decided with the paid-audit retention work.
+1.2 **Unreadable or ambiguous content is unaccounted code.** Coverage is
+`partial`, and the scan is reviewed, when any of these is recorded:
 
-### 3. Typed findings
+- an HTML file or referenced script that exceeds the size limit or cannot be read
+  (`unreadable`);
+- an archive with duplicate member names, or names that differ only by case
+  (`archive_anomalies`).
 
-- Analyzers emit findings in one schema: `id`, `analyzer`, `rule_id` and rule
-  version, `category`, `severity`, `confidence`, `location` (file hash, path,
-  line range), short `evidence` excerpt, and `limitations`.
-- **Coverage is a typed record per analyzer**, not loose fields: what was in
-  scope (the inventory and its version), what was analyzed, what was not and
-  why (skipped, inline, remote, unresolved, failed). Scoring reads coverage
-  only from these records.
-- Scoring, hard gates, the report, the PDF and the frontend read the typed
-  findings. Analyzer-specific shapes stay in the scan for debugging but are not
-  read by decision code.
-- A finding without a location or rule ID cannot drive a hard gate.
-- Migration: adapters convert existing saved shapes to typed findings on read,
-  so saved scans keep replaying. Scans whose saved evidence cannot be converted
-  keep their historical result with an incomplete replay marker, as replay does
-  today.
+HTML is parsed from bytes so the parser's own encoding detection applies. No
+separate decoding logic is added.
 
-### 4. Calibration
+1.3 **Coverage evidence is versioned.** Each change that finds code previously
+missed bumps the inventory version, `ScoringEngine.VERSION` and
+`DECISION_VERSION` together. A scan measured under another inventory version is
+shown as "Rescan needed" and is never upgraded by replay.
 
-- Calibration runs on **scans**, not on hand-built signal packs: each labeled
-  case points to an artifact key and a scan, so a label always refers to exact
-  bytes. ADR 0003 still governs sourcing, labeling, anonymization and sign-off;
-  ADR 0004 still governs malicious samples.
-- Each scoring or decision change publishes, from the labeled set: confusion
-  counts per verdict, the ALLOW false-negative count (malicious or
-  needs-review labels that got ALLOW), the BLOCK false-positive count, and
-  coverage-state counts. Until the labeled count reaches the ADR 0003 minimum,
-  the record says "not measured" instead of a rate.
-- The static-only ALLOW (ADR 0002 §5) is reviewed against this record. If the
-  ALLOW false-negative count on labeled malicious cases is above zero, the
-  exception is narrowed or withdrawn before 2027-03-31.
-- Score bands and caps (65, 80, the ALLOW threshold) are recorded as
-  uncalibrated until this record exists.
+1.4 **Rollback never lowers the coverage floor.** Two numbers are kept apart:
+the version the inventory **implements** and stamps on a scan
+(`code_inventory.INVENTORY_VERSION`), and the version ALLOW **requires**
+(`signal_pack.CODE_INVENTORY_VERSION`). Until §4.5 ships:
 
-## Order of work
+- no build older than `4fa2837` is deployed;
+- a coverage change ships as two commits: first the required-version bump, then
+  the detection change with its stamp. The **rollback build** is the tree after
+  the first commit only. It requires the new version and implements the old one;
+- the rollback build is tested as built, not by argument. The acceptance test
+  runs on that exact tree and proves both: (a) it cannot revive a withdrawn
+  ALLOW, because a saved claim under the older version is reviewed; (b) it cannot
+  issue complete coverage at the new version, because it stamps only the version
+  it implements, so every fresh scan it produces is reviewed;
+- a claim stamped by the full build stays valid under the rollback build, since
+  the checks did run when it was made.
 
-1. Persist the CRX SHA-256 and per-file hashes on every scan (artifact record).
-   No verdict change.
-2. Add the append-only scan table and point `scan_results` at it. No verdict
-   change.
-3. Typed coverage records, then typed findings, with read-time adapters for
-   saved scans. Verdict changes, if any, get an ADR 0002 §3 record.
-4. Calibration record wired to labeled scans; first run states counts only.
+1.5 **Inventoried is not analyzed.** Reports state analyzed and inventoried counts.
+Handing discovered local scripts to Semgrep is a separate change with its own
+verdict diff, because it changes findings.
+
+### 2. Layers, evidence and verdict authority
+
+2.1 **Evidence classes** (unchanged from revision 2): `code_finding`,
+`declared_capability`, `declared_data_use`, `inferred_flow`, `observed_runtime`,
+`listing_fact` / `provider_assertion`, `coverage`. A declared capability alone
+never blocks. Listing and provider facts are context.
+
+2.2 **Missing evidence is recorded, never read as a result.** Unknown listing or
+privacy-policy state is a coverage note. It does not raise SENSITIVE_EXFIL or
+lower a factor. One observation feeds one scored input; where a permission set
+currently feeds a factor, a gate and a rulepack, the gate or rule is the verdict
+input and the factor is display only. **Each missing-evidence change is its own
+PR with its own verdict diff** on the fixtures and the saved set. None is bundled
+with a coverage, identity or policy change.
+
+2.3 **Verdict policy.** The current weighted policy (P0) stays authoritative,
+including the 30 and 75 thresholds, and `resolve()` stays the single authority. Rules-and-review (P1) is computed inside
+`resolve()` in shadow mode and stored beside the verdict. P1 may replace the
+threshold rungs only when all hold:
+
+- an explicit rule covers unresolved code findings in analyzed code, so cases
+  now reviewed by a threshold are not allowed;
+- on the labeled set and its holdout (ADR 0003 §6), no NEEDS_REVIEW or BLOCK
+  becomes ALLOW without reviewer acceptance, and benign-to-BLOCK is no higher
+  than P0;
+- every flip lists its driver (ADR 0003 §7);
+- `DECISION_VERSION` is bumped.
+
+A revised posture index (P2) is display only until it is implemented and compared
+on the same inputs.
+
+2.4 **Organization overrides** stay unwired until they have a distinct report
+label, an audit record, and a decision on whether an organization allow may
+override a hard gate or incomplete coverage.
+
+### 3. OSS through report-only trials
+
+Engines, rule sets, datasets and dependencies are approved separately. Cleared for
+trial with our own rules or data only: tree-sitter with tree-sitter-javascript
+(MIT), YARA-X (BSD-3-Clause), wasm-tools or WABT (Apache-2.0), Retire.js
+(Apache-2.0) and addons-linter (MPL-2.0). The last two need a Node runtime and are
+trialed as a separate process, not added to the API image. Not cleared: rule or
+data sets under GPL, DRL 1.1 or non-commercial licences; tools without a licence.
+OSV-Scanner is deferred (no lockfiles in the saved set).
+
+Each trial reports incremental findings against the bundled rules, false positives
+on a hand-reviewed sample, runtime per package and upkeep. Nothing from a trial
+reaches a gate or a score. Order of work: scan discovered scripts with the
+existing engine first, then Retire.js, then WebAssembly listing.
+
+### 4. Evidence and replay contract
+
+4.1 **Subjects.** `crx_package`, `zip_payload`, `standalone_zip`, `file`,
+`release`, `listing`. Byte subjects carry SHA-256 and size. Parent links carry a
+method and `verified`, true only when derived from bytes we hold.
+
+4.2 **Scans are append-only** and record subject root, `as_of`, analyzer build,
+bundled-rule hash, inventory version required, policy versions and the decision.
+
+4.3 **Typed outcomes.** `match`, `no_match`, `verified_negative`, `skipped`
+(reason), `error` (class), `not_attempted`.
+
+4.4 **Providers are report-only first.** A provider signal may raise review only
+when:
+
+- *Subject:* its SHA-256 equals a hash computed from the scanned bytes. Extension
+  id and version alone is context.
+- *Freshness:* `observed_at` is within the per-type `max_age` relative to the
+  scan's `as_of`.
+- *Independence:* each signal names its upstream source; providers sharing an
+  upstream count once.
+- *Content:* a direct malicious classification, or a store removal for malware
+  tied to the exact release.
+
+One provider never blocks alone. A provider is never required for ALLOW and never
+grants one, which keeps ADR 0002 §5 intact; provider errors and non-matches leave
+the local verdict unchanged. Running a hash provider in shadow mode meets the §5
+end condition without giving it authority.
+
+4.5 **History, ordering and rollback.** Original reports are immutable.
+`scan_results` becomes a pointer to the current scan, updated by compare-and-set
+on scan start time and analyzer build, so a slower older scan cannot replace a
+newer report. The required inventory version is stored as data and read by every
+build, so a withdrawn coverage claim stays withdrawn under any deployed code.
+Replay is a pure function of stored records and pinned versions and performs no
+lookups.
+
+### 5. Calibration
+
+5.1 **Three cohorts, never mixed:** synthetic regression (behavior only),
+historical replay (drift and flips), independently labeled accuracy (ADR 0003).
+
+5.2 **Protocol.** All policies run on identical packages, rules and analyzer
+versions. A holdout is reserved by first-seen date and by extension family.
+
+5.3 **Reported per policy with intervals:** malicious to ALLOW, benign to BLOCK,
+review rate, coverage, flips with drivers, latency and cost. With 0 events in *n*
+cases the 95% upper bound is about 3/*n*.
+
+5.4 **Gates.** Weight, threshold and cap changes wait for ADR 0003 §6 and §8.
+Malicious-class metrics are "not measured" while ADR 0004 is deferred. Changes
+that only add review (§1) need the ADR 0003 §7 before/after report and nothing
+more.
+
+## Implementation plan
+
+| Order | Change | Verdict effect | Rollback |
+|---|---|---|---|
+| PR-1 | Remove test rule from gate input (§1.1) | 1 store BLOCK to REVIEW, fresh and on saved reports; 26 other saved BLOCKs unchanged | Plain revert |
+| PR-2 | Inventory v3: unreadable and archive anomalies (§1.2–1.4) | Affected scans to REVIEW; 0 in the saved set | Deploy the tested rollback build; the floor stays |
+| PR-3 | Artifact identity, append-only history, ordered current-report pointer (§4.1, 4.2, 4.5). Nothing else. | None | Stop writing; additive migration |
+| 4 | Scan discovered local scripts (§1.5) | Yes; diff and hand review required | Rollback build as in PR-2 |
+| 5 | P1 in shadow mode (§2.3) | None while shadow | Flag off |
+| 5a… | Missing-evidence changes, one PR each (§2.2) | Each has its own verdict diff | Plain revert |
+| 6 | Report-only OSS trials and providers (§3, §4.4) | None | Remove adapter |
+| 7 | Labeled benchmark; any weight change (§5) | Gated by ADR 0003 | — |
+
+Acceptance criteria for PR-1 to PR-3 are in the independent review; the PR-1
+result is in the test-rule removal record.
 
 ## Consequences
 
-- A verdict can be traced to exact bytes, analyzer versions and rules, and
-  can be invalidated precisely when any of them changes.
-- Storage grows with scan history. Pruning (§2) bounds it.
-- Decision code reads one findings schema, so new analyzers stop adding
-  special cases to scoring, the report and the frontend.
-- Until the corpus exists, the system can say what it checked but not how
-  often it is wrong. The report must keep saying "limited to the checks
-  performed".
+- One known false BLOCK is removed at once; ALLOW stays rare until more code is
+  analyzed.
+- Rollbacks become slower by design until history ships, because the coverage
+  floor cannot move down.
+- The score keeps its current authority until evidence supports changing it.
 
 ## Not decided here
 
-- Any outside reputation or threat-intelligence provider, or sending hashes to
-  one.
-- Running dynamic analysis.
-- Weight or threshold changes. Those stay gated on ADR 0003.
+Dynamic analysis, any specific provider, weight or threshold values, whether an
+organization allow may override a hard gate, and lifting ADR 0004's deferral.

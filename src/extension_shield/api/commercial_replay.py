@@ -10,6 +10,7 @@ from extension_shield.governance.decision_refresh import (
 from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.gates import PM_REMOTE_CODE_REASON, is_retired_remote_code_rule
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
@@ -96,6 +97,25 @@ def _independent_block_gates(scoring: dict) -> list[dict]:
     return blocks
 
 
+def _only_retired_rule_blocked(pack: SignalPack, gate_evidence, missing: set) -> bool:
+    """Whether the saved blocks a rebuild no longer produces came from the retired test rule.
+
+    True only when the one missing block is PURPOSE_MISMATCH, its sole saved
+    reason is remote code, and the saved findings include `test.import_scripts`.
+    A valid remote-code finding would have blocked the rebuild as well.
+    """
+    if missing != {"PURPOSE_MISMATCH"}:
+        return False
+    saved = [
+        gate for entry in gate_evidence for gate in entry["gate_results"]
+        if gate["gate_id"] == "PURPOSE_MISMATCH"
+    ]
+    return (
+        all(gate["reasons"] == [PM_REMOTE_CODE_REASON] for gate in saved)
+        and any(is_retired_remote_code_rule(f.check_id) for f in pack.sast.deduped_findings)
+    )
+
+
 def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
     engine = ScoringEngine()
     result = engine.calculate_scores(
@@ -153,7 +173,10 @@ def replay_independent_scan(
                 bundle = {**bundles[0], "scoring_v2": scoring}
                 decision = replay_final_decision((bundle,), scan_id=scan_id)
                 rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates(scoring)}
-                if "replay_status" not in decision and saved_blocks <= rebuilt_blocks:
+                missing = saved_blocks - rebuilt_blocks
+                if "replay_status" not in decision and (
+                    not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
+                ):
                     return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass

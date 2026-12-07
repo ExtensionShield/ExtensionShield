@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 # Bump when the governance decision logic changes in a way that can alter a
 # stored verdict: rulepack `advisory` semantics, a rule's verdict, the resolve()
 # precedence chain, or this recompute. Only complete replay receives this stamp.
-DECISION_VERSION = "2.2.3"
+DECISION_VERSION = "2.2.4"
 
 _RULEPACKS_DIR = Path(__file__).parent / "rulepacks"
 
