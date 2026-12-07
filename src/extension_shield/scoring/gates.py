@@ -47,6 +47,7 @@ from extension_shield.scoring.models import Decision, LayerScore
 # existing TOS gate keeps working unchanged while detection logic migrates to the
 # PROTECTED_SERVICE_AUTOMATION rulepack. Edit the YAML, not this file, to tune lists.
 from extension_shield.governance.protected_services import (  # noqa: E402
+    domains_in,
     PROTECTED_SERVICE_DOMAINS as TRAVEL_DOCS_PROTECTED_DOMAINS,
     ECOSYSTEM_DOMAINS as VISA_SLOT_ECOSYSTEM_DOMAINS,
 )
@@ -597,10 +598,7 @@ class HardGates:
             for p in patterns:
                 if not isinstance(p, str):
                     continue
-                low = p.lower()
-                for d in domains:
-                    if d and d in low:
-                        hits.append(d)
+                hits.extend(domains_in(p, domains))
             return list(dict.fromkeys(hits))
 
         # Evidence anchor 1: protected portal host permissions / content_script matches
@@ -666,10 +664,9 @@ class HardGates:
                 pattern_hits.append(rx.pattern)
         pattern_hits = list(dict.fromkeys(pattern_hits))
 
-        domain_string_hits: List[str] = []
-        for d in self.config.visa_slot_ecosystem_domains:
-            if d in joined:
-                domain_string_hits.append(d)
+        domain_string_hits: List[str] = domains_in(
+            joined, self.config.visa_slot_ecosystem_domains
+        )
         domain_string_hits = list(dict.fromkeys(domain_string_hits))
 
         # Capability inference: automation or capture capability

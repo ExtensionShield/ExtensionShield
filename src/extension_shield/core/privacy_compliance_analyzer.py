@@ -556,11 +556,11 @@ class PrivacyComplianceAnalyzer:
         # Compliance check: protected travel-docs / visa portal Terms of Use risk
         # ---------------------------------------------------------------------
         try:
-            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS
+            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS, domains_in
 
             host_perms = self._extract_host_permissions(manifest)
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
-            protected_hit = any(d in host_text for d in TRAVEL_DOCS_PROTECTED_DOMAINS)
+            protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
 
             # Ecosystem endpoints: best-effort via merged domains
             ecosystem_hit = any(
@@ -592,11 +592,11 @@ class PrivacyComplianceAnalyzer:
         # If protected ToS risk is present, explicitly surface as FAIL for site terms.
         try:
             # Mirror logic above (keep simple, deterministic)
-            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS
+            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, domains_in
 
             host_perms = self._extract_host_permissions(manifest)
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
-            protected_hit = any(d in host_text for d in TRAVEL_DOCS_PROTECTED_DOMAINS)
+            protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
             if protected_hit and (capability_flags.get("can_inject_scripts") or capability_flags.get("can_capture_screenshots")):
                 compliance.insert(
                     0,
@@ -796,11 +796,11 @@ class PrivacyComplianceAnalyzer:
             return result
 
         try:
-            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS
+            from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS, domains_in
 
             host_perms = PrivacyComplianceAnalyzer._extract_host_permissions(manifest or {})
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
-            protected_hit = any(d in host_text for d in TRAVEL_DOCS_PROTECTED_DOMAINS)
+            protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
 
             # Best-effort: external domains from network payloads (if present)
             external_domains_net: List[str] = []
