@@ -91,7 +91,27 @@ def test_secret_read_plus_exfil_blocks():
 def test_key_capture_plus_exfil_blocks():
     r = _pm([
         "src.extension_shield.config.credential.theft.keylogger",
-        "src.extension_shield.config.c2.exfiltration.image_steganography",
+        "src.extension_shield.config.c2.exfiltration.periodic_beacon",
+    ])
+    assert r.decision == "BLOCK"
+
+
+@pytest.mark.parametrize("not_a_send", ["image_steganography", "base64_encoded_data"])
+@pytest.mark.parametrize("read", ["credential.theft.keylogger", "credential.theft.form_serialization"])
+def test_an_encoder_or_canvas_read_is_not_a_send(read, not_a_send):
+    """A key listener next to a QR code drawn on a canvas sends nothing."""
+    r = _pm([
+        f"src.extension_shield.config.{read}",
+        f"src.extension_shield.config.c2.exfiltration.{not_a_send}",
+    ])
+    assert r.decision == "WARN"
+
+
+def test_a_read_next_to_an_encoder_still_pairs_with_a_real_send():
+    r = _pm([
+        "src.extension_shield.config.credential.theft.keylogger",
+        "src.extension_shield.config.c2.exfiltration.base64_encoded_data",
+        "src.extension_shield.config.c2.exfiltration.fetch_credentials_include",
     ])
     assert r.decision == "BLOCK"
 
