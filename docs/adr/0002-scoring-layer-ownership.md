@@ -134,7 +134,9 @@ to standalone replay. Historical scores and unsupported verdicts cannot decide
 that replay. Decision version `2.2.2` adds the §5 scope statement to every
 automated ALLOW and replays saved scans under ScoringEngine `2.3.0`. Decision
 version `2.2.3` replays them under `2.3.1`, which requires code inventory v2
-(§5 addendum).
+(§5 addendum). Decision version `2.2.4` removes the retired `test.import_scripts`
+rule from PURPOSE_MISMATCH input and withdraws a saved block on replay only when
+the saved findings prove that rule was its sole cause (ADR 0005 §1.1).
 
 Scan totals include completed historical records. Average scores and risk counts
 use persisted snapshots from the independent model. A historical report can still

@@ -263,9 +263,21 @@ _PM_EXFIL = frozenset({
     "dns_tunneling", "url_and_userid", "override_fetch_xhr",
 })
 # Remote executable code loading — concrete dangerous on its own.
+# `import_scripts` is not here: the only rule with that suffix was the retired
+# `test.import_scripts`, which matched importScripts() of packaged files too.
 _PM_REMOTE_CODE = frozenset({
-    "dynamic_script_loading", "server_list", "fallback_loop", "import_scripts",
+    "dynamic_script_loading", "server_list", "fallback_loop",
 })
+# The reason the remote-code class produces, and the retired rule that used to
+# reach it. Replay uses both to recognise a saved block that no longer stands.
+PM_REMOTE_CODE_REASON = "Loads and runs code from a remote/external source"
+RETIRED_REMOTE_CODE_RULE = "test.import_scripts"
+
+
+def is_retired_remote_code_rule(check_id: str) -> bool:
+    """Whether a finding came from the retired test rule (ids may be path-prefixed)."""
+    rule = (check_id or "").strip().lower()
+    return rule == RETIRED_REMOTE_CODE_RULE or rule.endswith("." + RETIRED_REMOTE_CODE_RULE)
 # Standalone high-confidence malicious behaviors — concrete on their own.
 _PM_STANDALONE_DANGEROUS = frozenset({
     "clipboard_hijack",    # crypto-clipper: read clipboard + replace address
@@ -889,7 +901,7 @@ class HardGates:
         # ------------------------------------------------------------------
         block_reasons: List[str] = []
         if remote_code:
-            block_reasons.append("Loads and runs code from a remote/external source")
+            block_reasons.append(PM_REMOTE_CODE_REASON)
         if secret_read and exfil:
             block_reasons.append(
                 "Reads secret or credential values and sends data to external servers"

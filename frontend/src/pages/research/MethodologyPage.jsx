@@ -163,7 +163,7 @@ const MethodologyPage = () => {
                     <h4 className="tech-credit">
                       Based on <a href="https://github.com/barvhaim/ThreatXtension" target="_blank" rel="noopener noreferrer">ThreatXtension</a> (MIT per its README)
                     </h4>
-                    <p>Static application security testing (SAST). Semgrep runs the 37 rules bundled with ExtensionShield, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator that warrants review, not proof of conduct.</p>
+                    <p>Static application security testing (SAST). Semgrep runs the 36 rules bundled with ExtensionShield, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator that warrants review, not proof of conduct.</p>
 
                     <div className="pipeline-features">
                       <div className="feature-tag">Semgrep SAST</div>

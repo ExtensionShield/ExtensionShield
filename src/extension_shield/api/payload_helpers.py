@@ -325,6 +325,8 @@ def _project_independent_replay(payload: dict) -> bool:
     current = (
         has_current_scoring_version(stored_scoring)
         and "replay_status" not in decision
+        # Saved prose describes the saved verdict; drop it when replay changes that.
+        and (previous is None or previous.verdict == decision["final_verdict"])
         and all(
             stored_scoring.get(key) == scoring.get(key)
             for key in ("overall_score", "security_score", "privacy_score", "governance_score")
