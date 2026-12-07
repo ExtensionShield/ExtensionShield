@@ -86,18 +86,40 @@ class TestSastDedupLogic:
             f"100 dupes ({result_dupes.security_score}) vs 1 ({result_single.security_score})"
         )
     
+    def test_same_rule_in_many_places_counts_once(self):
+        """One rule matching in ten files scores like one match: repeats
+        follow the amount of code, not the risk."""
+        engine = ScoringEngine(weights_version="v1")
+        manifest = make_test_manifest()
+        repeats = [
+            SastFindingNormalized(
+                check_id="eval-usage",
+                file_path=f"src/file_{i}.js",
+                line_number=i * 10 + 1,
+                severity="HIGH",
+                message=f"Eval usage in file {i}",
+            )
+            for i in range(10)
+        ]
+        scores = []
+        for scan_id, findings in (("rep-10", repeats), ("rep-1", repeats[:1])):
+            pack = make_min_signal_pack(scan_id=scan_id)
+            pack.sast = SastSignalPack(deduped_findings=findings, files_scanned=10, confidence=1.0)
+            add_webstore_stats(pack, installs=10000)
+            scores.append(engine.calculate_scores(pack, manifest).security_score)
+        assert scores[0] == scores[1]
+
     def test_unique_findings_are_not_deduped(self):
         """
-        Verify that findings with different (check_id, file_path, line_number)
-        are NOT deduplicated.
+        Verify that findings from different rules are NOT merged.
         """
         engine = ScoringEngine(weights_version="v1")
         manifest = make_test_manifest()
         
-        # Create 10 UNIQUE findings (varying file_path and line_number)
+        # Create 10 findings from 10 different rules
         unique_findings = [
             SastFindingNormalized(
-                check_id="eval-usage",
+                check_id=f"rule-{i}",
                 file_path=f"src/file_{i}.js",  # Different file
                 line_number=i * 10 + 1,         # Different line
                 severity="HIGH",
