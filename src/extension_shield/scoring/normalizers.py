@@ -205,7 +205,7 @@ def normalize_sast(
         - Exclude test files
         - Deduplicate by (rule_id, file_path, line)
         - Weight: CRITICAL/HIGH=4, MEDIUM/ERROR=2, WARNING=0.5, INFO=0.1
-        - x = sum(weights) after dedup
+        - x = sum(weights), each rule counted once
         - severity = 1 - exp(-0.08 * x)
         - confidence = 1.0 if findings exist, 0.6 if analyzer missing, 0.8 if partial
     
@@ -229,11 +229,16 @@ def normalize_sast(
     x = 0.0
     severity_breakdown: Dict[str, int] = {}
     
+    # Each rule counts once. How often a pattern repeats follows the amount of
+    # code in the package, not how risky the pattern is.
+    counted_rules = set()
     for finding in deduped:
         severity_upper = finding.severity.upper()
-        weight = SAST_SEVERITY_WEIGHTS.get(severity_upper, 0.1)
-        x += weight
         severity_breakdown[severity_upper] = severity_breakdown.get(severity_upper, 0) + 1
+        if finding.check_id in counted_rules:
+            continue
+        counted_rules.add(finding.check_id)
+        x += SAST_SEVERITY_WEIGHTS.get(severity_upper, 0.1)
     
     # Compute severity using saturating formula
     # Use more aggressive saturation for critical security findings
@@ -261,6 +266,7 @@ def normalize_sast(
             "filtered_findings": len(filtered_findings),
             "deduped_findings": len(deduped),
             "weighted_sum": round(x, 2),
+            "rules_counted": len(counted_rules),
             "severity_breakdown": severity_breakdown,
             "files_scanned": sast_pack.files_scanned,
         },
