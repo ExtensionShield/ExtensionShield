@@ -164,7 +164,8 @@ class ScoringEngine:
     # unaccounted code); coverage recorded by an older inventory needs a rescan.
     # 2.4.6: ChromeStats scores only the provider risk assessment, with confidence
     # set by whether it describes the scanned version.
-    VERSION = "2.4.6"
+    # 2.4.7: protected-service and processor domains match as hosts, not substrings.
+    VERSION = "2.4.7"
 
     def __init__(
         self,
@@ -648,6 +649,7 @@ class ScoringEngine:
         # or capture screens, treat as a severe governance/compliance concern.
         try:
             from extension_shield.scoring.gates import (
+                domains_in,
                 TRAVEL_DOCS_PROTECTED_DOMAINS,
                 VISA_SLOT_ECOSYSTEM_DOMAINS,
             )
@@ -656,15 +658,15 @@ class ScoringEngine:
                 signal_pack.permissions.api_permissions or []
             )
             host_text = " ".join([str(x).lower() for x in host_patterns if isinstance(x, str)])
-            protected_hit = any(d in host_text for d in TRAVEL_DOCS_PROTECTED_DOMAINS)
+            protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
 
             manifest_text = (
                 json.dumps(manifest or {}, sort_keys=True, ensure_ascii=True).lower()
                 if isinstance(manifest, dict)
                 else ""
             )
-            protected_hit = protected_hit or any(
-                d in manifest_text for d in TRAVEL_DOCS_PROTECTED_DOMAINS
+            protected_hit = protected_hit or bool(
+                domains_in(manifest_text, TRAVEL_DOCS_PROTECTED_DOMAINS)
             )
 
             has_injection_capability = any(
@@ -677,7 +679,7 @@ class ScoringEngine:
                 for p in ["tabCapture", "desktopCapture"]
             )
 
-            ecosystem_hit = any(d in manifest_text for d in VISA_SLOT_ECOSYSTEM_DOMAINS)
+            ecosystem_hit = bool(domains_in(manifest_text, VISA_SLOT_ECOSYSTEM_DOMAINS))
             if protected_hit and (
                 has_injection_capability or has_capture_capability or ecosystem_hit
             ):
