@@ -125,3 +125,14 @@ def test_processor_lookalike_is_not_a_third_party_processor():
     )
     assert "travel_docs_third_party_processor_risk" in _tos_factor(real_pack, real_manifest).flags
     assert detect(real_pack, real_manifest).ecosystem_hits == [PROCESSOR]
+
+
+def test_generic_azure_b2c_sign_in_is_not_a_protected_service():
+    # b2clogin.com is the shared Azure AD B2C sign-in domain of many unrelated
+    # products. Touching it alone says nothing about the visa portals.
+    pack, manifest = _pack_and_manifest("https://contoso.b2clogin.com/*")
+    assert _tos_gate(pack, manifest).triggered is False
+    assert _tos_factor(pack, manifest).severity == 0
+    detection = detect(pack, manifest)
+    assert detection.protected_domain is False
+    assert detection.is_protected_service_automation is False

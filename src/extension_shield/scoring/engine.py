@@ -168,7 +168,8 @@ class ScoringEngine:
     # 2.4.7: protected-service and processor domains match as hosts, not substrings.
     # 2.4.8: a factor with nothing to measure is left out of its layer score
     # instead of counting as a clean result.
-    VERSION = "2.4.8"
+    # 2.4.9: b2clogin.com (generic Azure AD B2C sign-in) is no longer a protected service.
+    VERSION = "2.4.9"
 
     def __init__(
         self,
