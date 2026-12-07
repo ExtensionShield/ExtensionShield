@@ -169,7 +169,9 @@ class ScoringEngine:
     # 2.4.8: a factor with nothing to measure is left out of its layer score
     # instead of counting as a clean result.
     # 2.4.9: b2clogin.com (generic Azure AD B2C sign-in) is no longer a protected service.
-    VERSION = "2.4.9"
+    # 2.4.10: the remote-script rule needs a visibly remote src; a packaged file
+    # loaded through runtime.getURL, eval and new Function no longer match it.
+    VERSION = "2.4.10"
 
     def __init__(
         self,

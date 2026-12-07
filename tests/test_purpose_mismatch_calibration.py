@@ -199,3 +199,14 @@ def test_placeholder_snippet_dropped_by_adapter():
     a = SastAdapter()
     assert a._truncate_snippet("requires login") is None
     assert a._truncate_snippet("chrome.identity.getProfileUserInfo(cb)") is not None
+
+
+def test_decode_then_run_blocks_with_its_own_reason():
+    r = _pm(["src.extension_shield.config.c2.exfiltration.decoded_code_execution"])
+    assert r.decision == "BLOCK"
+    assert r.reasons == ["Decodes hidden text and runs it as code"]
+
+
+def test_unresolved_script_src_does_not_block():
+    r = _pm(["src.extension_shield.config.c2.exfiltration.script_src_unresolved"])
+    assert r.decision != "BLOCK"

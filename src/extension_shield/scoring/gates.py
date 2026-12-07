@@ -271,6 +271,10 @@ _PM_REMOTE_CODE = frozenset({
 })
 # The reason the remote-code class produces, and the retired rule that used to
 # reach it. Replay uses both to recognise a saved block that no longer stands.
+# Decode-then-run: eval / new Function applied directly to decoded text. The
+# code that executes cannot be read in the package, so it is concrete on its own.
+_PM_DECODED_CODE = frozenset({"decoded_code_execution"})
+PM_DECODED_CODE_REASON = "Decodes hidden text and runs it as code"
 PM_REMOTE_CODE_REASON = "Loads and runs code from a remote/external source"
 RETIRED_REMOTE_CODE_RULE = "test.import_scripts"
 
@@ -835,6 +839,7 @@ class HardGates:
         key_capture: List[str] = []
         exfil: List[str] = []
         remote_code: List[str] = []
+        decoded_code: List[str] = []
         # Standalone-dangerous findings are collected with their finding object so
         # their evidence quality can be checked before they are allowed to BLOCK.
         standalone_findings: List[tuple] = []
@@ -859,6 +864,8 @@ class HardGates:
                 standalone_findings.append((suffix, finding))
             if suffix in _PM_REMOTE_CODE:
                 remote_code.append(suffix)
+            elif suffix in _PM_DECODED_CODE:
+                decoded_code.append(suffix)
             elif suffix in _PM_SECRET_READ:
                 secret_read.append(suffix)
             elif suffix in _PM_KEY_CAPTURE:
@@ -880,7 +887,7 @@ class HardGates:
         # real file/line match (line > 1, non-placeholder snippet). A line-1
         # minified match with a weak/placeholder snippet and no corroboration is
         # downgraded to WARN so the final result is NEEDS_REVIEW, not BLOCK.
-        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(secret_read and exfil)
+        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(decoded_code) or bool(secret_read and exfil)
         for suffix, finding in standalone_findings:
             if _pm_standalone_high_quality(finding, corroborated_concrete):
                 standalone_dangerous.append(suffix)
@@ -899,6 +906,8 @@ class HardGates:
         block_reasons: List[str] = []
         if remote_code:
             block_reasons.append(PM_REMOTE_CODE_REASON)
+        if decoded_code:
+            block_reasons.append(PM_DECODED_CODE_REASON)
         if secret_read and exfil:
             block_reasons.append(
                 "Reads secret or credential values and sends data to external servers"
@@ -969,6 +978,7 @@ class HardGates:
         reasons = block_reasons if decision == "BLOCK" else review_reasons
         evidence_ids = (
             [f"mismatch:remote_code:{s}" for s in sorted(set(remote_code))]
+            + [f"mismatch:decoded_code:{s}" for s in sorted(set(decoded_code))]
             + [f"mismatch:secret_read:{s}" for s in sorted(set(secret_read))]
             + [f"mismatch:key_capture:{s}" for s in sorted(set(key_capture))]
             + [f"mismatch:exfil:{s}" for s in sorted(set(exfil))]
@@ -990,6 +1000,7 @@ class HardGates:
                 "key_capture": sorted(set(key_capture)),
                 "exfil": sorted(set(exfil)),
                 "remote_code": sorted(set(remote_code)),
+                "decoded_code": sorted(set(decoded_code)),
                 "standalone_dangerous": sorted(set(standalone_dangerous)),
                 "benign_compatible": sorted(set(benign_compat)),
                 "credentialed_send": sorted(set(credentialed_send)),

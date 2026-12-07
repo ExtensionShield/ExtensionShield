@@ -616,22 +616,66 @@ rules:
       cwe: [CWE-494, CWE-829]
       description: Detects dynamic loading of scripts from external sources
     pattern-either:
-      # Require a remote src on the created script element. The bare
-      # `document.createElement('script')` also matched inline injection
-      # (createElement('script'); el.textContent = ...), a benign page-context
-      # bridge pattern, firing a fear-based CRITICAL "remote code execution"
-      # BLOCK. Real remote loading assigns .src to an external URL.
+      # The script element must be given a src that is visibly a remote URL.
+      # A bare `document.createElement('script')` also matches inline injection,
+      # and `$S.src = <anything>` also matches the standard page bridge
+      # `s.src = chrome.runtime.getURL('inject.js')`, which loads a file shipped
+      # in the package. Neither is remote code.
+      # eval / new Function are not script loading; banking.obfuscation.eval_newfunc
+      # reports them.
       - patterns:
           - pattern-inside: |
               $S = document.createElement('script');
               ...
           - pattern: $S.src = $URL
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^["'`](https?:)?//
       - pattern: |
           document.write('<script src="' + $URL + '"></script>')
       - pattern: |
           $ELEM.innerHTML = '<script src="' + $URL + '"></script>'
-      - pattern: eval($CODE)
-      - pattern: new Function($CODE)
+
+  # Decode-then-run: the code that executes is not readable in the package.
+  - id: c2.exfiltration.decoded_code_execution
+    message: Text is decoded and then executed as code—the code that runs is hidden from review.
+    severity: CRITICAL
+    languages: [javascript, typescript]
+    metadata:
+      category: obfuscation
+      mitre: [T1027, T1059.007]
+      cwe: [CWE-94, CWE-506]
+      description: eval or new Function applied directly to decoded text
+    pattern-either:
+      - pattern: eval(atob(...))
+      - pattern: eval(unescape(...))
+      - pattern: eval(String.fromCharCode(...))
+      - pattern: eval(decodeURIComponent(escape(atob(...))))
+      - pattern: new Function(atob(...))
+      - pattern: new Function(unescape(...))
+      - pattern: new Function(String.fromCharCode(...))
+
+  # A script element whose src is not visibly remote and not a packaged file.
+  # The destination is unknown from the code alone, so this is a review signal.
+  - id: c2.exfiltration.script_src_unresolved
+    message: Script element src is set from a value that is not a packaged file—destination not visible in the code.
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata:
+      category: c2-communication
+      cwe: [CWE-829]
+      description: Script src assigned from a variable or expression
+    patterns:
+      - pattern-inside: |
+          $S = document.createElement('script');
+          ...
+      - pattern: $S.src = $URL
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^(?!["'`])
+      - pattern-not: $S.src = $X.runtime.getURL(...)
+      - pattern-not: $S.src = $X.extension.getURL(...)
+      - pattern-not: $S.src = $X.getExtensionURL(...)
 
   ##########################################################################
   # 29) C2 Communication - Hardcoded C2 Server List

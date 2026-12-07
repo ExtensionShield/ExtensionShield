@@ -138,3 +138,68 @@ def test_indexeddb_storage_is_warning_not_error(tmp_path):
     assert sev.get("indexeddb_storage") == "WARNING", (
         f"indexeddb_storage must be WARNING (capability signal), got: {sev}"
     )
+
+
+# --- Remote script loading needs a visibly remote src --------------------------
+
+UNRESOLVED = "script_src_unresolved"
+
+PACKAGED_BRIDGE = """
+// Page bridge: injects a file shipped in the package. Not remote code.
+const a = document.createElement('script');
+a.src = chrome.runtime.getURL('content/inject.js');
+document.documentElement.appendChild(a);
+const b = document.createElement('script');
+b.src = browser.runtime.getURL('inject.js');
+const c = document.createElement('script');
+c.src = "lib/local.js";
+// Bundler shim for the global object. Not script loading.
+var g = this || new Function('return this')();
+"""
+
+REMOTE_SRC = """
+const a = document.createElement('script');
+a.src = "//cdn.example.com/" + name;
+const b = document.createElement('script');
+b.src = `https://example.com/${id}.js`;
+"""
+
+VARIABLE_SRC = """
+function load(url) {
+  const s = document.createElement('script');
+  s.src = url;
+  document.head.appendChild(s);
+}
+"""
+
+
+@requires_semgrep
+def test_packaged_script_and_global_shim_are_not_remote_loading(tmp_path):
+    ids = _rule_ids(PACKAGED_BRIDGE, tmp_path)
+    assert DSL not in ids
+    assert UNRESOLVED not in ids
+
+
+@requires_semgrep
+def test_protocol_relative_and_template_urls_are_remote_loading(tmp_path):
+    found = _findings(REMOTE_SRC, tmp_path)
+    assert found.count((DSL, "CRITICAL")) == 2
+    assert UNRESOLVED not in {name for name, _ in found}
+
+
+@requires_semgrep
+def test_variable_src_is_a_review_signal_not_a_critical(tmp_path):
+    found = _findings(VARIABLE_SRC, tmp_path)
+    assert (UNRESOLVED, "WARNING") in found
+    assert DSL not in {name for name, _ in found}
+
+
+DECODED = "decoded_code_execution"
+
+
+@requires_semgrep
+def test_decode_then_run_is_critical_but_plain_eval_is_not(tmp_path):
+    hidden = _findings("eval(atob('dmFyIHg9MTs='));\nnew Function(atob(p))();\n", tmp_path)
+    assert hidden.count((DECODED, "CRITICAL")) == 2
+    plain = _findings("var g = this || new Function('return this')();\neval(x);\n", tmp_path)
+    assert DECODED not in {name for name, _ in plain}
