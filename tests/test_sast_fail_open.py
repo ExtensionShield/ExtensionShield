@@ -275,3 +275,82 @@ def test_empty_findings_exit_one_is_incomplete(tmp_path):
     )
 
     assert JavaScriptAnalyzer._decode_semgrep_result(result, [source])["scan_error"]
+
+
+# --- a warning about one file leaves that file unread, not the scan failed ----
+
+def _decode(tmp_path, errors, *, scanned=True):
+    source = str(tmp_path / "app.js")
+    other = str(tmp_path / "big.js")
+    finding = {"path": other, "check_id": "local-synthetic-rule"}
+    result = subprocess.CompletedProcess(
+        args=[],
+        returncode=0,
+        stdout=json.dumps(
+            {
+                "results": [finding],
+                "errors": errors,
+                "paths": {"scanned": [source, other] if scanned else [source]},
+            }
+        ),
+    )
+    return JavaScriptAnalyzer._decode_semgrep_result(result, [source, other]), other, finding
+
+
+@pytest.mark.parametrize(
+    ("kind", "label"),
+    [
+        ("Timeout", "Timeout"),
+        (["PartialParsing", [{"path": "big.js"}]], "PartialParsing"),
+    ],
+)
+def test_warning_that_names_a_requested_file_marks_only_that_file(tmp_path, kind, label):
+    evidence, other, finding = _decode(
+        tmp_path, [{"level": "warn", "type": kind, "path": str(tmp_path / "big.js")}]
+    )
+    assert evidence["scan_error"] is None
+    assert evidence["incomplete"] == {other: label}
+    assert evidence["results"] == [finding]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        {"level": "warn", "type": "Timeout"},                           # names no file
+        {"level": "warn", "type": "Timeout", "path": "/elsewhere/x.js"},  # not a requested file
+        {"level": "error", "type": "Fatal", "path": "big.js"},          # not a warning
+        "not an object",
+    ],
+)
+def test_any_other_error_still_fails_the_scan(tmp_path, error):
+    if isinstance(error, dict) and error.get("path") == "big.js":
+        error = {**error, "path": str(tmp_path / "big.js")}
+    evidence, _, _ = _decode(tmp_path, [error])
+    assert evidence["scan_error"] == "Semgrep reported scan errors"
+
+
+def test_batch_reports_the_unfinished_file(monkeypatch, tmp_path):
+    source = str(tmp_path / "app.js")
+    response = subprocess.CompletedProcess(
+        args=[],
+        returncode=0,
+        stdout=json.dumps(
+            {
+                "results": [],
+                "errors": [{"level": "warn", "type": "Timeout", "path": source}],
+                "paths": {"scanned": [source]},
+            }
+        ),
+    )
+    monkeypatch.setattr(JavaScriptAnalyzer, "_resolve_semgrep_executable", lambda: "semgrep")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: response)
+    monkeypatch.setattr(
+        JavaScriptAnalyzer, "_scan_file_for_third_party_api", staticmethod(lambda *a, **k: None)
+    )
+
+    result = JavaScriptAnalyzer._run_semgrep_batch_scan([source], str(tmp_path), "config.yaml")
+
+    assert "__sast_error__" not in result
+    assert result["__sast_incomplete__"] == [
+        {"file": "app.js", "reason": "Semgrep did not finish this file (Timeout)"}
+    ]

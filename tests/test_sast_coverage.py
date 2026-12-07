@@ -226,3 +226,33 @@ def test_missing_or_invalid_rules_fail_the_scan(monkeypatch, tmp_path, text, det
     assert result["scan_error"] is True
     assert result["scan_error_detail"] == detail
     assert result["coverage"]["state"] == "failed"
+
+
+def test_file_semgrep_did_not_finish_is_not_analyzed(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "1", "content/a.js": "2"})
+    manifest = {**WORKER, "content_scripts": [{"js": ["content/a.js"]}]}
+    analyzer = JavaScriptAnalyzer()
+    monkeypatch.setattr(analyzer, "_is_semgrep_installed", lambda: True)
+    monkeypatch.setattr(analyzer, "_summarize_sast_findings", lambda **kwargs: None)
+    monkeypatch.setattr(analyzer, "_scan_file_for_third_party_api", lambda *a, **k: None)
+    finding = {"check_id": "rule", "path": "content/a.js"}
+
+    def scan(file_paths, extension_dir, **kwargs):
+        return {
+            "worker.js": [],
+            "content/a.js": [finding],
+            "__sast_incomplete__": [{"file": "content/a.js", "reason": "Semgrep did not finish this file (Timeout)"}],
+        }
+
+    monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
+    result = analyzer.analyze(root, manifest=manifest)
+
+    assert not result["scan_error"]
+    assert result["sast_findings"] == {"worker.js": [], "content/a.js": [finding]}
+    coverage = result["coverage"]
+    assert coverage["state"] == "partial"
+    assert (coverage["analyzed_files"], coverage["unanalyzed_files"]) == (1, 1)
+    assert coverage["unanalyzed_examples"] == ["content/a.js"]
+    assert coverage["skipped_files"] == [
+        {"file": "content/a.js", "reason": "Semgrep did not finish this file (Timeout)"}
+    ]
