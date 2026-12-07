@@ -20,6 +20,7 @@ import {
   extractFindingsByLayer,
   toRelativeEvidencePath,
 } from './normalizeScanResult';
+import coverageReports from './__fixtures__/coverageReports.json';
 import type { RawScanResult, ReportViewModel } from './reportTypes';
 
 // Polyfill for environments without Jest
@@ -1000,11 +1001,21 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
   it('asks for a rescan when complete coverage came from an older code inventory', () => {
     const vm = normalizeScanResult({
       extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      code_coverage: { status: 'outdated', current: false },
       governance_bundle: { signal_pack: { sast: {
         files_scanned: 5, coverage_state: 'complete', code_files: 5, unanalyzed_files: 0,
       } } },
     } as RawScanResult);
     expect(vm.keyFindings.some((item) => item.title === 'Rescan needed')).toBe(true);
+  });
+
+  it('reads the rescan and partial findings from API-shaped reports', () => {
+    const titles = (report: unknown) =>
+      normalizeScanResult(report as RawScanResult).keyFindings.map((item) => item.title);
+    expect(titles(coverageReports.fresh_allow)).not.toContain('Rescan needed');
+    expect(titles(coverageReports.saved_previous_inventory_allow)).toContain('Rescan needed');
+    expect(titles(coverageReports.partial)).toContain('Partial code coverage');
+    expect(titles(coverageReports.partial)).not.toContain('Rescan needed');
   });
 
   it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {

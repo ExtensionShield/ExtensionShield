@@ -1,8 +1,5 @@
 /** Display the decision already made by the API (ADR 0001). */
 
-// Code inventory that SAST coverage must come from to count as complete.
-// Must match CODE_INVENTORY_VERSION in governance/signal_pack.py.
-export const CODE_INVENTORY_VERSION = 3;
 type RecordValue = Record<string, unknown>;
 type Verdict = 'ALLOW' | 'BLOCK' | 'NEEDS_REVIEW';
 type Decision = {
@@ -20,6 +17,22 @@ function record(value: unknown): RecordValue {
 
 export function decisionText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * SAST coverage status as the API states it (`code_coverage.status`): complete,
+ * partial, not_analyzed, no_code, failed, outdated or not_recorded.
+ *
+ * The API decides whether coverage recorded by a saved scan still counts; the
+ * inventory version it requires is not known here. A response without that
+ * statement cannot show a recorded "complete" as complete, so it reads as
+ * outdated.
+ */
+export function readCoverageStatus(raw: unknown, sast: unknown): string | null {
+  const stated = decisionText(record(record(raw).code_coverage).status);
+  if (stated) return stated;
+  const recorded = decisionText(record(sast).coverage_state);
+  return recorded === 'complete' ? 'outdated' : recorded;
 }
 
 function texts(value: unknown): string[] {

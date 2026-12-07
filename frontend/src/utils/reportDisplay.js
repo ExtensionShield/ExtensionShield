@@ -12,7 +12,7 @@
  * NEEDS_REVIEW or BLOCK.
  */
 
-import { CODE_INVENTORY_VERSION } from './scanDecision';
+import { readCoverageStatus } from './scanDecision';
 
 /** Normalize any decision string to one of the three canonical verdicts. */
 export function normalizeVerdictKey(decision) {
@@ -121,12 +121,10 @@ export function resolveAnalyzerCoverage(raw) {
   const sast = sp.sast || raw.sast_results || null;
   {
     const checks = 'Code patterns, security anti-patterns, risky functions';
-    const recordedState = sast && typeof sast.coverage_state === 'string' ? sast.coverage_state : null;
-    // Coverage recorded by an older code inventory may have missed inline HTML
-    // code or scripts with other extensions, so it cannot count as complete.
-    const coverageState = recordedState === 'complete' && sast.coverage_version !== CODE_INVENTORY_VERSION
-      ? 'outdated'
-      : recordedState;
+    // The API says whether saved coverage still counts (code_coverage.status).
+    // Coverage recorded by an older code inventory may have missed code, so it
+    // is "outdated", not complete.
+    const coverageState = sast ? readCoverageStatus(raw, sast) : null;
     const codeFiles = num(sast?.code_files);
     const unanalyzed = num(sast?.unanalyzed_files);
     const plural = (n) => `${n} code unit${n === 1 ? '' : 's'}`;

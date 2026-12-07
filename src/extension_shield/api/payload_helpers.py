@@ -24,6 +24,7 @@ from extension_shield.governance.decision_refresh import (
     valid_score,
 )
 from extension_shield.governance.retired_evidence import strip_retired_provider
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 from extension_shield.utils.verdict_risk import (
     coherent_risk_level,
     is_organization_authority,
@@ -315,6 +316,48 @@ def finite_json_numbers(value: Any) -> Any:
     return value
 
 
+def code_coverage_view(bundle: Any) -> Dict[str, Any]:
+    """Say whether the saved SAST coverage counts today, for clients to display.
+
+    A client cannot know which code inventory this build requires, and a copy of
+    that number in the client goes stale each time it changes. The view is
+    stamped on every response and never stored.
+
+    ``status`` is what to show: ``complete``, ``partial``, ``not_analyzed``,
+    ``no_code``, ``failed``, ``outdated`` (recorded complete by another
+    inventory version: rescan needed) or ``not_recorded``.
+    """
+    pack = bundle.get("signal_pack") if isinstance(bundle, dict) else None
+    sast = pack.get("sast") if isinstance(pack, dict) else None
+    sast = sast if isinstance(sast, dict) else {}
+    state = sast.get("coverage_state")
+    state = state if isinstance(state, str) and state else None
+    version = sast.get("coverage_version")
+    version = version if type(version) is int else None
+    current = state is not None and version == CODE_INVENTORY_VERSION
+    if sast.get("scan_error"):
+        status = "failed"
+    elif state is None:
+        status = "not_recorded"
+    elif state == "complete" and not current:
+        status = "outdated"
+    else:
+        status = state
+
+    def count(value: Any) -> Optional[int]:
+        return value if type(value) is int and value >= 0 else None
+
+    return {
+        "status": status,
+        "current": current,
+        "recorded_state": state,
+        "inventory_version": version,
+        "required_inventory_version": CODE_INVENTORY_VERSION,
+        "code_files": count(sast.get("code_files")),
+        "unanalyzed_files": count(sast.get("unanalyzed_files")),
+    }
+
+
 def _project_independent_replay(payload: dict) -> bool:
     previous = resolve_authoritative_decision(payload, include_scoring=False)
     decision, bundle = replay_scan_decision(payload)
@@ -379,6 +422,7 @@ def _project_independent_replay(payload: dict) -> bool:
     payload.clear()
     payload.update(clean)
     sync_governance_decision_fields(payload)
+    payload["code_coverage"] = code_coverage_view(payload.get("governance_bundle"))
     return previous is None or previous.verdict != decision["final_verdict"]
 
 

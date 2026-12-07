@@ -1,4 +1,4 @@
-import { CODE_INVENTORY_VERSION, decisionText, readScanDecision, readScanLimitations } from './scanDecision';
+import { decisionText, readCoverageStatus, readScanDecision, readScanLimitations } from './scanDecision';
 /**
  * normalizeScanResult - Data Mapping Layer
  *
@@ -1296,13 +1296,14 @@ function buildCoverageKeyFindings(
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'No analyzable code was scanned', coverageState: 'no_code_scanned', label: 'Coverage: no code scanned' }));
   }
 
-  if (!sast.scan_error && sast.coverage_state === 'partial') {
+  const coverageStatus = readCoverageStatus(raw, sast);
+  if (!sast.scan_error && coverageStatus === 'partial') {
     const total = Number(sast.code_files) || 0;
     const missed = Number(sast.unanalyzed_files) || 0;
     findings.push(mk('Partial code coverage',
       `${missed} of ${total} code units were not analyzed, so the code cannot be cleared. This is why it needs review — not a confirmed threat.`,
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'Code analysis (SAST) did not cover every code unit', coverageState: 'partial', label: 'Coverage: SAST partial' }));
-  } else if (!sast.scan_error && sast.coverage_state === 'complete' && sast.coverage_version !== CODE_INVENTORY_VERSION) {
+  } else if (!sast.scan_error && coverageStatus === 'outdated') {
     findings.push(mk('Rescan needed',
       'Code coverage was recorded by an older code inventory, so the code cannot be cleared until the extension is rescanned. This is not a confirmed threat.',
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'Code coverage was recorded by an older code inventory', coverageState: 'outdated', label: 'Coverage: rescan needed' }));
