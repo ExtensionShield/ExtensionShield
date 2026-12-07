@@ -162,7 +162,9 @@ class ScoringEngine:
     # 2.4.4: install count no longer lowers the Obfuscation confidence.
     # 2.4.5 requires code inventory v4 (an archive inside the package is
     # unaccounted code); coverage recorded by an older inventory needs a rescan.
-    VERSION = "2.4.5"
+    # 2.4.6: ChromeStats scores only the provider risk assessment, with confidence
+    # set by whether it describes the scanned version.
+    VERSION = "2.4.6"
 
     def __init__(
         self,

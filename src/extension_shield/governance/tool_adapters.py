@@ -764,20 +764,19 @@ class ChromeStatsAdapter(BaseToolAdapter):
         risk_indicators = chromestats.get("risk_indicators", [])
         overall_risk = chromestats.get("overall_risk_level", "low")
         
-        # Extract trend data
-        install_trends = chromestats.get("install_trends", {})
-        rating_patterns = chromestats.get("rating_patterns", {})
-        developer_reputation = chromestats.get("developer_reputation", {})
-        
+        version_match = chromestats.get("version_match")
+        provider_version = chromestats.get("provider_version")
+        scanned_version = chromestats.get("scanned_version")
+
         # Populate signal pack
         signal_pack.chromestats = ChromeStatsSignalPack(
             enabled=True,
             risk_indicators=risk_indicators,
             total_risk_score=total_risk_score,
             overall_risk_level=overall_risk,
-            install_trends=install_trends,
-            rating_patterns=rating_patterns,
-            developer_reputation=developer_reputation,
+            provider_version=provider_version if isinstance(provider_version, str) else None,
+            scanned_version=scanned_version if isinstance(scanned_version, str) else None,
+            version_match=version_match if isinstance(version_match, bool) else None,
         )
         
         # Create evidence for high-risk indicators

@@ -102,7 +102,9 @@ def test_chromestats_preserves_explicit_zero_with_missing_reputation_fields(monk
     ChromeStatsAdapter().adapt({"chromestats_analysis": raw}, pack)
     assert pack.chromestats.enabled
     assert pack.chromestats.total_risk_score == 0
-    assert normalize_chromestats(pack.chromestats).confidence == 0.8
+    # No version on either side, so the result is not tied to what was scanned.
+    assert pack.chromestats.version_match is None
+    assert normalize_chromestats(pack.chromestats).confidence == 0.6
 
 
 def test_chromestats_adapter_rejects_enabled_error_from_old_payload():

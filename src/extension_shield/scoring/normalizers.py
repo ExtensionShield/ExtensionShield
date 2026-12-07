@@ -412,6 +412,10 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
     Normalize ChromeStats behavioral data to severity and confidence.
     
     Uses the pre-calculated risk score from ChromeStats and normalizes it.
+
+    The provider assesses the version it last saw. Confidence is 0.8 when that is
+    the version that was scanned, 0.6 when either version is unknown, and 0.4
+    when they differ.
     
     Args:
         chromestats: ChromeStats signal pack
@@ -438,17 +442,27 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
     flags = []
     if chromestats.overall_risk_level in ("high", "critical"):
         flags.append(f"chromestats_{chromestats.overall_risk_level}")
+    if chromestats.version_match is True:
+        confidence = 0.8
+    elif chromestats.version_match is False:
+        confidence = 0.4
+        flags.append("chromestats_other_version")
+    else:
+        confidence = 0.6
     
     return FactorScore(
         name=SecurityFactors.CHROMESTATS,
         severity=round(severity, 4),
-        confidence=0.8,  # ChromeStats is generally reliable
+        confidence=confidence,
         weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
         evidence_ids=[f"chromestats:{ind}" for ind in chromestats.risk_indicators[:5]],
         details={
             "total_risk_score": raw_score,
             "overall_risk_level": chromestats.overall_risk_level,
             "risk_indicators": chromestats.risk_indicators[:10],
+            "provider_version": chromestats.provider_version,
+            "scanned_version": chromestats.scanned_version,
+            "version_match": chromestats.version_match,
         },
         flags=flags,
     )

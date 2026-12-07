@@ -481,9 +481,19 @@ class ChromeStatsSignalPack(BaseModel):
     risk_indicators: List[str] = Field(default_factory=list)
     total_risk_score: int = Field(default=0)
     overall_risk_level: str = Field(default="low")
+    # No longer produced (the provider response never carried them). Kept so
+    # signal packs saved by earlier versions still load.
     install_trends: Dict[str, Any] = Field(default_factory=dict)
     rating_patterns: Dict[str, Any] = Field(default_factory=dict)
     developer_reputation: Dict[str, Any] = Field(default_factory=dict)
+    provider_version: Optional[str] = Field(
+        default=None, description="Version the provider's assessment describes"
+    )
+    scanned_version: Optional[str] = Field(default=None, description="Version that was scanned")
+    version_match: Optional[bool] = Field(
+        default=None,
+        description="True/False when both versions are known; None when either is not",
+    )
 
 
 # =============================================================================
