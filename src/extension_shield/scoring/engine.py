@@ -159,7 +159,8 @@ class ScoringEngine:
     # 2.4.2: listing context (update age, rating) no longer makes a benign claim
     # count as a purpose mismatch in Governance/Consistency.
     # 2.4.3: NetworkExfil matches known domains by host, not by substring.
-    VERSION = "2.4.3"
+    # 2.4.4: install count no longer lowers the Obfuscation confidence.
+    VERSION = "2.4.4"
 
     def __init__(
         self,

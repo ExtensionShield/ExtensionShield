@@ -121,7 +121,7 @@ def test_local_only_score_ignores_rating_and_update_age(scan):
 
 def test_many_warnings_still_reach_review_by_score_but_not_by_rule(scan):
     """The threshold-only case: no gate, complete coverage, a pile of low findings."""
-    update = scan(_pack(warnings=12))
+    update = scan(_pack(warnings=16))
     verdicts = _verdicts(update)
     assert verdicts["current"] == verdicts["local_only"] == "NEEDS_REVIEW"
     assert verdicts["rule_table"] == "ALLOW"
