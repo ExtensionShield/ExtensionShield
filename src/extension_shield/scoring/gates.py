@@ -269,6 +269,12 @@ _PM_EXFIL = frozenset({
     "periodic_beacon", "image_steganography", "base64_encoded_data",
     "dns_tunneling", "url_and_userid", "override_fetch_xhr",
 })
+# Encoders and canvas reads. They prepare data but send nothing, so they
+# cannot be the "send" half of a read-and-send block.
+_PM_NOT_A_SEND = frozenset({
+    "base64_encoded_data",   # btoa / atob
+    "image_steganography",   # canvas getImageData / toDataURL / toBlob
+})
 # Remote executable code loading — concrete dangerous on its own.
 # `import_scripts` is not here: the only rule with that suffix was the retired
 # `test.import_scripts`, which matched importScripts() of packaged files too.
@@ -924,13 +930,17 @@ class HardGates:
         # vector, so it corroborates a credential-theft pattern. A hardcoded
         # suspicious/DGA-looking destination corroborates the same way. We stay
         # conservative: ambiguous cases become REVIEW, never SAFE.
-        if (secret_read or key_capture) and not exfil and (credentialed_send or suspicious_external):
+        sends_found = [
+            f for f in exfil_found if _pm_behavior_suffix(f.check_id) not in _PM_NOT_A_SEND
+        ]
+        if (secret_read or key_capture) and not sends_found and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
-            exfil_found.extend(fallback_send_found)
+            sends_found.extend(fallback_send_found)
 
-        # A read and a send pair up only when found close together in one file.
-        secret_sent = bool(secret_read and exfil) and _pm_connected(secret_found, exfil_found)
-        keys_sent = bool(key_capture and exfil) and _pm_connected(key_found, exfil_found)
+        # A read and a send pair up only when found close together in one file,
+        # and only when the send is a network call, not an encoder or a canvas read.
+        secret_sent = bool(secret_read and sends_found) and _pm_connected(secret_found, sends_found)
+        keys_sent = bool(key_capture and sends_found) and _pm_connected(key_found, sends_found)
 
         # Evidence-quality guard: a standalone-dangerous behavior may hard-BLOCK
         # only with high-quality evidence — a corroborating concrete signal, or a

@@ -414,8 +414,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     return {
                         "check_id": "banking.third_party.external_api_calls",
                         "path": rel_path,
-                        "start": {"line": line_num, "col": match.start()},
-                        "end": {"line": line_num, "col": match.end()},
+                        "start": {"line": line_num, "col": match.start(), "offset": match.start()},
+                        "end": {"line": line_num, "col": match.end(), "offset": match.end()},
                         "extra": {
                             "severity": "ERROR",
                             "message": f"Third-party API call detected—extension communicating with external domains via fetch: {url[:80]}",

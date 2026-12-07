@@ -405,11 +405,24 @@ rules:
       mitre: [T1071, T1041, T1102]
       cwe: [CWE-940]
       description: Detects periodic network communication patterns typical of C2
-    pattern-either:
-      - pattern: |
-          setInterval(function() { ... }, $INTERVAL)
-      - pattern: |
-          setInterval(() => { ... }, $INTERVAL)
+    # A timer alone is not a beacon: the callback has to make a network call.
+    patterns:
+      - pattern-either:
+          - pattern: fetch(...)
+          - pattern: navigator.sendBeacon(...)
+          - pattern: $XHR.send(...)
+          - pattern: new WebSocket(...)
+          - pattern: $.ajax(...)
+          - pattern: $.post(...)
+      - pattern-either:
+          - pattern-inside: |
+              setInterval(function(...) { ... }, ...)
+          - pattern-inside: |
+              setInterval((...) => { ... }, ...)
+          - pattern-inside: |
+              setInterval(async function(...) { ... }, ...)
+          - pattern-inside: |
+              setInterval(async (...) => { ... }, ...)
 
   ##########################################################################
   # 19) C2 Communication - Base64 Encoded Exfiltration
