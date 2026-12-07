@@ -53,6 +53,7 @@ class WorkflowState(TypedDict):
     extension_dir: Optional[str]
     downloaded_crx_path: Optional[str]
     artifact_identity: Optional[Dict]
+    shadow_decisions: Optional[Dict]
     extension_metadata: Optional[Dict]
     manifest_data: Optional[Dict]
     analysis_results: Optional[Dict]

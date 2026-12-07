@@ -79,7 +79,8 @@ SQLITE_SCHEMA = (
         finished_at TEXT NOT NULL,
         order_key TEXT NOT NULL,
         pointer_outcome TEXT NOT NULL,
-        result TEXT NOT NULL
+        result TEXT NOT NULL,
+        shadow TEXT
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_scan_records_subject ON scan_records(subject, order_key)",
@@ -194,6 +195,7 @@ def scan_record_payload(
     scan_id: str,
     started_at: Any,
     artifact: Optional[Dict[str, Any]] = None,
+    shadow: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """One scan as the `record_scan` database function takes it."""
     started = _utc_iso(started_at)
@@ -210,8 +212,46 @@ def scan_record_payload(
         "finished_at": _utc_iso(),
         "order_key": order_key(started, scan_id),
         "result": json.loads(safe_json_dumps(result)),
+        "shadow": json.loads(safe_json_dumps(shadow)) if shadow else None,
         **decision_fields(result),
     }
+
+
+def summarize_shadow(records: Any) -> Dict[str, Any]:
+    """Verdict transitions from the live model to each practice model.
+
+    `transitions[model]["NEEDS_REVIEW->ALLOW"]` counts scans the live model sent to
+    review that the practice model would allow. `changes` lists each of them.
+    """
+    scans = 0
+    transitions: Dict[str, Dict[str, int]] = {}
+    changes = []
+    for record in records:
+        models = record.get("models") if isinstance(record, dict) else None
+        if not isinstance(models, dict) or "current" not in models:
+            continue
+        scans += 1
+        live = models["current"].get("verdict")
+        for name, model in models.items():
+            if name == "current":
+                continue
+            verdict = model.get("verdict")
+            key = f"{live}->{verdict}"
+            transitions.setdefault(name, {})
+            transitions[name][key] = transitions[name].get(key, 0) + 1
+            if verdict != live:
+                changes.append(
+                    {
+                        "scan_id": record.get("scan_id"),
+                        "subject": record.get("subject"),
+                        "model": name,
+                        "from": live,
+                        "to": verdict,
+                        "live_reasons": models["current"].get("reasons"),
+                        "model_reasons": model.get("reasons"),
+                    }
+                )
+    return {"scans": scans, "transitions": transitions, "changes": changes}
 
 
 class SqliteScanHistory:
@@ -230,6 +270,9 @@ class SqliteScanHistory:
         try:
             for statement in SQLITE_SCHEMA:
                 conn.execute(statement)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(scan_records)")}
+            if "shadow" not in columns:
+                conn.execute("ALTER TABLE scan_records ADD COLUMN shadow TEXT")
         finally:
             conn.close()
 
@@ -342,6 +385,7 @@ class SqliteScanHistory:
         scan_id: str,
         started_at: Any,
         artifact: Optional[Dict[str, Any]] = None,
+        shadow: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Append one scan and move the pointer if this scan should be current."""
         started = _utc_iso(started_at)
@@ -375,8 +419,8 @@ class SqliteScanHistory:
                 INSERT INTO scan_records (
                     scan_id, subject, extension_id, artifact_id, source, user_id, status,
                     verdict, score, scoring_version, decision_version, coverage_version,
-                    started_at, finished_at, order_key, pointer_outcome, result
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    started_at, finished_at, order_key, pointer_outcome, result, shadow
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     scan_id,
@@ -396,6 +440,7 @@ class SqliteScanHistory:
                     key,
                     outcome,
                     safe_json_dumps(result),
+                    safe_json_dumps(shadow) if shadow else None,
                 ),
             )
             if outcome == POINTER_ADVANCED:
@@ -418,6 +463,23 @@ class SqliteScanHistory:
         finally:
             conn.close()
         return {"scan_id": scan_id, "subject": subject, "pointer": outcome, **fields}
+
+    def shadow_comparison(self) -> Dict[str, Any]:
+        """How each practice model's verdict compares with the live one, over all scans."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT scan_id, subject, extension_id, shadow FROM scan_records
+                WHERE shadow IS NOT NULL AND status = 'completed' ORDER BY order_key
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+        return summarize_shadow(
+            {**json.loads(row["shadow"]), "scan_id": row["scan_id"], "subject": row["subject"]}
+            for row in rows
+        )
 
     def get_current_report(self, subject: str, *, with_result: bool = False) -> Optional[dict]:
         """The scan record the pointer names.
