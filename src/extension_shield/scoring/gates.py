@@ -345,18 +345,39 @@ def _pm_finding_file(finding: "SastFindingNormalized") -> str:
     return (getattr(finding, "file_path", None) or "").strip()
 
 
-def _pm_same_file(read_files: set, send_files: set) -> bool:
-    """Whether a read and a send were found in the same file.
+# How far apart, in characters, a read and a send may be and still count as one
+# piece of code. A listener and the request that ships what it captured sit in
+# the same function or next to it. A bundle packs a whole extension into one
+# file, where a keyboard shortcut and an unrelated request are megabytes apart.
+PM_PAIR_WINDOW = 2000
 
-    Two findings in different files say only that the extension does both
-    things somewhere. A finding with no file recorded cannot be placed, so it
-    counts as possibly the same file.
+
+def _pm_spans(finding: "SastFindingNormalized") -> list:
+    spans = getattr(finding, "spans", None) or []
+    return [s for s in spans if isinstance(s, (list, tuple)) and len(s) == 2]
+
+
+def _pm_connected(reads: list, sends: list) -> bool:
+    """Whether some read and some send were found close together.
+
+    They must be in the same file, and within PM_PAIR_WINDOW characters of each
+    other. A finding with no file or no position recorded cannot be placed, so
+    it counts as possibly connected.
     """
-    if not read_files or not send_files:
-        return False
-    if "" in read_files or "" in send_files:
-        return True
-    return bool(read_files & send_files)
+    for read in reads:
+        for send in sends:
+            read_file, send_file = _pm_finding_file(read), _pm_finding_file(send)
+            if read_file and send_file and read_file != send_file:
+                continue
+            read_spans, send_spans = _pm_spans(read), _pm_spans(send)
+            if not read_spans or not send_spans:
+                return True
+            for r_start, r_end in read_spans:
+                for s_start, s_end in send_spans:
+                    gap = max(r_start, s_start) - min(r_end, s_end)
+                    if gap <= PM_PAIR_WINDOW:
+                        return True
+    return False
 
 
 # =============================================================================
@@ -858,12 +879,12 @@ class HardGates:
         benign_compat: List[str] = []
         credentialed_send: List[str] = []
         suspicious_external: List[str] = []
-        # Files each behavior was found in, to tell a read that feeds a send
+        # The findings behind each behavior, to tell a read that feeds a send
         # from two unrelated findings in different parts of the extension.
-        secret_files: set = set()
-        key_files: set = set()
-        exfil_files: set = set()
-        fallback_send_files: set = set()
+        secret_found: list = []
+        key_found: list = []
+        exfil_found: list = []
+        fallback_send_found: list = []
 
         for finding in sast.deduped_findings:
             suffix = _pm_behavior_suffix(finding.check_id)
@@ -873,11 +894,11 @@ class HardGates:
                 benign_compat.append(suffix)
                 if suffix in _PM_CREDENTIALED_SEND:
                     credentialed_send.append(suffix)
-                    fallback_send_files.add(_pm_finding_file(finding))
+                    fallback_send_found.append(finding)
                 continue
             if suffix in _PM_SUSPICIOUS_EXTERNAL:
                 suspicious_external.append(suffix)
-                fallback_send_files.add(_pm_finding_file(finding))
+                fallback_send_found.append(finding)
             if suffix in _PM_STANDALONE_DANGEROUS:
                 standalone_findings.append((suffix, finding))
             if suffix in _PM_REMOTE_CODE:
@@ -886,13 +907,13 @@ class HardGates:
                 decoded_code.append(suffix)
             elif suffix in _PM_SECRET_READ:
                 secret_read.append(suffix)
-                secret_files.add(_pm_finding_file(finding))
+                secret_found.append(finding)
             elif suffix in _PM_KEY_CAPTURE:
                 key_capture.append(suffix)
-                key_files.add(_pm_finding_file(finding))
+                key_found.append(finding)
             elif suffix in _PM_EXFIL:
                 exfil.append(suffix)
-                exfil_files.add(_pm_finding_file(finding))
+                exfil_found.append(finding)
 
         # First-party/disclosed credentialed fetch (or a generic API/websocket
         # send) is benign ALONE — REVIEW, not BLOCK. But when the extension ALSO
@@ -902,11 +923,11 @@ class HardGates:
         # conservative: ambiguous cases become REVIEW, never SAFE.
         if (secret_read or key_capture) and not exfil and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
-            exfil_files |= fallback_send_files
+            exfil_found.extend(fallback_send_found)
 
-        # A read and a send pair up only when found in the same file.
-        secret_sent = bool(secret_read and exfil) and _pm_same_file(secret_files, exfil_files)
-        keys_sent = bool(key_capture and exfil) and _pm_same_file(key_files, exfil_files)
+        # A read and a send pair up only when found close together in one file.
+        secret_sent = bool(secret_read and exfil) and _pm_connected(secret_found, exfil_found)
+        keys_sent = bool(key_capture and exfil) and _pm_connected(key_found, exfil_found)
 
         # Evidence-quality guard: a standalone-dangerous behavior may hard-BLOCK
         # only with high-quality evidence — a corroborating concrete signal, or a
@@ -961,13 +982,13 @@ class HardGates:
             )
         if secret_read and exfil and not secret_sent:
             review_reasons.append(
-                "Reads form/credential values in one file and sends data externally "
-                "from another — review whether the two are connected"
+                "Reads form/credential values and sends data externally, but not in "
+                "the same part of the code — review whether the two are connected"
             )
         if key_capture and exfil and not keys_sent:
             review_reasons.append(
-                "Listens for key presses in one file and sends data externally from "
-                "another — review whether the two are connected"
+                "Listens for key presses and sends data externally, but not in the "
+                "same part of the code — review whether the two are connected"
             )
         if secret_read and not exfil:
             review_reasons.append(

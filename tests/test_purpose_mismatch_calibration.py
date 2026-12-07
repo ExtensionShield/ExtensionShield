@@ -261,3 +261,56 @@ def test_form_read_and_send_in_the_same_file_blocks():
 def test_a_finding_with_no_file_still_pairs():
     r = _pm_in_files([(FORM, ""), (BEACON, "telemetry.js")])
     assert r.decision == "BLOCK"
+
+
+# --- in one file, a read and a send pair up only when close together -----------
+
+def _pm_at(pairs):
+    """pairs: [(check_id, file_path, spans)]"""
+    sast = SastSignalPack(
+        deduped_findings=[
+            SastFindingNormalized(
+                check_id=c, file_path=f, line_number=1, severity="WARNING",
+                message="", code_snippet="x", spans=spans,
+            )
+            for c, f, spans in pairs
+        ],
+        files_scanned=1, confidence=0.9,
+    )
+    return HardGates().evaluate_purpose_mismatch(
+        {"name": "Tool", "description": "A helper"}, sast, PermissionsSignalPack()
+    )
+
+
+def test_key_listener_far_from_the_send_in_one_bundle_is_review():
+    r = _pm_at([(KEY, "bundle.js", [[100, 180]]), (BEACON, "bundle.js", [[900_000, 900_200]])])
+    assert r.decision == "WARN"
+    assert any("not in the same part of the code" in x for x in r.reasons)
+
+
+def test_key_listener_next_to_the_send_blocks():
+    r = _pm_at([(KEY, "bundle.js", [[100, 180]]), (BEACON, "bundle.js", [[400, 520]])])
+    assert r.decision == "BLOCK"
+
+
+def test_send_inside_the_listener_blocks():
+    r = _pm_at([(KEY, "bundle.js", [[100, 5000]]), (BEACON, "bundle.js", [[3000, 3100]])])
+    assert r.decision == "BLOCK"
+
+
+def test_any_close_pair_among_several_matches_blocks():
+    r = _pm_at([
+        (KEY, "bundle.js", [[100, 180], [700_000, 700_090]]),
+        (BEACON, "bundle.js", [[300_000, 300_100], [700_500, 700_600]]),
+    ])
+    assert r.decision == "BLOCK"
+
+
+def test_form_read_far_from_the_send_is_review():
+    r = _pm_at([(FORM, "content.js", [[10, 90]]), (BEACON, "content.js", [[50_000, 50_100]])])
+    assert r.decision == "WARN"
+
+
+def test_finding_without_a_position_still_pairs():
+    r = _pm_at([(FORM, "content.js", None), (BEACON, "content.js", [[50_000, 50_100]])])
+    assert r.decision == "BLOCK"
