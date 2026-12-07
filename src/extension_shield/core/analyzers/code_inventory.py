@@ -11,7 +11,9 @@ anything:
 
 A reference the inventory cannot resolve to a packaged file (a computed
 argument, a missing file, a path outside the package) or a remote script is
-recorded as unaccounted code, which keeps coverage partial.
+recorded as unaccounted code, which keeps coverage partial. So is anything the
+inventory could not look inside: a page or script that is too large or cannot
+be read, and an archive whose entry names are ambiguous.
 
 Bump ``INVENTORY_VERSION`` whenever the inventory can find code it missed before.
 Scoring treats coverage recorded by an older inventory as unconfirmed.
@@ -31,7 +33,9 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-INVENTORY_VERSION = 2
+# 3: HTML is parsed from bytes (so UTF-16 pages are read), unreadable or oversize
+#    files and ambiguous archive entries are unaccounted code.
+INVENTORY_VERSION = 3
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -68,24 +72,37 @@ class CodeInventory:
     inline: List[str] = field(default_factory=list)
     unresolved: List[str] = field(default_factory=list)
     remote: List[str] = field(default_factory=list)
+    unreadable: List[str] = field(default_factory=list)
+    archive_anomalies: List[str] = field(default_factory=list)
 
     @property
     def unaccounted(self) -> List[str]:
         """Code that no file-based scan can cover."""
-        return sorted(set(self.inline) | set(self.unresolved) | set(self.remote))
+        return sorted(
+            set(self.inline) | set(self.unresolved) | set(self.remote)
+            | set(self.unreadable) | set(self.archive_anomalies)
+        )
 
     @property
     def total(self) -> int:
         return len(self.files) + len(self.unaccounted)
 
 
-def _read_text(path: Path) -> str:
+def _read_bytes(path: Path) -> Tuple[Optional[bytes], str]:
+    """Return a file's bytes, or None and the reason it could not be inspected."""
     try:
         if path.stat().st_size > _MAX_TEXT_BYTES:
-            return ""
-        return path.read_text(encoding="utf-8", errors="ignore")
+            return None, f"larger than {_MAX_TEXT_BYTES // (1024 * 1024)} MB"
+        return path.read_bytes(), ""
     except OSError:
-        return ""
+        return None, "could not be read"
+
+
+def _script_text(data: bytes) -> str:
+    """Decode a script by its byte-order mark, as a browser does, else as UTF-8."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="ignore")
+    return data.decode("utf-8-sig", errors="ignore")
 
 
 def _literals(arguments: str) -> Tuple[List[str], bool]:
@@ -164,10 +181,11 @@ class _Builder:
                 for script in entry.get("js") or []:
                     self.resolve(str(script), "", "manifest content_scripts.js")
 
-    def html(self, rel: str, text: str, label: Optional[str] = None) -> None:
+    def html(self, rel: str, markup, label: Optional[str] = None) -> None:
+        """Inventory a page. ``markup`` is bytes so the parser detects the encoding."""
         source = label or rel
         base_dir = posixpath.dirname(rel)
-        soup = BeautifulSoup(text, "html.parser")
+        soup = BeautifulSoup(markup, "html.parser")
         scripts = handlers = urls = 0
         for tag in soup.find_all(True):
             if tag.name == "script":
@@ -241,21 +259,37 @@ class _Builder:
         for path in package_files:
             if path.suffix.lower() in HTML_SUFFIXES:
                 rel = self._rel(path)
-                self.html(rel, _read_text(path))
+                data, problem = _read_bytes(path)
+                if data is None:
+                    self.inventory.unreadable.append(f"{rel}: page {problem}")
+                else:
+                    self.html(rel, data)
         while self._queue:
             rel = self._queue.pop()
             if rel in self._read:
                 continue
             self._read.add(rel)
             if not rel.lower().endswith(".wasm"):
-                self.script(rel, _read_text(self.root / rel))
+                data, problem = _read_bytes(self.root / rel)
+                if data is None:
+                    self.inventory.unreadable.append(f"{rel}: script {problem}")
+                else:
+                    self.script(rel, _script_text(data))
         return self.inventory
 
 
-def build_inventory(extension_dir: str, manifest: Optional[Dict]) -> CodeInventory:
-    """List the executable code in an extracted package."""
+def build_inventory(
+    extension_dir: str, manifest: Optional[Dict], archive_anomalies: Iterable[str] = ()
+) -> CodeInventory:
+    """List the executable code in an extracted package.
+
+    ``archive_anomalies`` are entry names the archive made ambiguous (see
+    ``utils.extension.archive_anomalies``); the extracted files cannot show them.
+    """
     root = Path(extension_dir).resolve()
-    return _Builder(root).run(manifest if isinstance(manifest, dict) else {})
+    inventory = _Builder(root).run(manifest if isinstance(manifest, dict) else {})
+    inventory.archive_anomalies = list(archive_anomalies)
+    return inventory
 
 
 def relative(paths: Iterable[str], extension_dir: str) -> Set[str]:

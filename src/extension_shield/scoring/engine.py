@@ -142,7 +142,9 @@ class ScoringEngine:
     # 2.3.0 replaces the network coverage cap with package code coverage (ADR 0002 §5).
     # 2.3.1 requires coverage from code inventory v2 (inline HTML code, script
     # references with any extension); older coverage needs a rescan.
-    VERSION = "2.3.1"
+    # 2.3.2 requires code inventory v3 (unreadable files and ambiguous archive
+    # entries are unaccounted code). See ADR 0005 §1.4 before lowering it.
+    VERSION = "2.3.2"
 
     def __init__(
         self,

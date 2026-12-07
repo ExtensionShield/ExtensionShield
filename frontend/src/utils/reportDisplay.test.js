@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { CODE_INVENTORY_VERSION } from './scanDecision';
 import {
   resolveVerdictDisplay,
   resolveAnalyzerCoverage,
@@ -100,7 +101,7 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
   it('complete package coverage is Full coverage with the file count', () => {
     const rows = resolveAnalyzerCoverage({
       governance_bundle: { signal_pack: { sast: {
-        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: 2, code_files: 4, unanalyzed_files: 0,
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: CODE_INVENTORY_VERSION, code_files: 4, unanalyzed_files: 0,
       } } },
     });
     expect(at(rows, 'sast').state).toBe('full');

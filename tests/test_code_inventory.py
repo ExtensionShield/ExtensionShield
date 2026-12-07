@@ -17,8 +17,9 @@ def _inventory(tmp_path, files, manifest=WORKER):
     return build_inventory(str(tmp_path), manifest)
 
 
-def test_scoring_and_inventory_versions_match():
-    assert CODE_INVENTORY_VERSION == code_inventory.INVENTORY_VERSION
+def test_inventory_never_claims_a_newer_version_than_scoring_requires():
+    # Equal on a full build; lower on a rollback build (tests/test_coverage_floor.py).
+    assert code_inventory.INVENTORY_VERSION <= CODE_INVENTORY_VERSION
 
 
 def test_plain_package_has_only_files(tmp_path):
@@ -125,3 +126,69 @@ def test_missing_manifest_script_is_unaccounted(tmp_path):
 def test_bare_module_specifier_is_unaccounted(tmp_path):
     inv = _inventory(tmp_path, {"worker.js": "import x from 'lodash';"})
     assert inv.unresolved == ["worker.js: unresolved module 'lodash'"]
+
+
+# -- inventory v3: unreadable files and ambiguous archives ---------------------
+
+INLINE_PAGE = "<html><body><script>eval('1')</script></body></html>"
+
+
+def _write(tmp_path, name, data):
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+@pytest.mark.parametrize("encoding, bom", [("utf-16", b""), ("utf-16-be", b"\xfe\xff"), ("utf-8", b"\xef\xbb\xbf"), ("latin-1", b"")])
+def test_inline_script_is_found_whatever_the_page_encoding(tmp_path, encoding, bom):
+    _write(tmp_path, "page.html", bom + INLINE_PAGE.encode(encoding))
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.inline == ["page.html#inline-script-1"]
+    assert inv.unreadable == []
+
+
+def test_utf16_page_without_script_has_no_code(tmp_path):
+    _write(tmp_path, "page.html", "<html><body><p>hello</p></body></html>".encode("utf-16"))
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.total == 0
+
+
+def test_oversize_page_is_unaccounted(tmp_path, monkeypatch):
+    monkeypatch.setattr(code_inventory, "_MAX_TEXT_BYTES", 64)
+    _write(tmp_path, "page.html", (INLINE_PAGE + " " * 64).encode())
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.unreadable == ["page.html: page larger than 0 MB"]
+    assert inv.unaccounted == inv.unreadable
+
+
+def test_oversize_script_is_unaccounted_and_still_counted(tmp_path, monkeypatch):
+    monkeypatch.setattr(code_inventory, "_MAX_TEXT_BYTES", 8)
+    _write(tmp_path, "worker.js", b"importScripts('lib.dat');")
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.files == {"worker.js"}
+    assert inv.unreadable == ["worker.js: script larger than 0 MB"]
+
+
+def test_unreadable_page_is_unaccounted(tmp_path, monkeypatch):
+    _write(tmp_path, "page.html", INLINE_PAGE.encode())
+
+    def denied(self):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(code_inventory.Path, "read_bytes", denied)
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.unreadable == ["page.html: page could not be read"]
+
+
+def test_utf16_script_references_are_followed(tmp_path):
+    _write(tmp_path, "worker.js", "importScripts('lib.dat');".encode("utf-16"))
+    _write(tmp_path, "lib.dat", b"1")
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.files == {"worker.js", "lib.dat"}
+
+
+def test_archive_anomalies_are_unaccounted(tmp_path):
+    _write(tmp_path, "worker.js", b"1")
+    inv = build_inventory(str(tmp_path), {}, ["worker.js: duplicate archive entry"])
+    assert inv.unaccounted == ["worker.js: duplicate archive entry"]
+    assert inv.total == 2

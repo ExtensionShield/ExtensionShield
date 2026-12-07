@@ -24,6 +24,7 @@ from tests.scoring.utils import (
     add_permissions,
     add_webstore_stats,
 )
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
 
 # =========================================================================
@@ -150,7 +151,7 @@ class TestCoverageCapEnforcement:
         from extension_shield.governance.signal_pack import SastSignalPack
         pack.sast = SastSignalPack(
             deduped_findings=[], files_scanned=10, confidence=0.9,
-            coverage_state="complete", coverage_version=2, code_files=10,
+            coverage_state="complete", coverage_version=CODE_INVENTORY_VERSION, code_files=10,
         )
 
         add_network_analysis(pack)
