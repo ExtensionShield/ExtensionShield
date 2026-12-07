@@ -5,7 +5,7 @@
 - **Area:** Extraction (`utils/extension.py`), code inventory and analyzers (`core/analyzers/`), gates and rules (`scoring/gates.py`, `config/custom_semgrep_rules.yaml`), decision (`scoring/decision.py`), storage (`api/database.py`), replay (`api/payload_helpers.py`, `governance/decision_refresh.py`)
 - **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW exception), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion, **deferred**)
 - **Baselines:** historical control `eec980a` (#318); engineering baseline `4fa2837f78a2929ee63639e2df5fe0608ace5d13` (#319)
-- **Evidence:** [independent review](../scoring/2026-12-independent-review.md), [test-rule removal record](../scoring/2026-12-test-rule-removal-diff.md)
+- **Evidence:** [independent review](../scoring/2026-12-independent-review.md), [test-rule removal record](../scoring/2026-12-test-rule-removal-diff.md), [inventory v3 record](../scoring/2026-12-inventory-v3-diff.md)
 
 ## What changed from revision 2
 
@@ -67,7 +67,8 @@ again. Rescan paths: a store extension is rescanned by the next
 of this change, or at once with `force` and the admin rescan token; an uploaded
 package is uploaded again.
 
-1.2 **Unreadable or ambiguous content is unaccounted code.** Coverage is
+1.2 **Unreadable or ambiguous content is unaccounted code** (inventory v3,
+ScoringEngine `2.3.2`, `DECISION_VERSION` `2.2.5`). Coverage is
 `partial`, and the scan is reviewed, when any of these is recorded:
 
 - an HTML file or referenced script that exceeds the size limit or cannot be read

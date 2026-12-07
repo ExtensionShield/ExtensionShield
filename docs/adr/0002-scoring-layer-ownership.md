@@ -115,7 +115,7 @@ scoring formulas and ADR 0001 decision authority. Records without enough
 evidence for a faithful rebuild keep the historical score with an incomplete
 replay marker and a coverage reason.
 
-Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.3.1`.
+Current scoring uses preset `v2` (`2.0.0`) and ScoringEngine `2.3.2`.
 It keeps the 34/33/33 layer split and divides
 each remaining Security factor's v1 weight by 0.85. The legacy v1 selector resolves
 to v2 for current calculations. ScoringEngine `2.2.0` required an independent
@@ -136,7 +136,9 @@ automated ALLOW and replays saved scans under ScoringEngine `2.3.0`. Decision
 version `2.2.3` replays them under `2.3.1`, which requires code inventory v2
 (§5 addendum). Decision version `2.2.4` removes the retired `test.import_scripts`
 rule from PURPOSE_MISMATCH input and withdraws a saved block on replay only when
-the saved findings prove that rule was its sole cause (ADR 0005 §1.1).
+the saved findings prove that rule was its sole cause (ADR 0005 §1.1). ScoringEngine
+`2.3.2` and decision version `2.2.5` require code inventory v3 (ADR 0005 §1.2
+to §1.4); the required version is never lowered to roll back.
 
 Scan totals include completed historical records. Average scores and risk counts
 use persisted snapshots from the independent model. A historical report can still
