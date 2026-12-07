@@ -165,7 +165,6 @@ def _high_gate(check_id, message="", snippet=""):
     [
         "src.extension_shield.config.banking.form_hijack.submit_intercept",
         "src.extension_shield.config.banking.cred_sniff.password_input_hooks",
-        "src.extension_shield.config.credential.theft.clipboard_hijack",
     ],
 )
 def test_high_finding_from_a_blocking_rule_blocks(check_id):
@@ -173,6 +172,13 @@ def test_high_finding_from_a_blocking_rule_blocks(check_id):
     assert result.triggered is True
     assert result.decision == "BLOCK"
     assert any("Dangerous code pattern found" in reason for reason in result.reasons)
+
+
+def test_a_clipboard_read_alone_does_not_block():
+    """Password managers and paste buttons read the clipboard."""
+    result = _high_gate("src.extension_shield.config.credential.theft.clipboard_hijack")
+    assert result.triggered is False
+    assert result.decision == "ALLOW"
 
 
 def test_words_in_the_scanned_code_do_not_block():
