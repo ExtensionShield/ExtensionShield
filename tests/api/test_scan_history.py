@@ -160,11 +160,13 @@ def test_this_build_sets_the_floor_on_startup(history):
 
 
 def test_the_floor_only_rises(history):
-    history.raise_allow_floor("2.3.0", 5)
-    assert history.raise_allow_floor("2.2.0", 2) == ("2.3.0", 5)
-    assert history.raise_allow_floor("2.2.9", 6) == ("2.3.0", 6)
-    assert history.raise_allow_floor("2.10.0", 1) == ("2.10.0", 6)
-    assert history.get_allow_floor() == ("2.10.0", 6)
+    # Counted from this build's own floor, so the test holds when that moves.
+    higher, highest = CODE_INVENTORY_VERSION + 1, CODE_INVENTORY_VERSION + 2
+    history.raise_allow_floor("2.3.0", higher)
+    assert history.raise_allow_floor("2.2.0", 2) == ("2.3.0", higher)
+    assert history.raise_allow_floor("2.2.9", highest) == ("2.3.0", highest)
+    assert history.raise_allow_floor("2.10.0", 1) == ("2.10.0", highest)
+    assert history.get_allow_floor() == ("2.10.0", highest)
 
 
 def test_reopening_the_database_with_an_older_build_keeps_the_floor(tmp_path, monkeypatch):
