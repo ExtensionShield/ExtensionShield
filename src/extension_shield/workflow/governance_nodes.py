@@ -38,6 +38,7 @@ from extension_shield.governance import (
     GovernanceScorecard,
 )
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.workflow.node_types import CLEANUP_NODE
@@ -374,6 +375,16 @@ def governance_node(state: dict) -> Command:
             baseline_review_reasons=baseline_review_reasons,
         )
         final_verdict = final_decision.verdict.value
+        # Practice mode: what the candidate models would decide on this evidence.
+        # Stored beside the scan record; never part of the report or the bundle.
+        shadow_decisions = evaluate_shadow(
+            scoring_result=scoring_result,
+            live_decision=final_decision,
+            blocking_gates=blocking_gates,
+            warning_gates=warning_gates,
+            baseline_block_reasons=baseline_block_reasons,
+            baseline_review_reasons=baseline_review_reasons,
+        )
         logger.info(
             "Final verdict (authority=%s): %s",
             final_decision.authority,
@@ -493,6 +504,7 @@ def governance_node(state: dict) -> Command:
                 "governance_bundle": governance_bundle,
                 "governance_verdict": final_verdict,
                 "governance_report": report_dict,
+                "shadow_decisions": shadow_decisions,
             },
         )
 

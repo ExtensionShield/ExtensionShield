@@ -224,11 +224,12 @@ class Database:
         scan_id: str,
         started_at: Any,
         artifact: Optional[Dict[str, Any]] = None,
+        shadow: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Append this scan to the history. Never raises: the report is already saved."""
         try:
             return self.scan_history.record_scan(
-                result, scan_id=scan_id, started_at=started_at, artifact=artifact
+                result, scan_id=scan_id, started_at=started_at, artifact=artifact, shadow=shadow
             )
         except Exception:
             logger.warning(
@@ -1252,12 +1253,13 @@ class SupabaseDatabase:
         scan_id: str,
         started_at: Any,
         artifact: Optional[Dict[str, Any]] = None,
+        shadow: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Append this scan to the history. Never raises: the report is already saved."""
         self._raise_allow_floor()
         try:
             payload = scan_record_payload(
-                result, scan_id=scan_id, started_at=started_at, artifact=artifact
+                result, scan_id=scan_id, started_at=started_at, artifact=artifact, shadow=shadow
             )
             resp = self.client.rpc("record_scan", {"p": payload}).execute()
             data = getattr(resp, "data", None)
