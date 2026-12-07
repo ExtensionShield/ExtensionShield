@@ -180,8 +180,11 @@ DEFAULT_GATE_CONFIG = GateConfig()
 HIGH_BLOCKING_SAST_BEHAVIORS = frozenset({
     "submit_intercept",      # hooks form submit and reads the fields
     "password_input_hooks",  # listens on password inputs
-    "clipboard_hijack",      # reads the clipboard and replaces its content
 })
+# `clipboard_hijack` is not listed. The rule matches any clipboard read
+# (`navigator.clipboard.readText()`), which password managers and paste buttons
+# use. PURPOSE_MISMATCH still blocks it when the evidence is readable or
+# corroborated; a bare read lowers the score and is reviewed.
 
 
 def is_high_blocking_sast_behavior(check_id: str) -> bool:
