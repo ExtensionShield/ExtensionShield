@@ -49,6 +49,7 @@ from extension_shield.scoring.weights import (
     get_weight_preset,
     GovernanceFactors,
     GOVERNANCE_WEIGHTS_V1,
+    SecurityFactors,
 )
 from extension_shield.scoring.explain import (
     ExplanationPayload,
@@ -90,6 +91,13 @@ def _partial_code_coverage_reason(sast) -> str:
             "code units were not analyzed"
         )
     return "SAST coverage was partial: not every code unit was analyzed"
+
+
+# Security factors that describe what the package does, as opposed to what its
+# store listing says about it.
+_BEHAVIOR_SECURITY_FACTORS = frozenset(
+    {SecurityFactors.SAST, SecurityFactors.OBFUSCATION, SecurityFactors.MANIFEST}
+)
 
 
 # =============================================================================
@@ -148,7 +156,9 @@ class ScoringEngine:
     # out is no longer penalised.
     # 2.4.1: activeTab is not a capture permission, and an unknown privacy policy
     # is no longer scored as a missing one.
-    VERSION = "2.4.1"
+    # 2.4.2: listing context (update age, rating) no longer makes a benign claim
+    # count as a purpose mismatch in Governance/Consistency.
+    VERSION = "2.4.2"
 
     def __init__(
         self,
@@ -699,7 +709,12 @@ class ScoringEngine:
         is_benign_claimed = any(claim in name or claim in desc for claim in benign_claims)
 
         # Check for inconsistency
-        has_high_security_risk = any(f.severity > 0.5 for f in security_factors)
+        # "Risky behavior" means what the package does. Listing context (update
+        # age, rating, install history) is scored in its own factors and must not
+        # also turn a benign claim into a mismatch.
+        has_high_security_risk = any(
+            f.severity > 0.5 for f in security_factors if f.name in _BEHAVIOR_SECURITY_FACTORS
+        )
         has_high_privacy_risk = any(f.severity > 0.5 for f in privacy_factors)
 
         if is_benign_claimed and (has_high_security_risk or has_high_privacy_risk):
