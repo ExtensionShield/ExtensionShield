@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CODE_INVENTORY_VERSION } from './scanDecision';
+import coverageReports from './__fixtures__/coverageReports.json';
 import {
   resolveVerdictDisplay,
   resolveAnalyzerCoverage,
@@ -100,8 +100,9 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
 
   it('complete package coverage is Full coverage with the file count', () => {
     const rows = resolveAnalyzerCoverage({
+      code_coverage: { status: 'complete', current: true },
       governance_bundle: { signal_pack: { sast: {
-        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: CODE_INVENTORY_VERSION, code_files: 4, unanalyzed_files: 0,
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: 5, code_files: 4, unanalyzed_files: 0,
       } } },
     });
     expect(at(rows, 'sast').state).toBe('full');
@@ -120,8 +121,47 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     expect(sast.statusText).toMatch(/7 code units of 9 were not analyzed/);
   });
 
+  // Reports as the API serves them (tests/api/test_code_coverage_view.py keeps
+  // the fixture in step with the backend).
+  describe('coverage as stated by the API', () => {
+    it('a fresh ALLOW with complete coverage shows complete coverage', () => {
+      const report = coverageReports.fresh_allow;
+      expect(report.governance_bundle.decision.final_verdict).toBe('ALLOW');
+      const sast = at(resolveAnalyzerCoverage(report), 'sast');
+      expect(sast.state).toBe('full');
+      expect(sast.coverageLabel).toBe('Analyzed 12 of 12 code units');
+    });
+
+    it('an ALLOW saved under the previous inventory is in review and needs a rescan', () => {
+      const report = coverageReports.saved_previous_inventory_allow;
+      expect(report.governance_bundle.decision.final_verdict).toBe('NEEDS_REVIEW');
+      const sast = at(resolveAnalyzerCoverage(report), 'sast');
+      expect(sast.state).not.toBe('full');
+      expect(sast.coverageLabel).toBe('Rescan needed');
+    });
+
+    it('a partial scan shows partial coverage', () => {
+      const sast = at(resolveAnalyzerCoverage(coverageReports.partial), 'sast');
+      expect(sast.state).toBe('partial');
+      expect(sast.coverageLabel).toBe('Analyzed 12 of 15 code units');
+    });
+
+    it('the inventory version in the report does not decide the label', () => {
+      const report = structuredClone(coverageReports.fresh_allow);
+      report.governance_bundle.signal_pack.sast.coverage_version = 99;
+      expect(at(resolveAnalyzerCoverage(report), 'sast').state).toBe('full');
+    });
+
+    it('recorded complete coverage with no statement from the API needs a rescan', () => {
+      const report = structuredClone(coverageReports.fresh_allow);
+      delete report.code_coverage;
+      expect(at(resolveAnalyzerCoverage(report), 'sast').coverageLabel).toBe('Rescan needed');
+    });
+  });
+
   it('complete coverage from an older code inventory needs a rescan', () => {
     const rows = resolveAnalyzerCoverage({
+      code_coverage: { status: 'outdated', current: false },
       governance_bundle: { signal_pack: { sast: {
         scan_error: false, files_scanned: 4, coverage_state: 'complete', code_files: 4, unanalyzed_files: 0,
       } } },
