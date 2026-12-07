@@ -112,6 +112,13 @@ SUSPICIOUS_NETWORK_PATTERNS = [
 # HELPER FUNCTIONS
 # =============================================================================
 
+# A factor carrying this flag had nothing to measure (no listing, no network
+# analysis, no files analyzed). It is reported, but it is left out of the layer
+# score: a signal that is missing must not count as a clean result and dilute
+# the findings of the factors that did run.
+SIGNAL_UNAVAILABLE = "signal_unavailable"
+
+
 def _saturating_severity(x: float, k: float = 0.08) -> float:
     """
     Compute severity using saturating exponential formula.
@@ -301,6 +308,9 @@ def normalize_entropy(
     
     # Build flags
     flags = []
+    if entropy_pack.files_analyzed == 0 and not x:
+        # Nothing was analyzed and nothing was found: not a clean result.
+        flags.append(SIGNAL_UNAVAILABLE)
     if obfuscated > 0:
         flags.append("obfuscation_detected")
     if entropy_pack.high_risk_patterns:
@@ -431,7 +441,7 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
             weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
             evidence_ids=[],
             details={"message": "ChromeStats not enabled"},
-            flags=["signal_unavailable"],
+            flags=[SIGNAL_UNAVAILABLE],
         )
     
     # Normalize the risk score (original max was ~28)
@@ -551,7 +561,12 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     elif has_rating or has_users:
         confidence = 0.6
     else:
-        confidence = 0.3  # No data, low confidence
+        # No listing data at all (an upload, or a listing that could not be
+        # read). The factor says nothing: no penalty, and no clean result either.
+        severity = 0.0
+        confidence = 0.3
+        issues = [issue for issue in issues if issue not in ("no_rating", "unknown_users")]
+        issues.append(SIGNAL_UNAVAILABLE)
 
     return FactorScore(
         name=SecurityFactors.WEBSTORE,
@@ -582,7 +597,7 @@ def normalize_maintenance_health(
         - >365 days → 0.8 severity
         - 180-365 days → 0.6 severity
         - 90-180 days → 0.4 severity
-        - <90 days → 0.1 severity
+        - <90 days → 0 severity
         - confidence = low if date missing
     
     Args:
@@ -618,12 +633,15 @@ def normalize_maintenance_health(
                     severity = 0.4
                     flags.append("needs_update")
                 else:
-                    severity = 0.1  # Recently maintained
+                    severity = 0.0  # Recently maintained
         except Exception:
             logger.debug("Failed to parse last_updated date: %s", stats.last_updated)
     
     # Confidence based on data availability
+    # An unknown update date says nothing; it must not count as a clean result.
     confidence = 0.9 if days_since_update is not None else 0.3
+    if days_since_update is None:
+        flags.append(SIGNAL_UNAVAILABLE)
     
     return FactorScore(
         name=SecurityFactors.MAINTENANCE,
@@ -833,7 +851,7 @@ def normalize_network_exfil(
                 "has_network_permissions": has_network_perms,
                 "message": "Network analysis not enabled - severity set to 0",
             },
-            flags=[],
+            flags=[SIGNAL_UNAVAILABLE],
         )
     
     d = 0.0

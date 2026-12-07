@@ -69,7 +69,7 @@ def test_disclosure_penalises_a_missing_policy_but_not_an_unknown_one():
     assert _disclosure(True).severity == 0
     unknown = _disclosure(None)
     assert unknown.severity == 0
-    assert unknown.flags == []
+    assert unknown.flags == ["signal_unavailable"]
     assert unknown.details["has_privacy_policy"] is None
     assert unknown.confidence < _disclosure(True).confidence
 
