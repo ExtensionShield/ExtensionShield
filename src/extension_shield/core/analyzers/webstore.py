@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.governance.tool_adapters import privacy_policy_state
 from extension_shield.llm.clients import get_chat_llm_client
 from extension_shield.llm.prompts import get_prompts
 
@@ -110,7 +111,7 @@ class WebstoreAnalyzer(BaseAnalyzer):
             flags.append(f"Unusually short developer name: {developer_name}")
 
         # No privacy policy
-        if not metadata.get("privacy_policy"):
+        if privacy_policy_state(metadata) is False:
             flags.append("No privacy policy provided")
 
         return flags
@@ -212,7 +213,9 @@ class WebstoreAnalyzer(BaseAnalyzer):
             developer_website=metadata.get("developer_website", "Not provided"),
             follows_best_practices=str(metadata.get("follows_best_practices", False)),
             is_featured=str(metadata.get("is_featured", False)),
-            has_privacy_policy=str(bool(metadata.get("privacy_policy"))),
+            has_privacy_policy={True: "True", False: "False"}.get(
+                privacy_policy_state(metadata), "Unknown"
+            ),
             red_flags="\n -".join(red_flags),
         )
         return template

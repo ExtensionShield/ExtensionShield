@@ -334,7 +334,11 @@ class WebstoreStatsSignalPack(BaseModel):
     category: Optional[str] = Field(default=None, description="Extension category")
     is_featured: bool = Field(default=False)
     follows_best_practices: bool = Field(default=False)
-    has_privacy_policy: bool = Field(default=False)
+    has_privacy_policy: Optional[bool] = Field(
+        default=None,
+        description="True: the listing links a policy. False: the listing was read "
+        "and links none. None: not known (no listing, or it could not be read).",
+    )
 
 
 # =============================================================================
