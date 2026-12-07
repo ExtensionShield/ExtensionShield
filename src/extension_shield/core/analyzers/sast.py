@@ -216,6 +216,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "remote_references": len(inventory.remote),
             "unreadable_files": len(inventory.unreadable),
             "archive_anomalies": len(inventory.archive_anomalies),
+            "nested_archives": len(inventory.nested_archives),
         }
 
     @staticmethod

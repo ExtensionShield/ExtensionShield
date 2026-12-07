@@ -26,6 +26,10 @@ its full weight, so a popular extension's Security score can go up slightly.
 | NEEDS_REVIEW | 65 | 65 |
 | ALLOW | 5 | 5 |
 
-No verdict or gate changes. One package's Security score falls by 8 and its
-overall score by 3. Offline runs have no listing, so few packages carry an install
-count; store scans will show more movement.
+No verdict, gate or score changes. Offline runs have no listing, so no package
+carries an install count; store scans will show the movement.
+
+Correction: this record first said one package lost 3 points. That was not this
+change. The code scan of that package fails in most runs and completed partly in
+the one run used for the table, which moved its score. Three reruns give the same
+score before and after.
