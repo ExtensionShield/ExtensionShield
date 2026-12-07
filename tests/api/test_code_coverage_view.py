@@ -52,6 +52,18 @@ def test_allow_saved_under_the_previous_inventory_replays_to_review(monkeypatch,
     assert coverage["required_inventory_version"] == CODE_INVENTORY_VERSION
 
 
+def test_an_allow_saved_under_inventory_5_needs_a_rescan(monkeypatch, mode):
+    """Inventory 6 reads computed script paths. Coverage recorded before it no longer clears."""
+    report = saved_report(monkeypatch, mode, complete_coverage=True)
+    _sast(report)["coverage_version"] = 5
+    served = _served(report, mode)
+    assert decision(served)["final_verdict"] == "NEEDS_REVIEW"
+    coverage = served["code_coverage"]
+    assert (coverage["status"], coverage["current"]) == ("outdated", False)
+    assert coverage["inventory_version"] == 5
+    assert coverage["required_inventory_version"] >= 6
+
+
 def test_partial_scan_is_served_as_partial(monkeypatch, mode):
     report = saved_report(monkeypatch, mode, complete_coverage=True)
     sast = _sast(report)

@@ -371,3 +371,31 @@ def test_a_reference_to_a_file_that_is_not_packaged_keeps_coverage_complete(monk
     assert coverage["state"] == "complete"
     assert coverage["absent_references"] == 1
     assert coverage["unresolved_references"] == 0
+
+
+# -- inventory v6: a chrome.scripting path with an unknown part ----------------
+
+LANGUAGE_LOADER = "chrome.scripting.executeScript({target, files: ['lang/' + code + '.js']})"
+
+
+def test_a_computed_name_is_covered_when_every_script_it_can_name_was_analyzed(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": LANGUAGE_LOADER, "lang/en.js": "1", "lang/fr.js": "2"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "complete"
+    assert (coverage["pattern_references"], coverage["unresolved_references"]) == (1, 0)
+    assert (coverage["code_files"], coverage["analyzed_files"]) == (3, 3)
+
+
+def test_one_unanalyzed_script_in_the_folder_keeps_coverage_partial(monkeypatch, tmp_path):
+    root = _package(
+        tmp_path, {"worker.js": LANGUAGE_LOADER, "lang/en.js": "1", "lang/big.js": "x" * 4096}
+    )
+    analyzer_config = JavaScriptAnalyzer._load_sast_config()
+    monkeypatch.setattr(
+        JavaScriptAnalyzer, "_load_sast_config",
+        staticmethod(lambda: {**analyzer_config, "sast_max_file_size_kb": 1}),
+    )
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "partial"
+    assert coverage["unanalyzed_examples"] == ["lang/big.js"]
+    assert coverage["pattern_references"] == 1

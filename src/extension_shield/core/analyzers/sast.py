@@ -221,6 +221,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "inline_code": len(inventory.inline),
             "unresolved_references": len(inventory.unresolved),
             "absent_references": len(inventory.absent),
+            "pattern_references": len(inventory.patterns),
             "remote_references": len(inventory.remote),
             "unreadable_files": len(inventory.unreadable),
             "archive_anomalies": len(inventory.archive_anomalies),

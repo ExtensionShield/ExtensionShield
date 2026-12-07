@@ -261,3 +261,199 @@ def test_archive_anomalies_are_unaccounted(tmp_path):
     inv = build_inventory(str(tmp_path), {}, ["worker.js: duplicate archive entry"])
     assert inv.unaccounted == ["worker.js: duplicate archive entry"]
     assert inv.total == 2
+
+
+# -- inventory v6: script paths built in the source -----------------------------
+
+SCRIPTING = "chrome.scripting.executeScript({target, files: [%s]})"
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        "importScripts('lib/' + 'core.dat')",
+        "importScripts(`lib/${'core'}.dat`)",
+        "importScripts(chrome.runtime.getURL('lib/core.dat'))",
+        "import(chrome.runtime.getURL('/lib/core.dat'))",
+        "new Worker(new URL('lib/core.dat', import.meta.url))",
+        "new Worker(new URL('./lib/core.dat', import.meta.url), {type: 'module'})",
+        SCRIPTING % "'lib/' + 'core.dat'",
+        "chrome.tabs.executeScript(tab, {file: 'lib/' + 'core.dat'})",
+    ],
+)
+def test_a_path_written_out_in_the_source_is_resolved(tmp_path, load):
+    inv = _inventory(tmp_path, {"worker.js": load, "lib/core.dat": "1"})
+    assert inv.files == {"worker.js", "lib/core.dat"}
+    assert inv.unaccounted == []
+
+
+def test_both_sides_of_a_conditional_are_resolved(tmp_path):
+    inv = _inventory(
+        tmp_path, {"worker.js": "importScripts(dev ? 'a.dat' : 'b.dat')", "a.dat": "1", "b.dat": "2"}
+    )
+    assert inv.files == {"worker.js", "a.dat", "b.dat"}
+    assert inv.unaccounted == []
+
+
+def test_a_remote_address_written_in_pieces_is_remote(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "importScripts('https://cdn.example.test/' + 'x.js')"})
+    assert inv.remote == ["worker.js: https://cdn.example.test/x.js"]
+    assert inv.unresolved == []
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        SCRIPTING % "'lang/' + code + '.js'",
+        SCRIPTING % "`lang/${code}.js`",
+        SCRIPTING % "'/lang/' + code + '.js'",
+        SCRIPTING % "'lang/' + (code || fallback) + '.JS'",
+        "chrome.scripting.registerContentScripts([{id, matches, js: ['lang/' + code + '.js']}])",
+        "chrome.tabs.executeScript(tab, {file: 'lang/' + code + '.js'})",
+    ],
+)
+def test_a_computed_name_in_a_known_folder_is_covered_by_the_scripts_there(tmp_path, load):
+    """Chrome reads the path as a packaged file, and every packaged script is listed."""
+    inv = _inventory(
+        tmp_path, {"worker.js": load, "lang/en.js": "1", "lang/fr.js": "2", "lang/notes.txt": "3"}
+    )
+    assert inv.files == {"worker.js", "lang/en.js", "lang/fr.js"}
+    assert inv.unaccounted == []
+    assert len(inv.patterns) == 1
+    assert inv.patterns[0].endswith("names 2 packaged scripts")
+
+
+def test_every_file_a_pattern_can_name_is_counted_as_code(tmp_path):
+    """Also one the extension rule misses: ".js" alone is a name, not an extension."""
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": SCRIPTING % "'lang/' + code + '.js'", "lang/en.js": "1", "lang/.js": "2"},
+    )
+    assert inv.files == {"worker.js", "lang/en.js", "lang/.js"}
+    assert inv.unaccounted == []
+
+
+def test_a_covered_pattern_is_reported(tmp_path):
+    inv = _inventory(
+        tmp_path, {"worker.js": SCRIPTING % "'lang/' + code + '.js'", "lang/en.js": "1"}
+    )
+    assert inv.patterns == ["worker.js: chrome.scripting file list 'lang/*.js' names 1 packaged script"]
+
+
+def test_where_the_unknown_part_comes_from_does_not_matter_for_a_scripting_file(tmp_path):
+    """A fetched name can only pick among the packaged scripts in the folder."""
+    source = "fetch(remote).then(r => r.text()).then(code => %s);" % (SCRIPTING % "'lang/' + code + '.js'")
+    inv = _inventory(tmp_path, {"worker.js": source, "lang/en.js": "1"})
+    assert inv.unaccounted == []
+    assert len(inv.patterns) == 1
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # It can climb out of its folder.
+        "'../' + name + '.js'",
+        "'lang/../' + name + '.js'",
+        "'lang/' + name + '/../x.js'",
+        # No folder is fixed.
+        "name + '.js'",
+        "'/' + name + '.js'",
+        "'./' + name + '.js'",
+        "'lang' + name + '.js'",
+        "'//lang/' + name + '.js'",
+        "'https://cdn.example.test/lang/' + name + '.js'",
+        # The ending is not fixed, or is not a script's.
+        "'lang/' + name",
+        "'lang/' + name + '.json'",
+        "'lang/' + name + '.js?v=' + version",
+        "'lang/' + name + '.js#' ",
+        # Not a plain path.
+        r"'lang/sub\\' + name + '.js'",
+        "chrome.runtime.getURL('lang/' + name + '.js')",
+        # Nothing in the package fits.
+        "'other/' + name + '.js'",
+        "'lang/' + name + '.mjs'",
+    ],
+)
+def test_a_computed_name_that_is_not_pinned_to_packaged_scripts_stays_unaccounted(tmp_path, path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": SCRIPTING % path, "top.js": "1", "lang/en.js": "2", "lang/data.json": "{}"},
+    )
+    assert inv.unresolved == ["worker.js: chrome.scripting file list with a computed path"]
+    assert inv.patterns == []
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        "importScripts('lang/' + name + '.js')",
+        "importScripts(`lang/${name}.js`)",
+        "importScripts(chrome.runtime.getURL('lang/' + name + '.js'))",
+        "import('./lang/' + name + '.js')",
+        "new Worker('lang/' + name + '.js')",
+        "new Worker(new URL('lang/' + name + '.js', import.meta.url))",
+        SCRIPTING % "name",
+        "chrome.scripting.executeScript({target, files: names})",
+        "chrome.tabs.executeScript(tab, {file: name})",
+    ],
+)
+def test_a_name_built_from_fetched_data_stays_unaccounted(tmp_path, load):
+    """importScripts, import() and Worker take a URL: "?" in the unknown part cuts the ending off."""
+    source = "fetch(remote).then(r => r.json()).then(({name, names}) => { %s });" % load
+    inv = _inventory(tmp_path, {"worker.js": source, "lang/en.js": "1"})
+    assert len(inv.unresolved) == 1
+    assert inv.unresolved[0].endswith("with a computed path")
+    assert inv.patterns == []
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        "importScripts(...urls)",
+        "importScripts('a.js', ...more)",
+        "importScripts((a + b) / 2 + '.js')",
+        "importScripts(name <!-- ? 'a.js' : 'b.js'\n)",
+        "importScripts(+'a.js')",
+        "importScripts(...dev ? 'ab' : 'cd')",
+        "new Worker(new URL('a.js', location.href))",
+        "new Worker(String('a.js'))",
+        "importScripts(path += dev ? 'a.js' : 'b.js')",
+        "new Worker(of /1 ? 'x.dat' : 'x.dat' /1 ? 'a.js' : 'a.js')",
+        "new Worker(`a.js)",
+        SCRIPTING % "'lang/' + name + +'.js'",
+        SCRIPTING % "...base, 'a.js'",
+        SCRIPTING % "...dev ? 'ab' : 'cd'",
+        SCRIPTING % "{code: 'run()'}",
+    ],
+)
+def test_a_reference_that_cannot_be_read_stays_unaccounted(tmp_path, load):
+    inv = _inventory(tmp_path, {"worker.js": load, "a.js": "1"})
+    assert len(inv.unresolved) == 1
+    assert inv.unresolved[0].endswith("with a computed path")
+
+
+def test_every_importscripts_argument_is_read(tmp_path):
+    inv = _inventory(
+        tmp_path, {"worker.js": "importScripts('a.dat', name, 'b.dat')", "a.dat": "1", "b.dat": "2"}
+    )
+    assert inv.files == {"worker.js", "a.dat", "b.dat"}
+    assert inv.unresolved == ["worker.js: importScripts() with a computed path"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "const help = 'Use import(...) to load a module';",
+        "throw new Error('importScripts(<url>) failed');",
+        "const pattern = /import(?:Scripts)?/;",
+        "class Loader { async import(name) { return this.cache[name]; } }",
+        "const loaders = { import(name) { return name; } };",
+        "if (/^file:/.test(url) || url.startsWith('file://')) chrome.tabs.executeScript(id, {code});",
+        "const note = 'files: none'; chrome.scripting.executeScript({target, func});",
+    ],
+)
+def test_text_that_only_looks_like_a_reference_is_not_one(tmp_path, text):
+    inv = _inventory(tmp_path, {"worker.js": text})
+    assert inv.unaccounted == []
+    assert inv.absent == []
