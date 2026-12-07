@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from extension_shield.scoring.decision import DecisionPolicy, resolve
 from extension_shield.scoring.models import LayerScore, ScoringResult
+from extension_shield.scoring.normalizers import SIGNAL_UNAVAILABLE
 from extension_shield.scoring.weights import LAYER_WEIGHTS
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class NoThresholdPolicy(DecisionPolicy):
 
 def _layer_score(factors: Sequence[Any]) -> int:
     """The engine's layer formula: 100 x (1 - sum(w c s) / sum(w c))."""
+    factors = [f for f in factors if SIGNAL_UNAVAILABLE not in f.flags]
     weighted_risk = sum(f.weight * f.confidence * f.severity for f in factors)
     weighted_confidence = sum(f.weight * f.confidence for f in factors)
     if not factors or weighted_confidence == 0:

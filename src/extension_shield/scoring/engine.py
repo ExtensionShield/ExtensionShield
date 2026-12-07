@@ -40,6 +40,7 @@ from extension_shield.scoring.models import (
     ScoringResult,
 )
 from extension_shield.scoring.normalizers import (
+    SIGNAL_UNAVAILABLE,
     normalize_security_factors,
     normalize_privacy_factors,
 )
@@ -165,7 +166,9 @@ class ScoringEngine:
     # 2.4.6: ChromeStats scores only the provider risk assessment, with confidence
     # set by whether it describes the scanned version.
     # 2.4.7: protected-service and processor domains match as hosts, not substrings.
-    VERSION = "2.4.7"
+    # 2.4.8: a factor with nothing to measure is left out of its layer score
+    # instead of counting as a clean result.
+    VERSION = "2.4.8"
 
     def __init__(
         self,
@@ -564,6 +567,8 @@ class ScoringEngine:
             c_i = confidence in factor i [0,1]
             s_i = severity of factor i [0,1]
 
+        Factors flagged ``signal_unavailable`` are left out of both sums.
+
         Edge case: if Σ(w_i × c_i) == 0, return score=100 (no risk)
 
         Args:
@@ -581,6 +586,8 @@ class ScoringEngine:
         weighted_confidence_sum = 0.0
 
         for factor in factors:
+            if SIGNAL_UNAVAILABLE in factor.flags:
+                continue  # nothing was measured; see normalizers.SIGNAL_UNAVAILABLE
             w = weights.get(factor.name, factor.weight)
             c = factor.confidence
             s = factor.severity
@@ -782,7 +789,9 @@ class ScoringEngine:
                     "has_data_collection": has_data_collection,
                     "has_network": has_network,
                 },
-                flags=disclosure_flags,
+                flags=disclosure_flags or (
+                    [SIGNAL_UNAVAILABLE] if has_privacy_policy is None else []
+                ),
             )
         )
 
