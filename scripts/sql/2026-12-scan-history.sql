@@ -35,8 +35,11 @@ create table if not exists scan_records (
     finished_at text not null,
     order_key text not null,
     pointer_outcome text not null,
-    result jsonb not null
+    result jsonb not null,
+    shadow jsonb
 );
+-- Practice-mode decisions (scoring/shadow.py). Never read by the API.
+alter table scan_records add column if not exists shadow jsonb;
 create index if not exists idx_scan_records_subject on scan_records (subject, order_key);
 
 create table if not exists current_reports (
@@ -166,14 +169,15 @@ begin
     insert into scan_records (
         scan_id, subject, extension_id, artifact_id, source, user_id, status,
         verdict, score, scoring_version, decision_version, coverage_version,
-        started_at, finished_at, order_key, pointer_outcome, result
+        started_at, finished_at, order_key, pointer_outcome, result, shadow
     ) values (
         p ->> 'scan_id', p ->> 'subject', p ->> 'extension_id', art ->> 'artifact_id',
         p ->> 'source', p ->> 'user_id', p ->> 'status',
         p ->> 'verdict', (p ->> 'score')::integer, p ->> 'scoring_version',
         p ->> 'decision_version', v_coverage,
         p ->> 'started_at', p ->> 'finished_at', p ->> 'order_key', outcome,
-        coalesce(p -> 'result', '{}'::jsonb)
+        coalesce(p -> 'result', '{}'::jsonb),
+        nullif(p -> 'shadow', 'null'::jsonb)
     );
 
     return jsonb_build_object(
