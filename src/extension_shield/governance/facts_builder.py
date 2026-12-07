@@ -81,6 +81,7 @@ class FactsBuilder:
         extension_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
         artifact_path: Optional[str] = None,
+        artifact_hash: Optional[str] = None,
     ) -> Facts:
         """
         Build the Facts object from security scan outputs.
@@ -91,7 +92,9 @@ class FactsBuilder:
             extracted_files: List of file paths in the extension
             extension_id: Chrome extension ID
             metadata: Extension metadata from Chrome Web Store
-            artifact_path: Path to the original artifact (for hashing)
+            artifact_path: Path to the original artifact file (for hashing)
+            artifact_hash: Hash already computed for the artifact file; wins over
+                artifact_path
             
         Returns:
             Facts: The canonical facts object
@@ -99,8 +102,7 @@ class FactsBuilder:
         logger.info("Building facts for scan_id=%s", self.scan_id)
         
         # Compute artifact hash if path provided
-        artifact_hash = None
-        if artifact_path:
+        if not artifact_hash and artifact_path:
             artifact_hash = self._compute_artifact_hash(artifact_path)
         
         # Build manifest facts
@@ -170,7 +172,7 @@ class FactsBuilder:
         """Compute SHA256 hash of the artifact file."""
         try:
             path = Path(artifact_path)
-            if path.exists():
+            if path.is_file():
                 sha256_hash = hashlib.sha256()
                 with open(path, "rb") as f:
                     for chunk in iter(lambda: f.read(8192), b""):

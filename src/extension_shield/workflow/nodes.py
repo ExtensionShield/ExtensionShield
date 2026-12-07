@@ -6,6 +6,7 @@ This module contains the node functions for the extension analysis workflow.
 
 import logging
 from datetime import datetime
+from typing import Optional
 from langgraph.graph import END
 from langgraph.types import Command
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
@@ -186,6 +187,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
         update={
             "extension_dir": extension_dir,
             "downloaded_crx_path": downloaded_crx_path,
+            "artifact_identity": _artifact_identity(downloaded_crx_path),
             "extension_metadata": metadata,
         },
     )
@@ -211,6 +213,20 @@ def _try_chromestats_fallback(extension_id: str):
     except Exception as fallback_exc:
         logger.warning("Fallback download failed: %s", fallback_exc)
         return None, None
+
+
+def _artifact_identity(path: Optional[str]) -> Optional[dict]:
+    """Hash the package file while it is still on disk. Never fails a scan."""
+    if not path:
+        return None
+    try:
+        from extension_shield.utils.artifact_identity import identify_artifact
+
+        identity = identify_artifact(path)
+        return identity.to_dict() if identity else None
+    except Exception:
+        logger.warning("Artifact identity unavailable for %s", path, exc_info=True)
+        return None
 
 
 def extension_downloader_node(state: WorkflowState) -> Command:
@@ -293,6 +309,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
     update = {
         "extension_dir": extension_dir,
         "downloaded_crx_path": downloaded_crx_path,
+        "artifact_identity": _artifact_identity(downloaded_crx_path or chrome_extension_path),
     }
     update.update(metadata_update)
 
