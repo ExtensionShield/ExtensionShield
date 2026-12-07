@@ -363,3 +363,11 @@ def test_a_script_declared_with_a_dot_prefix_is_scanned_once(monkeypatch, tmp_pa
 
     assert len(seen) == 1
     assert result["coverage"]["state"] == "complete"
+
+
+def test_a_reference_to_a_file_that_is_not_packaged_keeps_coverage_complete(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "importScripts('left-over.js');"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "complete"
+    assert coverage["absent_references"] == 1
+    assert coverage["unresolved_references"] == 0
