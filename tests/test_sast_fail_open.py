@@ -18,6 +18,7 @@ from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.models import Decision
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
 NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 
@@ -232,7 +233,7 @@ def test_clean_scan_with_network_coverage_still_allows():
             "javascript_analysis": {
                 "sast_findings": {"app.js": []},
                 "scan_error": False,
-                "coverage": {"inventory_version": 2, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
+                "coverage": {"inventory_version": CODE_INVENTORY_VERSION, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
             },
             "network_analysis": NETWORK_RESULT,
         }

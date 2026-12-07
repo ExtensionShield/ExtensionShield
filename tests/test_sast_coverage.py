@@ -3,7 +3,8 @@
 import pytest
 
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
-from extension_shield.governance.signal_pack import SignalPack
+from extension_shield.core.analyzers.code_inventory import INVENTORY_VERSION
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
 from extension_shield.governance.tool_adapters import SastAdapter
 
 
@@ -101,7 +102,7 @@ def _adapt(js_analysis):
 def test_adapter_carries_complete_coverage():
     sast = _adapt({
         "sast_findings": {"worker.js": []},
-        "coverage": {"inventory_version": 2, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
+        "coverage": {"inventory_version": CODE_INVENTORY_VERSION, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
     })
     assert sast.coverage_state == "complete"
     assert sast.coverage_complete is True
@@ -127,7 +128,7 @@ def test_adapter_scan_error_overrides_a_complete_record():
     sast = _adapt({
         "sast_findings": {"worker.js": []},
         "scan_error": True,
-        "coverage": {"inventory_version": 2, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
+        "coverage": {"inventory_version": CODE_INVENTORY_VERSION, "state": "complete", "code_files": 1, "unanalyzed_files": 0},
     })
     assert sast.coverage_state == "failed"
     assert sast.coverage_complete is False
@@ -149,7 +150,7 @@ def test_parsed_manifest_without_scripts_is_not_a_scan_error(monkeypatch, tmp_pa
 def test_coverage_record_carries_the_inventory_version(monkeypatch, tmp_path):
     root = _package(tmp_path, {"worker.js": "1"})
     coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
-    assert coverage["inventory_version"] == 2
+    assert coverage["inventory_version"] == INVENTORY_VERSION
     assert coverage["state"] == "complete"
 
 

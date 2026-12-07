@@ -17,8 +17,9 @@ def _inventory(tmp_path, files, manifest=WORKER):
     return build_inventory(str(tmp_path), manifest)
 
 
-def test_scoring_and_inventory_versions_match():
-    assert CODE_INVENTORY_VERSION == code_inventory.INVENTORY_VERSION
+def test_inventory_never_claims_a_newer_version_than_scoring_requires():
+    # Equal on a full build; lower on a rollback build (tests/test_coverage_floor.py).
+    assert code_inventory.INVENTORY_VERSION <= CODE_INVENTORY_VERSION
 
 
 def test_plain_package_has_only_files(tmp_path):

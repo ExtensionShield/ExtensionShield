@@ -15,6 +15,7 @@ from extension_shield.core.report_view_model import (
     _escalate_verdict,
     build_report_view_model,
 )
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
 NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 
@@ -30,7 +31,7 @@ def _build(
             "sast_findings": {"app.js": []},
             "scan_error": False,
             "coverage": {
-                "inventory_version": 2,
+                "inventory_version": CODE_INVENTORY_VERSION,
                 "state": "complete" if complete_coverage else "partial",
                 "code_files": 1 if complete_coverage else 2,
                 "unanalyzed_files": 0 if complete_coverage else 1,

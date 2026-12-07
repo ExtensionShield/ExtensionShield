@@ -151,10 +151,14 @@ SAST_COVERAGE_FIELDS = (
 )
 
 # The code inventory that coverage must have been measured with before it can
-# clear a package. Must match code_inventory.INVENTORY_VERSION. Coverage recorded
-# by an older inventory (missing HTML inline code, non-.js script references)
-# is not trusted until the package is rescanned.
-CODE_INVENTORY_VERSION = 2
+# clear a package. This is the floor ALLOW requires; the analyzer stamps
+# code_inventory.INVENTORY_VERSION, the version it implements. Coverage recorded
+# under any other version is not trusted until the package is rescanned.
+#
+# Never lower this to roll back (ADR 0005 §1.4): a lower floor makes withdrawn
+# ALLOWs current again. Roll back the inventory instead and leave this alone;
+# tests/test_coverage_floor.py is the acceptance test for that build.
+CODE_INVENTORY_VERSION = 3
 
 
 class SastSignalPack(BaseModel):

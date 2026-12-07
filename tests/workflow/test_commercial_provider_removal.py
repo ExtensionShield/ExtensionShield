@@ -13,7 +13,7 @@ from extension_shield.api.scoring_legacy import calculate_security_score
 from extension_shield.core import extension_analyzer
 from extension_shield.governance import tool_adapters
 from extension_shield.governance.decision_refresh import DECISION_VERSION
-from extension_shield.governance.signal_pack import SignalPack
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.weights import get_weight_preset
 from extension_shield.utils.mode import reset_feature_flags_cache
@@ -106,7 +106,7 @@ def saved_report(monkeypatch, mode, complete_coverage=False, **kwargs):
     if complete_coverage:
         sast = report["governance_bundle"]["signal_pack"]["sast"]
         sast.update(
-            coverage_state="complete", coverage_version=2, code_files=sast["files_scanned"], unanalyzed_files=0
+            coverage_state="complete", coverage_version=CODE_INVENTORY_VERSION, code_files=sast["files_scanned"], unanalyzed_files=0
         )
     return report
 
@@ -169,7 +169,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
     assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
-    assert scoring["scoring_version"] == "2.3.1"
+    assert scoring["scoring_version"] == "2.3.2"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
     assert decision(report) == res
