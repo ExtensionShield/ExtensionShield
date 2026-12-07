@@ -2,7 +2,7 @@
 
 import pytest
 
-from extension_shield.core.analyzers import code_inventory
+from extension_shield.core.analyzers import code_inventory, script_paths
 from extension_shield.core.analyzers.code_inventory import build_inventory
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
@@ -496,6 +496,43 @@ def test_a_manifest_path_is_a_file_name_and_is_not_cleaned_up(tmp_path):
 def test_a_module_name_is_bare_whatever_a_url_would_make_of_it(tmp_path):
     inv = _inventory(tmp_path, {"worker.js": r"import('.\\lib\\core.js')", "lib/core.js": "1"})
     assert inv.unresolved == ["worker.js: unresolved module '.\\lib\\core.js'"]
+
+
+def test_a_file_is_read_in_proportion_to_its_length(tmp_path, monkeypatch):
+    """A file list left open on every line is not read again from each line."""
+    text = "chrome.scripting.executeScript;" + "files: a " * 20_000
+    spans = []
+    tokens = script_paths._tokens
+
+    def counted(text, pos, depth=0, stop="", limit=None):
+        if not depth:
+            spans.append(limit - pos)
+        return tokens(text, pos, depth, stop, limit)
+
+    monkeypatch.setattr(script_paths, "_tokens", counted)
+    inv = _inventory(tmp_path, {"worker.js": text})
+    assert sum(spans) <= len(text) + 4 * script_paths._MAX_SPAN
+    assert set(inv.unresolved) == {"worker.js: chrome.scripting file list with a computed path"}
+
+
+def test_a_call_there_is_no_allowance_left_for_is_a_computed_path(tmp_path):
+    """Also one that could have been read: what is not read is not resolved."""
+    unclosed = "importScripts(a " * 20_000
+    inv = _inventory(
+        tmp_path, {"worker.js": unclosed + "\nimportScripts('late.dat')", "late.dat": "1"}
+    )
+    assert inv.files == {"worker.js"}
+    assert set(inv.unresolved) == {"worker.js: importScripts() with a computed path"}
+
+
+def test_only_so_many_patterns_are_looked_up(tmp_path, monkeypatch):
+    """Each look-up goes through every packaged file. The same pattern is looked up once."""
+    monkeypatch.setattr(code_inventory, "_MAX_PATTERNS", 2)
+    lists = [SCRIPTING % f"'lang{n}/' + code + '.js'" for n in (0, 1, 0, 1, 2)]
+    files = {"lang0/a.js": "1", "lang1/a.js": "1", "lang2/a.js": "1"}
+    inv = _inventory(tmp_path, {"worker.js": ";".join(lists), **files})
+    assert len(inv.patterns) == 4
+    assert inv.unresolved == ["worker.js: chrome.scripting file list with a computed path"]
 
 
 def test_every_importscripts_argument_is_read(tmp_path):

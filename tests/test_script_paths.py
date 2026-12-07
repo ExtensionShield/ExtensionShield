@@ -51,6 +51,21 @@ def test_more_values_than_the_reader_keeps_are_unknown():
     assert _read(choices) == [UNKNOWN]
 
 
+def test_conditionals_nested_deeper_than_the_values_kept_are_unknown():
+    """Each one nested in another adds a value, so the rest is not followed."""
+    depth = script_paths._MAX_VALUES + 2
+    assert _read("c ? " * depth + "'a.js'" + " : 'b.js'" * depth) == [UNKNOWN]
+
+
+def test_a_long_expression_is_not_read():
+    """A path is a short expression."""
+    assert _read(" + ".join(["'a'"] * 40)) == [ScriptPath("a" * 40)]
+    pieces = " + ".join(["'a'"] * (script_paths._MAX_TOKENS // 2 + 1))
+    assert _read(pieces) == [UNKNOWN]
+    assert _read("(" * 30 + pieces + ")" * 30) == [UNKNOWN]
+    assert _read("`${" + pieces + "}`") == [UNKNOWN]
+
+
 def test_a_conditional_too_deep_to_follow_is_unknown():
     assert _read("c ? " * 3000 + "'a.js'" + " : 'b.js'" * 3000) == [UNKNOWN]
 
@@ -251,6 +266,31 @@ def test_a_line_comment_ends_where_the_line_does():
 
 def test_a_decrement_before_a_comparison_is_not_a_comment():
     assert _read("n-->0 ? 'a.js' : 'b.js'") == [ScriptPath("a.js"), ScriptPath("b.js")]
+
+
+def test_reading_a_call_comes_off_the_allowance():
+    allowance = script_paths.Allowance(0)
+    before = allowance.left
+    arguments, _ = script_paths.call_arguments("f('a.js')", 1, allowance)
+    assert script_paths.values(arguments[0]) == [ScriptPath("a.js")]
+    assert allowance.left == before - len("'a.js'")
+
+
+def test_a_call_that_cannot_be_followed_costs_the_whole_span():
+    allowance = script_paths.Allowance(0)
+    before = allowance.left
+    assert script_paths.call_arguments("f(" + "a " * script_paths._MAX_SPAN, 1, allowance) is None
+    assert allowance.left == before - script_paths._MAX_SPAN
+
+
+def test_nothing_is_read_once_the_allowance_is_spent():
+    allowance = script_paths.Allowance(0)
+    allowance.left = 3
+    assert script_paths.call_arguments("f('a.js')", 1, allowance) is None
+    assert allowance.left == 0
+    assert script_paths.call_arguments("f('a.js')", 1, allowance) is None
+    assert script_paths.property_value("'a.js', next", 0, allowance) is None
+    assert allowance.left == 0
 
 
 def test_a_call_is_read_to_its_closing_bracket():

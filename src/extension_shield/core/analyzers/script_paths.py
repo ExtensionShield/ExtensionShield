@@ -23,6 +23,8 @@ from typing import List, Optional, Sequence, Tuple
 _MAX_DEPTH = 40
 _MAX_SPAN = 50_000
 _MAX_VALUES = 8
+# A path is a short expression. Nothing longer than this is read as one.
+_MAX_TOKENS = 1_000
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,19 @@ UNKNOWN = ScriptPath("", "")
 
 class _Unreadable(Exception):
     """The text cannot be followed, so nothing is read from it."""
+
+
+class Allowance:
+    """How much text the calls in one file may still take to read.
+
+    A call is read in one pass of at most ``_MAX_SPAN`` characters. Without a
+    limit on their sum, a file with an unclosed call on every line is read
+    once per line. With it, the calls in a file take time in proportion to its
+    length to read. A call there is no allowance left for is not read.
+    """
+
+    def __init__(self, size: int):
+        self.left = size + 4 * _MAX_SPAN
 
 
 @dataclass(frozen=True)
@@ -168,13 +183,13 @@ def _tokens(
         limit = min(len(text), pos + _MAX_SPAN)
     while pos < limit:
         char = text[pos]
-        space = _SPACE.match(text, pos)
+        space = _SPACE.match(text, pos, limit)
         if space:
             pos = space.end()
         elif char in stop:
             return tokens, pos
         elif char in "'\"":
-            match = _QUOTED.match(text, pos)
+            match = _QUOTED.match(text, pos, limit)
             if not match:
                 raise _Unreadable
             decoded = _decode(match.group(1) if match.group(1) is not None else match.group(2))
@@ -192,7 +207,7 @@ def _tokens(
         elif char in ")]}":
             return tokens, pos
         elif char == "/":
-            comment = _COMMENT.match(text, pos)
+            comment = _COMMENT.match(text, pos, limit)
             if comment:
                 pos = comment.end()
             elif text.startswith("/*", pos):
@@ -201,7 +216,7 @@ def _tokens(
                 tokens.append(_Token("op", char))
                 pos += 1
             else:
-                match = _REGEX.match(text, pos)
+                match = _REGEX.match(text, pos, limit)
                 if not match:
                     raise _Unreadable
                 tokens.append(_Token("other"))
@@ -213,7 +228,7 @@ def _tokens(
             # the line. In a module they are operators. The text does not say which.
             raise _Unreadable
         else:
-            match = _WORD.match(text, pos)
+            match = _WORD.match(text, pos, limit)
             if match:
                 tokens.append(_Token("word", match.group()))
                 pos = match.end()
@@ -233,7 +248,7 @@ def _template(text: str, pos: int, depth: int, limit: int) -> Tuple[list, int]:
     parts: list = []
     start = pos
     while pos < limit:
-        plain = _TEMPLATE_TEXT.match(text, pos)
+        plain = _TEMPLATE_TEXT.match(text, pos, limit)
         if plain:
             pos = plain.end()
             continue
@@ -434,6 +449,9 @@ def _values(tokens: Tokens) -> List[ScriptPath]:
         for index in range(question + 1, len(tokens)):
             if tokens[index].is_op("?"):
                 nested += 1
+                if nested > _MAX_VALUES:
+                    # Each one nested in another adds a value.
+                    return [UNKNOWN]
             elif tokens[index].is_op(":"):
                 if not nested:
                     colon = index
@@ -460,26 +478,55 @@ def _values(tokens: Tokens) -> List[ScriptPath]:
     return found if len(found) <= _MAX_VALUES else [UNKNOWN]
 
 
+def _size(tokens: Tokens) -> int:
+    """How many tokens there are, with those inside brackets and templates."""
+    size = len(tokens)
+    for token in tokens:
+        if token.kind == "group":
+            size += _size(token.value[1])
+        elif token.kind == "tpl":
+            size += sum(_size(part) for part in token.value if not isinstance(part, str))
+    return size
+
+
 def values(tokens: Tokens) -> List[ScriptPath]:
     """Every value the expression can take. What cannot be read is UNKNOWN."""
     try:
-        return _values(tokens)
+        return _values(tokens) if _size(tokens) <= _MAX_TOKENS else [UNKNOWN]
     except RecursionError:
         return [UNKNOWN]
 
 
 # -- where a value sits in the source ---------------------------------------------
 
-def call_arguments(text: str, opening: int) -> Optional[Tuple[List[Tokens], int]]:
+def _read(
+    text: str, pos: int, allowance: Optional[Allowance], stop: str = ""
+) -> Tuple[Optional[List[_Token]], int]:
+    """Tokens from ``pos`` and where they end. The tokens are None when they cannot be followed.
+
+    What is read comes off the allowance: the text up to the end, or the whole
+    span the reader was given when it could not follow it.
+    """
+    span = _MAX_SPAN if allowance is None else max(0, min(_MAX_SPAN, allowance.left))
+    limit = min(len(text), pos + span)
+    try:
+        tokens, end = _tokens(text, pos, stop=stop, limit=limit)
+    except (_Unreadable, RecursionError):
+        tokens, end = None, limit
+    if allowance is not None:
+        allowance.left -= end - pos
+    return tokens, end
+
+
+def call_arguments(
+    text: str, opening: int, allowance: Optional[Allowance] = None
+) -> Optional[Tuple[List[Tokens], int]]:
     """Arguments of the call whose "(" is at ``opening``, and the index of its ")".
 
     None when the call cannot be followed to its end.
     """
-    try:
-        tokens, end = _tokens(text, opening + 1)
-    except (_Unreadable, RecursionError):
-        return None
-    if text[end:end + 1] != ")":
+    tokens, end = _read(text, opening + 1, allowance)
+    if tokens is None or text[end:end + 1] != ")":
         return None
     return (_split(tokens, ",") if tokens else []), end
 
@@ -502,15 +549,14 @@ def starts_an_expression(argument: Tokens) -> bool:
     return not (first.kind == "op" and first.value in _NEVER_FIRST)
 
 
-def property_value(text: str, start: int) -> Optional[Tokens]:
+def property_value(
+    text: str, start: int, allowance: Optional[Allowance] = None
+) -> Optional[Tokens]:
     """The expression at ``start``, up to the "," or bracket that ends the property.
 
     None when it cannot be followed.
     """
-    try:
-        return _tokens(text, start, stop=",;")[0]
-    except (_Unreadable, RecursionError):
-        return None
+    return _read(text, start, allowance, stop=",;")[0]
 
 
 _FILE_KEY = (_Token("word", "file"), _Token("str", "file"))

@@ -75,6 +75,9 @@ _SCRIPT_TYPES = frozenset({
     "text/x-javascript", "text/x-ecmascript", "text/jscript", "text/livescript",
 })
 _URL_ATTRIBUTES = ("href", "src", "action", "formaction", "data")
+# Distinct chrome.scripting patterns looked up in one package. Each look-up
+# goes through every packaged file. Past this many a pattern stays unaccounted.
+_MAX_PATTERNS = 200
 _TRIVIAL_JS_URLS = frozenset({"", ";", "void(0)", "void(0);", "void 0", "void 0;"})
 _MAX_TEXT_BYTES = 20 * 1024 * 1024
 
@@ -201,6 +204,8 @@ class _Builder:
         self._answers_requests = False
         # Every packaged file, with its path as it compares without case.
         self._package: List[Tuple[str, str]] = []
+        # (start, end) of each pattern looked up, and how many files it names.
+        self._named: Dict[Tuple[str, str], int] = {}
 
     # -- path resolution ------------------------------------------------------
 
@@ -348,9 +353,12 @@ class _Builder:
         base_dir = posixpath.dirname(rel)
         if _FETCH_HANDLER.search(text):
             self._answers_requests = True
+        # Bounds the time spent reading this file's calls. A call left unread
+        # is recorded as a computed path.
+        allowance = script_paths.Allowance(len(text))
 
         def loader(match, what: str, *, every_argument: bool = False, bare_ok: bool = True) -> None:
-            call = script_paths.call_arguments(text, match.end() - 1)
+            call = script_paths.call_arguments(text, match.end() - 1, allowance)
             if call is None:
                 self._urls(rel, None, what)
                 return
@@ -372,7 +380,7 @@ class _Builder:
         if _SCRIPTING_CALL.search(text):
             for match in _SCRIPTING_FILES.finditer(text):
                 if _can_be_a_key(text, match.start()):
-                    value = script_paths.property_value(text, match.end())
+                    value = script_paths.property_value(text, match.end(), allowance)
                     self._package_paths(
                         rel, value and script_paths.list_items(value), "chrome.scripting file list"
                     )
@@ -380,7 +388,7 @@ class _Builder:
             for match in _LEGACY_FILE.finditer(text):
                 if not _can_be_a_key(text, match.start()):
                     continue
-                value = script_paths.property_value(text, match.end())
+                value = script_paths.property_value(text, match.end(), allowance)
                 # Nothing after the colon: text, not a property.
                 if value != []:
                     self._package_paths(rel, value and [value], "tabs.executeScript file")
@@ -417,12 +425,10 @@ class _Builder:
                     self._file_path(value.start, rel)
                 else:
                     scripts = self._scripts_named(value)
-                    for script in scripts:
-                        self.add_file(script)
                     if scripts:
                         self.inventory.patterns.append(
                             f"{rel}: {what} '{value.start}*{value.end}' names "
-                            f"{len(scripts)} packaged script{'s' if len(scripts) > 1 else ''}"
+                            f"{scripts} packaged script{'s' if scripts > 1 else ''}"
                         )
                     else:
                         computed = True
@@ -442,8 +448,8 @@ class _Builder:
         else:
             self.resolve(path, "", source)
 
-    def _scripts_named(self, value: ScriptPath) -> List[str]:
-        """Packaged files a path with an unknown part can name.
+    def _scripts_named(self, value: ScriptPath) -> int:
+        """How many packaged files a path with an unknown part can name.
 
         The path has to start in a known folder and end in a script extension,
         with nothing known that climbs out ("..").
@@ -451,20 +457,26 @@ class _Builder:
         Chrome takes the path as a file under the package root, not as a URL,
         so the ending cannot be cut off with "?" or "#". Whatever the unknown
         part holds, the file is packaged and its name ends in a script
-        extension. The caller counts every such file as code. An empty list
-        leaves the reference unaccounted.
+        extension. Every such file is counted as code here. Zero leaves the
+        reference unaccounted.
         """
         start = value.start[1:] if value.start.startswith("/") else value.start
         start, end = start.casefold(), value.end.casefold()
         folder = posixpath.dirname(start).split("/")
         if any(part in ("", ".", "..") for part in folder) or ".." in end.split("/"):
-            return []
+            return 0
         if "\\" in start + end or not end.endswith(tuple(SCRIPT_SUFFIXES)):
-            return []
-        return [
-            rel for rel, name in self._package
-            if len(name) >= len(start) + len(end) and name.startswith(start) and name.endswith(end)
-        ]
+            return 0
+        if (start, end) not in self._named and len(self._named) < _MAX_PATTERNS:
+            length = len(start) + len(end)
+            scripts = [
+                rel for rel, name in self._package
+                if len(name) >= length and name.startswith(start) and name.endswith(end)
+            ]
+            for script in scripts:
+                self.add_file(script)
+            self._named[start, end] = len(scripts)
+        return self._named.get((start, end), 0)
 
     def nested_archive(self, path: Path) -> None:
         """Record a packaged file that is itself an archive. It is not opened."""
