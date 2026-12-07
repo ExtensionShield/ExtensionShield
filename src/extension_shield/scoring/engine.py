@@ -173,7 +173,8 @@ class ScoringEngine:
     # loaded through runtime.getURL, eval and new Function no longer match it.
     # 2.4.11: a HIGH finding blocks by the rule that produced it, not by words
     # found in its message or in the scanned code.
-    VERSION = "2.4.11"
+    # 2.4.12: a read and a send pair into a block only when found in the same file.
+    VERSION = "2.4.12"
 
     def __init__(
         self,
