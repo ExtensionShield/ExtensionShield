@@ -158,7 +158,8 @@ class ScoringEngine:
     # is no longer scored as a missing one.
     # 2.4.2: listing context (update age, rating) no longer makes a benign claim
     # count as a purpose mismatch in Governance/Consistency.
-    VERSION = "2.4.2"
+    # 2.4.3: NetworkExfil matches known domains by host, not by substring.
+    VERSION = "2.4.3"
 
     def __init__(
         self,
