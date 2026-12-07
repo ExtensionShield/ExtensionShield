@@ -734,8 +734,10 @@ class ScoringEngine:
         has_data_collection = len(signal_pack.permissions.high_risk_permissions) > 0
         has_network = signal_pack.permissions.has_broad_host_access
 
-        # Missing privacy policy with data collection = disclosure issue
-        if not has_privacy_policy:
+        # Missing privacy policy with data collection = disclosure issue. Only a
+        # listing that was read and links no policy counts as missing; with no
+        # listing the answer is unknown and nothing is asserted.
+        if has_privacy_policy is False:
             if has_data_collection:
                 disclosure_severity = 0.5
                 disclosure_flags.append("no_privacy_policy_with_data_collection")
@@ -747,7 +749,7 @@ class ScoringEngine:
             FactorScore(
                 name=GovernanceFactors.DISCLOSURE_ALIGNMENT,
                 severity=round(disclosure_severity, 4),
-                confidence=0.85,
+                confidence=0.85 if has_privacy_policy is not None else 0.4,
                 weight=GOVERNANCE_WEIGHTS_V1[GovernanceFactors.DISCLOSURE_ALIGNMENT],
                 evidence_ids=[f"disclosure:{f}" for f in disclosure_flags[:3]],
                 details={

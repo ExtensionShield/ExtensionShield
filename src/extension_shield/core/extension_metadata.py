@@ -464,6 +464,30 @@ class ExtensionMetadata:
         return None
 
     @staticmethod
+    def _extract_privacy_policy_url(soup):
+        """
+        The developer's privacy policy link from the Privacy section, if there is one.
+
+        The section text loses the link target, so it is read from the anchor:
+            <a href="https://www.shazam.com/privacy/summary">privacy policy</a>
+
+        Returns:
+            str: The http(s) address of the policy, or None
+        """
+        try:
+            h2 = soup.find("h2", string="Privacy")
+            section = h2.parent.parent
+            for anchor in section.find_all("a", href=True):
+                label = anchor.get_text(" ", strip=True).lower()
+                href = anchor["href"].strip()
+                if label == "privacy policy" and href.lower().startswith(("http://", "https://")):
+                    return href
+        except Exception as e:
+            logger.debug("Error extracting privacy policy link: %s", e)
+
+        return None
+
+    @staticmethod
     def _extract_is_follows_best_practices(soup):
         """
         Check if extension follows Chrome's recommended best practices
@@ -636,6 +660,7 @@ class ExtensionMetadata:
             metadata["developer_email"] = self._extract_developer_email(soup)
             metadata["developer_website"] = self._extract_website(soup)
             metadata["privacy_policy"] = self._extract_privacy_policy(soup)
+            metadata["privacy_policy_url"] = self._extract_privacy_policy_url(soup)
             metadata["trader_status"] = self._extract_trader_status(soup)
 
             # Additional metadata

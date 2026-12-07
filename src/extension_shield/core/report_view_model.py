@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from extension_shield.governance.tool_adapters import SignalPackBuilder
+from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy_policy_state
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.models import RiskLevel
 from extension_shield.core.summary_generator import SummaryGenerator
@@ -1285,15 +1285,7 @@ def build_consumer_insights(
             except (TypeError, ValueError):
                 days_since_update = None
 
-    has_privacy_policy = None
-    if md:
-        has_privacy_policy = bool(
-            md.get("privacy_policy")
-            or md.get("privacyPolicy")
-            or md.get("privacy_policy_url")
-            or md.get("privacyPolicyUrl")
-            or md.get("privacy_policy_link")
-        )
+    has_privacy_policy = privacy_policy_state(md)
 
     recently_updated = None
     if days_since_update is not None:

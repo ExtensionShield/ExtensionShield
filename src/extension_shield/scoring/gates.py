@@ -1084,7 +1084,7 @@ class HardGates:
             if has_network_patterns:
                 reasons.append("Code contains patterns that could send data externally")
         
-        if not has_privacy_policy:
+        if has_privacy_policy is False:
             risk_factors += 1
             reasons.append("No privacy policy provided")
         
