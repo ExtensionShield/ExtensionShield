@@ -213,7 +213,7 @@ def governance_node(state: dict) -> Command:
             extracted_files=extracted_files or [],
             extension_id=extension_id,
             metadata=extension_metadata,
-            artifact_path=extension_dir,
+            artifact_hash=(state.get("artifact_identity") or {}).get("artifact_id"),
         )
         facts_dict = facts.model_dump(mode="json")
 
