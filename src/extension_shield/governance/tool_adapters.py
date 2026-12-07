@@ -388,6 +388,37 @@ class EntropyAdapter(BaseToolAdapter):
 # =============================================================================
 
 
+_POLICY_URL_KEYS = ("privacy_policy_url", "privacyPolicyUrl", "privacy_policy_link")
+_POLICY_MENTION = re.compile(r"privacy\s+policy", re.IGNORECASE)
+_HTTP_URL = re.compile(r"https?://\S+", re.IGNORECASE)
+
+
+def privacy_policy_state(metadata: Optional[Dict[str, Any]]) -> Optional[bool]:
+    """
+    Whether the store listing links a privacy policy.
+
+    True: a policy link is recorded. False: the Privacy section was read and
+    does not mention a policy. None: not known, which covers uploads with no
+    listing, a section that could not be read, and older listings saved before
+    the link was captured.
+    """
+    if not isinstance(metadata, dict) or not metadata:
+        return None
+    for key in _POLICY_URL_KEYS:
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip().lower().startswith(("http://", "https://")):
+            return True
+    text = metadata.get("privacy_policy") or metadata.get("privacyPolicy")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    if _HTTP_URL.search(text):
+        return True
+    if _POLICY_MENTION.search(text):
+        # The listing refers to a policy, but the link was not captured.
+        return None
+    return False
+
+
 class WebstoreStatsAdapter(BaseToolAdapter):
     """
     Adapter for webstore metadata/stats.
@@ -447,6 +478,8 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             "verified": metadata.get("developer_verified", False),
         }
         
+        has_privacy_policy = privacy_policy_state(metadata)
+
         # Populate signal pack
         signal_pack.webstore_stats = WebstoreStatsSignalPack(
             installs=installs,
@@ -460,7 +493,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             category=metadata.get("category"),
             is_featured=metadata.get("is_featured", False),
             follows_best_practices=metadata.get("follows_best_practices", False),
-            has_privacy_policy=bool(metadata.get("privacy_policy")),
+            has_privacy_policy=has_privacy_policy,
         )
         
         # Create evidence for notable stats
@@ -469,7 +502,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             evidence_parts.append(f"low_installs:{installs}")
         if rating_avg is not None and rating_avg < 3.5:
             evidence_parts.append(f"low_rating:{rating_avg}")
-        if not metadata.get("privacy_policy"):
+        if has_privacy_policy is False:
             evidence_parts.append("no_privacy_policy")
         
         if evidence_parts:
@@ -478,7 +511,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
                 raw_data={
                     "installs": installs,
                     "rating_avg": rating_avg,
-                    "has_privacy_policy": bool(metadata.get("privacy_policy")),
+                    "has_privacy_policy": has_privacy_policy,
                 },
             )
             signal_pack.add_evidence(evidence)

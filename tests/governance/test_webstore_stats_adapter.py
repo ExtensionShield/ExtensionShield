@@ -37,10 +37,29 @@ def test_installs_parses_formatted_counts_and_legacy_key():
     assert _adapt({"users": "40000"}).installs == 40000
 
 
-def test_has_privacy_policy_captured_when_present_and_absent():
-    """Privacy-policy capture works: truthy disclosure text -> True; missing -> False."""
-    assert _adapt({"user_count": 100, "privacy_policy": "discloses data ..."}).has_privacy_policy is True
-    assert _adapt({"user_count": 100}).has_privacy_policy is False
+def test_privacy_policy_is_present_when_the_listing_links_one():
+    linked = {"user_count": 100, "privacy_policy": "See the developer's privacy policy.",
+              "privacy_policy_url": "https://example.com/privacy"}
+    assert _adapt(linked).has_privacy_policy is True
+    # Older saved listings kept the address only when it was written out in the text.
+    in_text = {"user_count": 100, "privacy_policy": "Policy: https://example.com/privacy"}
+    assert _adapt(in_text).has_privacy_policy is True
+    assert _adapt({"user_count": 100, "privacyPolicyUrl": "https://example.com/p"}).has_privacy_policy is True
+
+
+def test_privacy_policy_is_missing_only_when_the_section_was_read_and_names_none():
+    read = {"user_count": 100, "privacy_policy": "The developer has not disclosed any data use.",
+            "privacy_policy_url": None}
+    assert _adapt(read).has_privacy_policy is False
+
+
+def test_privacy_policy_is_unknown_without_a_readable_listing():
+    assert _adapt({"user_count": 100}).has_privacy_policy is None
+    assert _adapt({"user_count": 100, "privacy_policy": None}).has_privacy_policy is None
+    # The text points at a policy but the link was lost: not a "no".
+    lost = {"user_count": 100, "privacy_policy": "More detail in the developer's privacy policy."}
+    assert _adapt(lost).has_privacy_policy is None
+    assert _adapt({"user_count": 100, "privacy_policy_url": "javascript:alert(1)"}).has_privacy_policy is None
 
 
 def test_installs_none_when_no_user_count():
