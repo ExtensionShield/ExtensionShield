@@ -49,7 +49,7 @@ def _report_with(monkeypatch, mode, check_ids, saved_reasons=(PM_REMOTE_CODE_REA
 
 def test_bundled_rules_have_no_test_namespace():
     rules = yaml.safe_load(Path(BUNDLED_RULES_PATH).read_text())["rules"]
-    assert len(rules) == 36
+    assert len(rules) == 38
     assert not [rule["id"] for rule in rules if rule["id"].startswith("test.")]
     assert not [rule["id"] for rule in rules if rule.get("metadata", {}).get("category") == "test"]
 

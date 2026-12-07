@@ -169,7 +169,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
     assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
-    assert scoring["scoring_version"] == "2.4.9"
+    assert scoring["scoring_version"] == "2.4.10"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
     assert decision(report) == res
