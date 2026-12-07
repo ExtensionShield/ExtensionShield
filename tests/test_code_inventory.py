@@ -83,8 +83,6 @@ def test_referenced_files_are_followed(tmp_path):
     [
         ({"worker.js": "importScripts(base + 'x.js');"}, "worker.js: importScripts() with a computed path"),
         ({"worker.js": "import(name)"}, "worker.js: import() with a computed path"),
-        ({"worker.js": "importScripts('gone.js');"}, "worker.js: 'gone.js' is not in the package"),
-        ({"worker.js": "importScripts('../up.js');"}, "worker.js: '../up.js' is outside the package"),
         (
             {"worker.js": "chrome.scripting.executeScript({target, files: [f]})"},
             "worker.js: chrome.scripting file list with a computed path",
@@ -94,6 +92,77 @@ def test_referenced_files_are_followed(tmp_path):
 def test_unresolvable_references_are_unaccounted(tmp_path, files, expected):
     inv = _inventory(tmp_path, files)
     assert expected in inv.unresolved
+
+
+# -- inventory v5: references to files the package does not contain ------------
+
+def test_a_file_that_is_not_in_the_package_is_absent_not_unaccounted(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": "importScripts('gone.js');", "popup.html": '<script src="old/build.js"></script>'},
+    )
+    assert sorted(inv.absent) == [
+        "popup.html: 'old/build.js' is not in the package",
+        "worker.js: 'gone.js' is not in the package",
+    ]
+    assert inv.unaccounted == []
+
+
+def test_a_fetch_handler_keeps_missing_files_unaccounted(tmp_path):
+    """A service worker can answer a request for a script the package lacks."""
+    inv = _inventory(
+        tmp_path,
+        {
+            "worker.js": "self.addEventListener('fetch', e => e.respondWith(fetch(remote)));",
+            "popup.html": '<script src="ghost.js"></script>',
+        },
+    )
+    assert inv.absent == []
+    assert inv.unresolved == ["popup.html: 'ghost.js' is not in the package"]
+
+
+def test_a_fetch_handler_found_late_still_counts(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {
+            "worker.js": "importScripts('lib/missing.js'); importScripts('wrong/place/extra.bin');",
+            "extra.bin": "self.onfetch = handler;",
+        },
+    )
+    assert inv.absent == []
+    assert "worker.js: 'lib/missing.js' is not in the package" in inv.unresolved
+
+
+def test_a_missing_path_whose_file_name_exists_elsewhere_counts_that_file(tmp_path):
+    """The base a worker path is resolved against is a guess."""
+    inv = _inventory(
+        tmp_path,
+        {"js/page.js": "new Worker('worker.dat')", "worker.dat": "5", "worker.js": "1"},
+    )
+    assert "worker.dat" in inv.files
+    assert inv.absent == []
+
+
+def test_a_path_above_the_package_root_is_resolved_from_the_root(tmp_path):
+    inv = _inventory(
+        tmp_path,
+        {"worker.js": "1", "pages/popup.html": '<script src="../../shared.code"></script>', "shared.code": "2"},
+    )
+    assert "shared.code" in inv.files
+    assert inv.unaccounted == []
+
+
+def test_a_path_above_the_root_with_no_such_file_is_absent(tmp_path):
+    inv = _inventory(tmp_path, {"worker.js": "importScripts('../up.js');"})
+    assert inv.absent == ["worker.js: '../up.js' is not in the package"]
+    assert inv.unaccounted == []
+
+
+def test_a_manifest_script_above_the_root_stays_unaccounted(tmp_path):
+    inv = _inventory(
+        tmp_path, {"worker.js": "1"}, {"background": {"service_worker": "../worker.js"}}
+    )
+    assert inv.unresolved == ["manifest background.service_worker: '../worker.js' is outside the package"]
 
 
 def test_pieces_of_a_computed_path_are_not_looked_up(tmp_path):

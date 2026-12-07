@@ -9,9 +9,12 @@ anything:
 - local files loaded as scripts from HTML, the manifest, ``importScripts``,
   module imports, workers and ``chrome.scripting``, whatever their extension.
 
-A reference the inventory cannot resolve to a packaged file (a computed
-argument, a missing file, a path outside the package) or a remote script is
-recorded as unaccounted code, which keeps coverage partial. So is anything the
+A reference the inventory cannot resolve (a computed argument, a bare module
+name, a script the manifest declares but the package lacks) or a remote script
+is recorded as unaccounted code, which keeps coverage partial. A page or script
+that names a file the package does not contain is different: nothing can load
+from that name, so it is listed as absent and is not counted, unless the package
+has a service worker ``fetch`` handler that could answer the request. So is anything the
 inventory could not look inside: a page or script that is too large or cannot
 be read, an archive whose entry names are ambiguous, and an archive packed
 inside the package (it is not opened).
@@ -38,7 +41,12 @@ logger = logging.getLogger(__name__)
 #    files and ambiguous archive entries are unaccounted code.
 # 4: an archive inside the package (ZIP, CRX, gzip, 7z, RAR, xz, bzip2, tar,
 #    recognised by content, whatever the file is called) is unaccounted code.
-INVENTORY_VERSION = 4
+# 5: a reference from a page or script to a file the package does not contain
+#    is absent, not unaccounted, unless a service worker fetch handler could
+#    answer it. A path that climbs above the package root is resolved from the
+#    root, as the browser does. A missing path whose file name exists elsewhere
+#    in the package counts that file as code.
+INVENTORY_VERSION = 5
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -81,6 +89,9 @@ def archive_kind(head: bytes) -> Optional[str]:
         return "tar"
     return None
 
+# A service worker that handles fetch events can answer a request for a script
+# the package does not contain.
+_FETCH_HANDLER = re.compile(r"""addEventListener\s*\(\s*['"`]fetch['"`]|\bonfetch\s*=""")
 _STRING = re.compile(r"""'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`([^`$\\]*)`""")
 _IMPORT_SCRIPTS = re.compile(r"\bimportScripts\s*\(([^)]*)\)")
 _WORKER = re.compile(r"\bnew\s+(?:Shared)?Worker\s*\(\s*([^,)]*)")
@@ -101,6 +112,9 @@ class CodeInventory:
     files: Set[str] = field(default_factory=set)
     inline: List[str] = field(default_factory=list)
     unresolved: List[str] = field(default_factory=list)
+    # References from pages and scripts to files the package does not contain.
+    # Nothing loads from them, so they are reported but not counted as code.
+    absent: List[str] = field(default_factory=list)
     remote: List[str] = field(default_factory=list)
     unreadable: List[str] = field(default_factory=list)
     archive_anomalies: List[str] = field(default_factory=list)
@@ -151,6 +165,9 @@ class _Builder:
         self.inventory = CodeInventory()
         self._queue: List[str] = []
         self._read: Set[str] = set()
+        # (message, file name) of references to files missing from the package.
+        self._missing: List[Tuple[str, str]] = []
+        self._answers_requests = False
 
     # -- path resolution ------------------------------------------------------
 
@@ -160,8 +177,20 @@ class _Builder:
         except (OSError, RuntimeError, ValueError):
             return None
 
-    def resolve(self, reference: str, base_dir: str, source: str, *, bare_ok: bool = True) -> None:
-        """Record a script reference made from ``source`` relative to ``base_dir``."""
+    def resolve(
+        self,
+        reference: str,
+        base_dir: str,
+        source: str,
+        *,
+        bare_ok: bool = True,
+        declared: bool = False,
+    ) -> None:
+        """Record a script reference made from ``source`` relative to ``base_dir``.
+
+        ``declared`` marks a manifest entry: the browser requires that file, so a
+        missing one stays unaccounted.
+        """
         value = reference.strip()
         lowered = value.lower()
         if not value:
@@ -181,15 +210,45 @@ class _Builder:
         path = unquote(value.split("#", 1)[0].split("?", 1)[0])
         joined = path.lstrip("/") if path.startswith("/") else posixpath.join(base_dir, path)
         normalized = posixpath.normpath(joined) if joined else "."
-        if normalized.startswith("../") or normalized in (".", ".."):
+        outside = normalized.startswith("../") or normalized in (".", "..")
+        if outside and declared:
             self.inventory.unresolved.append(f"{source}: '{value[:100]}' is outside the package")
             return
+        if outside:
+            # A URL cannot climb above its origin: the browser drops the extra "..".
+            normalized = posixpath.normpath("/" + joined).lstrip("/") or "."
         target = self.root / normalized
         rel = self._rel(target) if target.is_file() else None
-        if rel is None:
-            self.inventory.unresolved.append(f"{source}: '{value[:100]}' is not in the package")
+        if rel is not None:
+            self.add_file(rel)
             return
-        self.add_file(rel)
+        message = f"{source}: '{value[:100]}' is not in the package"
+        if declared:
+            self.inventory.unresolved.append(message)
+        else:
+            self._missing.append((message, posixpath.basename(normalized)))
+
+    def _settle_missing(self, package_files: List[Path]) -> None:
+        """Decide what each reference to a missing file means.
+
+        The path a script is resolved against is a guess (a worker resolves
+        against its page, not its file), so a missing path whose file name exists
+        elsewhere in the package counts that file as code. Otherwise the file is
+        absent, unless a fetch handler could answer for it.
+        """
+        by_name: Dict[str, List[str]] = {}
+        for path in package_files:
+            by_name.setdefault(path.name, []).append(self._rel(path))
+        missing, self._missing = self._missing, []
+        for message, name in missing:
+            same_name = by_name.get(name) if name not in ("", ".", "..") else None
+            if same_name:
+                for rel in same_name:
+                    self.add_file(rel)
+            elif self._answers_requests:
+                self.inventory.unresolved.append(message)
+            else:
+                self.inventory.absent.append(message)
 
     def add_file(self, rel: str) -> None:
         if rel not in self.inventory.files:
@@ -204,13 +263,13 @@ class _Builder:
         if isinstance(background, dict):
             worker = background.get("service_worker")
             if worker is not None:
-                self.resolve(str(worker), "", "manifest background.service_worker")
+                self.resolve(str(worker), "", "manifest background.service_worker", declared=True)
             for script in background.get("scripts") or []:
-                self.resolve(str(script), "", "manifest background.scripts")
+                self.resolve(str(script), "", "manifest background.scripts", declared=True)
         for entry in manifest.get("content_scripts") or []:
             if isinstance(entry, dict):
                 for script in entry.get("js") or []:
-                    self.resolve(str(script), "", "manifest content_scripts.js")
+                    self.resolve(str(script), "", "manifest content_scripts.js", declared=True)
 
     def html(self, rel: str, markup, label: Optional[str] = None) -> None:
         """Inventory a page. ``markup`` is bytes so the parser detects the encoding."""
@@ -246,6 +305,8 @@ class _Builder:
 
     def script(self, rel: str, text: str) -> None:
         base_dir = posixpath.dirname(rel)
+        if _FETCH_HANDLER.search(text):
+            self._answers_requests = True
 
         def literal_args(arguments: str, what: str, *, root_relative: bool = False) -> None:
             values, computed = _literals(arguments)
@@ -311,17 +372,24 @@ class _Builder:
                     self.inventory.unreadable.append(f"{rel}: page {problem}")
                 else:
                     self.html(rel, data)
-        while self._queue:
-            rel = self._queue.pop()
-            if rel in self._read:
-                continue
-            self._read.add(rel)
-            if not rel.lower().endswith(".wasm"):
-                data, problem = _read_bytes(self.root / rel)
-                if data is None:
-                    self.inventory.unreadable.append(f"{rel}: script {problem}")
-                else:
-                    self.script(rel, _script_text(data))
+        while self._queue or self._missing:
+            while self._queue:
+                rel = self._queue.pop()
+                if rel in self._read:
+                    continue
+                self._read.add(rel)
+                if not rel.lower().endswith(".wasm"):
+                    data, problem = _read_bytes(self.root / rel)
+                    if data is None:
+                        self.inventory.unreadable.append(f"{rel}: script {problem}")
+                    else:
+                        self.script(rel, _script_text(data))
+            # Settled once every script known so far is read, so a fetch handler
+            # anywhere in the package has been seen. Files it adds are read next.
+            self._settle_missing(package_files)
+        if self._answers_requests and self.inventory.absent:
+            self.inventory.unresolved.extend(self.inventory.absent)
+            self.inventory.absent = []
         return self.inventory
 
 

@@ -220,6 +220,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "skipped_files": skipped[:COVERAGE_EXAMPLE_LIMIT],
             "inline_code": len(inventory.inline),
             "unresolved_references": len(inventory.unresolved),
+            "absent_references": len(inventory.absent),
             "remote_references": len(inventory.remote),
             "unreadable_files": len(inventory.unreadable),
             "archive_anomalies": len(inventory.archive_anomalies),
