@@ -1,6 +1,6 @@
 # Privacy policy: unknown is no longer missing (December 2026)
 
-Third factor correction, under ScoringEngine `2.4.0`. This one changes verdicts.
+Third factor correction, ScoringEngine `2.4.1`. This one changes verdicts.
 No threshold or weight changes.
 
 ## What was wrong

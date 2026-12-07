@@ -1,6 +1,6 @@
 # activeTab no longer counted as capture (December 2026)
 
-Second factor correction, under ScoringEngine `2.4.0`. No gate, threshold or
+Second factor correction, ScoringEngine `2.4.1`. No gate, threshold or
 weight changes.
 
 ## Change

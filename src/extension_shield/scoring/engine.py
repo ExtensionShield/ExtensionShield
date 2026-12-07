@@ -146,7 +146,9 @@ class ScoringEngine:
     # entries are unaccounted code). See ADR 0005 §1.4 before lowering it.
     # 2.4.0 starts the factor corrections: an MV3 manifest that leaves the CSP key
     # out is no longer penalised.
-    VERSION = "2.4.0"
+    # 2.4.1: activeTab is not a capture permission, and an unknown privacy policy
+    # is no longer scored as a missing one.
+    VERSION = "2.4.1"
 
     def __init__(
         self,
