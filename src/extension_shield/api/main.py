@@ -43,6 +43,7 @@ from starlette.concurrency import run_in_threadpool
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator
 import shutil
+import uuid
 
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -1409,6 +1410,28 @@ def _find_icon_path_on_disk(
     return None
 
 
+def _record_scan_history(result: Dict[str, Any], started_at: datetime) -> None:
+    """Append this scan beside the `scan_results` row. Best-effort: reads do not use it yet."""
+    record = getattr(db, "record_scan", None)
+    if record is None:
+        return
+    try:
+        outcome = record(
+            result,
+            scan_id=uuid.uuid4().hex,
+            started_at=started_at,
+            artifact=result.get("artifact") if isinstance(result.get("artifact"), dict) else None,
+        )
+        if outcome and outcome.get("pointer") not in (None, "advanced"):
+            logger.info(
+                "[SCAN_HISTORY] %s recorded but not made current: %s",
+                result.get("extension_id"),
+                outcome.get("pointer"),
+            )
+    except Exception:
+        logger.warning("[SCAN_HISTORY] could not record scan", exc_info=True)
+
+
 def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> None:
     """Record a scan failure WITHOUT destroying a previously-good cached report.
 
@@ -1456,6 +1479,7 @@ def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> 
     try:
         db.save_scan_result(failed_payload)
         logger.info("[TIMELINE] saved failed scan to database → extension_id=%s", extension_id)
+        _record_scan_history(failed_payload, datetime.now(timezone.utc))
     except Exception as save_err:
         logger.warning(
             "[TIMELINE] failed to save failed scan to database → extension_id=%s, error=%s",
@@ -1484,6 +1508,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
             "chrome_extension_path": url,
             "extension_dir": None,
             "downloaded_crx_path": None,
+            "artifact_identity": None,
             "extension_metadata": None,
             "manifest_data": None,
             "analysis_results": None,
@@ -1688,6 +1713,8 @@ async def run_analysis_workflow(url: str, extension_id: str):
                 "publisher_disclosures": build_publisher_disclosures(
                     metadata, final_state.get("governance_bundle")
                 ),
+                # The exact package file this report is about.
+                "artifact": final_state.get("artifact_identity"),
             }
 
             sync_governance_decision_fields(raw_results)
@@ -1715,6 +1742,7 @@ async def run_analysis_workflow(url: str, extension_id: str):
                     "[TIMELINE] FAILED to save to database → extension_id=%s", extension_id
                 )
             else:
+                _record_scan_history(scan_results[extension_id], workflow_start)
                 logger.info(
                     "[TIMELINE] saved_to_database → extension_id=%s, success=%s",
                     extension_id,

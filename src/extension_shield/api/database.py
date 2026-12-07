@@ -25,6 +25,11 @@ from extension_shield.governance.decision_refresh import (
     valid_score,
 )
 from extension_shield.scoring.models import Decision, RiskLevel
+from extension_shield.api.scan_history import (
+    SqliteScanHistory,
+    build_allow_floor,
+    scan_record_payload,
+)
 from extension_shield.utils.json_encoder import safe_json_dumps
 from extension_shield.utils.verdict_risk import coherent_risk_level, is_organization_authority
 
@@ -208,6 +213,30 @@ class Database:
         # Ensure parent directory exists
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.init_database()
+        self.scan_history = SqliteScanHistory(str(self.db_path))
+        self.scan_history.init_schema()
+        self.scan_history.raise_allow_floor(*build_allow_floor())
+
+    def record_scan(
+        self,
+        result: Dict[str, Any],
+        *,
+        scan_id: str,
+        started_at: Any,
+        artifact: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Append this scan to the history. Never raises: the report is already saved."""
+        try:
+            return self.scan_history.record_scan(
+                result, scan_id=scan_id, started_at=started_at, artifact=artifact
+            )
+        except Exception:
+            logger.warning(
+                "[record_scan SQLite] failed for extension_id=%s",
+                result.get("extension_id"),
+                exc_info=True,
+            )
+            return None
 
     @contextmanager
     def get_connection(self):
@@ -1197,6 +1226,47 @@ class SupabaseDatabase:
         from supabase import create_client  # type: ignore
 
         self.client = create_client(supabase_url, supabase_key)
+
+    # ------------------------------------------------------------------
+    # Append-only scan history (scripts/sql/2026-12-scan-history.sql).
+    # No-op until that file has been applied: the scan itself is unaffected.
+    # ------------------------------------------------------------------
+    def _raise_allow_floor(self) -> None:
+        """Ask for this build's floor once per process, before its first record."""
+        if getattr(self, "_allow_floor_raised", False):
+            return
+        try:
+            decision_version, coverage_version = build_allow_floor()
+            self.client.rpc(
+                "raise_allow_floor",
+                {"p_decision_version": decision_version, "p_coverage_version": coverage_version},
+            ).execute()
+            self._allow_floor_raised = True
+        except Exception as exc:
+            logger.debug("Supabase scan history unavailable (allow floor): %s", exc)
+
+    def record_scan(
+        self,
+        result: Dict[str, Any],
+        *,
+        scan_id: str,
+        started_at: Any,
+        artifact: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Append this scan to the history. Never raises: the report is already saved."""
+        self._raise_allow_floor()
+        try:
+            payload = scan_record_payload(
+                result, scan_id=scan_id, started_at=started_at, artifact=artifact
+            )
+            resp = self.client.rpc("record_scan", {"p": payload}).execute()
+            data = getattr(resp, "data", None)
+            return data if isinstance(data, dict) else None
+        except Exception as exc:
+            logger.debug(
+                "Supabase scan history unavailable for %s: %s", result.get("extension_id"), exc
+            )
+            return None
 
     # ------------------------------------------------------------------
     # Extension store-status (Chrome Web Store liveness) — metadata only.
