@@ -10,8 +10,9 @@ anything:
   module imports, workers and ``chrome.scripting``, whatever their extension.
 
 A reference the inventory cannot resolve (a computed argument, a bare module
-name, a script the manifest declares but the package lacks) or a remote script
-is recorded as unaccounted code, which keeps coverage partial. A computed path is
+name, a name too long to be a file's, a script the manifest declares but the
+package lacks) or a remote script is recorded as unaccounted code, which keeps
+coverage partial. A computed path is
 resolved in two cases only: its whole value can be read from the text
 (``script_paths``), or it is a ``chrome.scripting`` file whose known start and
 end leave it nothing but packaged scripts to name. A page or script
@@ -31,6 +32,7 @@ from __future__ import annotations
 import logging
 import posixpath
 import re
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
@@ -61,7 +63,7 @@ logger = logging.getLogger(__name__)
 #    import) is not a reference. A reference from a page or script is looked
 #    up as the browser reads it: without the control characters, tabs and
 #    line breaks a URL drops, with "/" for a backslash, and by a file name
-#    compared without case.
+#    compared without case. A name too long to be a file's is unaccounted.
 INVENTORY_VERSION = 6
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
@@ -169,6 +171,18 @@ def _read_bytes(path: Path) -> Tuple[Optional[bytes], str]:
         return None, "could not be read"
 
 
+def _is_file(path: Path) -> Optional[bool]:
+    """Whether ``path`` is a file. None when the file system will not say: the
+    name is longer than it allows, for one."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        # Nothing by that name, or a name no file can have (a NUL in it).
+        return False
+    except OSError:
+        return None
+
+
 def _script_text(data: bytes) -> str:
     """Decode a script by its byte-order mark, as a browser does, else as UTF-8."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -262,7 +276,11 @@ class _Builder:
             # A URL cannot climb above its origin: the browser drops the extra "..".
             normalized = posixpath.normpath("/" + joined).lstrip("/") or "."
         target = self.root / normalized
-        rel = self._rel(target) if target.is_file() else None
+        found = _is_file(target)
+        if found is None:
+            self.inventory.unresolved.append(f"{source}: '{value[:100]}' could not be looked up")
+            return
+        rel = self._rel(target) if found else None
         if rel is not None:
             self.add_file(rel)
             return
@@ -443,7 +461,7 @@ class _Builder:
         text is read as a URL, as every other reference is.
         """
         rel = self._rel(self.root / path.lstrip("/")) if path.strip("/") else None
-        if rel is not None and (self.root / rel).is_file():
+        if rel is not None and _is_file(self.root / rel):
             self.add_file(rel)
         else:
             self.resolve(path, "", source)

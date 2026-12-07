@@ -484,6 +484,27 @@ def test_an_address_for_a_script_made_at_run_time_is_unaccounted(tmp_path, addre
     assert inv.absent == []
 
 
+LONG_NAME = "a" * 300 + ".dat"
+
+
+@pytest.mark.parametrize(
+    "files, manifest, source",
+    [
+        ({"worker.js": "1", "popup.html": f'<script src="{LONG_NAME}"></script>'}, WORKER, "popup.html"),
+        ({"worker.js": f"importScripts('{LONG_NAME}')"}, WORKER, "worker.js"),
+        ({"worker.js": SCRIPTING % f"'{LONG_NAME}'"}, WORKER, "worker.js"),
+        ({}, {"background": {"service_worker": LONG_NAME}}, "manifest background.service_worker"),
+    ],
+)
+def test_a_name_too_long_to_be_a_file_is_unaccounted(tmp_path, files, manifest, source):
+    """The file system refuses to look it up. The inventory goes on, and keeps the reference."""
+    inv = _inventory(tmp_path, files, manifest)
+    assert len(inv.unresolved) == 1
+    assert inv.unresolved[0].startswith(f"{source}: '{LONG_NAME[:9]}")
+    assert inv.unresolved[0].endswith("could not be looked up")
+    assert inv.absent == []
+
+
 def test_a_manifest_path_is_a_file_name_and_is_not_cleaned_up(tmp_path):
     inv = _inventory(
         tmp_path, {"lib/worker.js": "1"}, {"background": {"service_worker": "lib\\worker.js"}}
