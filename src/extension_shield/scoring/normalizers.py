@@ -15,7 +15,7 @@ import logging
 import math
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -768,6 +768,28 @@ def normalize_permission_combos(perms: PermissionsSignalPack) -> FactorScore:
     )
 
 
+def _host_of(value: Any) -> str:
+    """Lower-case host from a domain, host:port or URL; empty when there is none."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip().lower()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    elif text.startswith("//"):
+        text = text[2:]
+    for separator in ("/", "?", "#"):
+        text = text.split(separator, 1)[0]
+    text = text.rsplit("@", 1)[-1]
+    if text.startswith("["):
+        return text.split("]", 1)[0].lstrip("[")
+    return text.split(":", 1)[0].strip(".")
+
+
+def _host_in(host: str, domains: Iterable[str]) -> bool:
+    """True when host is one of the domains or a subdomain of one."""
+    return bool(host) and any(host == d or host.endswith("." + d) for d in domains)
+
+
 def normalize_network_exfil(
     network: NetworkSignalPack,
     perms: PermissionsSignalPack,
@@ -828,11 +850,13 @@ def normalize_network_exfil(
                          "amplitude.com", "segment.io", "hotjar.com"}
     
     for domain in network.domains:
-        domain_lower = domain.lower()
-        if any(known in domain_lower for known in known_good_domains):
+        # Match the host itself or a subdomain of it. A substring test would put
+        # "cdn.jsdelivr.net.example.org" on the known-good list.
+        host = _host_of(domain)
+        if _host_in(host, known_good_domains):
             d += 0.1
             patterns_found.append(f"domain:known_cdn:{domain}")
-        elif any(analytics in domain_lower for analytics in analytics_domains):
+        elif _host_in(host, analytics_domains):
             d += 0.6
             patterns_found.append(f"domain:analytics:{domain}")
         else:
@@ -871,7 +895,7 @@ def normalize_network_exfil(
         patterns_found.append(f"sending:{pattern}")
     
     # Dedupe patterns
-    patterns_found = list(set(patterns_found))[:10]
+    patterns_found = list(dict.fromkeys(patterns_found))[:10]
     
     # Compute severity
     severity = _saturating_severity(d, k=0.25)
