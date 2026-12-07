@@ -78,7 +78,7 @@ def test_clean_package_is_allowed_by_all_three(scan):
 
 
 def test_current_model_copies_the_live_verdict(scan):
-    update = scan(_pack(warnings=5, last_updated="2023-01-01"))
+    update = scan(_pack(warnings=7, last_updated="2023-01-01"))
     live = update["governance_bundle"]["decision"]
     current = update["shadow_decisions"]["models"]["current"]
     assert current["verdict"] == live["final_verdict"] == update["governance_verdict"]
@@ -87,9 +87,9 @@ def test_current_model_copies_the_live_verdict(scan):
 
 
 def test_update_age_decides_only_in_the_current_model(scan):
-    """Five warnings pass; the same five on a stale listing are sent to review today."""
-    assert _verdicts(scan(_pack(warnings=5)))["current"] == "ALLOW"
-    update = scan(_pack(warnings=5, last_updated="2023-01-01"))
+    """Seven warnings pass; the same seven on a stale listing are sent to review today."""
+    assert _verdicts(scan(_pack(warnings=7)))["current"] == "ALLOW"
+    update = scan(_pack(warnings=7, last_updated="2023-01-01"))
     assert _verdicts(update) == {
         "current": "NEEDS_REVIEW",
         "local_only": "ALLOW",
@@ -151,7 +151,7 @@ def test_layer_formula_matches_the_engine(scan):
 
 
 def test_practice_results_are_not_in_the_report(scan):
-    update = scan(_pack(warnings=5, last_updated="2023-01-01"))
+    update = scan(_pack(warnings=7, last_updated="2023-01-01"))
     for key in ("governance_bundle", "governance_report"):
         text = json.dumps(update[key], default=str)
         assert "shadow" not in text and "rule_table" not in text and "local_only" not in text
@@ -184,7 +184,7 @@ def _result(verdict):
 
 def test_practice_results_are_stored_beside_the_scan_not_in_it(tmp_path, scan):
     db = Database(str(tmp_path / "t.db"))
-    update = scan(_pack(warnings=5, last_updated="2023-01-01"))
+    update = scan(_pack(warnings=7, last_updated="2023-01-01"))
     result = _result("NEEDS_REVIEW")
     db.save_scan_result(result)
     db.record_scan(
