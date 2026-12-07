@@ -144,7 +144,9 @@ class ScoringEngine:
     # references with any extension); older coverage needs a rescan.
     # 2.3.2 requires code inventory v3 (unreadable files and ambiguous archive
     # entries are unaccounted code). See ADR 0005 §1.4 before lowering it.
-    VERSION = "2.3.2"
+    # 2.4.0 starts the factor corrections: an MV3 manifest that leaves the CSP key
+    # out is no longer penalised.
+    VERSION = "2.4.0"
 
     def __init__(
         self,

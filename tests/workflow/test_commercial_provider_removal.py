@@ -132,13 +132,13 @@ UNRECORDED = "SAST coverage was not recorded"
             "NEEDS_REVIEW",
             UNRECORDED,
         ),
-        ("complete code coverage", {"complete_coverage": True}, 98, "ALLOW", "Limited to the checks performed"),
+        ("complete code coverage", {"complete_coverage": True}, 100, "ALLOW", "Limited to the checks performed"),
         # Accepted regression (ADR 0002, 2026-12 exception): a block that only the
         # retired provider supported becomes ALLOW once code coverage is complete.
         (
             "VirusTotal-only block with complete code coverage",
             {"stats": {"malicious": 5, "undetected": 45}, "complete_coverage": True},
-            98,
+            100,
             "ALLOW",
             "Limited to the checks performed",
         ),
@@ -169,7 +169,7 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
     assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
-    assert scoring["scoring_version"] == "2.3.2"
+    assert scoring["scoring_version"] == "2.4.0"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
     assert decision(report) == res

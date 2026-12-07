@@ -342,7 +342,9 @@ def normalize_manifest_posture(
     Normalize manifest security posture to severity and confidence.
     
     Formula:
-        - Missing CSP → +0.3
+        - Missing CSP on MV2 → +0.3. An MV3 manifest without the key gets the
+          browser's default policy (script-src 'self'; object-src 'self'), which
+          MV3 does not let an extension loosen, so it is not a finding.
         - MV2 legacy → +0.2
         - Broad host permissions → manifest context only, no severity (scored by
           Privacy/PermissionCombos; see docs/adr/0002-scoring-layer-ownership.md)
@@ -359,14 +361,23 @@ def normalize_manifest_posture(
     severity = 0.0
     issues: List[str] = []
     
-    # Check Content Security Policy
+    manifest_version = manifest.get("manifest_version", 2)
+    if not isinstance(manifest_version, int) or isinstance(manifest_version, bool):
+        manifest_version = 2
+
+    # Check Content Security Policy. MV3 applies its default policy when the key
+    # is absent, so only MV2 is penalised for leaving it out.
     csp = manifest.get("content_security_policy")
-    if not csp:
+    if csp:
+        csp_source = "manifest"
+    elif manifest_version >= 3:
+        csp_source = "mv3_default"
+    else:
+        csp_source = "missing"
         severity += 0.3
         issues.append("missing_csp")
     
     # Check manifest version (MV2 is deprecated)
-    manifest_version = manifest.get("manifest_version", 2)
     if manifest_version < 3:
         severity += 0.2
         issues.append("mv2_legacy")
@@ -396,6 +407,7 @@ def normalize_manifest_posture(
         evidence_ids=[f"manifest:issue:{issue}" for issue in issues],
         details={
             "has_csp": bool(csp),
+            "csp_source": csp_source,
             "manifest_version": manifest_version,
             "has_broad_host_access": perms.has_broad_host_access,
             "broad_host_patterns": perms.broad_host_patterns,

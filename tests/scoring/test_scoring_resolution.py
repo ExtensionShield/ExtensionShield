@@ -180,9 +180,12 @@ class TestScoringResolution:
         print(f"\nSingle risk: overall={result_single.overall_score}, decision={result_single.decision.value}")
         print(f"Multi risk: overall={result_multi.overall_score}, decision={result_multi.decision.value}")
         
-        assert result_multi.overall_score < result_single.overall_score, (
+        # Both packs lack code coverage, so the reported overall is capped at the
+        # same value. Compare the scores before that cap.
+        assert result_multi.base_overall < result_single.base_overall, (
             "Multiple risks should compound to lower score"
         )
+        assert result_multi.overall_score <= result_single.overall_score
     
     def test_scores_span_reasonable_range(self, engine, manifest):
         """
