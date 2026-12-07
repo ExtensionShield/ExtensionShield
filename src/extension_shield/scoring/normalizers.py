@@ -271,17 +271,15 @@ def normalize_entropy(
     Formula:
         - x = 2*obfuscated_files + 1*suspicious_files
         - severity = 1 - exp(-0.2 * x)
-        - confidence adjustment for popularity:
-          - users >= 1M: confidence *= 0.6 (popular = likely legitimate minification)
-          - users >= 100K: confidence *= 0.7
-          - else: confidence = 1.0
-    
-    NOTE: Popularity affects CONFIDENCE, not severity. Popular extensions may use
-    legitimate minification tools, so we're less confident obfuscation is malicious.
+        - confidence = 0.9 when files were analyzed, 0.5 when none were
+
+    Install count does not change the result. A large user base says nothing
+    about what a given version's code does, and a popular extension that is sold
+    or compromised is exactly the case obfuscation should still count for.
     
     Args:
         entropy_pack: Entropy signal pack
-        user_count: Optional user count for confidence adjustment
+        user_count: Accepted for callers that pass it; not used
         
     Returns:
         FactorScore with normalized severity and confidence
@@ -300,14 +298,6 @@ def normalize_entropy(
         confidence = 0.5  # No analysis performed
     else:
         confidence = 0.9  # Good analysis
-    
-    # Adjust confidence based on popularity
-    # Popular extensions often use legitimate build tools (webpack, etc.)
-    if user_count is not None:
-        if user_count >= 1_000_000:
-            confidence *= 0.6  # Very popular - likely legitimate
-        elif user_count >= 100_000:
-            confidence *= 0.7  # Popular - probably legitimate
     
     # Build flags
     flags = []
@@ -328,7 +318,7 @@ def normalize_entropy(
             "files_analyzed": entropy_pack.files_analyzed,
             "high_risk_patterns": entropy_pack.high_risk_patterns,
             "overall_risk": entropy_pack.overall_risk,
-            "user_count_adjusted": user_count is not None,
+            "user_count_adjusted": False,
         },
         flags=flags,
     )
