@@ -210,3 +210,54 @@ def test_decode_then_run_blocks_with_its_own_reason():
 def test_unresolved_script_src_does_not_block():
     r = _pm(["src.extension_shield.config.c2.exfiltration.script_src_unresolved"])
     assert r.decision != "BLOCK"
+
+
+# --- a read and a send pair up only in the same file ---------------------------
+
+def _pm_in_files(pairs):
+    """pairs: [(check_id, file_path)]"""
+    sast = SastSignalPack(
+        deduped_findings=[
+            SastFindingNormalized(
+                check_id=c, file_path=f, line_number=5, severity="WARNING",
+                message="", code_snippet="x",
+            )
+            for c, f in pairs
+        ],
+        files_scanned=2, confidence=0.9,
+    )
+    return HardGates().evaluate_purpose_mismatch(
+        {"name": "Tool", "description": "A helper"}, sast, PermissionsSignalPack()
+    )
+
+
+KEY = "src.extension_shield.config.credential.theft.keylogger"
+FORM = "src.extension_shield.config.credential.theft.form_serialization"
+BEACON = "src.extension_shield.config.c2.exfiltration.periodic_beacon"
+
+
+def test_key_listener_and_send_in_different_files_is_review():
+    r = _pm_in_files([(KEY, "ui/popup-escape.js"), (BEACON, "scan/core.js")])
+    assert r.decision == "WARN"
+    assert any("whether the two are connected" in x for x in r.reasons)
+
+
+def test_key_listener_and_send_in_the_same_file_blocks():
+    r = _pm_in_files([(KEY, "content.js"), (BEACON, "content.js")])
+    assert r.decision == "BLOCK"
+    assert "Captures keystrokes and transmits them externally" in r.reasons
+
+
+def test_form_read_and_send_in_different_files_is_review():
+    r = _pm_in_files([(FORM, "forms.js"), (BEACON, "telemetry.js")])
+    assert r.decision == "WARN"
+
+
+def test_form_read_and_send_in_the_same_file_blocks():
+    r = _pm_in_files([(FORM, "content.js"), (BEACON, "content.js")])
+    assert r.decision == "BLOCK"
+
+
+def test_a_finding_with_no_file_still_pairs():
+    r = _pm_in_files([(FORM, ""), (BEACON, "telemetry.js")])
+    assert r.decision == "BLOCK"

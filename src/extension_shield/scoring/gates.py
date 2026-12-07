@@ -341,6 +341,24 @@ def _pm_standalone_high_quality(finding: "SastFindingNormalized", corroborated: 
     )
 
 
+def _pm_finding_file(finding: "SastFindingNormalized") -> str:
+    return (getattr(finding, "file_path", None) or "").strip()
+
+
+def _pm_same_file(read_files: set, send_files: set) -> bool:
+    """Whether a read and a send were found in the same file.
+
+    Two findings in different files say only that the extension does both
+    things somewhere. A finding with no file recorded cannot be placed, so it
+    counts as possibly the same file.
+    """
+    if not read_files or not send_files:
+        return False
+    if "" in read_files or "" in send_files:
+        return True
+    return bool(read_files & send_files)
+
+
 # =============================================================================
 # HARD GATES CLASS
 # =============================================================================
@@ -840,6 +858,12 @@ class HardGates:
         benign_compat: List[str] = []
         credentialed_send: List[str] = []
         suspicious_external: List[str] = []
+        # Files each behavior was found in, to tell a read that feeds a send
+        # from two unrelated findings in different parts of the extension.
+        secret_files: set = set()
+        key_files: set = set()
+        exfil_files: set = set()
+        fallback_send_files: set = set()
 
         for finding in sast.deduped_findings:
             suffix = _pm_behavior_suffix(finding.check_id)
@@ -849,9 +873,11 @@ class HardGates:
                 benign_compat.append(suffix)
                 if suffix in _PM_CREDENTIALED_SEND:
                     credentialed_send.append(suffix)
+                    fallback_send_files.add(_pm_finding_file(finding))
                 continue
             if suffix in _PM_SUSPICIOUS_EXTERNAL:
                 suspicious_external.append(suffix)
+                fallback_send_files.add(_pm_finding_file(finding))
             if suffix in _PM_STANDALONE_DANGEROUS:
                 standalone_findings.append((suffix, finding))
             if suffix in _PM_REMOTE_CODE:
@@ -860,10 +886,13 @@ class HardGates:
                 decoded_code.append(suffix)
             elif suffix in _PM_SECRET_READ:
                 secret_read.append(suffix)
+                secret_files.add(_pm_finding_file(finding))
             elif suffix in _PM_KEY_CAPTURE:
                 key_capture.append(suffix)
+                key_files.add(_pm_finding_file(finding))
             elif suffix in _PM_EXFIL:
                 exfil.append(suffix)
+                exfil_files.add(_pm_finding_file(finding))
 
         # First-party/disclosed credentialed fetch (or a generic API/websocket
         # send) is benign ALONE — REVIEW, not BLOCK. But when the extension ALSO
@@ -873,13 +902,18 @@ class HardGates:
         # conservative: ambiguous cases become REVIEW, never SAFE.
         if (secret_read or key_capture) and not exfil and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
+            exfil_files |= fallback_send_files
+
+        # A read and a send pair up only when found in the same file.
+        secret_sent = bool(secret_read and exfil) and _pm_same_file(secret_files, exfil_files)
+        keys_sent = bool(key_capture and exfil) and _pm_same_file(key_files, exfil_files)
 
         # Evidence-quality guard: a standalone-dangerous behavior may hard-BLOCK
         # only with high-quality evidence — a corroborating concrete signal, or a
         # real file/line match (line > 1, non-placeholder snippet). A line-1
         # minified match with a weak/placeholder snippet and no corroboration is
         # downgraded to WARN so the final result is NEEDS_REVIEW, not BLOCK.
-        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(decoded_code) or bool(secret_read and exfil)
+        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(decoded_code) or secret_sent
         for suffix, finding in standalone_findings:
             if _pm_standalone_high_quality(finding, corroborated_concrete):
                 standalone_dangerous.append(suffix)
@@ -900,11 +934,11 @@ class HardGates:
             block_reasons.append(PM_REMOTE_CODE_REASON)
         if decoded_code:
             block_reasons.append(PM_DECODED_CODE_REASON)
-        if secret_read and exfil:
+        if secret_sent:
             block_reasons.append(
                 "Reads secret or credential values and sends data to external servers"
             )
-        if key_capture and exfil:
+        if keys_sent:
             block_reasons.append("Captures keystrokes and transmits them externally")
         if standalone_dangerous:
             block_reasons.append(
@@ -924,6 +958,16 @@ class HardGates:
                 + ", ".join(sorted(set(standalone_weak)))
                 + " pattern in minified/bundled code (weak match) — review; not a "
                 "confirmed behavior without file/line or destination evidence"
+            )
+        if secret_read and exfil and not secret_sent:
+            review_reasons.append(
+                "Reads form/credential values in one file and sends data externally "
+                "from another — review whether the two are connected"
+            )
+        if key_capture and exfil and not keys_sent:
+            review_reasons.append(
+                "Listens for key presses in one file and sends data externally from "
+                "another — review whether the two are connected"
             )
         if secret_read and not exfil:
             review_reasons.append(
