@@ -133,7 +133,7 @@ class ExplanationPayload:
             "gates_checked": ["CRITICAL_SAST", ...],
             "results": [...]
         },
-        "scoring_version": "2.4.4",  # semver, resolves from ScoringEngine.VERSION
+        "scoring_version": "2.4.5",  # semver, resolves from ScoringEngine.VERSION
         "weights_version": "v2"
     }
     """

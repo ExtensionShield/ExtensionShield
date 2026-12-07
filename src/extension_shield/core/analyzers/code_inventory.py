@@ -13,7 +13,8 @@ A reference the inventory cannot resolve to a packaged file (a computed
 argument, a missing file, a path outside the package) or a remote script is
 recorded as unaccounted code, which keeps coverage partial. So is anything the
 inventory could not look inside: a page or script that is too large or cannot
-be read, and an archive whose entry names are ambiguous.
+be read, an archive whose entry names are ambiguous, and an archive packed
+inside the package (it is not opened).
 
 Bump ``INVENTORY_VERSION`` whenever the inventory can find code it missed before.
 Scoring treats coverage recorded by an older inventory as unconfirmed.
@@ -35,7 +36,9 @@ logger = logging.getLogger(__name__)
 
 # 3: HTML is parsed from bytes (so UTF-16 pages are read), unreadable or oversize
 #    files and ambiguous archive entries are unaccounted code.
-INVENTORY_VERSION = 3
+# 4: an archive inside the package (ZIP, CRX, gzip, 7z, RAR, xz, bzip2, tar,
+#    recognised by content, whatever the file is called) is unaccounted code.
+INVENTORY_VERSION = 4
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -50,6 +53,33 @@ _SCRIPT_TYPES = frozenset({
 _URL_ATTRIBUTES = ("href", "src", "action", "formaction", "data")
 _TRIVIAL_JS_URLS = frozenset({"", ";", "void(0)", "void(0);", "void 0", "void 0;"})
 _MAX_TEXT_BYTES = 20 * 1024 * 1024
+
+# Leading bytes of container formats that can carry files the scan never sees.
+_ARCHIVE_SIGNATURES = (
+    (b"PK\x03\x04", "ZIP"),
+    (b"PK\x05\x06", "ZIP"),
+    (b"PK\x07\x08", "ZIP"),
+    (b"Cr24", "CRX"),
+    (b"\x1f\x8b\x08", "gzip"),
+    (b"7z\xbc\xaf\x27\x1c", "7z"),
+    (b"Rar!\x1a\x07", "RAR"),
+    (b"\xfd7zXZ\x00", "xz"),
+)
+_BZIP2 = re.compile(rb"BZh[1-9]1AY&SY")
+_TAR_MAGIC_OFFSET = 257
+_ARCHIVE_HEAD_BYTES = _TAR_MAGIC_OFFSET + 5
+
+
+def archive_kind(head: bytes) -> Optional[str]:
+    """Name the archive format these leading bytes belong to, if any."""
+    for signature, kind in _ARCHIVE_SIGNATURES:
+        if head.startswith(signature):
+            return kind
+    if _BZIP2.match(head):
+        return "bzip2"
+    if head[_TAR_MAGIC_OFFSET:_TAR_MAGIC_OFFSET + 5] == b"ustar":
+        return "tar"
+    return None
 
 _STRING = re.compile(r"""'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`([^`$\\]*)`""")
 _IMPORT_SCRIPTS = re.compile(r"\bimportScripts\s*\(([^)]*)\)")
@@ -74,13 +104,14 @@ class CodeInventory:
     remote: List[str] = field(default_factory=list)
     unreadable: List[str] = field(default_factory=list)
     archive_anomalies: List[str] = field(default_factory=list)
+    nested_archives: List[str] = field(default_factory=list)
 
     @property
     def unaccounted(self) -> List[str]:
         """Code that no file-based scan can cover."""
         return sorted(
             set(self.inline) | set(self.unresolved) | set(self.remote)
-            | set(self.unreadable) | set(self.archive_anomalies)
+            | set(self.unreadable) | set(self.archive_anomalies) | set(self.nested_archives)
         )
 
     @property
@@ -245,6 +276,21 @@ class _Builder:
             for match in _LEGACY_FILE.finditer(text):
                 literal_args(match.group(1), "tabs.executeScript file", root_relative=True)
 
+    def nested_archive(self, path: Path) -> None:
+        """Record a packaged file that is itself an archive. It is not opened."""
+        rel = self._rel(path)
+        try:
+            with path.open("rb") as handle:
+                head = handle.read(_ARCHIVE_HEAD_BYTES)
+        except OSError:
+            # A code or page file that cannot be read is reported where it is read.
+            if path.suffix.lower() not in CODE_SUFFIXES | HTML_SUFFIXES:
+                self.inventory.unreadable.append(f"{rel}: file could not be read")
+            return
+        kind = archive_kind(head)
+        if kind:
+            self.inventory.nested_archives.append(f"{rel}: {kind} archive not opened")
+
     # -- walk -------------------------------------------------------------------
 
     def run(self, manifest: Dict) -> CodeInventory:
@@ -255,6 +301,7 @@ class _Builder:
             suffix = path.suffix.lower()
             if suffix in CODE_SUFFIXES:
                 self.add_file(self._rel(path))
+            self.nested_archive(path)
         self.manifest(manifest)
         for path in package_files:
             if path.suffix.lower() in HTML_SUFFIXES:

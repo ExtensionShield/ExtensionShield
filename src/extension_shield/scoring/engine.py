@@ -160,7 +160,9 @@ class ScoringEngine:
     # count as a purpose mismatch in Governance/Consistency.
     # 2.4.3: NetworkExfil matches known domains by host, not by substring.
     # 2.4.4: install count no longer lowers the Obfuscation confidence.
-    VERSION = "2.4.4"
+    # 2.4.5 requires code inventory v4 (an archive inside the package is
+    # unaccounted code); coverage recorded by an older inventory needs a rescan.
+    VERSION = "2.4.5"
 
     def __init__(
         self,
