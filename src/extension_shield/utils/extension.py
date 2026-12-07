@@ -202,6 +202,40 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
     return chosen
 
 
+# Entry names an archive made ambiguous, by extraction directory. The extracted
+# files cannot show them: the last duplicate wins, and names that differ only by
+# case collapse on a case-insensitive filesystem.
+_ARCHIVE_ANOMALIES: dict = {}
+_ARCHIVE_ANOMALY_LIMIT = 20
+
+
+def _find_archive_anomalies(archive: zipfile.ZipFile) -> list:
+    seen: dict = {}
+    found = []
+    for member in archive.infolist():
+        name = member.filename
+        if name.endswith("/"):
+            continue
+        key = name.lower()
+        if key not in seen:
+            seen[key] = name
+            continue
+        kind = "duplicate" if seen[key] == name else "case-colliding"
+        found.append(f"{name[:200]}: {kind} archive entry")
+    return sorted(set(found))[:_ARCHIVE_ANOMALY_LIMIT]
+
+
+def archive_anomalies(extension_dir: Optional[str]) -> list:
+    """Ambiguous entry names recorded when ``extension_dir`` was extracted in this process."""
+    if not extension_dir:
+        return []
+    path = os.path.realpath(extension_dir)
+    for extract_dir, found in _ARCHIVE_ANOMALIES.items():
+        if path == extract_dir or path.startswith(extract_dir + os.sep):
+            return list(found)
+    return []
+
+
 def extract_extension_crx(file_path: str) -> Optional[str]:
     """Extract a CRX or ZIP into a fresh directory under extension storage."""
     extract_dir = None
@@ -231,7 +265,10 @@ def extract_extension_crx(file_path: str) -> Optional[str]:
                 target = os.path.abspath(os.path.join(extract_dir, member.filename))
                 if os.path.commonpath((extract_dir, target)) != extract_dir:
                     raise ValueError("Archive member is outside the extraction directory")
+            anomalies = _find_archive_anomalies(archive)
             archive.extractall(extract_dir)
+            if anomalies:
+                _ARCHIVE_ANOMALIES[os.path.realpath(extract_dir)] = anomalies
 
         root = resolve_extension_root(extract_dir) or extract_dir
         successful = True

@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import yaml
 from dotenv import load_dotenv
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.utils.extension import archive_anomalies
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     CodeInventory,
@@ -213,6 +214,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "inline_code": len(inventory.inline),
             "unresolved_references": len(inventory.unresolved),
             "remote_references": len(inventory.remote),
+            "unreadable_files": len(inventory.unreadable),
+            "archive_anomalies": len(inventory.archive_anomalies),
         }
 
     @staticmethod
@@ -768,7 +771,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if manifest is None:
             return None
 
-        inventory = build_inventory(extension_dir, manifest)
+        inventory = build_inventory(extension_dir, manifest, archive_anomalies(extension_dir))
         unavailable = None
         if not self.semgrep_config:
             unavailable = getattr(self, "semgrep_config_error", None) or "Bundled Semgrep rules are missing"
