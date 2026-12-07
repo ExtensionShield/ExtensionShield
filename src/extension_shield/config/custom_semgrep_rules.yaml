@@ -689,20 +689,12 @@ rules:
       mitre: [T1071, T1583.001]
       cwe: [CWE-506, CWE-940]
       description: Detects arrays of suspicious domains used for C2 communication
+    # A text pattern: an array literal assigned to a variable that holds two
+    # such URLs. The structural form `[..., $URL1, ..., $URL2, ...]` tries every
+    # pair of elements and times out on long arrays.
     patterns:
-      - pattern-either:
-          - pattern: |
-              const $VAR = [ ..., $URL1, ..., $URL2, ... ];
-          - pattern: |
-              let $VAR = [ ..., $URL1, ..., $URL2, ... ];
-          - pattern: |
-              var $VAR = [ ..., $URL1, ..., $URL2, ... ];
-      - metavariable-regex:
-          metavariable: $URL1
-          regex: "https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
-      - metavariable-regex:
-          metavariable: $URL2
-          regex: "https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
+      - pattern-regex: "(const|let|var)\\s+[\\w$]+\\s*=\\s*\\[[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
+      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"
 
   ##########################################################################
   # 30) URL Hijacking - webNavigation Redirect
@@ -815,14 +807,14 @@ rules:
       mitre: [T1583.001]
       cwe: [CWE-506]
       description: Detects domains with random character patterns typical of malware
-    pattern-either:
-      - patterns:
-          - pattern: $URL
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://[a-z0-9]{25,}\\.[a-z]{5,25}\\.[a-z]{2,10}/"
-      - patterns:
-          - pattern: $URL
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}.*\\.[a-z]{2,10}/"
+    # Text patterns, not `pattern: $URL` with a metavariable regex. That form
+    # tests the regex against every expression in the file and times out on
+    # bundles. The host part stops at a quote, slash or space, so the match
+    # stays inside one URL.
+    # `<extension id>.chromiumapp.org` is the chrome.identity redirect address
+    # of the extension itself, not a remote server.
+    patterns:
+      - pattern-either:
+          - pattern-regex: "https?://[a-z0-9]{25,}\\.[a-z]{5,25}\\.[a-z]{2,10}/"
+          - pattern-regex: "https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}[^\\s\"'`/]*\\.[a-z]{2,10}/"
+      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"

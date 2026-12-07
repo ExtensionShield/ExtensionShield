@@ -203,3 +203,63 @@ def test_decode_then_run_is_critical_but_plain_eval_is_not(tmp_path):
     assert hidden.count((DECODED, "CRITICAL")) == 2
     plain = _findings("var g = this || new Function('return this')();\neval(x);\n", tmp_path)
     assert DECODED not in {name for name, _ in plain}
+
+
+# --- random-looking domains: a text rule, so it finishes on large bundles ------
+
+RDP = "random_domain_pattern"
+
+RANDOM_DOMAINS = """
+const a = "https://abcdefghijklmnopqrstuvwxyz0123.example.com/x";
+const b = 'http://ab12cd34.evil.net/gate';
+fetch(`https://xy99zz88-cdn.host.io/${p}`);
+"""
+
+ORDINARY_URLS = """
+const a = "https://www.google.com/";
+const b = "https://example.com/ab12cd34/x.html/";
+const c = "https://api.github.com/repos/";
+const d = "https://cdn.jsdelivr.net/npm/pkg@1.2.3/dist/";
+// chrome.identity redirect address of the extension itself.
+const e = "https://clngdbkpkpeebahjckkjfobafhncgmne.chromiumapp.org/";
+"""
+
+
+@requires_semgrep
+def test_random_looking_domains_fire_in_any_kind_of_string(tmp_path):
+    found = _findings(RANDOM_DOMAINS, tmp_path)
+    assert found.count((RDP, "ERROR")) == 3
+
+
+@requires_semgrep
+def test_ordinary_urls_are_not_random_domains(tmp_path):
+    assert RDP not in _rule_ids(ORDINARY_URLS, tmp_path)
+
+
+# --- hardcoded server list: a text rule, so it finishes on long arrays ---------
+
+SL = "server_list"
+
+SERVER_LIST = """
+const servers = [
+  "https://abcdefghijklmnopqrstuv01.example.com/",
+  'https://zyxwvutsrqponmlkjihgf99.example.org/',
+];
+"""
+
+NOT_A_SERVER_LIST = """
+const one = ["https://abcdefghijklmnopqrstuv01.example.com/", "https://www.google.com/"];
+const plain = ["https://api.github.com/", "https://www.google.com/"];
+const a = ["https://abcdefghijklmnopqrstuv01.example.com/"];
+const b = ["https://zyxwvutsrqponmlkjihgf99.example.org/"];
+"""
+
+
+@requires_semgrep
+def test_array_of_two_random_looking_servers_fires(tmp_path):
+    assert (SL, "CRITICAL") in _findings(SERVER_LIST, tmp_path)
+
+
+@requires_semgrep
+def test_one_such_url_or_two_in_separate_arrays_does_not_fire(tmp_path):
+    assert SL not in _rule_ids(NOT_A_SERVER_LIST, tmp_path)
