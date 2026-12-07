@@ -256,3 +256,19 @@ def test_file_semgrep_did_not_finish_is_not_analyzed(monkeypatch, tmp_path):
     assert coverage["skipped_files"] == [
         {"file": "content/a.js", "reason": "Semgrep did not finish this file (Timeout)"}
     ]
+
+
+def test_adapter_keeps_the_position_of_every_match_on_a_line():
+    def hit(start, end):
+        return {
+            "check_id": "x.y.keylogger", "start": {"line": 1, "offset": start},
+            "end": {"line": 1, "offset": end}, "extra": {"severity": "WARNING", "message": "m"},
+        }
+
+    sast = _adapt({
+        "sast_findings": {"bundle.js": [hit(10, 40), hit(9000, 9050), {"check_id": "x.y.other", "start": {"line": 1}, "extra": {}}]},
+        "coverage": {"state": "complete", "code_files": 1, "unanalyzed_files": 0},
+    })
+    by_rule = {f.check_id: f for f in sast.deduped_findings}
+    assert by_rule["x.y.keylogger"].spans == [[10, 40], [9000, 9050]]
+    assert by_rule["x.y.other"].spans is None

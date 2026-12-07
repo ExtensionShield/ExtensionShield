@@ -41,6 +41,9 @@ from .signal_pack import (
 
 logger = logging.getLogger(__name__)
 
+# Most match ranges kept for one rule on one line of one file.
+MAX_FINDING_SPANS = 50
+
 
 # =============================================================================
 # BASE ADAPTER
@@ -75,6 +78,15 @@ class BaseToolAdapter:
             raw_data=raw_data,
         )
     
+    @staticmethod
+    def _match_span(finding: Dict[str, Any]) -> Optional[List[int]]:
+        """The [start, end] character range Semgrep reported for a match, if any."""
+        start = (finding.get("start") or {}).get("offset")
+        end = (finding.get("end") or {}).get("offset")
+        if isinstance(start, int) and isinstance(end, int) and 0 <= start <= end:
+            return [start, end]
+        return None
+
     def _truncate_snippet(self, text: Optional[str], max_len: int = 200) -> Optional[str]:
         """Return a real, truncated code snippet or None (drops fake placeholders).
 
@@ -157,7 +169,7 @@ class SastAdapter(BaseToolAdapter):
         deduped_findings: List[SastFindingNormalized] = []
         raw_findings: Dict[str, int] = {}
         files_with_findings = 0
-        seen_findings: set = set()
+        seen_findings: Dict[str, SastFindingNormalized] = {}
         
         for file_path, findings_list in sast_findings.items():
             if not findings_list:
@@ -187,9 +199,12 @@ class SastAdapter(BaseToolAdapter):
                 
                 # Deduplicate by check_id + file + line
                 finding_key = f"{check_id}:{file_path}:{line_num}"
+                span = self._match_span(finding)
                 if finding_key in seen_findings:
+                    kept = seen_findings[finding_key]
+                    if span and kept.spans is not None and len(kept.spans) < MAX_FINDING_SPANS:
+                        kept.spans.append(span)
                     continue
-                seen_findings.add(finding_key)
                 
                 # Create normalized finding
                 normalized = SastFindingNormalized(
@@ -200,7 +215,9 @@ class SastAdapter(BaseToolAdapter):
                     message=message,
                     category=category,
                     code_snippet=self._truncate_snippet(snippet, 150),
+                    spans=[span] if span else None,
                 )
+                seen_findings[finding_key] = normalized
                 deduped_findings.append(normalized)
                 
                 # Create evidence for this finding

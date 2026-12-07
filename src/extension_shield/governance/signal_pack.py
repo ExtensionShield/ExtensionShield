@@ -138,6 +138,10 @@ class SastFindingNormalized(BaseModel):
     message: str = ""
     category: Optional[str] = None
     code_snippet: Optional[str] = None
+    # Character ranges [start, end] of every match of this rule on this line of
+    # this file. A minified file is one line, so the line number alone cannot
+    # say whether two findings are next to each other or megabytes apart.
+    spans: Optional[List[List[int]]] = None
 
 
 # Fields added in scoring 2.3.0 (coverage_version in 2.3.1). Packs saved before
