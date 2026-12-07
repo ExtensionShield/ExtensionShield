@@ -171,7 +171,9 @@ class ScoringEngine:
     # 2.4.9: b2clogin.com (generic Azure AD B2C sign-in) is no longer a protected service.
     # 2.4.10: the remote-script rule needs a visibly remote src; a packaged file
     # loaded through runtime.getURL, eval and new Function no longer match it.
-    VERSION = "2.4.10"
+    # 2.4.11: a HIGH finding blocks by the rule that produced it, not by words
+    # found in its message or in the scanned code.
+    VERSION = "2.4.11"
 
     def __init__(
         self,

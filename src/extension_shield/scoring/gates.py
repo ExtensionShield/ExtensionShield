@@ -165,25 +165,28 @@ DEFAULT_GATE_CONFIG = GateConfig()
 
 
 # ============================================================================
-# CRITICAL HIGH SAST PATTERNS
+# HIGH/ERROR SAST BEHAVIORS THAT BLOCK ON THEIR OWN
 # ============================================================================
 #
-# Some HIGH/ERROR SAST findings are dangerous enough to BLOCK even if the
-# total high-count is below the usual threshold. We match a small, pragmatic
-# allowlist of patterns in check_id/message/category/code_snippet and, when
-# seen in a HIGH/ERROR finding with sufficient confidence, we treat them as
-# critical-high signals.
-CRITICAL_HIGH_SAST_PATTERNS: Tuple[re.Pattern[str], ...] = tuple(
-    re.compile(p, re.IGNORECASE)
-    for p in (
-        r"eval\(|new\s+Function",  # dynamic code execution
-        r"keylog|keylogger|credential|password|login|form\s*(capture|intercept)",  # credential / keylogger
-        r"cookie|token|session",  # cookie/token/session exfil
-        r"remote\s*(script|code)|load\s*(remote|external)",  # remote code/script load
-        r"webrequestblocking|modify\s*(headers|request|response)",  # request/response interception
-        r"externally_connectable|message\s*relay|postMessage",  # broad relay / message relay
-    )
-)
+# A HIGH/ERROR finding blocks only when the RULE that produced it detects one of
+# these behaviors. The rule is identified by the last segment of its id.
+#
+# This used to be a keyword search over the finding's id, message, category and
+# code snippet. The snippet is the scanned extension's own code, so any finding
+# sitting next to a variable called `token`, `session` or `login`, or next to a
+# `postMessage` call, blocked. Plain eval / new Function is not listed: bundlers
+# emit `new Function("return this")` in most packaged extensions, and eval of
+# decoded text is a CRITICAL rule of its own.
+HIGH_BLOCKING_SAST_BEHAVIORS = frozenset({
+    "submit_intercept",      # hooks form submit and reads the fields
+    "password_input_hooks",  # listens on password inputs
+    "clipboard_hijack",      # reads the clipboard and replaces its content
+})
+
+
+def is_high_blocking_sast_behavior(check_id: str) -> bool:
+    """Whether a HIGH/ERROR finding's rule is one that blocks on its own."""
+    return (check_id or "").strip().lower().split(".")[-1] in HIGH_BLOCKING_SAST_BEHAVIORS
 
 
 # ============================================================================
@@ -427,28 +430,17 @@ class HardGates:
                 high_count += 1
                 high_findings.append(finding)
                 
-                # Check for critical-high patterns in HIGH/ERROR findings
-                text_parts = [
-                    finding.check_id,
-                    getattr(finding, "message", "") or "",
-                    getattr(finding, "category", "") or "",
-                    getattr(finding, "code_snippet", "") or "",
-                ]
-                combined_text = " ".join(t for t in text_parts if t)
-                for pattern in CRITICAL_HIGH_SAST_PATTERNS:
-                    if pattern.search(combined_text):
-                        critical_high_hits += 1
-                        critical_high_example_ids.append(finding.check_id)
-                        break
-        
+                if is_high_blocking_sast_behavior(finding.check_id):
+                    critical_high_hits += 1
+                    critical_high_example_ids.append(finding.check_id)
+
         # Check BLOCK thresholds.
         # A pile of HIGH/ERROR findings does NOT hard-BLOCK on raw count alone —
         # that false-BLOCKs benign extensions that legitimately accumulate several
         # capability-level findings (e.g. internal messaging + IndexedDB + a fetch).
-        # HIGH/ERROR findings escalate to BLOCK only when at least one matches a
-        # genuinely-dangerous pattern (critical_high_hits, e.g. eval / keylogger /
-        # remote-code / credential exfil); otherwise they lower the security score
-        # toward NEEDS_REVIEW instead of hard-blocking.
+        # HIGH/ERROR findings escalate to BLOCK only when at least one comes from
+        # a rule in HIGH_BLOCKING_SAST_BEHAVIORS; otherwise they lower the
+        # security score toward NEEDS_REVIEW instead of hard-blocking.
         should_block = (
             critical_count >= self.config.sast_critical_block_count or
             critical_high_hits >= 1
