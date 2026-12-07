@@ -9,6 +9,7 @@ import os
 import fnmatch
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import yaml
@@ -17,6 +18,7 @@ from extension_shield.core.analyzers import BaseAnalyzer
 from extension_shield.utils.extension import archive_anomalies
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
+    SCRIPT_SUFFIXES,
     CodeInventory,
     build_inventory,
     relative,
@@ -28,6 +30,9 @@ logger = logging.getLogger(__name__)
 COVERAGE_EXAMPLE_LIMIT = 20
 # Key under which a scan returns the files Semgrep was given but did not finish.
 INCOMPLETE_KEY = "__sast_incomplete__"
+# Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
+# a file handed to it is a file it reads.
+SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 
 
@@ -284,7 +289,56 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return None
 
     @staticmethod
-    def _decode_semgrep_result(result: subprocess.CompletedProcess, targets: List[str]) -> Dict:
+    def _alias_targets(file_paths: List[str], alias_dir: str) -> tuple:
+        """Give files Semgrep skips by name a neutral name it will read.
+
+        Semgrep silently leaves out any target called ``*.min.js``. An extension
+        can name its background script that way, so each such file is passed
+        through a symlink with a plain name. Returns the targets to pass and a
+        map from each alias back to the real path.
+        """
+        targets: List[str] = []
+        aliases: Dict[str, str] = {}
+        for index, path in enumerate(file_paths):
+            name = os.path.basename(path).lower()
+            if ".min." not in name:
+                targets.append(path)
+                continue
+            alias = os.path.join(alias_dir, f"m{index}{os.path.splitext(name)[1]}")
+            try:
+                os.symlink(os.path.abspath(path), alias)
+            except OSError:
+                targets.append(path)
+                continue
+            targets.append(alias)
+            aliases[os.path.abspath(alias)] = path
+        return targets, aliases
+
+    @staticmethod
+    def _restore_aliases(payload: Dict, aliases: Dict[str, str]) -> None:
+        """Put the real path back wherever Semgrep reported an alias."""
+
+        def real(path):
+            if not isinstance(path, str):
+                return path
+            return aliases.get(os.path.abspath(path), path)
+
+        for key in ("results", "errors"):
+            items = payload.get(key)
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict) and "path" in item:
+                        item["path"] = real(item["path"])
+        paths = payload.get("paths")
+        if isinstance(paths, dict) and isinstance(paths.get("scanned"), list):
+            paths["scanned"] = [real(path) for path in paths["scanned"]]
+
+    @staticmethod
+    def _decode_semgrep_result(
+        result: subprocess.CompletedProcess,
+        targets: List[str],
+        aliases: Optional[Dict[str, str]] = None,
+    ) -> Dict:
         """Keep reported findings and identify incomplete scanner coverage."""
         try:
             payload = json.loads(result.stdout) if result.stdout else None
@@ -292,6 +346,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             payload = None
         if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
             return {"results": [], "scan_error": "Semgrep returned no valid findings document"}
+        if aliases:
+            JavaScriptAnalyzer._restore_aliases(payload, aliases)
 
         findings = [
             item
@@ -348,24 +404,26 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("Semgrep executable could not be resolved for scan of %s", file_path)
             return None
         try:
-            cmd = [
-                semgrep_bin,
-                "--config",
-                config,
-                "--json",
-                file_path,
-            ]
             logger.info("Running SAST scan on file: %s with rule %s", file_path, config)
+            with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
+                targets, aliases = JavaScriptAnalyzer._alias_targets([file_path], alias_dir)
+                cmd = [
+                    semgrep_bin,
+                    "--config",
+                    config,
+                    "--json",
+                    *SEMGREP_TARGET_ARGS,
+                    *targets,
+                ]
+                result = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=300,  # 5 minute timeout
+                    check=False,
+                )
 
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=300,  # 5 minute timeout
-                check=False,
-            )
-
-            return JavaScriptAnalyzer._decode_semgrep_result(result, [file_path])
+            return JavaScriptAnalyzer._decode_semgrep_result(result, [file_path], aliases)
 
         except subprocess.TimeoutExpired:
             logger.error("Semgrep scan timed out for file: %s", file_path)
@@ -448,25 +506,27 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {"__sast_error__": [{"detail": "semgrep executable not found"}]}
 
         try:
-            cmd = [
-                semgrep_bin,
-                "--config",
-                config,
-                "--json",
-                *file_paths,  # Pass all files to Semgrep
-            ]
             logger.info("Running batch SAST scan on %d files with rule %s", len(file_paths), config)
+            with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
+                targets, aliases = JavaScriptAnalyzer._alias_targets(file_paths, alias_dir)
+                cmd = [
+                    semgrep_bin,
+                    "--config",
+                    config,
+                    "--json",
+                    *SEMGREP_TARGET_ARGS,
+                    *targets,  # Pass all files to Semgrep
+                ]
+                result = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    # Don't raise on non-zero exit (Semgrep returns non-zero if findings)
+                    check=False,
+                )
 
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                # Don't raise on non-zero exit (Semgrep returns non-zero if findings)
-                check=False,
-            )
-
-            evidence = JavaScriptAnalyzer._decode_semgrep_result(result, file_paths)
+            evidence = JavaScriptAnalyzer._decode_semgrep_result(result, file_paths, aliases)
             # Map findings back to individual files using relative paths
             findings_by_file = {}
             for file_path in file_paths:
@@ -561,7 +621,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     batch,
                     extension_dir,
                     config,
-                    len(batch) * timeout_per_file + 60,  # Timeout per batch
+                    self._batch_timeout(batch, timeout_per_file),
                 ): batch
                 for batch in batches
             }
@@ -608,15 +668,42 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         return all_findings
 
+    @staticmethod
+    def _batch_timeout(file_paths: List[str], timeout_per_file: int) -> int:
+        """Seconds allowed for one Semgrep run: per file, plus per megabyte."""
+        size_mb = 0.0
+        for path in file_paths:
+            try:
+                size_mb += os.path.getsize(path) / (1024 * 1024)
+            except OSError:
+                pass
+        return int(len(file_paths) * timeout_per_file + size_mb * 20 + 60)
+
+    def _too_large(self, file_path: str) -> tuple[bool, Optional[str]]:
+        """Whether a file is over the size Semgrep is asked to read."""
+        max_size_kb = self.sast_config.get("sast_max_file_size_kb", 20480)
+        try:
+            size_kb = os.path.getsize(file_path) / 1024
+        except OSError:
+            return False, None
+        if size_kb > max_size_kb:
+            return True, f"file size ({size_kb:.1f}KB) exceeds threshold ({max_size_kb}KB)"
+        return False, None
+
     def _filter_files(
         self, file_paths: List[str], extension_dir: str
     ) -> tuple[List[str], List[Dict]]:
-        """Filter out library files and large files based on exclusion patterns."""
+        """Leave out only files too large to scan.
+
+        Files are not skipped by name or folder. A file called jquery.min.js or
+        sitting under lib/ is whatever its author put there, and code that is
+        not read cannot be cleared.
+        """
         files_to_scan = []
         skipped_files = []
 
         for file_path in file_paths:
-            should_skip, reason = self._should_skip_file(file_path)
+            should_skip, reason = self._too_large(file_path)
             if should_skip:
                 rel_path = self._get_relative_path(file_path, extension_dir)
                 skipped_files.append({"file": rel_path, "reason": reason})
@@ -818,7 +905,17 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 "coverage": self._coverage_record(extension_dir, inventory, [], [], True),
             }
 
-        js_files, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
+        declared, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
+        # Every script in the package is scanned, not only the background and
+        # content scripts the manifest names. Popup, options and side-panel
+        # pages run with the same extension privileges, and so does anything
+        # they import.
+        packaged = [
+            os.path.join(extension_dir, rel)
+            for rel in inventory.files
+            if os.path.splitext(rel)[1].lower() in SCRIPT_SUFFIXES
+        ]
+        js_files = sorted({os.path.normpath(path) for path in (*declared, *packaged)})
         files_to_scan, skipped_files = self._filter_files(js_files, extension_dir)
         scan_error_detail = (
             "Manifest contains invalid script references" if invalid_reference else None
@@ -859,7 +956,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         elif batch_enabled:
             # Use single batch scan
             logger.info("Using batch scanning for %d files", len(files_to_scan))
-            timeout = len(files_to_scan) * timeout_per_file + 60
+            timeout = self._batch_timeout(files_to_scan, timeout_per_file)
             all_findings = self._run_semgrep_batch_scan(
                 file_paths=files_to_scan,
                 extension_dir=extension_dir,

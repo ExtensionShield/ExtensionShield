@@ -44,21 +44,40 @@ def test_every_code_file_scanned_is_complete(monkeypatch, tmp_path):
     assert (coverage["code_files"], coverage["analyzed_files"], coverage["unanalyzed_files"]) == (2, 2, 0)
 
 
-def test_unreferenced_popup_script_makes_coverage_partial(monkeypatch, tmp_path):
-    root = _package(tmp_path, {"worker.js": "1", "popup/popup.js": "2"})
+def test_script_the_manifest_does_not_name_is_scanned(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "1", "popup/popup.js": "2", "lib/util.mjs": "3"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "complete"
+    assert (coverage["analyzed_files"], coverage["unanalyzed_files"]) == (3, 0)
+
+
+@pytest.mark.parametrize(
+    "name", ["dist/content.js", "vendor.min.js", "lib/jquery.js", "assets/chunk-1.js"]
+)
+def test_script_is_not_skipped_for_its_name_or_folder(monkeypatch, tmp_path, name):
+    root = _package(tmp_path, {"worker.js": "1", name: "2"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "complete"
+    assert coverage["skipped_files"] == []
+
+
+def test_script_over_the_size_limit_makes_coverage_partial(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "1", "big.js": "x" * 4096})
+    analyzer_config = JavaScriptAnalyzer._load_sast_config()
+    monkeypatch.setattr(
+        JavaScriptAnalyzer, "_load_sast_config",
+        staticmethod(lambda: {**analyzer_config, "sast_max_file_size_kb": 1}),
+    )
     coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
     assert coverage["state"] == "partial"
-    assert coverage["unanalyzed_examples"] == ["popup/popup.js"]
+    assert coverage["unanalyzed_examples"] == ["big.js"]
+    assert coverage["skipped_files"][0]["file"] == "big.js"
 
 
-@pytest.mark.parametrize("name", ["dist/content.js", "vendor.min.js"])
-def test_excluded_declared_script_makes_coverage_partial(monkeypatch, tmp_path, name):
-    root = _package(tmp_path, {"worker.js": "1", name: "2"})
-    manifest = {**WORKER, "content_scripts": [{"js": [name]}]}
-    coverage = _analyze(monkeypatch, root, manifest)["coverage"]
-    assert coverage["state"] == "partial"
-    assert coverage["unanalyzed_examples"] == [name]
-    assert coverage["skipped_files"][0]["file"] == name
+def test_semgrep_is_told_to_read_large_targets():
+    from extension_shield.core.analyzers.sast import SEMGREP_TARGET_ARGS
+
+    assert SEMGREP_TARGET_ARGS == ("--max-target-bytes", "0")
 
 
 def test_webassembly_makes_coverage_partial(monkeypatch, tmp_path):
@@ -80,10 +99,9 @@ def test_package_without_code_is_no_code(monkeypatch, tmp_path):
     assert result["coverage"]["state"] == "no_code"
 
 
-def test_all_declared_scripts_excluded_is_not_analyzed(monkeypatch, tmp_path):
-    root = _package(tmp_path, {"dist/worker.js": "1"})
-    manifest = {"background": {"service_worker": "dist/worker.js"}}
-    assert _analyze(monkeypatch, root, manifest)["coverage"]["state"] == "not_analyzed"
+def test_only_webassembly_is_not_analyzed(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"engine.wasm": "1"})
+    assert _analyze(monkeypatch, root, {"manifest_version": 3})["coverage"]["state"] == "not_analyzed"
 
 
 def test_missing_semgrep_is_failed_coverage(monkeypatch, tmp_path):
@@ -144,7 +162,7 @@ def test_parsed_manifest_without_scripts_is_not_a_scan_error(monkeypatch, tmp_pa
     root = _package(tmp_path, {"popup.js": "1"})
     result = _analyze(monkeypatch, root, manifest)
     assert not result.get("scan_error")
-    assert result["coverage"]["state"] == "not_analyzed"
+    assert result["coverage"]["state"] == "complete"
 
 
 def test_coverage_record_carries_the_inventory_version(monkeypatch, tmp_path):
@@ -272,3 +290,76 @@ def test_adapter_keeps_the_position_of_every_match_on_a_line():
     by_rule = {f.check_id: f for f in sast.deduped_findings}
     assert by_rule["x.y.keylogger"].spans == [[10, 40], [9000, 9050]]
     assert by_rule["x.y.other"].spans is None
+
+
+def test_min_js_targets_are_passed_under_a_neutral_name(tmp_path):
+    """Semgrep leaves out any target named *.min.js without saying so."""
+    real = tmp_path / "pkg" / "background.min.js"
+    real.parent.mkdir()
+    real.write_text("1")
+    plain = tmp_path / "pkg" / "content.js"
+    plain.write_text("2")
+    alias_dir = tmp_path / "aliases"
+    alias_dir.mkdir()
+
+    targets, aliases = JavaScriptAnalyzer._alias_targets([str(real), str(plain)], str(alias_dir))
+
+    assert targets[1] == str(plain)
+    assert ".min." not in targets[0].rsplit("/", 1)[-1]
+    assert targets[0].endswith(".js")
+    assert open(targets[0]).read() == "1"
+    assert list(aliases.values()) == [str(real)]
+
+
+def test_alias_paths_are_reported_as_the_real_file(tmp_path):
+    import json
+    import subprocess
+
+    real = str(tmp_path / "pkg" / "a.min.js")
+    alias = str(tmp_path / "aliases" / "m0.js")
+    payload = {
+        "results": [{"check_id": "r.x", "path": alias, "extra": {}}],
+        "errors": [],
+        "paths": {"scanned": [alias]},
+    }
+    result = subprocess.CompletedProcess([], 1, stdout=json.dumps(payload), stderr="")
+
+    evidence = JavaScriptAnalyzer._decode_semgrep_result(result, [real], {alias: real})
+
+    assert evidence["scan_error"] is None
+    assert [f["path"] for f in evidence["results"]] == [real]
+
+
+def test_a_min_js_file_is_read_by_semgrep(tmp_path):
+    if not JavaScriptAnalyzer._resolve_semgrep_executable():
+        pytest.skip("semgrep not installed")
+    root = _package(tmp_path, {"background.min.js": 'const pw = document.querySelector(\'input[type="password"]\').value;\n'})
+    from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH
+
+    found = JavaScriptAnalyzer._run_semgrep_batch_scan(
+        [str(tmp_path / "background.min.js")], root, config=str(BUNDLED_RULES_PATH)
+    )
+
+    assert "__sast_error__" not in found
+    assert any("password_extraction" in f["check_id"] for f in found["background.min.js"])
+
+
+def test_a_script_declared_with_a_dot_prefix_is_scanned_once(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"js/worker.js": "1"})
+    seen = []
+    analyzer = JavaScriptAnalyzer()
+    monkeypatch.setattr(analyzer, "_is_semgrep_installed", lambda: True)
+    monkeypatch.setattr(analyzer, "_summarize_sast_findings", lambda **kwargs: None)
+
+    def scan(file_paths, extension_dir, **kwargs):
+        seen.extend(file_paths)
+        return {JavaScriptAnalyzer._get_relative_path(p, extension_dir): [] for p in file_paths}
+
+    monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
+    monkeypatch.setattr(analyzer, "_run_parallel_batch_scans", scan)
+    result = analyzer.analyze(
+        root, manifest={"manifest_version": 3, "background": {"service_worker": "./js/worker.js"}}
+    )
+
+    assert len(seen) == 1
+    assert result["coverage"]["state"] == "complete"
