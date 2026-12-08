@@ -966,34 +966,6 @@ class ScoringEngine:
 # =============================================================================
 
 
-def calculate_extension_score(
-    signal_pack: SignalPack,
-    manifest: Optional[Dict[str, Any]] = None,
-    user_count: Optional[int] = None,
-    weights_version: str = DEFAULT_PRESET,
-) -> ScoringResult:
-    """
-    Convenience function to calculate extension score.
-
-    This is the recommended entry point for most use cases.
-
-    Args:
-        signal_pack: Layer 0 SignalPack
-        manifest: Optional manifest data
-        user_count: Optional user count
-        weights_version: Weight preset version
-
-    Returns:
-        Complete ScoringResult
-    """
-    engine = ScoringEngine(weights_version=weights_version)
-    return engine.calculate_scores(
-        signal_pack=signal_pack,
-        manifest=manifest,
-        user_count=user_count,
-    )
-
-
 def get_score_explanation(
     signal_pack: SignalPack,
     manifest: Optional[Dict[str, Any]] = None,

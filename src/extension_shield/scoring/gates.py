@@ -34,7 +34,6 @@ from extension_shield.governance.signal_pack import (
     SignalPack,
     WebstoreStatsSignalPack,
 )
-from extension_shield.scoring.models import Decision, LayerScore
 
 
 # =============================================================================
@@ -1349,73 +1348,11 @@ class HardGates:
     def get_warning_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
         """Get gates that triggered WARN decision."""
         return [g for g in gate_results if g.is_warning]
-    
-    def get_final_decision(
-        self,
-        gate_results: List[GateResult],
-        layer_scores: Optional[Dict[str, LayerScore]] = None,
-    ) -> Tuple[Decision, List[str], List[str]]:
-        """
-        Compute final governance decision from gates and layer scores.
-
-        This delegates to the single Decision Authority (``scoring.decision.resolve``)
-        so gate-only decisions use the exact same precedence chain and thresholds
-        (``DecisionPolicy``) as the scoring engine. Do not reintroduce separate
-        thresholds here.
-
-        Args:
-            gate_results: Results from evaluate_all()
-            layer_scores: Optional dict of layer scores (security, privacy, governance)
-
-        Returns:
-            Tuple of (Decision, reasons list, triggered gate IDs)
-        """
-        from extension_shield.scoring.decision import resolve as resolve_decision
-
-        blocking_gates = self.get_blocking_gates(gate_results)
-        warning_gates = self.get_warning_gates(gate_results)
-        triggered_ids = [g.gate_id for g in blocking_gates + warning_gates]
-
-        def _score(name: str, default: int) -> int:
-            layer = (layer_scores or {}).get(name)
-            return layer.score if layer is not None else default
-
-        final = resolve_decision(
-            overall_score=_score("overall", _score("security", 100)),
-            security_score=_score("security", 100),
-            privacy_score=_score("privacy", 100),
-            governance_score=_score("governance", 100),
-            blocking_gates=blocking_gates,
-            warning_gates=warning_gates,
-        )
-        return final.verdict, final.reasons, triggered_ids
 
 
 # =============================================================================
 # CONVENIENCE FUNCTIONS
 # =============================================================================
-
-def evaluate_hard_gates(
-    signal_pack: SignalPack,
-    manifest: Optional[Dict[str, Any]] = None,
-    config: Optional[GateConfig] = None,
-) -> Tuple[List[GateResult], Decision, List[str]]:
-    """
-    Convenience function to evaluate all hard gates and get decision.
-    
-    Args:
-        signal_pack: Layer 0 SignalPack
-        manifest: Optional manifest data
-        config: Optional gate configuration
-        
-    Returns:
-        Tuple of (all gate results, final decision, reasons)
-    """
-    gates = HardGates(config)
-    results = gates.evaluate_all(signal_pack, manifest)
-    decision, reasons, _ = gates.get_final_decision(results)
-    return results, decision, reasons
-
 
 def get_hard_gate_summary(gate_results: List[GateResult]) -> Dict[str, Any]:
     """
