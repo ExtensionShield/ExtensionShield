@@ -1,0 +1,410 @@
+# Decision-table migration plan
+
+This is the single plan for moving the verdict from weighted scoring to the
+evidence-graded decision table in [ADR 0006](../adr/0006-evidence-graded-decision-table.md).
+ADR 0006 holds the decision and the contracts. This document holds everything
+needed to carry it out: the starting point, the parity registry, the
+migration-impact matrix, the roadmap with each phase's acceptance criteria and
+stopping conditions, the cleanup plan, owner decisions and the phase records.
+When the two disagree, the ADR wins and this document is corrected.
+
+- **Approved:** 2026-12-08, by the owner, as the single target architecture for
+  controlled evaluation. That approves a direction. It does not claim the table
+  is more accurate, and it does not authorize promotion or legacy deletion.
+- **Pinned commit:** `819ce13eaa8367bd31ddcfe544e62bef3bdf981a` (#352).
+  File and line references below are to that commit.
+- **Production policy:** unchanged until phase 5, which needs a separate owner
+  decision.
+
+## 1. Starting point
+
+| Item | Value | Where |
+|---|---|---|
+| Scoring engine | `2.4.19` | `scoring/engine.py:181` |
+| Decision version | `2.2.5` | `governance/decision_refresh.py:34` |
+| Code inventory | `6` (implemented and required) | `core/analyzers/code_inventory.py:67`, `governance/signal_pack.py:165` |
+| Weights | preset `v2`, layers 0.34 / 0.33 / 0.33 | `scoring/weights.py:64-68` |
+| Practice mode | `0.1.0`: `current`, `local_only`, `rule_table` | `scoring/shadow.py` |
+
+ADR 0005's PR-1 to PR-3, step 4 (inventory v3 to v6) and step 5 (rules-and-review
+in shadow, as `rule_table`) are complete. Steps 6 (report-only trials) and 7
+(labeled benchmark) have not started.
+
+Planned work that this plan replaces and that must not be started: a 50/25/25
+production preset; ADR 0002's factor reweighting (PR-4) and reputation modifier
+(PR-5); one scored owner per duplicated signal; confidence recalibration;
+tuning the 30 and 75 thresholds, the 65 and 80 caps, or gate penalties.
+
+Three scoring implementations exist and all are covered by the cleanup phase:
+the V2 engine (`scoring/`); the legacy points scorecard
+(`governance/scorecard.py`, still computed at `workflow/governance_nodes.py:150-170`
+and stored in the bundle); and pre-V2 scoring (`api/scoring_legacy.py`,
+imported at `api/main.py:1940`).
+
+## 2. Parity registry (policy version 0)
+
+The shadow candidate's first policy keeps every block and review the current
+policy produces, as provisional grants (owner decision D1). This is for
+comparison only and does not establish that those decisions are correct. Each
+claim keeps the dimension its gate penalizes today. Moving a claim is a later
+registry change with its own diff.
+
+| Today's source | Claim (working name) | Dimension | Impact | Basis | Level |
+|---|---|---|---|---|---|
+| `CRITICAL_SAST`: critical-severity rule matched | Critical code pattern | Security | Critical | Indicator | Violation, grant |
+| `CRITICAL_SAST`: credential-interception behavior rule matched | Credential interception pattern | Security | Critical | Indicator | Violation, grant |
+| `PURPOSE_MISMATCH`: remote or decoded code | Runs code from outside the package | Governance | Critical | Indicator | Violation, grant |
+| `PURPOSE_MISMATCH`: secret read and send, same file, within the window | Secret sent out (derived) | Governance | Critical | Indicator, co-located | Violation, grant |
+| `PURPOSE_MISMATCH`: key capture and send, same file, within the window | Keystrokes sent out (derived) | Governance | Critical | Indicator, co-located | Violation, grant |
+| `PURPOSE_MISMATCH`: named malicious behavior, located or corroborated | Named malicious behavior | Governance | Critical | Indicator | Violation, grant |
+| The same, unlocated and uncorroborated | Named malicious behavior | Governance | Critical | Indicator | Concern, default |
+| `PURPOSE_MISMATCH`: secret read alone, key capture alone, send alone, read and send apart, unusual hardcoded domain | One claim each | Governance | High | Indicator | Concern, default |
+| `PURPOSE_MISMATCH`: sensitive but common capability use | Sensitive common capability | Governance | Moderate | Indicator | Concern, grant |
+| `PURPOSE_MISMATCH`: presents as simple with clipboard and network, or capture | Capability exceeds stated purpose (derived) | Governance | High | Declared | Concern, grant |
+| `TOS_VIOLATION`: restricted permission alone, or open `externally_connectable` alone | One claim each | Governance | High | Declared | Concern, grant |
+| `TOS_VIOLATION`: restricted permission with open `externally_connectable` | Privileged bridge open to any site (derived) | Governance | Critical | Declared | Violation, grant |
+| `TOS_VIOLATION`: restricted permission with a code pattern tied to it | Restricted capability in use (derived) | Governance | Critical | Indicator | Violation, grant |
+| `TOS_VIOLATION`: protected visa domain with a content script or injection permission | Protected-service automation capability (derived) | Governance | Critical | Declared | Violation, grant |
+| `SENSITIVE_EXFIL`: two of sensitive permission, network capability, no privacy policy | Data exposure without disclosure (derived, counted) | Privacy | High | Declared | Concern, grant |
+| `PROTECTED_SERVICE_AUTOMATION` R1, R2 | One claim per rule | Governance | Critical | As its signals | Violation, grant |
+| Other rulepack rules, not advisory | One claim per rule | Governance | High | As its signals | Concern |
+| Advisory rulepack rules | One claim per rule | Governance | Low | As its signals | Note |
+| Any other bundled-rule match | Unclassified code finding | Security | Residual rule | Indicator | Decided by a threshold today |
+
+Two Violations rest on manifest declarations alone (the privileged bridge and
+protected-service automation capability). That conflicts with ADR 0005 §2.1 and
+is owner decision D2.
+
+Gate parameters other than the evidence conditions above are not carried into
+the registry. Where a gate result lacks the detail to project a claim, the gate
+is first extended to emit a reason code in a separate PR that changes no
+decision.
+
+## 3. Worst-finding aggregation against current combinations
+
+"Today" is the verified current behavior. The other columns follow from ADR 0006
+§5 to §7 and are not test results; phase 2 turns each row into a test.
+
+| # | Evidence | Worst finding alone | With derivation rules | Today | Outcome |
+|---|---|---|---|---|---|
+| 1 | Secret read and send, same file, within the window | Concern | Derived, Violation by grant | BLOCK | Equal; needs a join rule |
+| 2 | Secret read and send, different files | Concern | Join fails, Concern | REVIEW | Equal |
+| 3 | Secret read and send, positions unknown | Concern | Join not satisfied, Concern | BLOCK | Differs by design (ADR 0006 §4 rule 2); listed in the diff |
+| 4 | Named malicious pattern, unlocated, nothing else | Concern | No rule applies | REVIEW | Equal |
+| 5 | The same with an unusual hardcoded domain | Concern | Corroborated, Violation by grant | BLOCK | Equal; needs a corroboration rule |
+| 6 | Restricted permission with open `externally_connectable` | Concern | Derived, `declared`, Violation by grant | BLOCK | Equal only by a grant that conflicts with ADR 0005 §2.1 |
+| 7 | Two of: sensitive permission, network capability, no privacy policy | Note | Counting rule over independent inputs, Concern | REVIEW | Equal; needs a counting rule |
+| 8 | Two rules flag one behavior at one place | One finding per claim | One support | Each rule adds to a factor | Unaffected by overlapping rules |
+| 9 | Two providers sharing an upstream | Not applicable | One support, Concern at most | No providers | Holds by construction |
+| 10 | Several warning-severity matches, none in a claim | Note | No rule applies | REVIEW when the number falls under 75 | Gap: residual rule or counting rule, decided from phase 3 data |
+| 11 | A violation with partial coverage | Violation | Unchanged | BLOCK | Equal |
+| 12 | Clean files or good reputation added to a package with a concern | Unchanged | Unchanged | The number rises and can cross 75 | Target is immune to dilution |
+
+Worst-finding aggregation is sufficient with three monotone rule kinds: a
+conjunction with a join, corroboration of a weak match by a concrete one, and a
+count over independent inputs. No current combination needs negation; the
+"and not" conditions in `evaluate_purpose_mismatch` choose the sentence shown,
+not whether the result is a review.
+
+## 4. Migration-impact matrix
+
+Classifications: **Retain** (unchanged), **Reuse** (with modifications),
+**Redesign**, **Context** (move to contextual information), **Temporary**
+(retain for compatibility or rollback, then retire), **Retire** (after
+successful migration).
+
+### 4.1 Scoring engine, normalizers, weights, severity and confidence
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Layer and overall arithmetic | `ScoringEngine.calculate_scores` (`engine.py:210`), `_calculate_layer_score` (`563-621`), `LayerScore.compute` | Temporary | Produces the number through shadow and the rollback window; relabeled a descriptive index at promotion | No reader of numeric fields remains and the rollback window has closed |
+| Coverage detection in the engine | `engine.py:413-452` | Reuse | Detection moves to `assess()` as coverage state; caps dropped | Caps go with the arithmetic |
+| Governance factors | `_compute_governance_factors` (`engine.py:623`) | Retire | Expressed by gates and rulepacks | With the arithmetic |
+| Severity and confidence math | `_saturating_severity` (`normalizers.py:122-138`), every `normalize_*` | Temporary | Displayed evidence kept as observations or context; numbers dropped | With the arithmetic |
+| Reputation and maintenance | `normalize_chromestats`, `normalize_webstore_trust`, `normalize_maintenance_health` | Context | Shown as context facts | Numeric form goes with the arithmetic |
+| Unavailable marker | `SIGNAL_UNAVAILABLE` (`normalizers.py:119`), `engine.py:599-600` | Reuse | Becomes run outcome `not_attempted` or `skipped` | Phase 2 |
+| Domain lists | `ANALYTICS_DOMAINS`, `KNOWN_GOOD_DOMAINS` (used at `core/report_view_model.py:1552`) | Retain | Relocated before `normalizers.py` is deleted | Not removed |
+| Weights and presets | `weights.py` | Temporary | Frozen; no new preset | With the arithmetic |
+| Factor names | `weights.py`; frontend maps on `FactorScore.name` | Reuse | Display group keys during transition | When the frontend renders findings |
+| Confidence | `LayerScore.confidence` (`models.py:175-189`), `overall_confidence` (`engine.py:393-398`), `DecisionPolicy.LOW_CONFIDENCE`, `GateResult.confidence` | Retire | Replaced by basis and coverage | Low-confidence rung at promotion; fields with the arithmetic |
+| Risk level from score | `RiskLevel.from_score` (`models.py:55`), used in `api/database.py:70`, `core/report_view_model.py` | Redesign | Derived from verdict and worst level | When `risk_level` is written from the new derivation |
+| Explanations | `scoring/explain.py`, `scoring/humanize.py` | Redesign | Built from deciding findings and row | When the report view model reads findings |
+| Unused helpers | `get_final_decision` (`gates.py:1257`), `evaluate_hard_gates`, `calculate_extension_score` | Retire | No caller outside `scoring/` at the pinned commit | Phase 2, after one confirming search |
+
+### 4.2 Gates, penalties, caps and thresholds
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Gate detectors | `HardGates.evaluate_*` in `scoring/gates.py` | Reuse | Phase 2 projects their results unchanged; later ported to registry rules one gate per PR | Each gate once its registry form reproduces it on the frozen bundles |
+| Gate result type | `GateResult` (`gates.py:61-91`) | Temporary | Stored in bundles; read by replay (`_INDEPENDENT_GATES`) | Replay reads findings |
+| Read and send pairing | `PM_PAIR_WINDOW`, `_pm_connected` (`gates.py:369-393`) | Reuse | Becomes a join yielding `co_located` | With the gate port |
+| Gate penalties | `_apply_gate_penalties` (`engine.py:810-894`) | Retire | The gate already reaches the verdict directly | With the arithmetic |
+| Numeric gate settings | `GateConfig` numeric fields | Retire | Replaced by registry rows | With the gate port |
+| Hardcoded visa branch | `evaluate_tos_violation` (`gates.py:549`) | Retire | ADR 0001 marks it a backstop for the rulepack | Rulepack reproduces it (`tests/scoring/test_checkvisaslots_block.py`) |
+| Domain constants | `TRAVEL_DOCS_PROTECTED_DOMAINS`, `VISA_SLOT_ECOSYSTEM_DOMAINS`, `domains_in` | Retain | Relocated to protected-services config | Not removed |
+| Coverage caps | `INSUFFICIENT_DATA_SCORE_CAP` (`engine.py:74`), the 80 cap | Retire | Coverage is its own field and row | With the arithmetic |
+| Thresholds | `DecisionPolicy.BLOCK_SCORE`, `REVIEW_SCORE` (`decision.py:47-51`) | Temporary | Authoritative until promotion; kept for rollback | Rollback window closed |
+| Coverage floor | `allow_floor`, `ALLOW_FLOOR_DECISION_VERSION`, `CODE_INVENTORY_VERSION` | Retain | Independent of the decision model | Not removed |
+
+### 4.3 Rulepacks, resolver and practice models
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Rulepacks and rules engine | `governance/rulepacks/*.yaml`, `rules_engine.py`, `citations.yaml` | Retain | Registry refers to rule ids | Not removed |
+| Legacy points scorecard | `governance/scorecard.py` | Retire | Not a verdict input; bundle keys read by `frontend/src/utils/reportTypes.ts` | That reference and any API reader are gone |
+| Pre-V2 scoring | `api/scoring_legacy.py` | Retire | Serves pre-V2 rows | No served row depends on it, or such rows show "rescan needed" |
+| Resolver | `resolve()` (`decision.py:111-233`) | Reuse | Optional `assessments` input and table rows | Not removed |
+| Decision record | `FinalDecision`, `Decision`, `ALLOW_SCOPE_NOTE` | Reuse | Three fields added | Not removed |
+| Organization policy | `OrgPolicy` | Reuse | Later becomes scoped exceptions | Not removed |
+| No-threshold policy | `NoThresholdPolicy` (`shadow.py`) | Retire | Superseded by the table policy | Phase 2 |
+| Practice slot | `evaluate_shadow`, `scan_records.shadow`, `summarize_shadow`, `shadow_comparison` | Reuse | Gains `decision_table`; remains the slot for later candidates | Not removed |
+| Practice models | `rule_table`, `local_only` | Retire | `rule_table` replaced; `local_only` answered its question | Phase 2 and after phase 3 |
+
+### 4.4 Evidence, storage, replay and history
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Signal pack | `governance/signal_pack.py` | Reuse | Gains analyzer run records; remains replay input | Not removed |
+| Evidence records | `ToolEvidence`, `EvidenceItem`, `EvidenceIndex` | Reuse | Become observations; the path-hash fallback in `EvidenceIndexBuilder._get_file_hash` is not allowed for observations | Not removed |
+| Facts, signals, retired evidence | `governance/schemas.py`, `retired_evidence.py` | Retain | | Not removed |
+| Stored bundle | `governance_bundle` (`workflow/governance_nodes.py:394`) | Reuse | Additive keys; old rows never rewritten | Not removed |
+| Scan history | `scan_artifacts`, `scan_records`, `current_reports` | Retain | `score` and `scoring_version` stay as history | Columns stay |
+| Report table | `scan_results.security_score`, `risk_level`, `idx_risk_level` | Temporary | Kept for old rows | Computing code goes with the arithmetic |
+| Statistics | `avg_security_score` (`api/database.py:82`) | Redesign | Counts by verdict and level | New statistics shape ships |
+| Decision replay | `replay_final_decision`, `_NUMERIC_SCORES`, `recompute_final_decision` | Redesign | Table replay from saved signal pack; numeric path kept for rollback | Rollback window closed |
+| Saved-pack rescoring | `_saved_pack`, `score_saved_pack` (`api/commercial_replay.py`) | Reuse | Also returns findings and assessments | Numeric part with the arithmetic |
+| Payload refresh | `api/payload_helpers.py` | Reuse | Carries new fields | Not removed |
+
+### 4.5 API, website and browser extension
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Decision fields | `decision.final_verdict`, `final_authority`, `final_reasons`, `decision_version` | Retain | Three fields added beside them | Not removed |
+| Numeric fields | `scoring_v2.overall_score`, the three `*_layer` objects, `security_score`, `risk_level` in results, report, history, recent, statistics and enforcement-bundle responses | Temporary | Documented as a descriptive index, then deprecated with notice; layer shape is an ADR 0002 compatibility contract | No website or extension reader remains and the deprecation period has passed |
+| Website report code | `utils/normalizeScanResult.ts`, `signalMapper.js`, `reportTypes.ts`, `scanDecision.ts`, `services/realScanService.js`, `ReportDetailPage.jsx`, `ScanResultsPageV2.jsx`, `SummaryPanel.jsx` and nine smaller readers | Redesign | Verdict and three assessments lead; findings replace factors | Old readers go once the new view is default |
+| Website copy | `MethodologyPage.jsx`, `ExtensionRiskScorePage.jsx`, `IsThisChromeExtensionSafePage.jsx`, `ExtensionGovernancePage.jsx`, `seoLongFormContent.js`, `HomePage.jsx`, `AboutUsPage.jsx`, `README.md` | Redesign | Rewritten at promotion, not before | Promotion |
+| Extension decision | `packages/extension/src/scan-decision.js` | Reuse | Reads the added fields | Not removed |
+| Extension popup | `popup.js:329` (score line), `popup.js:630-633` (sort) | Redesign | Shows worst assessment; sorts by verdict then level | Needs a store release; sets the earliest date the API number can go |
+| Command line | `cli/main.py` | Reuse | Prints decision and assessments | Not removed |
+
+### 4.6 Tests, fixtures and tooling
+
+| Component | Where | Class | Change | Removable when |
+|---|---|---|---|---|
+| Verdict contract | `tests/fixtures/consumer_verdicts.json`, `test_consumer_verdict_contract.py`, `test_decision_authority.py` | Retain | Pins what must not move | Not removed |
+| Golden snapshots | `tests/test_golden_snapshots.py`, `generate_snapshots.py`, `tests/fixtures/*_results.json` | Temporary | Pin the arithmetic while live; a parallel set pins table decisions | With the arithmetic |
+| Property tests | `test_scoring_monotonicity.py`, `test_no_double_count.py`, `test_partial_coverage_matrix.py` | Reuse | Rewritten against ADR 0006 §10 | Old versions with the arithmetic |
+| Arithmetic tests | `test_scoring_saturation.py`, `test_scoring_confidence.py`, `test_scoring_correctness.py`, `test_missing_signals.py`, `test_scoring_recompute_consistency.py` | Temporary | Guard the number while live | With the arithmetic |
+| Gate tests | `tests/test_scoring_gates.py`, `test_purpose_mismatch_calibration.py`, `test_sast_rule_precision.py`, `test_checkvisaslots_block.py` | Reuse | Become the registry parity suite | Not removed |
+| Practice-model tests | `tests/scoring/test_shadow_models.py` | Reuse | Cover `decision_table` | Not removed |
+| Corpus tooling | `scripts/scoring/compare_scoring_corpus.py`, `extract_signal_pack.py`, `tests/fixtures/scoring_corpus/` | Reuse | Compare policies, not presets | Not removed |
+| Evidence bundles | `scripts/scoring/evidence_bundles.py` (phase 1) | Retain | Capture and replay for every later phase | Not removed |
+| Frontend tests | 24 files under `frontend/src` reading score fields | Reuse | Follow the report redesign | With old readers |
+
+62 of 114 Python test files mention scores, weights, thresholds, penalties,
+severity or confidence.
+
+### 4.7 Dependency chains that gate removal
+
+1. **Promotion** needs the table validated in shadow (phases 1 to 3) and the new
+   fields stored and served (phase 4).
+2. **Thresholds, penalties and caps** go only after the rollback window,
+   because rollback switches `resolve()` back to them.
+3. **Engine arithmetic, normalizer mathematics and weights** go only after every
+   reader of the number is gone: the website (17 source files), the extension
+   popup (store release), `RiskLevel.from_score` in two modules, the statistics
+   query and numeric replay.
+4. **Numeric replay** goes when old rows no longer need it: an old row either
+   re-derives from its saved signal pack or shows "rescan needed". Both paths
+   exist today.
+
+Historical reports keep their stored verdict, number and version throughout and
+are never recomputed.
+
+## 5. Roadmap
+
+Every phase leaves production policy unchanged until phase 5. Evidence
+collection, production behavior, scanner safety fixes and reproducibility stay
+isolated: an analyzer, inventory or rule change never shares a PR with a policy
+change; promotion is one PR; safety fixes ship alone with their own rollback
+builds; harness changes and candidate changes are separate commits; gates are
+ported one per PR; presentation changes are separate from decision logic.
+
+The table is not a second scoring engine. Findings are projected from outputs
+that already exist, the verdict comes from the same `resolve()`, results are
+stored in the same practice slot and replayed through the same saved-pack path.
+
+### Track S: mandatory scanner safety fixes (independent)
+
+Scanner safety fixes tracked privately proceed on their own PRs at any time,
+each with a diff record and a tested rollback build (ADR 0005 §1.4). Unsafe
+coverage claims must be fixed, or the affected scans forced to review, before
+phase 5. **A fix that changes findings or coverage invalidates the frozen
+bundles**: they are recaptured and phase 3 is rerun before promotion.
+
+### Phase 0: record the decisions
+
+- **Scope:** ADR 0006 as Proposed; ADR 0005 revision 4; ADR 0003 amendment 1; this plan.
+- **Acceptance:** the owner has reviewed the drafts. None is Accepted.
+- **Status:** drafted 2026-12-08 (§7).
+
+### Phase 1: frozen evidence bundles and replay harness
+
+- **Scope:** `scripts/scoring/evidence_bundles.py`: public store-listing
+  snapshots; capture of each evaluation package through the production workflow
+  as a store scan answered from disk, with every other network call refused and
+  recorded; a hash manifest per set; deterministic replay through the production
+  scoring engine, rules engine, `resolve()` and practice models. An answer-key
+  template kept apart from independent labels (ADR 0003 amendment 1).
+- **Depends on:** nothing.
+- **Acceptance:** replay reproduces the stored live decision, scores, gate
+  results, rule results and every stored practice-model result for every
+  replayable bundle; two replays are identical; replay makes no network call;
+  both sets replay in minutes; the set manifest verifies.
+- **Regression risk:** none to production; tooling only.
+- **Rollback:** delete the tooling.
+- **Stop if:** a bundle fails to reproduce because an input is missing from it.
+  Fix what the bundle captures before continuing.
+- **Record:** §8.
+
+### Phase 2: the decision-table candidate in shadow
+
+- **Scope:** contracts and `project`, `derive`, `assess`; policy document
+  version 0 holding §2; the optional `assessments` input and table rows in
+  `resolve()`; practice model `decision_table`; the validator and ADR 0006 §10
+  property tests; removal of `rule_table` and the three unused helpers.
+- **Depends on:** phase 1 accepted and reviewed by the owner.
+- **Acceptance:**
+  1. Live verdicts identical before and after on golden snapshots, the consumer
+     verdict contract and every frozen bundle.
+  2. On the frozen bundles the table verdict equals the live verdict wherever the
+     live verdict was decided by organization policy, a rulepack block, a gate or
+     coverage.
+  3. Every other difference is a case decided only by a threshold or the
+     low-confidence rung, listed with its driver.
+  4. No current BLOCK becomes ALLOW.
+  5. Property tests pass.
+  6. Every BLOCK and review names a deciding finding or coverage gap.
+- **Regression risks:** an accidental change to the live path; a practice-model
+  failure affecting a scan (isolation is tested).
+- **Rollback:** remove the model from `evaluate_shadow`; stored practice data is
+  never read by the API.
+- **Stop if:** criterion 2 fails for a reason other than a projector bug. That
+  is a design error and work halts for review.
+
+### Phase 3: gate triage and policy comparison (read-only)
+
+- **Scope:** for each review in the trusted set, its deciding claim, basis and
+  whether it rests on a grant. Five policies on identical bundles: current;
+  table with residual rule A (error-severity Concern, warning Note); table with
+  residual rule B (any match Concern); table without declaration-only grants;
+  table with "sensitive common capability" as a Note.
+- **Depends on:** phases 1 and 2; a partial answer key.
+- **Deliverables:** a diff record in `docs/scoring/` with counts and intervals,
+  every flip with its driver, agreement with the answer key, the share of
+  decisions resting on grants, and a recommended policy version 1.
+- **Acceptance:** every flip has a driver; every threshold-only case is
+  accounted for; the report regenerates from bundle and policy hashes.
+- **Validation:** accuracy against independent labels is "not measured".
+- **Stop if:** a candidate turns a current BLOCK or review into ALLOW without
+  owner acceptance of that case; that candidate is out (ADR 0005 §2.3).
+
+The parity policy is not expected to lower the review rate; gates fire on most
+trusted reviews. Phase 3 shows which rows produce them.
+
+### Phase 4: store and serve the new fields
+
+- **Scope:** findings, assessments, deciding row and policy version written to
+  the bundle and scan history; detail endpoints return them; table replay for
+  new rows; website and extension can render them behind a switch that is off.
+- **Depends on:** phase 2; owner decision D7.
+- **Acceptance:** no production verdict changes; existing clients see no
+  difference (consumer verdict contract, API shape tests); pointer and allow
+  floor unchanged; findings only on detail endpoints, never list endpoints.
+- **Rollback:** stop writing; added keys are ignored by old code.
+- **Stop if:** any existing endpoint changes shape for an existing client.
+
+### Phase 5: promotion (separate owner decision)
+
+- **Scope:** one PR: the live call passes `assessments` and the table policy;
+  `DECISION_VERSION` bumped; the number relabeled a descriptive index; the
+  methodology page changes in the same release.
+- **Depends on:** phases 1 to 4; Track S merged or mitigated; ADR 0006 Accepted;
+  a tested rollback build.
+- **Gate:** ADR 0005 §2.3; production practice results agree with offline
+  results over an owner-set window; then either the parity path (relaxes nothing
+  except individually accepted cases, under a written ADR 0003 §6 exception) or
+  the relaxing path (needs the labeled set).
+- **Acceptance:** production verdict changes match the phase 3 record exactly.
+- **Rollback:** switch the policy back; the coverage floor is never lowered.
+- **Stop if:** any unexplained flip appears. Roll back first.
+
+### Phase 6: move consumers and port gates
+
+- **Scope:** report leads with verdict and assessments; an extension release
+  shows the worst assessment; statistics and risk level from verdicts and
+  levels; numeric API fields deprecated with notice; gates ported one per PR;
+  the hardcoded visa branch retired when the rulepack reproduces it.
+- **Depends on:** phase 5 and a closed first production window.
+- **Acceptance:** no website or extension code reads a numeric score; each gate
+  port is identical on the frozen bundles except owner-approved, pre-listed
+  differences.
+- **Rollback:** revert the PR; API fields still exist.
+- **Stop if:** a gate cannot be ported to parity. It stays as a finding
+  producer, which is a legitimate final state.
+
+### Phase 7: legacy cleanup
+
+- **Scope, in order:** thresholds, the low-confidence rung, penalties and caps;
+  then engine arithmetic, normalizer mathematics, `weights.py`, factor-based
+  explanations, numeric replay, arithmetic tests and snapshots; then the legacy
+  points scorecard, `api/scoring_legacy.py` and deprecated API fields. ADR 0001
+  and 0002 amendments applied.
+- **Depends on:** the rollback window (D6) closed; no reader of the number;
+  old rows re-derive or show "rescan needed".
+- **Acceptance:** frozen-bundle verdicts identical before and after each PR;
+  historical reports open with stored values; consumer verdict contract
+  unchanged; a final search finds no import of a removed symbol.
+- **Rollback:** redeploy the tagged pre-cleanup build; the allow floor prevents
+  revival of a withdrawn ALLOW.
+- **Stop if:** a deletion changes a verdict on the frozen bundles. Revert it.
+
+## 6. Owner decisions
+
+| # | Decision | Status | Needed by |
+|---|---|---|---|
+| D1 | Keep current blocks and reviews as provisional grants in the shadow candidate | **Yes**, 2026-12-08, for comparison only; does not establish correctness | Phase 2 |
+| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Open; recommended: keep in the candidate, decide after phase 3 | Phase 5 |
+| D3 | Grading of unclassified code findings (A, B or C) | Open; recommended: start with A, decide from phase 3 | Phase 5 |
+| D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
+| D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
+| D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
+| D7 | Policy document and registry open or commercial | Open | Phase 4 |
+| D8 | Promotion path | Open; recommended: parity path | Phase 5 |
+| D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
+| D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Open | Phase 6 |
+| D11 | Draft ADR 0006 (Proposed), ADR 0005 revision 4 and the ADR 0003 amendment | **Yes**, 2026-12-08 | Done |
+
+## 7. ADR and documentation changes
+
+| Document | Change | When | Status |
+|---|---|---|---|
+| ADR 0006 | New, Proposed | Phase 0 | Drafted |
+| ADR 0005 | Revision 4: basis names replace `inferred_flow`; proximity rule; the §2.1 conflict recorded; the P1 definition moves to ADR 0006 | Phase 0 | Drafted |
+| ADR 0003 | Amendment 1: report content, promotion gate, labels apart from expected verdicts | Phase 0 | Drafted |
+| ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Not started; not yet authorized |
+| ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Not started |
+| ADR 0004 | None | | |
+| `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Not started |
+| `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
+| `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Not started |
+| `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Not started |
+| Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | Not started |
+
+No public or committed document describes an unfixed scanner weakness.
+
+## 8. Phase records
+
+### Phase 1
+
+_Pending: filled when phase 1 completes._
