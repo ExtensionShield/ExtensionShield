@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+import { claimLabel, readDecisionTable } from './decisionTable';
+import { assessment, record } from './__fixtures__/decisionTableRecord';
+
+describe('readDecisionTable', () => {
+  it('returns null when the response has no record', () => {
+    expect(readDecisionTable(null)).toBeNull();
+    expect(readDecisionTable({})).toBeNull();
+    expect(readDecisionTable({ decision_table: 'R4' })).toBeNull();
+  });
+
+  it('reads the three assessments in a fixed order', () => {
+    const table = readDecisionTable({ decision_table: record() });
+    expect(table.assessments.map((a) => [a.dimension, a.level, a.coverage])).toEqual([
+      ['security', 'none', 'complete'],
+      ['privacy', 'concern', 'partial'],
+      ['governance', 'note', 'complete'],
+    ]);
+    expect(table.decidingRow).toBe('R4');
+    expect(table.policyVersion).toBe('0+3b9d0bd25b09');
+    expect(table.authoritative).toBe(false);
+  });
+
+  it('orders findings by level, strongest first', () => {
+    const table = readDecisionTable({ decision_table: record() });
+    expect(table.findings.map((f) => f.level)).toEqual(['concern', 'concern', 'note']);
+    expect(table.findings[0]).toMatchObject({ label: 'Network send', byGrant: true, examples: ['background.js:10'] });
+  });
+
+  it('does not read a record from inside the bundle', () => {
+    expect(readDecisionTable({ governance_bundle: { decision_table: record() } })).toBeNull();
+  });
+
+  it.each([
+    ['an unknown verdict', { verdict: 'SAFE' }],
+    ['a missing dimension', { assessments: [assessment('security'), assessment('privacy')] }],
+    ['an unknown level', { assessments: [assessment('security', 'severe'), assessment('privacy'), assessment('governance')] }],
+    ['a repeated dimension', { assessments: [assessment('security'), assessment('security'), assessment('privacy'), assessment('governance')] }],
+  ])('shows nothing for %s', (_name, overrides) => {
+    expect(readDecisionTable({ decision_table: record(overrides) })).toBeNull();
+  });
+
+  it('is authoritative only when the API says so', () => {
+    expect(readDecisionTable({ decision_table: record({ authoritative: 'yes' }) }).authoritative).toBe(false);
+    expect(readDecisionTable({ decision_table: record({ authoritative: true }) }).authoritative).toBe(true);
+  });
+});
+
+describe('claimLabel', () => {
+  it('names a registry claim and a rulepack rule', () => {
+    expect(claimLabel('unclassified_code_finding.error')).toBe('Unclassified code finding error');
+    expect(claimLabel('rulepack.review:CWS_LIMITED_USE::R4')).toBe('Rule CWS_LIMITED_USE::R4');
+    expect(claimLabel(undefined)).toBe('Unnamed finding');
+  });
+});

@@ -2,6 +2,7 @@ import React from 'react';
 import { resolveCoverage } from '../../utils/normalizeScanResult';
 import { resolveDecisionAuthorityDisplay } from '../../utils/reportDisplay';
 import { readScanLimitations } from '../../utils/scanDecision';
+import DecisionTablePreview from './DecisionTablePreview';
 
 export default function ReportDecisionDetails({ scores, raw }) {
   const coverage = resolveCoverage(raw);
@@ -28,6 +29,7 @@ export default function ReportDecisionDetails({ scores, raw }) {
           {notes.length > 0 && <ul>{notes.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
         </details>
       )}
+      <DecisionTablePreview raw={raw} />
     </>
   );
 }
