@@ -69,11 +69,11 @@ def test_clean_package_is_allowed_by_all_three(scan):
     assert _verdicts(update) == {
         "current": "ALLOW",
         "local_only": "ALLOW",
-        "rule_table": "ALLOW",
+        "decision_table": "ALLOW",
     }
     assert update["shadow_decisions"]["agrees_with_current"] == {
         "local_only": True,
-        "rule_table": True,
+        "decision_table": True,
     }
 
 
@@ -93,7 +93,7 @@ def test_update_age_decides_only_in_the_current_model(scan):
     assert _verdicts(update) == {
         "current": "NEEDS_REVIEW",
         "local_only": "ALLOW",
-        "rule_table": "ALLOW",
+        "decision_table": "ALLOW",
     }
     reasons = update["shadow_decisions"]["models"]["current"]["reasons"]
     assert any("below threshold" in reason for reason in reasons)
@@ -119,13 +119,13 @@ def test_local_only_score_ignores_rating_and_update_age(scan):
     assert (good["security"], good["overall"]) == (bad["security"], bad["overall"])
 
 
-def test_many_warnings_still_reach_review_by_score_but_not_by_rule(scan):
+def test_many_warnings_still_reach_review_by_score_but_not_by_the_table(scan):
     """The threshold-only case: no gate, complete coverage, a pile of low findings."""
     update = scan(_pack(warnings=16))
     verdicts = _verdicts(update)
     assert verdicts["current"] == verdicts["local_only"] == "NEEDS_REVIEW"
-    assert verdicts["rule_table"] == "ALLOW"
-    assert update["shadow_decisions"]["agrees_with_current"]["rule_table"] is False
+    assert verdicts["decision_table"] == "ALLOW"
+    assert update["shadow_decisions"]["agrees_with_current"]["decision_table"] is False
 
 
 def test_a_blocking_gate_blocks_in_all_three(scan):
@@ -154,7 +154,7 @@ def test_practice_results_are_not_in_the_report(scan):
     update = scan(_pack(warnings=5, last_updated="2023-01-01"))
     for key in ("governance_bundle", "governance_report"):
         text = json.dumps(update[key], default=str)
-        assert "shadow" not in text and "rule_table" not in text and "local_only" not in text
+        assert "shadow" not in text and "decision_table" not in text and "local_only" not in text
 
 
 def test_a_failure_in_practice_mode_does_not_touch_the_live_verdict(scan, monkeypatch):
@@ -165,6 +165,35 @@ def test_a_failure_in_practice_mode_does_not_touch_the_live_verdict(scan, monkey
     update = scan(_pack())
     assert update["shadow_decisions"] is None
     assert update["governance_verdict"] == "ALLOW"
+
+
+def test_a_failing_decision_table_leaves_the_other_models(scan, monkeypatch):
+    def boom(**kwargs):
+        raise RuntimeError("table broke")
+
+    monkeypatch.setattr(shadow.decision_table, "evaluate", boom)
+    update = scan(_pack(critical=True))
+    assert set(update["shadow_decisions"]["models"]) == {"current", "local_only"}
+    assert update["governance_verdict"] == "BLOCK"
+
+
+def test_the_table_records_its_row_policy_and_evidence(scan):
+    table = scan(_pack(critical=True))["shadow_decisions"]["models"]["decision_table"]
+    assert (table["verdict"], table["deciding_row"]) == ("BLOCK", "R3")
+    assert table["policy_version"].startswith("0+")
+    security = next(a for a in table["assessments"] if a["dimension"] == "security")
+    assert security["level"] == "violation" and security["coverage"] == "complete"
+    finding = next(f for f in table["findings"] if f["id"] in security["deciding"])
+    assert finding["claim"] == "critical_code_pattern" and finding["grant"] is True
+    assert finding["basis"] == "static_indicator" and finding["examples"] == ["bg.js:1"]
+
+
+def test_listing_reputation_never_moves_the_table(scan):
+    good = scan(_pack(warnings=5))["shadow_decisions"]["models"]
+    bad = scan(_pack(warnings=5, rating_avg=1.2, last_updated="2022-01-01"))
+    bad = bad["shadow_decisions"]["models"]
+    assert good["current"]["verdict"] != bad["current"]["verdict"]
+    assert good["decision_table"] == bad["decision_table"]
 
 
 # -- storage and the comparison table ----------------------------------------
@@ -200,9 +229,9 @@ def test_practice_results_are_stored_beside_the_scan_not_in_it(tmp_path, scan):
     assert comparison["scans"] == 1  # the scan without practice results is not counted
     assert comparison["transitions"] == {
         "local_only": {"NEEDS_REVIEW->ALLOW": 1},
-        "rule_table": {"NEEDS_REVIEW->ALLOW": 1},
+        "decision_table": {"NEEDS_REVIEW->ALLOW": 1},
     }
-    assert {c["model"] for c in comparison["changes"]} == {"local_only", "rule_table"}
+    assert {c["model"] for c in comparison["changes"]} == {"local_only", "decision_table"}
     assert all(c["scan_id"] == "a" for c in comparison["changes"])
 
 
@@ -224,12 +253,12 @@ def test_existing_history_table_gains_the_column(tmp_path):
 
 def test_summary_counts_agreement_too():
     records = [
-        {"models": {"current": {"verdict": "BLOCK"}, "rule_table": {"verdict": "BLOCK"}}},
-        {"models": {"current": {"verdict": "ALLOW"}, "rule_table": {"verdict": "ALLOW"}}},
+        {"models": {"current": {"verdict": "BLOCK"}, "decision_table": {"verdict": "BLOCK"}}},
+        {"models": {"current": {"verdict": "ALLOW"}, "decision_table": {"verdict": "ALLOW"}}},
         {"not": "a shadow record"},
     ]
     assert summarize_shadow(records) == {
         "scans": 2,
-        "transitions": {"rule_table": {"BLOCK->BLOCK": 1, "ALLOW->ALLOW": 1}},
+        "transitions": {"decision_table": {"BLOCK->BLOCK": 1, "ALLOW->ALLOW": 1}},
         "changes": [],
     }

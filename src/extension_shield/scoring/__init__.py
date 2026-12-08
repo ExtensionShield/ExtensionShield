@@ -63,13 +63,11 @@ from extension_shield.scoring.gates import (
     GateResult,
     GateConfig,
     HardGates,
-    evaluate_hard_gates,
     get_hard_gate_summary,
 )
 
 from extension_shield.scoring.engine import (
     ScoringEngine,
-    calculate_extension_score,
     get_score_explanation,
 )
 
@@ -119,11 +117,9 @@ __all__ = [
     "GateResult",
     "GateConfig",
     "HardGates",
-    "evaluate_hard_gates",
     "get_hard_gate_summary",
     # Engine
     "ScoringEngine",
-    "calculate_extension_score",
     "get_score_explanation",
     # Explanation
     "ExplanationBuilder",

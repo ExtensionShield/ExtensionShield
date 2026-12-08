@@ -384,6 +384,10 @@ def governance_node(state: dict) -> Command:
             warning_gates=warning_gates,
             baseline_block_reasons=baseline_block_reasons,
             baseline_review_reasons=baseline_review_reasons,
+            gate_results=gate_results,
+            rule_results=rule_results.rule_results,
+            sast_findings=signal_pack.sast.deduped_findings,
+            subject_id=facts.artifact_hash,
         )
         logger.info(
             "Final verdict (authority=%s): %s",

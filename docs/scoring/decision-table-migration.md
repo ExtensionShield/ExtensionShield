@@ -246,7 +246,8 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 
 - **Scope:** ADR 0006 as Proposed; ADR 0005 revision 4; ADR 0003 amendment 1; this plan.
 - **Acceptance:** the owner has reviewed the drafts. None is Accepted.
-- **Status:** drafted 2026-12-08 (§7); awaiting owner review.
+- **Status:** signed off by the owner on 2026-12-08. ADR 0006 stays Proposed
+  until promotion.
 
 ### Phase 1: frozen evidence bundles and replay harness
 
@@ -265,7 +266,7 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 - **Rollback:** delete the tooling.
 - **Stop if:** a bundle fails to reproduce because an input is missing from it.
   Fix what the bundle captures before continuing.
-- **Record:** §8.
+- **Record:** §8. Signed off by the owner on 2026-12-08.
 
 ### Phase 2: the decision-table candidate in shadow
 
@@ -291,6 +292,8 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
   never read by the API.
 - **Stop if:** criterion 2 fails for a reason other than a projector bug. That
   is a design error and work halts for review.
+- **Check:** `python scripts/scoring/evidence_bundles.py table <bundle_dir>`.
+- **Record:** §8. Implemented 2026-12-08; awaiting owner review.
 
 ### Phase 3: gate triage and policy comparison (read-only)
 
@@ -375,7 +378,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 |---|---|---|---|
 | D1 | Keep current blocks and reviews as provisional grants in the shadow candidate | **Yes**, 2026-12-08, for comparison only; does not establish correctness | Phase 2 |
 | D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Open; recommended: keep in the candidate, decide after phase 3 | Phase 5 |
-| D3 | Grading of unclassified code findings (A, B or C) | Open; recommended: start with A, decide from phase 3 | Phase 5 |
+| D3 | Grading of unclassified code findings (A, B or C) | Open; policy version 0 uses A; decide from phase 3 | Phase 5 |
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
 | D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
@@ -395,7 +398,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Not started; not yet authorized |
 | ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Not started |
 | ADR 0004 | None | | |
-| `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Not started |
+| `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Done |
 | `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
 | `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Not started |
 | `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Not started |
@@ -454,6 +457,72 @@ the answer-key template are outside the repository, with the test sets.
 - **Answer key.** A blank template with one row per package (package hash, id,
   listing title; no engine output) is with the bundles, for the owner.
 
-Remaining before phase 2: owner review of this record; the production census
-(read access, or the owner runs `census` on an export); the answer key, which
-may proceed in parallel with phase 2.
+Signed off by the owner on 2026-12-08, with phase 0. Still open: the
+production census (read access, or the owner runs `census` on an export) and
+the answer key; neither blocks phase 2.
+
+### Phase 2 (2026-12-08): implemented, awaiting owner review
+
+Practice model `decision_table` and `resolve()` table mode, checked on the
+phase 1 bundles (`819ce13` capture) from `3c807f1`. Policy version
+`0+3b9d0bd25b09` (SHA-256 `3b9d0bd2…f531`). Practice mode is `0.2.0`; the live
+path, ScoringEngine `2.4.19` and `DECISION_VERSION` `2.2.5` are unchanged.
+
+| Set | Checked | Same verdict as live | Rows used | Blocks and reviews resting only on grants |
+|---|---|---|---|---|
+| cohort96 | 96 | 96 (15 BLOCK, 70 review, 11 ALLOW) | R3 15, R4 68, R5 2, R6 11 | 28 of 85 |
+| trusted60 | 59 | 59 (57 review, 2 ALLOW) | R4 55, R5 2, R6 2 | 3 of 57 |
+
+- **Criteria.**
+  1. Live decision unchanged: every replayable bundle still reproduces its
+     stored scores, gate and rule results, decision and the `current` and
+     `local_only` practice results; golden snapshots and the consumer verdict
+     contract pass; the full test suite passes.
+  2. Same verdict wherever organization policy, a rulepack, a gate or
+     coverage decided: 155 of 155.
+  3. Other differences: none on either set. No verdict there was decided by a
+     threshold or the low-confidence rung alone.
+  4. No BLOCK becomes ALLOW.
+  5. ADR 0006 §10 properties: `tests/scoring/test_decision_table.py`, with the
+     §3 aggregation cases.
+  6. Every BLOCK and review names its deciding finding or coverage gap and
+     row; every finding has at least one observation; every derived finding
+     has its inputs and the weakest behavioral basis.
+- **Rests on grants.** A decision rests only on grants when no deciding finding
+  reaches its row without one. Most reviews are decided by several findings at
+  once; only 2 trusted reviews have a single deciding claim. The most frequent
+  deciding claims on trusted reviews are rulepack review rules
+  (`ENTERPRISE_GOV_BASELINE::R6` 52, `CWS_LIMITED_USE::R8` 49,
+  `CWS_LIMITED_USE::R4` 48), then `network_send` 44 and
+  `sensitive_common_capability` 37. Phase 3 starts here.
+- **Designed differences.** Two cases differ from the live verdict by design
+  and are tested, not seen on these sets: a read and a send treated as
+  connected only because a position was missing (§3 case 3) is a review, not a
+  block; and the low-confidence rung has no row. No bundle had an unplaced pair.
+- **Reports.** `table-cohort96.json` and `table-trusted60.json` are with the
+  bundles.
+
+Deviations from this plan and ADR 0006:
+
+- The gates' reason codes (`GateResult.conditions`) landed in the same PR as
+  the candidate, as their own commit, not as a separate PR. They change no
+  decision; replay of every bundle confirms it.
+- Derived claims are established by the gate condition that checked the join,
+  the quality guard or the count (`established_by`). `derive()` records their
+  inputs and basis but does not re-evaluate joins; that moves into the
+  registry when gates are ported (phase 6).
+- "Capability exceeds stated purpose" is one declared finding, not a derived
+  one: its inputs are all manifest facts read by one gate.
+- Observations name the package hash as their subject and `path:line` as their
+  locator. Per-file content hashes are not recorded by the scanner today, and
+  recording them is a collection change.
+- No analyzer run records yet. Each source's method is fixed in the policy, and
+  coverage comes from the engine's coverage reasons. Run records come with
+  report-only trials (ADR 0005 step 6). A read manifest is a precondition of
+  the pipeline and is not checked again.
+- Removed: `rule_table`, `NoThresholdPolicy`, `HardGates.get_final_decision`,
+  `evaluate_hard_gates`, `calculate_extension_score`. ADR 0001 §4 still
+  mentions `get_final_decision`; it is amended at promotion (§7).
+
+Remaining before phase 3: owner review of this record. Phase 3 also needs a
+partial answer key.

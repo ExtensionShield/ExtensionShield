@@ -9,11 +9,14 @@ compared before anything changes:
                 package itself. ChromeStats, Webstore, Maintenance and Consistency
                 leave the score; ToSViolations is left to its gate and rulepack.
                 Layer weights and thresholds are unchanged.
-- `rule_table`  no score thresholds. Gates, baseline rules, coverage and confidence
-                decide; nothing fired with complete coverage is ALLOW.
+- `decision_table`  the evidence-graded decision table (ADR 0006), policy version 0:
+                gate conditions, rulepack results and bundled-rule matches become
+                findings, graded by impact and evidence basis; resolve() reads only
+                the three dimension assessments. No score decides.
 
 Every model goes through `resolve()`, so there is still one precedence chain. The
-output is stored beside the scan record and is never part of a report.
+output is stored beside the scan record and is never part of a report. A model
+that fails is left out; it never affects the scan or the other models.
 """
 
 from __future__ import annotations
@@ -21,14 +24,15 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional, Sequence
 
-from extension_shield.scoring.decision import DecisionPolicy, resolve
+from extension_shield.scoring import decision_table
+from extension_shield.scoring.decision import resolve
 from extension_shield.scoring.models import LayerScore, ScoringResult
 from extension_shield.scoring.normalizers import SIGNAL_UNAVAILABLE
 from extension_shield.scoring.weights import LAYER_WEIGHTS
 
 logger = logging.getLogger(__name__)
 
-SHADOW_VERSION = "0.1.0"
+SHADOW_VERSION = "0.2.0"
 
 # Factors a scan can explain from the package and its declared listing fields.
 LOCAL_FACTORS = {
@@ -36,13 +40,6 @@ LOCAL_FACTORS = {
     "privacy": {"PermissionsBaseline", "PermissionCombos", "NetworkExfil", "CaptureSignals"},
     "governance": {"DisclosureAlignment"},
 }
-
-
-class NoThresholdPolicy(DecisionPolicy):
-    """Scores never decide: no score is below -1."""
-
-    BLOCK_SCORE = -1
-    REVIEW_SCORE = -1
 
 
 def _layer_score(factors: Sequence[Any]) -> int:
@@ -107,8 +104,16 @@ def evaluate_shadow(
     warning_gates: Sequence[Any] = (),
     baseline_block_reasons: Optional[Sequence[str]] = None,
     baseline_review_reasons: Optional[Sequence[str]] = None,
+    gate_results: Optional[Sequence[Any]] = None,
+    rule_results: Optional[Sequence[Any]] = None,
+    sast_findings: Optional[Sequence[Any]] = None,
+    subject_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """What each candidate model decides for this scan. Never raises."""
+    """What each candidate model decides for this scan. Never raises.
+
+    `decision_table` needs every gate result (not only triggered ones), the
+    rulepack results and the SAST matches; it is left out when they are not given.
+    """
     try:
         common = dict(
             extension_id=scoring_result.extension_id or "",
@@ -139,15 +144,22 @@ def evaluate_shadow(
             )
             models["local_only"] = _summary(decision, **local)
 
-        decision = resolve(
-            overall_score=scoring_result.overall_score,
-            security_score=scoring_result.security_score,
-            privacy_score=scoring_result.privacy_score,
-            governance_score=scoring_result.governance_score,
-            policy=NoThresholdPolicy,
-            **common,
-        )
-        models["rule_table"] = _summary(decision)
+        if gate_results is not None and rule_results is not None:
+            try:
+                decision, findings, observations = decision_table.evaluate(
+                    extension_id=common["extension_id"],
+                    gate_results=gate_results,
+                    rule_results=rule_results,
+                    sast_findings=sast_findings or (),
+                    subject_id=subject_id,
+                    coverage_gaps=list(scoring_result.coverage_review_reasons or []),
+                    analyzed=not scoring_result.insufficient_data,
+                )
+                models["decision_table"] = decision_table.summarize(
+                    decision, findings, observations
+                )
+            except Exception:
+                logger.warning("Decision table practice model failed", exc_info=True)
 
         live_verdict = models["current"]["verdict"]
         return {
