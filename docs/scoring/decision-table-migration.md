@@ -407,7 +407,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 - **Rollback:** stop writing; added keys are ignored by old code.
 - **Stop if:** any existing endpoint changes shape for an existing client.
 - **Check:** `python scripts/scoring/evidence_bundles.py serve <bundle_dir>`.
-- **Record:** §8. Implemented 2026-12-08; awaiting owner review.
+- **Record:** §8. Complete: merged 2026-12-08 as #355.
 
 ### Phase 5: promotion (separate owner decision)
 
@@ -664,11 +664,15 @@ owner has returned the answer key.
 Owner decision D7 was given with the phase 3 instruction and is recorded in §6
 and in `docs/OPEN_CORE_BOUNDARIES.md`.
 
-### Phase 4 (2026-12-08): implemented, awaiting owner review
+### Phase 4 (2026-12-08): complete (#355)
 
 The decision table's record is stored with every scan and served on detail
 reads. No decision changes: ScoringEngine stays `2.4.19`, `DECISION_VERSION`
-stays `2.2.5`, policy version `0+3b9d0bd25b09`.
+stays `2.2.5`, policy version `0+3b9d0bd25b09`. Merged to `master` as one
+squash commit, `feat(scoring): store and serve the decision table record
+(#355)`, which also carries the phase 3 tooling. Phase 5 starts from that
+commit; [`phase-5-handoff.md`](phase-5-handoff.md) is the short version of
+what follows.
 
 - **Stored.** `governance_bundle.decision_table`: `authoritative` (false until
   promotion), the table's verdict, deciding row, policy version, the three
@@ -697,9 +701,17 @@ stays `2.2.5`, policy version `0+3b9d0bd25b09`.
   | Existing clients see no difference | `serve` check on both sets (155 bundles): the served verdict equals the stored one; a detail response differs from a list row only by the added key; the served bundle is identical. Every existing API test passes unchanged |
   | Pointer and allow floor unchanged | `api/scan_history.py` is not modified; its tests pass |
   | Findings only on detail endpoints | `serve` check: no list row carries the record (155 of 155). Endpoint tests cover batch, recent, and a list read after a cached detail read |
-  | The served record is the table's decision | Equals the practice model's record for the same evidence on 155 of 155 bundles; a tampered stored copy is not served |
+  | The served record is the table's decision | Equals the practice model's record for the same evidence on 155 of 155 bundles. The check plants a stale stored copy in every bundle; it is never served |
 
-- **Tests.** Python: 1,773 pass, 1 skipped. Website: 408 pass, 2 skipped.
+- **Tests.** Python: 1,774 pass, 1 skipped. Website: 408 pass, 2 skipped. All
+  CI checks pass on the merged head.
+- **Cost.** A detail read takes a few milliseconds longer than a list read
+  (about 15 ms to about 20 ms per stored scan on the frozen sets, one process,
+  not a benchmark). A list read is unchanged.
+- **Final review.** One gap closed before merge: a payload with no saved
+  analysis kept a `decision_table` key if it arrived with one. Every refresh
+  that is not a complete detail replay now removes the key, and a test pins it.
+  No other defect was found in the changed paths.
 - **Reports.** `serve-cohort96.json` and `serve-trusted60.json` are with the
   bundles.
 
@@ -718,3 +730,49 @@ Deviations from this plan:
 - The served record depends on the numeric replay being complete (§4.8 row 3).
   That is a property of today's replay, removed when replay moves to table mode
   at phase 5.
+
+#### Open issues after phase 4
+
+None blocks phase 4. Each names the phase that must close it.
+
+| # | Issue | Kind | Close by |
+|---|---|---|---|
+| 1 | Scanner safety fixes tracked privately (Track S) are open. Nothing in #355 fixes or changes them | Safety | Before phase 5, on their own PRs. A fix that changes findings or coverage means recapturing the frozen bundles |
+| 2 | A detail read runs the saved rules twice: once for the served verdict, once for the table record | Efficiency | Phase 5, when replay moves to table mode |
+| 3 | Scans stored before #355 have no stored record, and a scan that does not replay completely serves none | Compatibility | Phase 5 decides: re-derive or show "rescan needed" |
+| 4 | Two designed differences from the live verdict (§8, phase 2) appeared on no frozen bundle: an unplaced read/send pair is a review, not a block, and the low-confidence rung has no row. Production data has not been checked for either | Promotion risk | Phase 5 production check |
+| 5 | `shadow_comparison()` exists only for the SQLite history store. Whether production records practice results (the `record_scan` procedure and `scan_records` rows with practice version `0.2.0`) is not verified | Promotion evidence | First step of phase 5 |
+| 6 | `derive()` records the inputs of a derived claim but does not re-evaluate the join; the gate condition does | Architecture | Phase 6 gate ports; not needed for phases 5 or 7 |
+| 7 | Observations carry no per-file content hash, and there are no analyzer run records | Evidence | With report-only trials (ADR 0005 step 6); a collection change, never in a policy PR |
+| 8 | ADR 0001 §4 names the removed `get_final_decision` | Documentation | Phase 5 (§7) |
+| 9 | `policy_comparison.py` lists ALLOWs that passed the score threshold under `threshold_only`; the label reads as if they were reviews | Tool label | Track R |
+| 10 | The extension popup shows nothing from the table | Client | Phase 6, with a store release |
+
+#### What phases 5 to 7 still need
+
+**Phase 5 (promotion).** Not started. Needs the owner's explicit approval.
+
+1. Track S merged or mitigated (issue 1).
+2. Production practice results exist and agree with the live verdict over an
+   owner-set window, every difference explained (issues 4 and 5; D3). This
+   needs read access to production scan history or an export.
+3. Stored rows and clients verified on production data
+   (`evidence_bundles.py census <export>`; issue 3).
+4. Owner acceptance: ADR 0006 Accepted; policy version 0, its provisional
+   grants and the two declaration-only blocks as the first production policy;
+   the written ADR 0003 §6 exception (D1, D2, D8).
+5. The promotion PR itself: the live call passes `assessments` and the table
+   policy; replay re-derives in table mode (§4.8 rows 3 and 4) and the record
+   becomes `authoritative`; the three fields join the decision; a
+   `DECISION_VERSION` bump; the number relabeled a descriptive index; the
+   methodology page and ADR 0001 pointers in the same release.
+6. A tested rollback build, and the rollback window length (D6).
+
+**Phase 6 (consumers and gates).** Needs phase 5 and a closed first production
+window. §4.8 rows 1, 2, 5, 7, 8, 9 and 12; decisions D5 and D10; assessments on
+list responses with the extension release (issue 10). Gate ports are off the
+critical path (issue 6).
+
+**Phase 7 (cleanup).** Needs the rollback window closed (D6), no reader of the
+number, and every §4.8 row closed: rows 4, 6, 10, 11 and 13 close here. ADR
+0001 and 0002 amendments are applied (ADR 0002 is not yet authorized, §7).
