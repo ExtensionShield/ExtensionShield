@@ -246,7 +246,7 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 
 - **Scope:** ADR 0006 as Proposed; ADR 0005 revision 4; ADR 0003 amendment 1; this plan.
 - **Acceptance:** the owner has reviewed the drafts. None is Accepted.
-- **Status:** drafted 2026-12-08 (§7).
+- **Status:** drafted 2026-12-08 (§7); awaiting owner review.
 
 ### Phase 1: frozen evidence bundles and replay harness
 
@@ -405,6 +405,55 @@ No public or committed document describes an unfixed scanner weakness.
 
 ## 8. Phase records
 
-### Phase 1
+### Phase 1 (2026-12-08): complete, awaiting owner review
 
-_Pending: filled when phase 1 completes._
+Captured from `819ce13` (src tree `9d4edf8`, ScoringEngine `2.4.19`, decision
+`2.2.5`, inventory 6, Semgrep 1.182.1). Bundles, listings, replay reports and
+the answer-key template are outside the repository, with the test sets.
+
+| Set | Packages | Bundles | Replayable | Replay matches | Two replays identical | Replay time |
+|---|---|---|---|---|---|---|
+| cohort96 | 96 | 96 | 96 | 96 | yes | 5.2 s |
+| trusted60 | 60 | 60 | 59 | 59 | yes | 3.3 s |
+
+- **Acceptance.** Every replayable bundle reproduces its stored final verdict,
+  authority, reasons, the four scores, confidence, coverage reasons, all gate
+  results, all rule results and all three stored practice-model results. Two
+  replays of each set are identical, within a run and across runs. Replay made
+  no network call. Both set manifests verify. Manifest SHA-256: cohort96
+  `ca5fb62e…afd1`, trusted60 `0dc10be3…1037`, listings index `efc27419…7dcca`.
+- **Not replayable.** One trusted package is refused by the extractor (more
+  than 10,000 archive entries), so the workflow stores no decision. The same
+  package was refused in earlier runs.
+- **Store scans.** Each package whose file name is an extension id ran as a
+  store scan (118); the 38 other cohort packages ran as uploads. Capture
+  recorded no network attempt other than the two answers served from disk.
+- **Listings.** Pages for 104 distinct ids were requested: 97 returned a page,
+  89 of them a listed item, and 7 fetches failed. Counted per package (some ids
+  are in both sets), 110 store scans had a page, 102 a listed item, and 8 had
+  none. Chrome
+  Stats data was not captured; it needs an API key and is not a public listing.
+- **Listing and package versions differ** for 40 of the 102 listed packages:
+  the listing describes a newer release than the package scanned. Listing facts
+  are context under ADR 0006, but phase 3 must flag decisions that rest on a
+  listing fact for these packages.
+- **Effect of listings.** Against the last offline run without listings
+  (same commit), one cohort package moved from ALLOW to NEEDS_REVIEW:
+  `SENSITIVE_EXFIL` now sees "no privacy policy" from the listing. The trusted
+  set did not change. Verdicts: cohort96 15 BLOCK, 70 NEEDS_REVIEW, 11 ALLOW;
+  trusted60 0 BLOCK, 57 NEEDS_REVIEW, 2 ALLOW, 1 refused.
+- **Practice models.** `local_only` and `rule_table` agree with the live verdict
+  on all 155 decided packages. Because `rule_table` has no score thresholds, no
+  verdict in either set is decided by a threshold alone. Phase 2 acceptance
+  criterion 3 is therefore expected to list no differences on these sets.
+- **Stored reports.** `census` on the local development database (69 rows,
+  decision version 2.1.0, August) found 57 bundles with every replay input and
+  0 that replay: their signal packs predate current fields and fail the strict
+  round-trip check. Production has not been counted. Until it is, dependency
+  chain 4 (§4.7) should assume old rows show "rescan needed".
+- **Answer key.** A blank template with one row per package (package hash, id,
+  listing title; no engine output) is with the bundles, for the owner.
+
+Remaining before phase 2: owner review of this record; the production census
+(read access, or the owner runs `census` on an export); the answer key, which
+may proceed in parallel with phase 2.
