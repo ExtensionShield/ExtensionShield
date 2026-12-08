@@ -1,7 +1,59 @@
 # Phase 5 handoff
 
-Written at the end of phase 4 (2026-12-08). Read this, then the sections it
-points to. Nothing else in the repository needs re-reading to start phase 5.
+Written at the end of phase 4 (2026-12-08) and updated when the phase 5 test
+work closed the same day. Read this, then the sections it points to. Nothing
+else in the repository needs re-reading to continue phase 5.
+
+## Phase 5 status (2026-12-08)
+
+Production preparation and the phase 5 test work are complete. The switch is
+not made; it waits for the owner's separate approval.
+
+- **Production comparison:** the practice-results column and `record_scan`
+  were installed on production with the owner's approval, then 114 fresh
+  scans were compared. One difference, no new ALLOW: package `bfogiafe`
+  (hash prefix) is a BLOCK decided only by the security score (28, no
+  blocking gate); policy version 0 has no row for that and reviews it
+  (NEEDS_REVIEW, row R4). No review decided only by a score threshold and no
+  low-confidence decision appeared in the batch.
+- **Builds (local branches, not pushed):**
+
+  | Build | Branch | Commit | `TABLE_DECIDES` | `DECISION_VERSION` |
+  |---|---|---|---|---|
+  | Promotion (table decides) | `phase5-tests-local` | tip, on `6bb2ee6` | `True` | `2.3.0` |
+  | Rollback (weighted chain decides) | `phase5-rollback-tests-local` | tip, rollback commit on top | `False` | `2.3.1` |
+
+  The rollback commit changes only the flag, the version and
+  `_INDEPENDENT_DECISION_VERSIONS` (adds `2.3.0`). Both builds carry the same
+  test tree.
+- **Verification, identical on both builds:** pytest 1,923 passed and 1
+  skipped; vitest 414 passed and 2 skipped; `npm run lint` 0 errors; frozen
+  `verify` passes, `replay`, `table` and `serve` 96 of 96 and 59 of 59; the 114
+  production reports replay to the live verdicts on the rollback build and to
+  the table verdicts on the promotion build, 114 of 114 each.
+- **Tests now mode-aware:** a `decision_mode` fixture (`tests/conftest.py`)
+  runs the decision tests with the table deciding and on rollback, each
+  asserting what its mode should do. A failing table fails safe while it
+  decides (a fresh scan errors, a stored scan goes to review) and leaves the
+  weighted verdict on rollback. New coverage: reports written by the 2.3.0
+  build read on 2.3.1 through detail, list and enforcement, including an
+  allow-floor case; every shipped decision version stays independent;
+  served-path counterparts of the direct replay tests; the website's `table_*`
+  authority sentences.
+- **Recorded policy version 0 behavior, unchanged:** a review decided only by
+  a score threshold becomes ALLOW under the table (gap 1); its tests stay as a
+  record of policy version 0. Low confidence and a score-only BLOCK have no
+  table-mode verdict assertion yet; their rollback verdicts and the shared
+  safety rules are tested. A fresh scan where code analysis ran does not reach
+  the low-confidence rung (confidence stays above the 0.5 cutoff).
+- **For the promotion PR's relabel step (website copy, not changed yet):** the
+  `table_violation` sentence does not name the gate the `hard_gate` sentence
+  names; `table_violation` and `table_concern` do not name the rule the
+  `baseline_governance` sentence names; no `table_*` authority shows the
+  "Policy decision" tag. The reasons list still carries the gate sentences.
+  Tests pin today's sentences in `frontend/src/utils/reportDisplay.test.js`.
+- **Broader test cleanup** (tests that still assume one scoring shape) waits
+  for phases 6 and 7.
 
 ## Where things stand
 
