@@ -39,6 +39,8 @@ class ScanRequest(BaseModel):
     # extension already in that user's history, in which case the rescan is a
     # system refresh (quota-exempt) rather than a brand-new user scan.
     history_refresh: Optional[bool] = False
+    # Request a fresh scan when the stored report's code inventory is outdated.
+    refresh_coverage: bool = False
 
 
 class ScanStatusResponse(BaseModel):

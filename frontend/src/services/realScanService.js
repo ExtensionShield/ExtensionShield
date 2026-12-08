@@ -108,7 +108,7 @@ class RealScanService {
   // Trigger a scan for an extension URL. Pass { force: true } to bypass the cached
   // fast path and force a fresh deep scan — server-gated: honored only in dev or
   // when the admin rescan token matches RESCAN_ADMIN_TOKEN, ignored otherwise.
-  async triggerScan(url, { force = false, historyRefresh = false } = {}) {
+  async triggerScan(url, { force = false, historyRefresh = false, refreshCoverage = false } = {}) {
     const headers = {
       "Content-Type": "application/json",
       ...this.getRequestHeaders(),
@@ -119,6 +119,7 @@ class RealScanService {
     const payload = { url };
     if (force) payload.force = true;
     if (historyRefresh) payload.history_refresh = true;
+    if (refreshCoverage) payload.refresh_coverage = true;
 
     const { response, body } = await fetchJson(`${this.baseURL}/api/scan/trigger`, {
       method: "POST",
@@ -133,24 +134,37 @@ class RealScanService {
     throw buildFetchError(response, body, "Failed to trigger scan");
   }
 
+  async getScanAttemptStatus(extensionId, attemptId) {
+    const query = new URLSearchParams({ attempt_id: attemptId });
+    const url = `${this.baseURL}/api/scan/status/${encodeURIComponent(extensionId)}?${query}`;
+    const { response, body } = await fetchJson(url, { cache: "no-store" });
+    if (!response.ok || !body) {
+      throw buildFetchError(response, body, "Could not check rescan status.");
+    }
+    return body;
+  }
+
   // Get real scan results from CLI analysis.
   // Single API: GET /api/scan/results/{extensionId} (URL from constants).
   // Returns payload as-is from backend (no legacy transformation).
-  async getRealScanResults(extensionId) {
+  async getRealScanResults(extensionId, { fresh = false } = {}) {
+    if (fresh) return this._getRealScanResultsInner(extensionId, { cache: "no-store" });
     // Deduplicate concurrent calls for the same extensionId
     if (this._inflightResults.has(extensionId)) {
       return this._inflightResults.get(extensionId);
     }
     const promise = this._getRealScanResultsInner(extensionId);
     this._inflightResults.set(extensionId, promise);
-    promise.finally(() => this._inflightResults.delete(extensionId));
+    const forget = () => this._inflightResults.delete(extensionId);
+    promise.then(forget, forget);
     return promise;
   }
 
-  async _getRealScanResultsInner(extensionId) {
+  async _getRealScanResultsInner(extensionId, options) {
     const url = getScanResultsUrl(extensionId);
     if (!url) return null;
     const { response, body } = await fetchJson(url, {
+      ...options,
       headers: {
         ...this.getRequestHeaders(),
       },

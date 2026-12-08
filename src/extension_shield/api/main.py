@@ -58,6 +58,7 @@ from extension_shield.core import store_liveness
 from extension_shield.workflow.graph import build_graph
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
+from extension_shield.api.scan_attempts import INTERRUPTED, LEASE_DURATION, ScanAttemptSchemaMissing
 from extension_shield.api.supabase_auth import get_current_user_id as _get_current_user_id
 from extension_shield.core.config import get_settings
 from extension_shield.utils.mode import (
@@ -78,6 +79,7 @@ from extension_shield.api.payload_helpers import (
     _summary_dict,
     build_publisher_disclosures,
     build_report_view_model_safe,
+    code_coverage_view,
     governance_verdict_from_payload,
     has_incomplete_decision_replay,
     ensure_consumer_insights,
@@ -1453,7 +1455,11 @@ def _find_icon_path_on_disk(
 
 
 def _record_scan_history(
-    result: Dict[str, Any], started_at: datetime, shadow: Optional[Dict[str, Any]] = None
+    result: Dict[str, Any],
+    started_at: datetime,
+    shadow: Optional[Dict[str, Any]] = None,
+    *,
+    scan_id: Optional[str] = None,
 ) -> None:
     """Append this scan beside the `scan_results` row. Best-effort: reads do not use it yet."""
     record = getattr(db, "record_scan", None)
@@ -1462,7 +1468,7 @@ def _record_scan_history(
     try:
         outcome = record(
             result,
-            scan_id=uuid.uuid4().hex,
+            scan_id=scan_id or uuid.uuid4().hex,
             started_at=started_at,
             artifact=result.get("artifact") if isinstance(result.get("artifact"), dict) else None,
             shadow=shadow if isinstance(shadow, dict) else None,
@@ -1477,16 +1483,30 @@ def _record_scan_history(
         logger.warning("[SCAN_HISTORY] could not record scan", exc_info=True)
 
 
-def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> None:
+def _persist_scan_failure(
+    extension_id: str,
+    failed_payload: Dict[str, Any],
+    *,
+    started_at: Optional[datetime] = None,
+    attempt_id: Optional[str] = None,
+) -> None:
     """Record a scan failure WITHOUT destroying a previously-good cached report.
 
     A staleness-driven rescan (the "Safe forced rescan" path) of an extension that
     has since become unfetchable — delisted, region-blocked, or a transient download
     error — must not replace a good ``completed`` report with a score-0 ``failed``
     placeholder. When a prior completed result exists (DB first, then memory), we
-    keep it and leave the status ``completed`` so users still see the last good
-    report; only when there is no prior good result do we store the failure.
+    keep it as the last completed report. A tracked attempt still reports failure
+    to its caller and is recorded separately in scan history.
     """
+    started_at = started_at or datetime.now(timezone.utc)
+    if attempt_id:
+        if not db.scan_attempts.renew(attempt_id):
+            return
+        failed_payload = {
+            **failed_payload, "source": "webstore", "user_id": scan_user_ids.get(extension_id)
+        }
+
     prior_good = False
     try:
         row = db.get_scan_result(extension_id)
@@ -1494,24 +1514,25 @@ def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> 
             prior_good = True
     except Exception:
         prior_good = False
-    if not prior_good:
-        mem = scan_results.get(extension_id)
-        if isinstance(mem, dict) and str(mem.get("status")) == "completed" and not mem.get("error"):
-            prior_good = True
+    mem = scan_results.get(extension_id)
+    memory_has_report = (
+        isinstance(mem, dict) and mem.get("status") == "completed" and not mem.get("error")
+    )
 
-    if prior_good:
+    if prior_good or memory_has_report:
         logger.warning(
             "[SCAN_FAILURE] Rescan failed for %s; preserving previous good result "
             "(not overwriting with a failed placeholder).",
             extension_id,
         )
-        # Drop any transient in-memory failed payload so the next GET reloads the
-        # good row from the DB; the last good report remains the served result.
-        scan_results.pop(extension_id, None)
+        if prior_good:
+            scan_results.pop(extension_id, None)
         scan_status[extension_id] = "completed"
         # The preserved report keeps its (possibly pre-cutoff) scan time, so record
         # this failed attempt to suppress endless re-rescans of an unfetchable ext.
         _note_failed_refresh(extension_id)
+        if attempt_id:
+            _record_scan_history(failed_payload, started_at, scan_id=attempt_id)
         return
 
     scan_results[extension_id] = failed_payload
@@ -1524,7 +1545,7 @@ def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> 
     try:
         db.save_scan_result(failed_payload)
         logger.info("[TIMELINE] saved failed scan to database → extension_id=%s", extension_id)
-        _record_scan_history(failed_payload, datetime.now(timezone.utc))
+        _record_scan_history(failed_payload, started_at, scan_id=attempt_id)
     except Exception as save_err:
         logger.warning(
             "[TIMELINE] failed to save failed scan to database → extension_id=%s, error=%s",
@@ -1533,9 +1554,11 @@ def _persist_scan_failure(extension_id: str, failed_payload: Dict[str, Any]) -> 
         )
 
 
-async def run_analysis_workflow(url: str, extension_id: str):
-    """Run the analysis workflow in the background."""
-    workflow_start = datetime.now()
+async def run_analysis_workflow(
+    url: str, extension_id: str, *, attempt_id: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    """Run analysis and return the failure payload if the attempt fails."""
+    workflow_start = datetime.now(timezone.utc)
     logger.info("[TIMELINE] scan_started → extension_id=%s, url=%s", extension_id, url)
 
     try:
@@ -1765,33 +1788,41 @@ async def run_analysis_workflow(url: str, extension_id: str):
 
             sync_governance_decision_fields(raw_results)
             _apply_coherent_overall_risk(raw_results)
+            if attempt_id and not db.scan_attempts.renew(attempt_id):
+                return {"error": INTERRUPTED}
             # Final sanitization pass to ensure JSON-serializability
-            scan_results[extension_id] = sanitize_for_json(raw_results)
+            completed_report = sanitize_for_json(raw_results)
             logger.info(
                 "[TIMELINE] report_view_model_built → extension_id=%s, has_rvm=%s",
                 extension_id,
-                bool(scan_results[extension_id].get("report_view_model")),
+                bool(completed_report.get("report_view_model")),
             )
 
             # Private upload: set user_id, visibility, source before save (so uploads are scoped and excluded from public feed)
-            user_id = scan_user_ids.pop(extension_id, None)
-            source = scan_source.pop(extension_id, None)
-            scan_results[extension_id]["user_id"] = user_id
-            scan_results[extension_id]["visibility"] = "private" if source == "upload" else "public"
-            scan_results[extension_id]["source"] = source if source else "webstore"
+            user_id = scan_user_ids.get(extension_id)
+            source = scan_source.get(extension_id)
+            completed_report["user_id"] = user_id
+            completed_report["visibility"] = "private" if source == "upload" else "public"
+            completed_report["source"] = source or "webstore"
 
             # Save to database *before* marking completed so GET /api/scan/results/:id finds the row
             logger.info("[TIMELINE] saving_to_database → extension_id=%s", extension_id)
-            save_success = db.save_scan_result(scan_results[extension_id])
+            save_success = db.save_scan_result(completed_report)
+            if attempt_id and not save_success:
+                raise RuntimeError("Could not persist the completed scan report")
+            scan_results[extension_id] = completed_report
+            scan_user_ids.pop(extension_id, None)
+            scan_source.pop(extension_id, None)
             if not save_success:
                 logger.error(
                     "[TIMELINE] FAILED to save to database → extension_id=%s", extension_id
                 )
             else:
                 _record_scan_history(
-                    scan_results[extension_id],
+                    completed_report,
                     workflow_start,
                     shadow=final_state.get("shadow_decisions"),
+                    scan_id=attempt_id,
                 )
                 logger.info(
                     "[TIMELINE] saved_to_database → extension_id=%s, success=%s",
@@ -1834,12 +1865,13 @@ async def run_analysis_workflow(url: str, extension_id: str):
 
             # Mark completed only after DB (and file) save so GET /api/scan/results/:id returns 200
             scan_status[extension_id] = "completed"
-            workflow_duration = (datetime.now() - workflow_start).total_seconds()
+            workflow_duration = (datetime.now(timezone.utc) - workflow_start).total_seconds()
             logger.info(
                 "[TIMELINE] scan_complete → extension_id=%s, duration=%.2fs",
                 extension_id,
                 workflow_duration,
             )
+            return None
         else:
             scan_status[extension_id] = "failed"
             logger.error(
@@ -1874,7 +1906,10 @@ async def run_analysis_workflow(url: str, extension_id: str):
             }
             # Preserve a previously-good report instead of clobbering it with a
             # failed placeholder (matters for staleness rescans of delisted exts).
-            _persist_scan_failure(extension_id, failed_payload)
+            _persist_scan_failure(
+                extension_id, failed_payload, started_at=workflow_start, attempt_id=attempt_id
+            )
+            return failed_payload
 
     except Exception as e:
         scan_status[extension_id] = "failed"
@@ -1942,24 +1977,25 @@ async def run_analysis_workflow(url: str, extension_id: str):
 
         # Preserve a previously-good report instead of clobbering it with a failed
         # placeholder (matters for staleness rescans of now-unfetchable extensions).
+        failed_payload = {
+            "extension_id": extension_id,
+            "extension_name": extension_id,
+            "url": url,
+            "status": "failed",
+            "error": _sanitize_error_for_client(error_message),
+            "error_code": error_code,
+            "metadata": {},
+            "manifest": {},
+            "overall_security_score": 0,
+            "overall_risk": "unknown",
+            "total_findings": 0,
+            "risk_distribution": {"high": 0, "medium": 0, "low": 0},
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
         _persist_scan_failure(
-            extension_id,
-            {
-                "extension_id": extension_id,
-                "extension_name": extension_id,
-                "url": url,
-                "status": "failed",
-                "error": _sanitize_error_for_client(error_message),
-                "error_code": error_code,
-                "metadata": {},
-                "manifest": {},
-                "overall_security_score": 0,
-                "overall_risk": "unknown",
-                "total_findings": 0,
-                "risk_distribution": {"high": 0, "medium": 0, "low": 0},
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            },
+            extension_id, failed_payload, started_at=workflow_start, attempt_id=attempt_id
         )
+        return failed_payload
 
 
 def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
@@ -2440,15 +2476,69 @@ async def vote_community_review_item(body: ReviewQueueVoteRequest, http_request:
 # LLM) so a burst of user triggers or history rescans cannot exhaust CPU/network
 # shared service limits. Tunable via MAX_CONCURRENT_SCANS (default 3).
 _scan_concurrency = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_SCANS", "3")))
+_running_store_scans: Dict[str, str] = {}  # extension ID -> attempt ID
 
 
-async def _run_analysis_workflow_bounded(url: str, extension_id: str):
-    """Run a scan under the concurrency cap. The extension is marked 'running'
-    immediately (even while queued behind the semaphore) so duplicate triggers
-    dedupe via the scan_status guard in trigger_scan."""
+async def _keep_scan_attempt_alive(attempt_id: str) -> None:
+    while True:
+        await asyncio.sleep(LEASE_DURATION.total_seconds() / 4)
+        try:
+            owns_attempt = await run_in_threadpool(db.scan_attempts.renew, attempt_id)
+        except Exception:
+            logger.warning("Could not renew scan attempt %s", attempt_id, exc_info=True)
+            continue
+        if not owns_attempt:
+            return
+
+
+async def _run_analysis_workflow_bounded(
+    url: str, extension_id: str, attempt_id: Optional[str] = None
+):
+    """Keep the attempt alive while queued or scanning, then save its outcome."""
     scan_status[extension_id] = "running"
-    async with _scan_concurrency:
-        await run_analysis_workflow(url, extension_id)
+    failure: Optional[Dict[str, Any]] = {"error": INTERRUPTED}
+    heartbeat = asyncio.create_task(_keep_scan_attempt_alive(attempt_id)) if attempt_id else None
+    try:
+        async with _scan_concurrency:
+            if attempt_id:
+                if not await run_in_threadpool(db.scan_attempts.renew, attempt_id):
+                    return
+                failure = await run_analysis_workflow(url, extension_id, attempt_id=attempt_id)
+            else:
+                await run_analysis_workflow(url, extension_id)
+    finally:
+        if heartbeat:
+            heartbeat.cancel()
+            try:
+                await run_in_threadpool(db.scan_attempts.finish, attempt_id, failure)
+            except Exception:
+                logger.error("Could not save scan attempt %s", attempt_id, exc_info=True)
+            finally:
+                await asyncio.gather(heartbeat, return_exceptions=True)
+                _running_store_scans.pop(extension_id, None)
+                scan_user_ids.pop(extension_id, None)
+                if failure is not None and scan_status.get(extension_id) == "running":
+                    scan_status[extension_id] = "failed"
+
+
+def _active_store_scan(extension_id: str) -> Optional[str]:
+    try:
+        return db.scan_attempts.get_running(extension_id)
+    except Exception:
+        # Older Supabase deployments can still perform ordinary scans.
+        logger.debug("Scan attempt storage unavailable for %s", extension_id, exc_info=True)
+        return None
+
+
+def _running_store_scan_response(extension_id: str, attempt_id: Optional[str] = None) -> dict:
+    response = {
+        "message": "Scan already in progress",
+        "extension_id": extension_id,
+        "status": "running",
+    }
+    if attempt_id:
+        response["attempt_id"] = attempt_id
+    return response
 
 
 @app.post("/api/scan/trigger")
@@ -2473,6 +2563,11 @@ async def trigger_scan(
 
     if not extension_id:
         raise HTTPException(status_code=400, detail="Invalid Chrome Web Store URL")
+
+    if scan_request.refresh_coverage:
+        active = _running_store_scans.get(extension_id) or _active_store_scan(extension_id)
+        if active:
+            return _running_store_scan_response(extension_id, active)
 
     cached_payload = scan_results.get(extension_id)
     if not cached_payload:
@@ -2538,15 +2633,28 @@ async def trigger_scan(
         # as cached. An older report is served with "Rescan needed" and is held: the
         # hold takes precedence over the freshness cutoff and failed-scan refresh,
         # so only the admin force path rescans it.
-        outdated, held = _rescan_state(cached_payload)
+        not_served, held = _rescan_state(cached_payload)
+        if held and scan_request.refresh_coverage and not force_allowed:
+            raise HTTPException(status_code=409, detail="Rescans for this older report are paused.")
 
-        stale = (cutoff_stale or failed_stale or outdated) and not held
+        coverage_stale = (
+            scan_request.refresh_coverage
+            and cached_payload.get("status") == "completed"
+            and cached_payload.get("visibility") != "private"
+            and code_coverage_view(cached_payload.get("governance_bundle"))["status"] == "outdated"
+        )
+        stale = (cutoff_stale or failed_stale or not_served or coverage_stale) and not held
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
         suppressed_by_cooldown = (
             stale and not force_allowed and _in_failed_refresh_cooldown(extension_id)
         )
+        if coverage_stale and suppressed_by_cooldown:
+            raise HTTPException(
+                status_code=409,
+                detail="The previous rescan failed. Try again after the refresh cooldown.",
+            )
 
         if (not stale or suppressed_by_cooldown) and (not force_allowed):
             # Bump extension to top of recent scans (for both auth and anonymous users)
@@ -2561,7 +2669,8 @@ async def trigger_scan(
                     db.add_user_scan_history(user_id=user_id, extension_id=extension_id)
                 except Exception:
                     pass
-            scan_status[extension_id] = "completed"
+            if scan_status.get(extension_id) != "running":
+                scan_status[extension_id] = "completed"
             logger.info(
                 "[CACHED_PATH] Returning cached results for %s (stale=%s, held=%s, suppressed_by_cooldown=%s)",
                 extension_id,
@@ -2578,7 +2687,7 @@ async def trigger_scan(
             }
         # Staleness-driven refresh of an existing cached scan (not an admin force):
         # system-initiated, so it is exempt from the daily limit / credit consumption.
-        system_refresh = stale and not force_allowed
+        system_refresh = stale and not force_allowed and not scan_request.refresh_coverage
         logger.info(
             "[CACHED_PATH] Rescan for %s (cutoff_stale=%s, failed_stale=%s, force=%s, system_refresh=%s)",
             extension_id,
@@ -2587,6 +2696,10 @@ async def trigger_scan(
             force_allowed,
             system_refresh,
         )
+    elif scan_request.refresh_coverage:
+        if scan_status.get(extension_id) == "running":
+            return _running_store_scan_response(extension_id, _running_store_scans.get(extension_id))
+        raise HTTPException(status_code=404, detail="No saved report is available to rescan.")
     elif _has_cached_results(extension_id):
         # Uninspectable fallback: results exist but we could not load a
         # payload above to check freshness. When the freshness
@@ -2611,7 +2724,8 @@ async def trigger_scan(
                     db.add_user_scan_history(user_id=user_id, extension_id=extension_id)
                 except Exception:
                     pass
-            scan_status[extension_id] = "completed"
+            if scan_status.get(extension_id) != "running":
+                scan_status[extension_id] = "completed"
             return {
                 "message": "Cached results available",
                 "extension_id": extension_id,
@@ -2621,12 +2735,10 @@ async def trigger_scan(
             }
 
     # Check if already scanning
-    if extension_id in scan_status and scan_status[extension_id] == "running":
-        return {
-            "message": "Scan already in progress",
-            "extension_id": extension_id,
-            "status": "running",
-        }
+    if active := _running_store_scans.get(extension_id) or _active_store_scan(extension_id):
+        return _running_store_scan_response(extension_id, active)
+    if scan_status.get(extension_id) == "running":
+        return _running_store_scan_response(extension_id)
 
     # Get rate limit key (user_id for authenticated, IP for anonymous)
     # This allows both authenticated and anonymous users to scan, with IP-based limits for anonymous
@@ -2636,41 +2748,54 @@ async def trigger_scan(
     # Enforce daily deep-scan limit - skip in development
     # Uses rate_limit_key (user_id for authenticated users, IP for anonymous)
     is_anonymous = rate_limit_key.startswith("ip:")
+    if not system_refresh and settings.is_prod():
+        # Anonymous per-IP cooldown: a fresh deep scan must be spaced out.
+        cooldown_left = _anon_scan_cooldown_remaining(rate_limit_key)
+        if cooldown_left > 0:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "SCAN_COOLDOWN",
+                    "message": f"Please wait {cooldown_left}s before scanning another extension. Sign in to remove the wait.",
+                    "is_anonymous": True,
+                    "requires_login": True,
+                    "retry_after_seconds": cooldown_left,
+                },
+            )
+        limit_status = _deep_scan_limit_status(rate_limit_key)
+        if limit_status["remaining"] <= 0:
+            limit_num = limit_status.get("limit", 1)
+            scans_word = "scan" if limit_num == 1 else "scans"
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "DAILY_DEEP_SCAN_LIMIT",
+                    "message": f"You've reached your daily scan limit ({limit_num} {scans_word}). Sign in to get more scans or try again tomorrow.",
+                    "is_anonymous": is_anonymous,
+                    "requires_login": is_anonymous,
+                    **limit_status,
+                },
+            )
+
+    # Claim before charging the request. Another worker may have won since the lookup.
+    attempt_id = uuid.uuid4().hex
+    try:
+        claimed_id = db.scan_attempts.claim(extension_id, attempt_id)
+    except Exception as exc:
+        if scan_request.refresh_coverage or not isinstance(exc, ScanAttemptSchemaMissing):
+            logger.warning("Could not save scan attempt for %s", extension_id, exc_info=True)
+            raise HTTPException(status_code=503, detail="Scan storage is temporarily unavailable.")
+        attempt_id = None
+    else:
+        if claimed_id != attempt_id:
+            return _running_store_scan_response(extension_id, claimed_id)
+
     if system_refresh:
         # System-initiated staleness refresh of an already-cached scan: the user did
         # not request a new scan, so it neither counts against nor consumes the daily
         # deep-scan quota. Report current usage without decrementing.
         after_consume = _deep_scan_limit_status(rate_limit_key)
     else:
-        if settings.is_prod():
-            # Anonymous per-IP cooldown: a fresh deep scan must be spaced out.
-            cooldown_left = _anon_scan_cooldown_remaining(rate_limit_key)
-            if cooldown_left > 0:
-                raise HTTPException(
-                    status_code=429,
-                    detail={
-                        "error_code": "SCAN_COOLDOWN",
-                        "message": f"Please wait {cooldown_left}s before scanning another extension. Sign in to remove the wait.",
-                        "is_anonymous": True,
-                        "requires_login": True,
-                        "retry_after_seconds": cooldown_left,
-                    },
-                )
-            limit_status = _deep_scan_limit_status(rate_limit_key)
-            if limit_status["remaining"] <= 0:
-                limit_num = limit_status.get("limit", 1)
-                scans_word = "scan" if limit_num == 1 else "scans"
-                raise HTTPException(
-                    status_code=429,
-                    detail={
-                        "error_code": "DAILY_DEEP_SCAN_LIMIT",
-                        "message": f"You've reached your daily scan limit ({limit_num} {scans_word}). Sign in to get more scans or try again tomorrow.",
-                        "is_anonymous": is_anonymous,
-                        "requires_login": is_anonymous,
-                        **limit_status,
-                    },
-                )
-
         # Consume one deep scan since we are starting a new analysis run
         after_consume = _consume_deep_scan(rate_limit_key)
         # Start the anonymous cooldown clock from this scan.
@@ -2678,8 +2803,11 @@ async def trigger_scan(
             _last_deep_scan_at[rate_limit_key] = datetime.now(timezone.utc)
 
     # Start background analysis
+    if attempt_id:
+        _running_store_scans[extension_id] = attempt_id
+    scan_status[extension_id] = "running"
     scan_user_ids[extension_id] = getattr(getattr(request, "state", None), "user_id", None)
-    background_tasks.add_task(_run_analysis_workflow_bounded, url, extension_id)
+    background_tasks.add_task(_run_analysis_workflow_bounded, url, extension_id, attempt_id)
 
     return {
         "message": "Scan triggered successfully",
@@ -2687,6 +2815,7 @@ async def trigger_scan(
         "status": "running",
         "already_scanned": False,
         "scan_type": "deep_scan",
+        "attempt_id": attempt_id,
         "deep_scan_limit": after_consume,
     }
 
@@ -2803,16 +2932,29 @@ async def upload_and_scan(
 
 
 @app.get("/api/scan/status/{extension_id}")
-async def get_scan_status(extension_id: str) -> ScanStatusResponse:
+async def get_scan_status(
+    extension_id: str, attempt_id: Optional[str] = None
+) -> ScanStatusResponse:
     """
     Get the status of a scan.
 
     Args:
         extension_id: Chrome extension ID
+        attempt_id: Specific store scan attempt. Omit for the extension's legacy status.
 
     Returns:
         Scan status information
     """
+    if attempt_id is not None:
+        try:
+            attempt = await run_in_threadpool(db.scan_attempts.get, extension_id, attempt_id)
+        except Exception:
+            logger.warning("Could not read scan attempt %s", attempt_id, exc_info=True)
+            raise HTTPException(status_code=503, detail="Scan status is temporarily unavailable.")
+        if attempt is None:
+            raise HTTPException(status_code=404, detail="Scan attempt is no longer available.")
+        return ScanStatusResponse(scanned=attempt["status"] == "completed", **attempt)
+
     status = scan_status.get(extension_id)
 
     if not status:
@@ -2904,7 +3046,7 @@ async def get_scan_results(identifier: str, http_request: Request):
     # Authorization: logged-in users may view any completed scan.
     # Only block if an *in-progress* scan belongs to a *different* user.
     user_id = getattr(getattr(http_request, "state", None), "user_id", None)
-    if user_id and extension_id:
+    if user_id and extension_id and extension_id not in _running_store_scans:
         scan_owner = scan_user_ids.get(extension_id)
         if scan_owner and scan_owner != user_id:
             raise HTTPException(status_code=403, detail="Access denied")
