@@ -1,11 +1,24 @@
 # ADR 0005: Scan Evidence Model — Coverage, Layer Proof, Evidence Contract, Calibration
 
-- **Status:** Proposed (revision 3, for owner review; not yet Accepted)
-- **Date:** 2026-12-06 (revision 1 merged with #319 as `4fa2837`; revision 2 was a draft and is superseded by this one; corrected 2026-12-07 after owner review)
+- **Status:** Proposed (revision 4, for owner review; not yet Accepted)
+- **Date:** 2026-12-06 (revision 1 merged with #319 as `4fa2837`; revision 2 was a draft and is superseded by this one; corrected 2026-12-07 after owner review; revision 4 drafted 2026-12-08 with [ADR 0006](0006-evidence-graded-decision-table.md))
 - **Area:** Extraction (`utils/extension.py`), code inventory and analyzers (`core/analyzers/`), gates and rules (`scoring/gates.py`, `config/custom_semgrep_rules.yaml`), decision (`scoring/decision.py`), storage (`api/database.py`), replay (`api/payload_helpers.py`, `governance/decision_refresh.py`)
-- **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW exception), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion, **deferred**)
+- **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW exception), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion, **deferred**), [ADR 0006](0006-evidence-graded-decision-table.md) (decision table, Proposed)
 - **Baselines:** historical control `eec980a` (#318); engineering baseline `4fa2837f78a2929ee63639e2df5fe0608ace5d13` (#319)
 - **Evidence:** [independent review](../scoring/2026-12-independent-review.md), [test-rule removal record](../scoring/2026-12-test-rule-removal-diff.md), [inventory v3 record](../scoring/2026-12-inventory-v3-diff.md)
+
+## What changed from revision 3
+
+1. The evidence class `inferred_flow` is replaced by the evidence bases of
+   ADR 0006 §4. A traced path from source to sink is `static_flow`; code patterns
+   found near each other remain `static_indicator` with a `co_located` note.
+   "Inferred" invited reading proximity as flow (§2.1).
+2. A conflict between §2.1 and current behavior is recorded, not resolved: two
+   current blocks rest on manifest declarations alone (§2.1).
+3. The rules-and-review policy (P1) is defined in ADR 0006. §2.3 keeps the
+   promotion criteria (§2.3).
+4. Implementation plan steps 5 to 7 follow the
+   [decision-table migration plan](../scoring/decision-table-migration.md).
 
 ## What changed from revision 2
 
@@ -107,10 +120,21 @@ verdict diff, because it changes findings.
 
 ### 2. Layers, evidence and verdict authority
 
-2.1 **Evidence classes** (unchanged from revision 2): `code_finding`,
-`declared_capability`, `declared_data_use`, `inferred_flow`, `observed_runtime`,
-`listing_fact` / `provider_assertion`, `coverage`. A declared capability alone
-never blocks. Listing and provider facts are context.
+2.1 **Evidence classes** (revision 4): `code_finding`,
+`declared_capability`, `declared_data_use`, `static_flow`, `observed_runtime`,
+`listing_fact` / `provider_assertion`, `coverage`. Each maps to an evidence basis
+in ADR 0006 §4, set by the producing analyzer's method. A blocking gate does not
+strengthen the basis of what it consumed, and code proximity is never a flow.
+A declared capability alone never blocks. Listing and provider facts are context.
+
+*Recorded conflict.* At `819ce13`, `HardGates.evaluate_tos_violation` blocks in
+two cases whose inputs are all manifest declarations: a restricted permission
+with `externally_connectable` open to every site, and a protected visa domain in
+host permissions or content-script matches with a content script or injection
+permission. The rule above is the target. Whether those cases keep blocking is
+owner decision D2 in the migration plan, taken after the phase 3 comparison.
+Until then current behavior is unchanged and the shadow candidate reproduces it
+as a provisional grant.
 
 2.2 **Missing evidence is recorded, never read as a result.** Unknown listing or
 privacy-policy state is a coverage note. It does not raise SENSITIVE_EXFIL or
@@ -122,7 +146,8 @@ with a coverage, identity or policy change.
 
 2.3 **Verdict policy.** The current weighted policy (P0) stays authoritative,
 including the 30 and 75 thresholds, and `resolve()` stays the single authority. Rules-and-review (P1) is computed inside
-`resolve()` in shadow mode and stored beside the verdict. P1 may replace the
+`resolve()` in shadow mode and stored beside the verdict. P1 is the
+evidence-graded decision table of ADR 0006. P1 may replace the
 threshold rungs only when all hold:
 
 - an explicit rule covers unresolved code findings in analyzed code, so cases
@@ -217,10 +242,10 @@ more.
 | PR-2 | Inventory v3: unreadable and archive anomalies (§1.2–1.4) | Affected scans to REVIEW; 0 in the saved set | Deploy the tested rollback build; the floor stays |
 | PR-3 | Artifact identity, append-only history, ordered current-report pointer (§4.1, 4.2, 4.5). Nothing else. | None | Stop writing; additive migration |
 | 4 | Scan discovered local scripts (§1.5) | Yes; diff and hand review required | Rollback build as in PR-2 |
-| 5 | P1 in shadow mode (§2.3) | None while shadow | Flag off |
+| 5 | P1 in shadow mode (§2.3): shipped as `rule_table`; replaced by the ADR 0006 table, phases 1 to 3 of the migration plan | None while shadow | Flag off |
 | 5a… | Missing-evidence changes, one PR each (§2.2) | Each has its own verdict diff | Plain revert |
 | 6 | Report-only OSS trials and providers (§3, §4.4) | None | Remove adapter |
-| 7 | Labeled benchmark; any weight change (§5) | Gated by ADR 0003 | — |
+| 7 | Labeled benchmark (§5). Weight changes are not planned: ADR 0006 retires the weights | Gated by ADR 0003 | — |
 
 Acceptance criteria for PR-1 to PR-3 are in the independent review; the PR-1
 result is in the test-rule removal record.

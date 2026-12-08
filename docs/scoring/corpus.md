@@ -23,7 +23,7 @@ also accepted). Each entry:
 | `name` | yes | string | Human-readable name. |
 | `label` | yes | enum | Human ground-truth: `benign`, `malicious`, `needs_review`, `low_confidence`, `unknown`. **Advisory only** — never asserted against engine output. |
 | `inputs` | yes | object | The scoring inputs (see below). Must contain `signal_pack`. |
-| `expected_verdict` | no | enum/null | `ALLOW`, `NEEDS_REVIEW`, `BLOCK`, or null. Advisory ground-truth; not asserted. |
+| `expected_verdict` | no | enum/null | `ALLOW`, `NEEDS_REVIEW`, `BLOCK`, or null. Advisory; not asserted. Under ADR 0003 amendment 1 (proposed) this is owner policy, not ground truth, and is kept apart from `label`. |
 | `confidence` | no | number/null | Reviewer confidence in the label `[0,1]` or null. |
 | `rationale` | no | string | Why the label was assigned; cite evidence. |
 | `tags` | no | string[] | Free-form tags (e.g. `broad-host`, `synthetic`). |
