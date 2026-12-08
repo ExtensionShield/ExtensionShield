@@ -31,6 +31,11 @@ Five commands, run from the repository root with ``src`` on the path:
         Count stored reports that hold enough saved evidence to be re-decided.
         Read-only; takes a SQLite database or a JSON-lines export of scan_results.
 
+    table <bundle_dir> [--report <file>]
+        Phase 2: replay every bundle, confirm the live decision is unchanged, and
+        check the decision-table practice model against the phase 2 acceptance
+        criteria (migration plan section 5). Exit status 1 when a criterion fails.
+
 Bundles hold real extension data and are never committed (ADR 0003 section 3).
 Nothing here changes how production scans or decides.
 """
@@ -566,6 +571,10 @@ def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
             "insufficient_data": decision.insufficient_data,
         },
         "shadow": shadow,
+        # Not compared with the bundle: read by the phase 2 check.
+        "evidence": {
+            "gate_conditions": {g.gate_id: sorted(g.conditions) for g in gates if g.triggered},
+        },
     }
 
 
@@ -592,6 +601,13 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
     stored, replayed = _normalise(stored), _normalise(replayed)
     for group in ("scoring", "rules", "decision", "shadow"):
         a, b = stored.get(group), replayed.get(group)
+        if group == "shadow" and _shadow_versions_differ(a, b):
+            # A newer practice-mode build: compare the models both versions have.
+            a, b = a["models"], b["models"]
+            for key in sorted(set(a) & set(b)):
+                if a[key] != b[key]:
+                    differences.append(f"shadow.models.{key}")
+            continue
         if isinstance(a, dict) and isinstance(b, dict):
             for key in sorted(set(a) | set(b)):
                 if a.get(key) != b.get(key):
@@ -599,6 +615,16 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
         elif a != b:
             differences.append(group)
     return differences
+
+
+def _shadow_versions_differ(a: Any, b: Any) -> bool:
+    return (
+        isinstance(a, dict)
+        and isinstance(b, dict)
+        and a.get("shadow_version") != b.get("shadow_version")
+        and isinstance(a.get("models"), dict)
+        and isinstance(b.get("models"), dict)
+    )
 
 
 def replay(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
@@ -666,6 +692,180 @@ def verify(bundle_dir: Path) -> List[str]:
             problems.append(f"changed {name}")
     problems.extend(f"unlisted {name}" for name in sorted(present - set(manifest["bundles"])))
     return problems
+
+
+# --- phase 2: the decision table against the acceptance criteria --------------
+
+# Live authorities that rest on organization policy, a rulepack block or a gate.
+_RULE_OR_GATE_AUTHORITIES = {"org_block", "org_allow_exception", "baseline_governance", "hard_gate"}
+# Conditions the table does not join on by design (ADR 0006 section 4 rule 2).
+_UNPLACED = {"secret_sent_unplaced", "keys_sent_unplaced"}
+
+
+def live_cause(replayed: Dict[str, Any]) -> str:
+    """What decided the live verdict: rule_or_gate, coverage, threshold or low_confidence."""
+    decision, scoring = replayed["decision"], replayed["scoring"]
+    authority, verdict = decision["final_authority"], decision["final_verdict"]
+    if authority in _RULE_OR_GATE_AUTHORITIES:
+        return "rule_or_gate"
+    if authority == "insufficient_data":
+        return "coverage"
+    if authority == "low_confidence":
+        return "low_confidence"
+    if authority == "score_threshold" and verdict == "NEEDS_REVIEW":
+        warning_gates = [
+            g for g in scoring["gate_results"] if g["triggered"] and g["decision"] == "WARN"
+        ]
+        review_rules = [r for r in replayed["rules"] if r[1] == "NEEDS_REVIEW" and not r[2]]
+        if warning_gates or review_rules:
+            return "rule_or_gate"
+        if scoring["coverage_review_reasons"]:
+            return "coverage"
+    return "threshold"
+
+
+def provenance_problems(model: Dict[str, Any]) -> List[str]:
+    """Every finding observed; every derived finding from present inputs at the weakest basis."""
+    from extension_shield.scoring.decision_table import BASES
+
+    problems = []
+    by_id = {f["id"]: f for f in model["findings"]}
+    for finding in model["findings"]:
+        if finding["observations"] < 1:
+            problems.append(f"{finding['id']}: no observation")
+        if finding["derived_from"]:
+            inputs = [by_id.get(i) for i in finding["derived_from"]]
+            if None in inputs:
+                problems.append(f"{finding['id']}: an input is missing")
+                continue
+            behavioral = [f["basis"] for f in inputs if f["basis"] in BASES[1:]]
+            weakest = min(behavioral, key=BASES.index) if behavioral else "declared"
+            if finding["basis"] != weakest:
+                problems.append(
+                    f"{finding['id']}: basis {finding['basis']}, inputs allow {weakest}"
+                )
+    for assessment in model["assessments"]:
+        for finding_id in assessment["deciding"]:
+            if finding_id not in by_id:
+                problems.append(f"{assessment['dimension']}: deciding {finding_id} not found")
+    row = model["deciding_row"]
+    if row in ("R3", "R4") and not any(
+        a["deciding"]
+        for a in model["assessments"]
+        if a["level"] == ("violation" if row == "R3" else "concern")
+    ):
+        problems.append(f"{row} names no deciding finding")
+    if row == "R5" and not any(a["missing"] for a in model["assessments"]):
+        problems.append("R5 names no coverage gap")
+    return problems
+
+
+def table_check(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
+    """The phase 2 acceptance criteria on one frozen bundle set."""
+    import logging
+
+    logging.disable(logging.CRITICAL)
+    attempts: List[str] = []
+    rows = []
+    started = time.time()
+    with no_network(attempts):
+        for path in sorted(bundle_dir.glob("*.json.gz")):
+            record = read_gz_json(path)
+            row: Dict[str, Any] = {"bundle": path.name, "extension_id": record.get("extension_id")}
+            rows.append(row)
+            if not record.get("governance_bundle"):
+                row["status"] = "not_replayable"
+                continue
+            outputs = [replay_record(record) for _ in range(passes)]
+            replayed = outputs[0]
+            hashes = {sha256_bytes(canonical(_normalise(o))) for o in outputs}
+            model = (replayed["shadow"] or {}).get("models", {}).get("decision_table")
+            live = replayed["decision"]["final_verdict"]
+            row.update(
+                status="checked",
+                live_unchanged=not compare(stored_view(record), replayed),
+                deterministic=len(hashes) == 1,
+                live=live,
+                live_authority=replayed["decision"]["final_authority"],
+                cause=live_cause(replayed),
+                subject=(record["governance_bundle"].get("facts") or {}).get("artifact_hash"),
+            )
+            if model is None:
+                row.update(status="no_table")
+                continue
+            level = {"R3": "violation", "R4": "concern"}.get(model["deciding_row"])
+            deciding = sorted(
+                {i for a in model["assessments"] if a["level"] == level for i in a["deciding"]}
+            )
+            granted = {f["id"]: f["grant"] for f in model["findings"]}
+            conditions = replayed["evidence"]["gate_conditions"]
+            unplaced = sorted(c for cs in conditions.values() for c in cs if c in _UNPLACED)
+            row.update(
+                table=model["verdict"],
+                row=model["deciding_row"],
+                policy_version=model["policy_version"],
+                assessments={a["dimension"]: a["level"] for a in model["assessments"]},
+                deciding=deciding,
+                # Rests on a grant: no deciding finding reaches the row without one.
+                rests_on_grant=bool(deciding) and all(granted[i] for i in deciding),
+                provenance=provenance_problems(model),
+                unplaced_pairs=unplaced,
+            )
+            if model["verdict"] == live:
+                row["outcome"] = "same"
+            elif row["cause"] in ("threshold", "low_confidence"):
+                row["outcome"] = f"differs, live decided by {row['cause']}"
+            elif unplaced and live == "BLOCK":
+                row["outcome"] = "differs by design: read and send never placed together"
+            else:
+                row["outcome"] = "differs where it must not"
+    checked = [r for r in rows if r.get("table")]
+    criteria = {
+        "1_live_unchanged": all(r["live_unchanged"] and r["deterministic"] for r in checked),
+        "2_same_where_rule_gate_or_coverage_decided": all(
+            r["outcome"] != "differs where it must not" for r in checked
+        ),
+        "3_every_other_difference_listed": all(
+            r["outcome"] == "same" or r["outcome"].startswith("differs") for r in checked
+        ),
+        "4_no_block_becomes_allow": not [
+            r for r in checked if r["live"] == "BLOCK" and r["table"] == "ALLOW"
+        ],
+        "6_attributable_with_provenance": not [r for r in checked if r["provenance"]],
+        "no_network": not attempts,
+        "every_replayable_bundle_checked": all(
+            r["status"] in ("checked", "not_replayable") for r in rows
+        ),
+    }
+    transitions: Dict[str, int] = {}
+    for r in checked:
+        key = f"{r['live']}->{r['table']}"
+        transitions[key] = transitions.get(key, 0) + 1
+    rows_used: Dict[str, int] = {}
+    for r in checked:
+        rows_used[r["row"]] = rows_used.get(r["row"], 0) + 1
+    decided = [r for r in checked if r["table"] != "ALLOW"]
+    return {
+        "bundle_dir": str(bundle_dir),
+        "checked_at": now_iso(),
+        "source": source_description(),
+        "seconds": round(time.time() - started, 1),
+        "criteria": criteria,
+        "counts": {
+            "bundles": len(rows),
+            "checked": len(checked),
+            "not_replayable": sum(r["status"] == "not_replayable" for r in rows),
+            "same": sum(r["outcome"] == "same" for r in checked),
+            "transitions": transitions,
+            "deciding_rows": rows_used,
+            "resting_on_grants": sum(r["rests_on_grant"] for r in decided),
+            "unplaced_pairs": sum(bool(r["unplaced_pairs"]) for r in checked),
+            "blocks_and_reviews": len(decided),
+        },
+        "differences": [r for r in checked if r["outcome"] != "same"],
+        "network_attempts": sorted(set(attempts)),
+        "bundles": rows,
+    }
 
 
 # --- census of stored reports ----------------------------------------------
@@ -788,6 +988,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("census")
     p.add_argument("source", type=Path, help="SQLite database or JSON-lines export of scan_results")
 
+    p = sub.add_parser("table")
+    p.add_argument("bundle_dir", type=Path)
+    p.add_argument("--report", type=Path)
+
     args = parser.parse_args(argv)
     if args.command == "listings":
         fetch_listings(args.out_dir, args.extension_ids)
@@ -802,6 +1006,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.report.write_text(text)
         print(json.dumps({k: report[k] for k in ("counts", "seconds", "network_attempts")}))
         return 1 if report["counts"].get("mismatch") or report["counts"].get("error") else 0
+    if args.command == "table":
+        report = table_check(args.bundle_dir)
+        if args.report:
+            args.report.write_text(json.dumps(report, indent=1, default=str))
+        print(json.dumps({k: report[k] for k in ("criteria", "counts", "seconds")}, indent=1))
+        return 0 if all(report["criteria"].values()) else 1
     if args.command == "census":
         print(json.dumps(census(args.source), indent=1))
         return 0

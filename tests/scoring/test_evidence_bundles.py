@@ -209,3 +209,67 @@ def test_census_counts_rederivable_reports(tmp_path):
     version = record["governance_bundle"]["decision"]["decision_version"]
     assert result["by_decision_version"][version] == {"rows": 1, "replayed": 1, "same_verdict": 1}
     assert result["missing_inputs"]["signal_pack"] == 1
+
+
+# -- phase 2: the decision table on a bundle set ----------------------------------
+
+
+def test_a_bundle_from_an_older_practice_build_still_replays():
+    """Stored practice results from 0.1.0 compare on the models both versions have."""
+    record = _record(REVIEW_STATE)
+    old = record["shadow_decisions"]
+    old["shadow_version"] = "0.1.0"
+    old["models"]["rule_table"] = old["models"].pop("decision_table")
+    assert eb.compare(eb.stored_view(record), eb.replay_record(record)) == []
+    old["models"]["local_only"]["verdict"] = "BLOCK"
+    assert eb.compare(eb.stored_view(record), eb.replay_record(record)) == [
+        "shadow.models.local_only"
+    ]
+
+
+def test_table_check_on_a_folder(tmp_path):
+    eb.write_gz_json(tmp_path / "a.json.gz", _record(REVIEW_STATE))
+    eb.write_gz_json(tmp_path / "b.json.gz", _record(BLOCK_STATE))
+    eb.write_gz_json(tmp_path / "c.json.gz", {"governance_bundle": None})
+    report = eb.table_check(tmp_path)
+    assert all(report["criteria"].values()), report["criteria"]
+    assert report["counts"]["transitions"] == {"NEEDS_REVIEW->NEEDS_REVIEW": 1, "BLOCK->BLOCK": 1}
+    block = next(r for r in report["bundles"] if r["bundle"] == "b.json.gz")
+    assert block["row"] == "R3" and block["cause"] == "rule_or_gate"
+    assert block["rests_on_grant"] and block["deciding"][0].startswith("privileged_bridge#")
+
+
+def test_table_check_reports_a_difference_where_a_gate_decided(tmp_path, monkeypatch):
+    from extension_shield.scoring import decision_table
+
+    eb.write_gz_json(tmp_path / "b.json.gz", _record(BLOCK_STATE))
+    claims = copy.deepcopy(decision_table.POLICY["claims"])
+    claims["privileged_bridge"].pop("grant")
+    monkeypatch.setitem(decision_table.POLICY, "claims", claims)
+    report = eb.table_check(tmp_path)
+    assert report["criteria"]["2_same_where_rule_gate_or_coverage_decided"] is False
+    assert report["differences"][0]["outcome"] == "differs where it must not"
+
+
+@pytest.mark.parametrize(
+    "authority, verdict, warn, cause",
+    [
+        ("hard_gate", "BLOCK", False, "rule_or_gate"),
+        ("score_threshold", "NEEDS_REVIEW", True, "rule_or_gate"),
+        ("score_threshold", "NEEDS_REVIEW", False, "threshold"),
+        ("score_threshold", "BLOCK", False, "threshold"),
+        ("low_confidence", "NEEDS_REVIEW", False, "low_confidence"),
+        ("insufficient_data", "NEEDS_REVIEW", False, "coverage"),
+        ("score_pass", "ALLOW", False, "threshold"),
+    ],
+)
+def test_live_cause(authority, verdict, warn, cause):
+    replayed = {
+        "decision": {"final_authority": authority, "final_verdict": verdict},
+        "scoring": {
+            "gate_results": [{"triggered": warn, "decision": "WARN"}],
+            "coverage_review_reasons": [],
+        },
+        "rules": [],
+    }
+    assert eb.live_cause(replayed) == cause
