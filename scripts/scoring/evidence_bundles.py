@@ -471,19 +471,18 @@ def _rule_rows(rule_results: Iterable[Dict[str, Any]]) -> List[Tuple]:
     )
 
 
-def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
-    """Decide again from the saved evidence, along the path governance_node takes.
+def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Rebuild what governance_node had in hand when it decided, from the bundle alone.
 
-    Reads only the bundle. Rebuilds the signal pack, rescores it, re-runs the
-    rules engine on the saved facts, signals, listing and context, then calls
-    resolve() and the practice models with the same arguments the workflow
-    uses (workflow/governance_nodes.py). Returns the recomputed values.
+    Rebuilds the signal pack, rescores it, re-runs the rules engine on the saved
+    facts, signals, listing and context, then calls resolve() with the same
+    arguments the workflow uses (workflow/governance_nodes.py). Returns the
+    objects, for replay_record() and for policy comparison.
     """
     from extension_shield.governance.rules_engine import RulesEngine
     from extension_shield.governance.signal_pack import SignalPack
     from extension_shield.scoring.decision import resolve as resolve_decision
     from extension_shield.scoring.engine import ScoringEngine
-    from extension_shield.scoring.shadow import evaluate_shadow
 
     bundle = record["governance_bundle"]
     saved_pack = bundle["signal_pack"]
@@ -539,17 +538,49 @@ def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
         baseline_block_reasons=block_reasons,
         baseline_review_reasons=review_reasons,
     )
+    return {
+        "pack": pack,
+        "result": result,
+        "gates": gates,
+        "blocking": blocking,
+        "warning": warning,
+        "rules": rules,
+        "block_reasons": block_reasons,
+        "review_reasons": review_reasons,
+        "decision": decision,
+        "subject_id": (bundle.get("facts") or {}).get("artifact_hash"),
+    }
+
+
+def replay_record(
+    record: Dict[str, Any], evidence: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Decide again from the saved evidence, along the path governance_node takes.
+
+    Reads only the bundle. Returns the recomputed values, including the
+    practice models. `evidence` is a replay_evidence() result for this record,
+    when the caller already has one.
+    """
+    from extension_shield.scoring.shadow import evaluate_shadow
+
+    evidence = evidence or replay_evidence(record)
+    result, gates, rules, decision = (
+        evidence["result"],
+        evidence["gates"],
+        evidence["rules"],
+        evidence["decision"],
+    )
     shadow = evaluate_shadow(
         scoring_result=result,
         live_decision=decision,
-        blocking_gates=blocking,
-        warning_gates=warning,
-        baseline_block_reasons=block_reasons,
-        baseline_review_reasons=review_reasons,
+        blocking_gates=evidence["blocking"],
+        warning_gates=evidence["warning"],
+        baseline_block_reasons=evidence["block_reasons"],
+        baseline_review_reasons=evidence["review_reasons"],
         gate_results=gates,
         rule_results=rules.rule_results,
-        sast_findings=pack.sast.deduped_findings,
-        subject_id=(bundle.get("facts") or {}).get("artifact_hash"),
+        sast_findings=evidence["pack"].sast.deduped_findings,
+        subject_id=evidence["subject_id"],
     )
     return {
         "scoring": {
