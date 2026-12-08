@@ -38,6 +38,7 @@ from extension_shield.governance import (
     GovernanceScorecard,
 )
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
@@ -376,7 +377,7 @@ def governance_node(state: dict) -> Command:
         )
         final_verdict = final_decision.verdict.value
         # Practice mode: what the candidate models would decide on this evidence.
-        # Stored beside the scan record; never part of the report or the bundle.
+        # Stored beside the scan record; never part of the report.
         shadow_decisions = evaluate_shadow(
             scoring_result=scoring_result,
             live_decision=final_decision,
@@ -501,6 +502,11 @@ def governance_node(state: dict) -> Command:
                 "webstore_reputation_behavior"
             ),
         }
+        # The decision table's findings, assessments, deciding row and policy
+        # version (ADR 0006). Not the verdict until the table is promoted.
+        table_model = ((shadow_decisions or {}).get("models") or {}).get("decision_table")
+        if table_model is not None:
+            governance_bundle["decision_table"] = decision_table.stored_record(table_model)
 
         return Command(
             goto=CLEANUP_NODE,

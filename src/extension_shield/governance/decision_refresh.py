@@ -205,14 +205,15 @@ def _trusted_extension_matches(bundle: dict, extension_id: str) -> bool:
     )
 
 
-def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], bool]:
+def _saved_rule_inputs(bundle: dict) -> Optional[Dict[str, Any]]:
+    """The saved inputs the rules engine reads, or None when one is unusable."""
     facts = bundle.get("facts")
     context = bundle.get("context")
     store_listing = bundle.get("store_listing")
     signals_obj = bundle.get("signals")
     signals = signals_obj.get("signals") if isinstance(signals_obj, dict) else signals_obj
     rulepack_ids = context.get("rulepacks") if isinstance(context, dict) else None
-    rules_complete = (
+    usable = (
         isinstance(facts, dict)
         and isinstance(store_listing, dict)
         and isinstance(rulepack_ids, list)
@@ -224,18 +225,28 @@ def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], 
             for item in signals
         )
     )
+    if not usable:
+        return None
+    return {"facts": facts, "signals": signals, "store_listing": store_listing, "context": context}
+
+
+def evaluate_saved_rules(bundle: dict, scan_id: str) -> Tuple[Any, List[str]]:
+    """Run the current rulepacks on a bundle's saved inputs. Raises when they are unusable."""
+    inputs = _saved_rule_inputs(bundle)
+    if inputs is None:
+        raise ValueError("saved rule inputs are incomplete")
+    rulepacks, load_errors = _load_rulepacks()
+    result = RulesEngine(rulepacks, load_errors=load_errors).evaluate(scan_id=scan_id, **inputs)
+    return result, load_errors
+
+
+def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], bool]:
+    rules_complete = _saved_rule_inputs(bundle) is not None
     baseline_block_reasons: List[str] = []
     baseline_review_reasons: List[str] = []
     if rules_complete:
         try:
-            rulepacks, load_errors = _load_rulepacks()
-            result = RulesEngine(rulepacks, load_errors=load_errors).evaluate(
-                scan_id=scan_id,
-                facts=facts,
-                signals=signals,
-                store_listing=store_listing,
-                context=context,
-            )
+            result, load_errors = evaluate_saved_rules(bundle, scan_id)
             rules_complete = not load_errors
             for rule in result.rule_results:
                 if rule.rulepack == "__engine__" or rule.explanation.startswith(

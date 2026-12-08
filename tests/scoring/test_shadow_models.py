@@ -152,8 +152,15 @@ def test_layer_formula_matches_the_engine(scan):
 
 def test_practice_results_are_not_in_the_report(scan):
     update = scan(_pack(warnings=5, last_updated="2023-01-01"))
-    for key in ("governance_bundle", "governance_report"):
-        text = json.dumps(update[key], default=str)
+    bundle = dict(update["governance_bundle"])
+    # The bundle stores the table's record under one key, marked as not the verdict.
+    stored = bundle.pop("decision_table")
+    assert stored == {
+        "authoritative": False,
+        **update["shadow_decisions"]["models"]["decision_table"],
+    }
+    for value in (bundle, update["governance_report"]):
+        text = json.dumps(value, default=str)
         assert "shadow" not in text and "decision_table" not in text and "local_only" not in text
 
 

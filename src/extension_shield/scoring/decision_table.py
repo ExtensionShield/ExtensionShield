@@ -715,3 +715,12 @@ def summarize(
         ],
         "findings": rows,
     }
+
+
+def stored_record(summary: Dict[str, Any], *, authoritative: bool = False) -> Dict[str, Any]:
+    """What a scan stores, and a detail endpoint serves, for the table decision.
+
+    `authoritative` is False while the table runs beside the live verdict: the
+    record then explains what the table would decide and is not the verdict.
+    """
+    return {"authoritative": authoritative, **summary}

@@ -1,16 +1,22 @@
 """Replay saved scans using independent evidence and filter retired provider data."""
 
+import logging
+
 from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
     _validated_coverage,
     _validated_gates,
+    evaluate_saved_rules,
     replay_final_decision,
 )
 from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
+from extension_shield.scoring import decision_table
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import PM_REMOTE_CODE_REASON, is_retired_remote_code_rule
+
+logger = logging.getLogger(__name__)
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
@@ -117,10 +123,44 @@ def _only_retired_rule_blocked(pack: SignalPack, gate_evidence, missing: set) ->
 
 
 def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
+    return _rescore(pack, manifest)[0]
+
+
+def _table_record(pack: SignalPack, bundle: dict, result, gates, scan_id: str) -> dict | None:
+    """The decision table's record, re-derived from the evidence the replay just used.
+
+    Never the stored copy: a served record always comes from the saved signal
+    pack, the saved rule inputs and the current policy document. A failure
+    leaves the record out and does not affect the replayed verdict.
+    """
+    try:
+        rules, load_errors = evaluate_saved_rules(bundle, scan_id)
+        if load_errors:
+            return None
+        decision, findings, observations = decision_table.evaluate(
+            extension_id=result.extension_id or "",
+            gate_results=gates,
+            rule_results=rules.rule_results,
+            sast_findings=pack.sast.deduped_findings,
+            subject_id=_dict(bundle.get("facts")).get("artifact_hash"),
+            coverage_gaps=list(result.coverage_review_reasons or []),
+            analyzed=not result.insufficient_data,
+        )
+        return decision_table.stored_record(
+            decision_table.summarize(decision, findings, observations)
+        )
+    except Exception:
+        logger.warning("Could not replay the decision table for a saved scan", exc_info=True)
+        return None
+
+
+def _rescore(pack: SignalPack, manifest: dict) -> tuple:
+    """The rebuilt scoring block, with the engine result and gate results behind it."""
     engine = ScoringEngine()
     result = engine.calculate_scores(
         pack, manifest, user_count=pack.webstore_stats.installs, as_of=pack.created_at
     )
+    gates = engine.get_gate_results() or []
     scoring = result.model_dump_for_api()
     explanation = engine.get_explanation()
     snapshot_time = pack.created_at.isoformat()
@@ -136,10 +176,10 @@ def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
                 "confidence": gate.confidence,
                 "reasons": gate.reasons,
             }
-            for gate in engine.get_gate_results()
+            for gate in gates
         ],
     )
-    return scoring
+    return scoring, result, gates
 
 
 def replay_independent_scan(
@@ -149,7 +189,10 @@ def replay_independent_scan(
     *,
     rebuild: bool,
     scan_id: str,
+    table: bool = False,
 ) -> tuple[dict, dict]:
+    """Replay a saved scan. With `table`, a complete replay also carries the
+    decision table's record under `decision_table` in the returned bundle."""
     bundles = [_independent_bundle(bundle) for bundle in evidence]
     saved_scores = [_dict(bundle.get("scoring_v2")) for bundle in evidence] + list(flat)
     gate_evidence = tuple(
@@ -169,7 +212,7 @@ def replay_independent_scan(
             inputs = _saved_pack(sources, bundles)
             if inputs:
                 pack, manifest = inputs
-                scoring = score_saved_pack(pack, manifest)
+                scoring, result, gates = _rescore(pack, manifest)
                 bundle = {**bundles[0], "scoring_v2": scoring}
                 decision = replay_final_decision((bundle,), scan_id=scan_id)
                 rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates(scoring)}
@@ -177,6 +220,9 @@ def replay_independent_scan(
                 if "replay_status" not in decision and (
                     not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
                 ):
+                    record = _table_record(pack, bundle, result, gates, scan_id) if table else None
+                    if record is not None:
+                        bundle["decision_table"] = record
                     return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass

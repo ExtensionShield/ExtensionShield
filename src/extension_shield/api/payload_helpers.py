@@ -193,6 +193,7 @@ def replay_scan_decision(
     scoped: bool = False,
     rebuild: bool = True,
     scan_id: str = "recompute",
+    table: bool = False,
 ) -> tuple[dict, dict]:
     """Read persisted copies once for both ordinary and scope-redacted views."""
     summary = _summary_dict(payload)
@@ -233,6 +234,7 @@ def replay_scan_decision(
         coverage_fallbacks,
         rebuild=rebuild and not (scoped or malformed_copy),
         scan_id=scan_id,
+        table=table and not scoped,
     )
 
 
@@ -358,9 +360,11 @@ def code_coverage_view(bundle: Any) -> Dict[str, Any]:
     }
 
 
-def _project_independent_replay(payload: dict) -> bool:
+def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     previous = resolve_authoritative_decision(payload, include_scoring=False)
-    decision, bundle = replay_scan_decision(payload)
+    decision, bundle = replay_scan_decision(payload, table=detail)
+    # Served beside the bundle, on detail reads only; a list never carries findings.
+    table_record = bundle.pop("decision_table", None)
     scoring = bundle["scoring_v2"]
     bundle["decision"] = decision
     risk = coherent_risk_level(decision["final_verdict"], scoring.get("risk_level", "unknown"))
@@ -389,7 +393,7 @@ def _project_independent_replay(payload: dict) -> bool:
     report["highlights"]["why_this_score"] = decision["final_reasons"]
     reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
     for field in (
-        "risk_and_signals", "gate_results",
+        "decision_table", "risk_and_signals", "gate_results",
         "hard_gates_triggered", "gate_reasons", "gate_penalty",
         "overall_score", "overallSecurityScore", "securityScore",
     ):
@@ -418,6 +422,8 @@ def _project_independent_replay(payload: dict) -> bool:
     )
     for key in ("security_score", "privacy_score", "governance_score"):
         payload[key] = scoring.get(key)
+    if table_record is not None:
+        payload["decision_table"] = table_record
     clean = finite_json_numbers(strip_retired_provider(payload))
     payload.clear()
     payload.update(clean)
@@ -441,11 +447,13 @@ def _has_saved_analysis(source: dict) -> bool:
     )
 
 
-def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
+def refresh_governance_decision(payload: Optional[Dict[str, Any]], *, detail: bool = False) -> bool:
     """Validate and project a baseline verdict on a response payload.
 
     A version stamp does not vouch for the shape or scope of persisted inputs.
-    Cached replay is deterministic and uses no new scans.
+    Cached replay is deterministic and uses no new scans. With `detail`, a
+    complete replay also sets `decision_table` (ADR 0006); without it the key
+    is removed, so list responses never carry findings.
     """
     if not isinstance(payload, dict):
         return False
@@ -462,7 +470,7 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]]) -> bool:
         payload.clear()
         payload.update(clean)
         return False
-    return _project_independent_replay(payload)
+    return _project_independent_replay(payload, detail)
 
 
 def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
@@ -476,7 +484,7 @@ def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str)
     if payload is None:
         logger.warning("No saved report for extension_id=%s", extension_id)
         return {}
-    refresh_governance_decision(payload)
+    refresh_governance_decision(payload, detail=True)
     payload["publisher_disclosures"] = build_publisher_disclosures(
         payload.get("metadata"), payload.get("governance_bundle")
     )

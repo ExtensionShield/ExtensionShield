@@ -3156,17 +3156,20 @@ async def get_enforcement_bundle(extension_id: str, http_request: Request):
         results = public_view
     else:
         results = dict(results)
-        refresh_governance_decision(results)
+        refresh_governance_decision(results, detail=True)
     governance_bundle = results["governance_bundle"]
 
     # Return the enforcement bundle with additional metadata
-    return {
+    response = {
         "extension_id": extension_id,
         "extension_name": results.get("extension_name"),
         "verdict": governance_verdict_from_payload(results),
         "timestamp": results.get("timestamp"),
         "bundle": governance_bundle,
     }
+    if results.get("decision_table") is not None:
+        response["decision_table"] = results["decision_table"]
+    return response
 
 
 @app.get("/api/scan/report/{extension_id}")
