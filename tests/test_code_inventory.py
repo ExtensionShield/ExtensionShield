@@ -1,5 +1,7 @@
 """Code inventory: executable HTML content and script references of any extension."""
 
+import time
+
 import pytest
 
 from extension_shield.core.analyzers import code_inventory, script_paths
@@ -580,3 +582,39 @@ def test_text_that_only_looks_like_a_reference_is_not_one(tmp_path, text):
     inv = _inventory(tmp_path, {"worker.js": text})
     assert inv.unaccounted == []
     assert inv.absent == []
+
+
+@pytest.mark.parametrize(
+    "text, modules",
+    [
+        ("import a from './a.js';", ["./a.js"]),
+        ('import "./a.js"\nexport * from "./b.js"', ["./a.js", "./b.js"]),
+        ("x();import{a,\n b}from'./a.js'", ["./a.js"]),
+        ("if (x) {}  export { a as b } from './a.js'", ["./a.js"]),
+        ("\n\n   import './a.js'", ["./a.js"]),
+        ("const s = 1, import a from './a.js'", []),
+        ("export 'a.js'", []),
+        ("import a from './a.js\"", []),
+        ("import a; from './a.js'", []),
+        ("import(a); b from './a.js'", []),
+        ("import a from './a.js' import b from './b.js'", ["./a.js"]),
+        ("export const a = 1\nexport default b\nimport c from './c.js'", ["./c.js"]),
+    ],
+)
+def test_static_imports_are_read_one_statement_at_a_time(text, modules):
+    assert list(code_inventory._static_imports(text)) == modules
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\n" * 1_000_000 + "import a from './a.js'",
+        "export a\n" * 200_000,
+        "export a\n" * 200_000 + "from 'a.js\"",
+        ("\n" * 40 + "import") * 20_000,
+    ],
+)
+def test_reading_static_imports_takes_time_in_step_with_the_text(text):
+    started = time.perf_counter()
+    list(code_inventory._static_imports(text))
+    assert time.perf_counter() - started < 5
