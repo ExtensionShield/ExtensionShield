@@ -15,6 +15,10 @@ When the two disagree, the ADR wins and this document is corrected.
   File and line references below are to that commit.
 - **Production policy:** unchanged until phase 5, which needs a separate owner
   decision.
+- **Sequence revised:** 2026-12-08, by the owner. The architecture is completed
+  first, on policy version 0 as a provisional parity policy. Policy calibration
+  is an independent research track (§5, Track R) and does not gate any
+  architecture phase. The architecture itself is unchanged.
 
 ## 1. Starting point
 
@@ -206,7 +210,8 @@ severity or confidence.
 
 ### 4.7 Dependency chains that gate removal
 
-1. **Promotion** needs the table validated in shadow (phases 1 to 3) and the new
+1. **Promotion** needs the table validated in shadow (phases 1 and 2, and the
+   parity record of phase 3) and the new
    fields stored and served (phase 4).
 2. **Thresholds, penalties and caps** go only after the rollback window,
    because rollback switches `resolve()` back to them.
@@ -221,7 +226,59 @@ severity or confidence.
 Historical reports keep their stored verdict, number and version throughout and
 are never recomputed.
 
+### 4.8 What still depends on the scoring arithmetic
+
+Listed at phase 4 (`1352a89` plus the phase 4 change). Every row must be closed
+before phase 7 starts. "Table path" rows are places where the new architecture
+itself still passes through the old engine; the rest are readers of the number.
+The matrix above says what replaces each one.
+
+| # | Dependency | Where | Kind | Closed in |
+|---|---|---|---|---|
+| 1 | Gate results are produced inside `calculate_scores`. The gates read only the signal pack and the manifest | `scoring/engine.py` (`self.gates.evaluate_all`) | Table path | Phase 6 |
+| 2 | Coverage gaps and "no analysis ran" are computed among the score caps, from the signal pack alone | `scoring/engine.py` (coverage caps block) | Table path | Phase 6 |
+| 3 | Stored scans are replayed through the full engine; a replay counts as complete only with valid numbers and the current scoring version. The table's served record rides on that replay | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (`_read_evidence`, `_NUMERIC_SCORES`) | Table path | Table replay at phase 5; numeric path kept for rollback, deleted in phase 7 |
+| 4 | The live verdict: thresholds, the low-confidence rung and score caps in `resolve()` | `scoring/decision.py` | Live policy | Switched at phase 5; kept for rollback; deleted in phase 7 |
+| 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6 |
+| 6 | Scan history writes `score` and `scoring_version`. The pointer and the allow floor read neither | `api/scan_history.py` (`decision_fields`, `pointer_mismatches`) | Storage | Stops writing in phase 7; columns stay as history |
+| 7 | Response fields: `scoring_v2`, `overall_security_score`, the three layer scores, `risk_and_signals.risk`, `report_view_model.scorecard.score`, `avg_security_score` | `api/payload_helpers.py`, `api/main.py`, `api/database.py` | API | Deprecated in phase 6; removed in phase 7 after D10 |
+| 8 | Risk level derived from a score | `core/report_view_model.py`, `core/layer_details_generator.py`, `core/report_generator.py`, `scoring/humanize.py` | Report | Phase 6 |
+| 9 | Report text built from factors and layer scores, including the summary prompt | `scoring/explain.py`, `scoring/humanize.py`, `core/summary_generator.py`, `core/layer_details_generator.py` | Report | Phase 6 |
+| 10 | Legacy points scorecard, computed on every scan and stored in the bundle | `governance/scorecard.py`, `workflow/governance_nodes.py` | Legacy | Phase 7 |
+| 11 | Pre-V2 scoring | `api/scoring_legacy.py`, imported by `api/main.py` | Legacy | Phase 7 |
+| 12 | Website readers of the number (9 source files outside tests) and the extension popup | `frontend/src`, `packages/extension/src/popup.js` | Clients | Phase 6; the popup needs a store release |
+| 13 | Tests and snapshots that pin the arithmetic | §4.6 | Tests | With the code they guard |
+
+Rows 1 and 2 are the only places where the table cannot yet run without the
+engine object. Both are functions of the signal pack and the manifest, so they
+move without changing any input to a decision, and frozen-bundle replay checks
+the move.
+
 ## 5. Roadmap
+
+Two tracks run side by side (owner decision D12):
+
+- **Architecture track**, the critical path: phases 4, 5, 6 and 7. It makes the
+  decision table the one authority, moves storage, the API and the clients to
+  it, and deletes the scoring arithmetic. It runs on policy version 0, the
+  parity policy, as a replaceable component: a policy is a versioned document,
+  and a later version replaces it without a code change.
+- **Track R, policy research**, in parallel: the answer key, the comparison of
+  policy variants, policy version 1, the labeled set and false-positive
+  reduction. Nothing in the architecture track waits for it.
+
+What each track needs:
+
+| Needed to replace the architecture | Needed only to change the policy |
+|---|---|
+| Phase 4: the new fields stored and served | The owner's answer key and policy agreement |
+| Track S safety fixes merged or mitigated | Comparison of the policy variants; policy version 1 |
+| Production practice results that agree with the live verdict, every difference explained | The labeled set and its holdout, for a policy that relaxes a class of cases |
+| A tested rollback build, a `DECISION_VERSION` bump and a rollback window (D6) | Withdrawing declaration-only blocks (D2); the final residual rule (D3) |
+| Owner acceptance of ADR 0006 and of policy version 0 as the first production policy, with the written ADR 0003 §6 exception | Moving claims between dimensions (D9); new analyzers |
+| Clients and statistics no longer reading the number (D5, D10) | |
+| Old rows that re-derive or show "rescan needed" | |
+| Gates and coverage computed without the arithmetic (§4.8) | |
 
 Every phase leaves production policy unchanged until phase 5. Evidence
 collection, production behavior, scanner safety fixes and reproducibility stay
@@ -241,6 +298,21 @@ each with a diff record and a tested rollback build (ADR 0005 §1.4). Unsafe
 coverage claims must be fixed, or the affected scans forced to review, before
 phase 5. **A fix that changes findings or coverage invalidates the frozen
 bundles**: they are recaptured and phase 3 is rerun before promotion.
+
+### Track R: policy research (independent)
+
+- **Scope:** the owner's answer key; the five-policy comparison
+  (`scripts/scoring/policy_comparison.py`); a policy version 1 candidate run in
+  shadow; the labeled set of ADR 0003 §6; reduction of reviews on trusted
+  extensions; decisions D2, D3 and D9.
+- **Depends on:** phases 1 and 2. Tooling, the answer-key template and the
+  frozen evidence are kept as built.
+- **Enters production** only after phase 5, as a new version of the policy
+  document, with the before/after report of ADR 0003 amendment 1 §A2 and a
+  `DECISION_VERSION` bump. A version that relaxes a class of cases needs the
+  labeled set. A version that turns a current BLOCK or review into ALLOW
+  without owner acceptance of that case is out (ADR 0005 §2.3).
+- **Never** blocks, and is never blocked by, an architecture phase.
 
 ### Phase 0: record the decisions
 
@@ -297,6 +369,11 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 
 ### Phase 3: gate triage and policy comparison (read-only)
 
+Revised 2026-12-08. The part the architecture needs is the parity record:
+policy version 0 against the live policy on identical bundles, which phase 2
+recorded (155 of 155 the same) and `policy_comparison.py` regenerates. That part
+is complete. Everything else below is Track R and gates no architecture phase.
+
 - **Scope:** for each review in the trusted set, its deciding claim, basis and
   whether it rests on a grant. Five policies on identical bundles: current;
   table with residual rule A (error-severity Concern, warning Note); table with
@@ -312,8 +389,8 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 - **Stop if:** a candidate turns a current BLOCK or review into ALLOW without
   owner acceptance of that case; that candidate is out (ADR 0005 §2.3).
 - **Check:** `python scripts/scoring/policy_comparison.py <bundle_dir>... --answer-key <key.csv>`.
-- **Record:** §8. Tooling built 2026-12-08; the comparison runs after the owner
-  returns the answer key.
+- **Record:** §8. Tooling built 2026-12-08; the comparison runs in Track R
+  after the owner returns the answer key.
 
 The parity policy is not expected to lower the review rate; gates fire on most
 trusted reviews. Phase 3 shows which rows produce them.
@@ -329,32 +406,49 @@ trusted reviews. Phase 3 shows which rows produce them.
   floor unchanged; findings only on detail endpoints, never list endpoints.
 - **Rollback:** stop writing; added keys are ignored by old code.
 - **Stop if:** any existing endpoint changes shape for an existing client.
+- **Check:** `python scripts/scoring/evidence_bundles.py serve <bundle_dir>`.
+- **Record:** §8. Implemented 2026-12-08; awaiting owner review.
 
 ### Phase 5: promotion (separate owner decision)
 
 - **Scope:** one PR: the live call passes `assessments` and the table policy;
   `DECISION_VERSION` bumped; the number relabeled a descriptive index; the
   methodology page changes in the same release.
-- **Depends on:** phases 1 to 4; Track S merged or mitigated; ADR 0006 Accepted;
-  a tested rollback build.
+- **Depends on:** phases 1, 2 and 4 and the phase 3 parity record; Track S
+  merged or mitigated; ADR 0006 Accepted; a tested rollback build. It does not
+  depend on Track R.
+- **Path:** the parity path (D8). Policy version 0 is promoted as it stands. It
+  relaxes nothing except individually accepted cases, under a written ADR 0003
+  §6 exception signed by the owner. The relaxing path, which needs the labeled
+  set, is not used for the first promotion.
 - **Gate:** ADR 0005 §2.3; production practice results agree with offline
-  results over an owner-set window; then either the parity path (relaxes nothing
-  except individually accepted cases, under a written ADR 0003 §6 exception) or
-  the relaxing path (needs the labeled set).
+  results over an owner-set window, read from `scan_records.shadow`
+  (`shadow_comparison()`); every production scan where the table would turn a
+  review or BLOCK into ALLOW is either covered by an explicit rule first or
+  accepted by the owner case by case; compatibility of stored rows and clients
+  verified on production data; the owner's explicit approval of the switch and
+  of policy version 0, including its provisional grants and the two
+  declaration-only blocks (D1, D2), as the first production policy.
 - **Acceptance:** production verdict changes match the phase 3 record exactly.
 - **Rollback:** switch the policy back; the coverage floor is never lowered.
 - **Stop if:** any unexplained flip appears. Roll back first.
 
 ### Phase 6: move consumers and port gates
 
-- **Scope:** report leads with verdict and assessments; an extension release
-  shows the worst assessment; statistics and risk level from verdicts and
-  levels; numeric API fields deprecated with notice; gates ported one per PR;
-  the hardcoded visa branch retired when the rulepack reproduces it.
+- **Scope:** report leads with verdict and assessments; list responses carry
+  the three assessments (never findings) and an extension release shows the
+  worst one; statistics and risk level from verdicts and levels; numeric API
+  fields deprecated with notice; gates and coverage computed without the
+  arithmetic (§4.8).
+- **Off the critical path:** porting gates into the registry, one per PR, and
+  retiring the hardcoded visa branch when the rulepack reproduces it. A gate
+  that stays a finding producer is a legitimate final state, so these never
+  hold up phase 7.
 - **Depends on:** phase 5 and a closed first production window.
-- **Acceptance:** no website or extension code reads a numeric score; each gate
-  port is identical on the frozen bundles except owner-approved, pre-listed
-  differences.
+- **Acceptance:** no website or extension code reads a numeric score; every
+  row of §4.8 marked phase 6 is closed, with frozen-bundle verdicts identical
+  before and after; each gate port is identical on the frozen bundles except
+  owner-approved, pre-listed differences.
 - **Rollback:** revert the PR; API fields still exist.
 - **Stop if:** a gate cannot be ported to parity. It stays as a finding
   producer, which is a legitimate final state.
@@ -367,7 +461,7 @@ trusted reviews. Phase 3 shows which rows produce them.
   points scorecard, `api/scoring_legacy.py` and deprecated API fields. ADR 0001
   and 0002 amendments applied.
 - **Depends on:** the rollback window (D6) closed; no reader of the number;
-  old rows re-derive or show "rescan needed".
+  old rows re-derive or show "rescan needed"; every row of §4.8 closed.
 - **Acceptance:** frozen-bundle verdicts identical before and after each PR;
   historical reports open with stored values; consumer verdict contract
   unchanged; a final search finds no import of a removed symbol.
@@ -380,22 +474,23 @@ trusted reviews. Phase 3 shows which rows produce them.
 | # | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Keep current blocks and reviews as provisional grants in the shadow candidate | **Yes**, 2026-12-08, for comparison only; does not establish correctness | Phase 2 |
-| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Open; recommended: keep in the candidate, decide after phase 3 | Phase 5 |
-| D3 | Grading of unclassified code findings (A, B or C) | Open; policy version 0 uses A; decide from phase 3 | Phase 5 |
+| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Kept in policy version 0 (2026-12-08); withdrawal is a Track R question. The conflict stays recorded and the owner accepts it explicitly at phase 5 | Track R |
+| D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. A later change is Track R | Phase 5 check; Track R |
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
 | D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
-| D8 | Promotion path | Open; recommended: parity path | Phase 5 |
+| D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
 | D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Open | Phase 6 |
 | D11 | Draft ADR 0006 (Proposed), ADR 0005 revision 4 and the ADR 0003 amendment | **Yes**, 2026-12-08 | Done |
+| D12 | Architecture first: complete the architecture on policy version 0 and run policy calibration as an independent research track | **Yes**, 2026-12-08. Sequencing only; the architecture is unchanged | Done |
 
 ## 7. ADR and documentation changes
 
 | Document | Change | When | Status |
 |---|---|---|---|
-| ADR 0006 | New, Proposed | Phase 0 | Drafted |
+| ADR 0006 | New, Proposed; §9 and §12 amended for D7, D8 and D12 | Phase 0; 2026-12-08 | Drafted |
 | ADR 0005 | Revision 4: basis names replace `inferred_flow`; proximity rule; the §2.1 conflict recorded; the P1 definition moves to ADR 0006 | Phase 0 | Drafted |
 | ADR 0003 | Amendment 1: report content, promotion gate, labels apart from expected verdicts | Phase 0 | Drafted |
 | ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Not started; not yet authorized |
@@ -403,7 +498,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | ADR 0004 | None | | |
 | `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Done |
 | `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
-| `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Not started |
+| `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Done |
 | `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Done |
 | Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | Not started |
 
@@ -534,8 +629,11 @@ Phase 2 was reviewed and approved by the owner on 2026-12-08.
 
 ### Phase 3: gate triage and policy comparison
 
-Step 1, tooling only. No comparison result is recorded here until the owner
-has returned the answer key.
+Tooling only. On 2026-12-08 the owner moved policy calibration to Track R
+(D12): the comparison, the answer key and policy version 1 no longer gate the
+architecture. The tool, the answer-key template and the frozen evidence are
+kept unchanged for that track. No comparison result is recorded here until the
+owner has returned the answer key.
 
 - **Tool.** `scripts/scoring/policy_comparison.py` decides every frozen bundle
   under the five policies of §5 and writes one report. The four table policies
@@ -565,3 +663,58 @@ has returned the answer key.
 
 Owner decision D7 was given with the phase 3 instruction and is recorded in §6
 and in `docs/OPEN_CORE_BOUNDARIES.md`.
+
+### Phase 4 (2026-12-08): implemented, awaiting owner review
+
+The decision table's record is stored with every scan and served on detail
+reads. No decision changes: ScoringEngine stays `2.4.19`, `DECISION_VERSION`
+stays `2.2.5`, policy version `0+3b9d0bd25b09`.
+
+- **Stored.** `governance_bundle.decision_table`: `authoritative` (false until
+  promotion), the table's verdict, deciding row, policy version, the three
+  assessments and the findings with their basis, level, grant flag and up to
+  three locations. The bundle is part of the stored scan and of
+  `scan_records.result`, so history keeps it with no schema change.
+- **Served.** `GET /api/scan/results/{id}` and
+  `GET /api/scan/enforcement_bundle/{id}` return it as a top-level
+  `decision_table` key. It is never copied from storage: each detail read
+  re-derives it from the saved signal pack, the saved rule inputs and the
+  current policy document, on the same replay that produces the served verdict.
+  A scan that does not replay completely serves no record. The served bundle
+  itself is unchanged.
+- **Lists.** `POST /api/scan/batch-results`, `GET /api/recent` and the history
+  endpoints never compute or return it, and a list read drops a record left in
+  the memory cache by an earlier detail read.
+- **Website.** `DecisionTablePreview` shows the three assessments and the
+  findings behind them, labeled as a preview while the record is not
+  authoritative. It renders only when `VITE_DECISION_TABLE_VIEW=true`; the
+  default is off.
+- **Acceptance.**
+
+  | Criterion | Result |
+  |---|---|
+  | No production verdict changes | Replay of both frozen sets matches the stored decision, scores, gates and rules: 96 of 96 and 59 of 59. Golden snapshots and the consumer verdict contract pass unchanged |
+  | Existing clients see no difference | `serve` check on both sets (155 bundles): the served verdict equals the stored one; a detail response differs from a list row only by the added key; the served bundle is identical. Every existing API test passes unchanged |
+  | Pointer and allow floor unchanged | `api/scan_history.py` is not modified; its tests pass |
+  | Findings only on detail endpoints | `serve` check: no list row carries the record (155 of 155). Endpoint tests cover batch, recent, and a list read after a cached detail read |
+  | The served record is the table's decision | Equals the practice model's record for the same evidence on 155 of 155 bundles; a tampered stored copy is not served |
+
+- **Tests.** Python: 1,773 pass, 1 skipped. Website: 408 pass, 2 skipped.
+- **Reports.** `serve-cohort96.json` and `serve-trusted60.json` are with the
+  bundles.
+
+Deviations from this plan:
+
+- The record is one object beside the bundle in responses, not three fields
+  beside `final_verdict`. While the table is not the verdict, a deciding row
+  next to a verdict it did not decide would mislead. The three fields join the
+  decision at phase 5.
+- No extension change. The popup reads the batch endpoint, and by this phase's
+  rule a list carries no record. Assessments on list responses and the popup
+  change are one piece of work with the extension's store release (phase 6).
+- No new history columns. The record is inside the stored result; columns for
+  deciding row and policy version would need a database migration and are not
+  needed to read it back.
+- The served record depends on the numeric replay being complete (§4.8 row 3).
+  That is a property of today's replay, removed when replay moves to table mode
+  at phase 5.

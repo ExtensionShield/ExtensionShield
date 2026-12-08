@@ -214,6 +214,12 @@ a written, signed-off exception to §6. A policy that relaxes a class of cases
 requires the §6 labeled set and its holdout. Next step 6 ("revisit PR-4") is
 superseded by the same rule.
 
+On 2026-12-08 the owner chose the first of these for the first promotion: the
+parity policy, under an exception to be written and signed at promotion. The
+labeled set, the answer key and later policy versions are an independent
+research track that does not gate the architecture
+([migration plan](../scoring/decision-table-migration.md) §5).
+
 ### A4. Frozen evidence
 
 Evaluation runs replay frozen evidence bundles

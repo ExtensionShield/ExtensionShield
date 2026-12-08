@@ -72,3 +72,15 @@ Revert the code. The tables stay and are ignored by older builds. Do not drop
 
 Reads from the pointer, per-file hashes, re-decision in place of read-time replay,
 and history for scans made before this change.
+
+## Decision-table record (migration plan phase 4)
+
+Each scan's stored result now carries the evidence-graded decision record
+(ADR 0006) at `governance_bundle.decision_table`: whether it is authoritative,
+the deciding row, the policy version and hash, the three assessments and the
+findings. `scan_records.result` holds it with the rest of the result; no column
+or function changed, and `scripts/sql/2026-12-scan-history.sql` needs no rerun.
+
+The `verdict`, `score` and version columns still describe the live decision.
+The pointer and the allow floor do not read the record. Scans recorded before
+this change have no record and are never rewritten.
