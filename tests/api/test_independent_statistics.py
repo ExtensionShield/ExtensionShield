@@ -135,3 +135,23 @@ def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, t
     stats = TestClient(api.app).get("/api/statistics").json()
     assert stats["avg_security_score"] == 98
     assert stats["risk_distribution"] == {"high": 0, "medium": 0, "low": 2}
+
+
+# Every decision version that has decided production scans since 2.2.0, the first
+# based on independent evidence. When DECISION_VERSION is bumped, add the old value
+# here: its reports stay independent. 2.3.0 is the decision table's version, kept
+# by the rollback build (2.3.1) for the reports the switched build wrote.
+SHIPPED_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.2.5", "2.2.6", "2.3.0")
+
+
+def _parts(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def test_every_shipped_decision_version_stays_independent_after_a_bump():
+    from extension_shield.api.database import _INDEPENDENT_DECISION_VERSIONS
+
+    missing = [v for v in SHIPPED_DECISION_VERSIONS if v not in _INDEPENDENT_DECISION_VERSIONS]
+    assert missing == []
+    assert DECISION_VERSION in _INDEPENDENT_DECISION_VERSIONS
+    assert _parts(DECISION_VERSION) >= max(map(_parts, SHIPPED_DECISION_VERSIONS))
