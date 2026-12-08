@@ -101,7 +101,7 @@ def test_replay_is_deterministic():
     [
         (("governance_bundle", "decision", "final_verdict"), "ALLOW"),
         (("governance_bundle", "scoring_v2", "overall_score"), 100),
-        (("shadow_decisions", "models", "rule_table", "verdict"), "ALLOW"),
+        (("shadow_decisions", "models", "decision_table", "verdict"), "BLOCK"),
     ],
 )
 def test_a_changed_stored_value_is_reported(path, value):

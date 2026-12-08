@@ -541,6 +541,10 @@ def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
         warning_gates=warning,
         baseline_block_reasons=block_reasons,
         baseline_review_reasons=review_reasons,
+        gate_results=gates,
+        rule_results=rules.rule_results,
+        sast_findings=pack.sast.deduped_findings,
+        subject_id=(bundle.get("facts") or {}).get("artifact_hash"),
     )
     return {
         "scoring": {
