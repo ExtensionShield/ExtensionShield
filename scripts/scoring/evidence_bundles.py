@@ -4,7 +4,7 @@ Phase 1 of the decision-table migration (ADR 0006, docs/scoring/decision-table-m
 A bundle is everything one scan saw and decided, saved once so that decision
 logic can be replayed against it many times without scanning again.
 
-Five commands, run from the repository root with ``src`` on the path:
+Commands, run from the repository root with ``src`` on the path:
 
     listings <out_dir> <extension_id>...
         Fetch the public Chrome Web Store page for each id, through the same
@@ -35,6 +35,11 @@ Five commands, run from the repository root with ``src`` on the path:
         Phase 2: replay every bundle, confirm the live decision is unchanged, and
         check the decision-table practice model against the phase 2 acceptance
         criteria (migration plan section 5). Exit status 1 when a criterion fails.
+
+    serve <bundle_dir> [--report <file>]
+        Phase 4: read every bundle the way the API serves a stored scan, as a
+        list row and as a detail response, and check the phase 4 acceptance
+        criteria. Exit status 1 when a criterion fails.
 
 Bundles hold real extension data and are never committed (ADR 0003 section 3).
 Nothing here changes how production scans or decides.
@@ -899,6 +904,87 @@ def table_check(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
     }
 
 
+# --- phase 4: what the API serves for a stored scan ---------------------------
+
+
+def serve_check(bundle_dir: Path) -> Dict[str, Any]:
+    """The phase 4 acceptance criteria on one frozen bundle set.
+
+    Each bundle is read as the API reads a stored scan: once as a list row and
+    once as a detail response. The verdict must be the stored one both ways,
+    the two must differ only by the decision table's record, and that record
+    must be what the decision table decides on the same evidence.
+    """
+    import logging
+
+    from extension_shield.api.payload_helpers import refresh_governance_decision
+    from extension_shield.scoring.decision_table import stored_record
+
+    logging.disable(logging.CRITICAL)
+    attempts: List[str] = []
+    rows = []
+    started = time.time()
+    with no_network(attempts):
+        for path in sorted(bundle_dir.glob("*.json.gz")):
+            record = read_gz_json(path)
+            row: Dict[str, Any] = {"bundle": path.name, "extension_id": record.get("extension_id")}
+            rows.append(row)
+            bundle = record.get("governance_bundle")
+            if not bundle:
+                row["status"] = "not_replayable"
+                continue
+            stored = {
+                "extension_id": record.get("extension_id"),
+                "status": "completed",
+                "manifest": record.get("manifest"),
+                "governance_bundle": bundle,
+                "scoring_v2": bundle.get("scoring_v2"),
+            }
+            listed, detailed = copy.deepcopy(stored), copy.deepcopy(stored)
+            refresh_governance_decision(listed)
+            refresh_governance_decision(detailed, detail=True)
+            served = detailed.pop("decision_table", None)
+            decision = detailed["governance_bundle"]["decision"]
+            expected = replay_record(record)["shadow"]["models"].get("decision_table")
+            row.update(
+                status="checked",
+                verdict_unchanged=all(
+                    decision.get(field) == bundle["decision"].get(field)
+                    for field in DECISION_FIELDS
+                )
+                and "replay_status" not in decision,
+                list_has_no_record="decision_table" not in json.dumps(listed, default=str),
+                detail_adds_only_the_record=_normalise(detailed) == _normalise(listed),
+                record_is_the_table_decision=expected is not None
+                and _normalise(served) == _normalise(stored_record(expected)),
+                served_bundle_has_no_record="decision_table" not in detailed["governance_bundle"],
+            )
+    checked = [r for r in rows if r["status"] == "checked"]
+    names = (
+        "verdict_unchanged",
+        "list_has_no_record",
+        "detail_adds_only_the_record",
+        "record_is_the_table_decision",
+        "served_bundle_has_no_record",
+    )
+    criteria = {name: all(r[name] for r in checked) for name in names}
+    criteria["no_network"] = not attempts
+    return {
+        "bundle_dir": str(bundle_dir),
+        "checked_at": now_iso(),
+        "source": source_description(),
+        "seconds": round(time.time() - started, 1),
+        "criteria": criteria,
+        "counts": {
+            "bundles": len(rows),
+            "checked": len(checked),
+            "not_replayable": len(rows) - len(checked),
+        },
+        "failures": [r for r in checked if not all(r[name] for name in names)],
+        "network_attempts": sorted(set(attempts)),
+    }
+
+
 # --- census of stored reports ----------------------------------------------
 
 REQUIRED_INPUTS = ("signal_pack", "facts", "signals", "store_listing", "context", "rule_results")
@@ -1019,9 +1105,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("census")
     p.add_argument("source", type=Path, help="SQLite database or JSON-lines export of scan_results")
 
-    p = sub.add_parser("table")
-    p.add_argument("bundle_dir", type=Path)
-    p.add_argument("--report", type=Path)
+    for name in ("table", "serve"):
+        p = sub.add_parser(name)
+        p.add_argument("bundle_dir", type=Path)
+        p.add_argument("--report", type=Path)
 
     args = parser.parse_args(argv)
     if args.command == "listings":
@@ -1037,8 +1124,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.report.write_text(text)
         print(json.dumps({k: report[k] for k in ("counts", "seconds", "network_attempts")}))
         return 1 if report["counts"].get("mismatch") or report["counts"].get("error") else 0
-    if args.command == "table":
-        report = table_check(args.bundle_dir)
+    if args.command in ("table", "serve"):
+        report = (table_check if args.command == "table" else serve_check)(args.bundle_dir)
         if args.report:
             args.report.write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: report[k] for k in ("criteria", "counts", "seconds")}, indent=1))
