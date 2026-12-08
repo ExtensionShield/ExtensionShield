@@ -45,7 +45,7 @@ from extension_shield.scoring.models import Decision
 # True: the decision table (ADR 0006). False: the weighted-score chain, kept for
 # rollback until legacy cleanup. Changing it is a decision change: bump
 # DECISION_VERSION (governance/decision_refresh.py) in the same commit.
-TABLE_DECIDES = True
+TABLE_DECIDES = False
 
 
 # =============================================================================
