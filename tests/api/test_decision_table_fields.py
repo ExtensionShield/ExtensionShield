@@ -164,6 +164,17 @@ def test_a_scan_that_does_not_replay_serves_no_record():
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
 
 
+def test_a_payload_without_saved_analysis_keeps_no_record():
+    for detail in (False, True):
+        payload = {
+            "extension_id": EXTENSION_ID,
+            "status": "running",
+            "decision_table": {"authoritative": True},
+        }
+        refresh_governance_decision(payload, detail=detail)
+        assert "decision_table" not in payload
+
+
 def test_a_failing_table_replay_leaves_the_verdict(monkeypatch):
     expected = _row()
     refresh_governance_decision(expected)

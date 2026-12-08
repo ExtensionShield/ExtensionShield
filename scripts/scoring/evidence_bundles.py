@@ -937,7 +937,8 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
                 "extension_id": record.get("extension_id"),
                 "status": "completed",
                 "manifest": record.get("manifest"),
-                "governance_bundle": bundle,
+                # A stored copy of the record must never be the one served.
+                "governance_bundle": {**bundle, "decision_table": {"authoritative": True}},
                 "scoring_v2": bundle.get("scoring_v2"),
             }
             listed, detailed = copy.deepcopy(stored), copy.deepcopy(stored)

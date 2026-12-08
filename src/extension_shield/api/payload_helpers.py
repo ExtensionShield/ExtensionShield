@@ -466,6 +466,7 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]], *, detail: bo
     if not any(_has_saved_analysis(source) for source in (payload, _summary_dict(payload))):
         if isinstance(payload.get("summary"), str) and (summary := _summary_dict(payload)):
             payload["summary"] = summary
+        payload.pop("decision_table", None)
         clean = strip_retired_provider(payload)
         payload.clear()
         payload.update(clean)
