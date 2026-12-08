@@ -70,6 +70,9 @@ class GateResult:
         reasons: Human-readable reasons for the gate result
         evidence_ids: Evidence supporting this gate result
         details: Additional details for debugging/explainability
+        conditions: For a triggered gate, each condition that contributed, with
+            the items it rests on (rule ids, permissions, domains). Read by the
+            decision-table practice model (ADR 0006); no verdict reads it.
     """
     gate_id: str
     decision: Literal["ALLOW", "WARN", "BLOCK"]
@@ -78,7 +81,8 @@ class GateResult:
     reasons: List[str] = field(default_factory=list)
     evidence_ids: List[str] = field(default_factory=list)
     details: Dict[str, Any] = field(default_factory=dict)
-    
+    conditions: Dict[str, List[str]] = field(default_factory=dict)
+
     @property
     def is_blocking(self) -> bool:
         """Whether this gate triggered a BLOCK decision."""
@@ -366,13 +370,15 @@ def _pm_spans(finding: "SastFindingNormalized") -> list:
     return [s for s in spans if isinstance(s, (list, tuple)) and len(s) == 2]
 
 
-def _pm_connected(reads: list, sends: list) -> bool:
-    """Whether some read and some send were found close together.
+def _pm_pairing(reads: list, sends: list) -> Optional[str]:
+    """How some read and some send were found close together, if they were.
 
     They must be in the same file, and within PM_PAIR_WINDOW characters of each
-    other. A finding with no file or no position recorded cannot be placed, so
-    it counts as possibly connected.
+    other: "located". A finding with no file or no position recorded cannot be
+    placed, so it counts as possibly connected: "unplaced". None when no read
+    and send pair up.
     """
+    unplaced = False
     for read in reads:
         for send in sends:
             read_file, send_file = _pm_finding_file(read), _pm_finding_file(send)
@@ -380,13 +386,22 @@ def _pm_connected(reads: list, sends: list) -> bool:
                 continue
             read_spans, send_spans = _pm_spans(read), _pm_spans(send)
             if not read_spans or not send_spans:
-                return True
+                unplaced = True
+                continue
             for r_start, r_end in read_spans:
                 for s_start, s_end in send_spans:
                     gap = max(r_start, s_start) - min(r_end, s_end)
                     if gap <= PM_PAIR_WINDOW:
-                        return True
-    return False
+                        if read_file and send_file:
+                            return "located"
+                        # Close together, but in a file that was not recorded.
+                        unplaced = True
+    return "unplaced" if unplaced else None
+
+
+def _pm_connected(reads: list, sends: list) -> bool:
+    """Whether some read and some send were found close together (see _pm_pairing)."""
+    return _pm_pairing(reads, sends) is not None
 
 
 # =============================================================================
@@ -528,6 +543,14 @@ class HardGates:
                     "high_findings": [f.check_id for f in high_findings[:5]],
                     "critical_high_example_ids": critical_high_example_ids[:5],
                 },
+                conditions={
+                    code: sorted(set(ids))
+                    for code, ids in (
+                        ("critical_match", [f.check_id for f in critical_findings]),
+                        ("high_blocking_behavior", critical_high_example_ids),
+                    )
+                    if ids
+                },
             )
         
         return GateResult(
@@ -612,19 +635,21 @@ class HardGates:
             )
 
         high_finding_texts = [
-            _finding_text(f)
+            (getattr(f, "check_id", "") or "", _finding_text(f))
             for f in (getattr(sast, "deduped_findings", None) or [])
             if (getattr(f, "severity", "") or "").upper() in ("CRITICAL", "HIGH", "ERROR")
         ]
         capability_evidence: Dict[str, int] = {}
+        capability_rule_ids: List[str] = []
         for perm in prohibited_present:
             patterns = RESTRICTED_PERM_EVIDENCE_PATTERNS.get(perm, ())
-            hits = sum(
-                1 for text in high_finding_texts
+            hit_ids = [
+                check_id for check_id, text in high_finding_texts
                 if any(p.search(text) for p in patterns)
-            )
-            if hits:
-                capability_evidence[perm] = hits
+            ]
+            if hit_ids:
+                capability_evidence[perm] = len(hit_ids)
+                capability_rule_ids.extend(hit_ids)
         restricted_perm_aggravated = ext_conn_wildcard or bool(capability_evidence)
 
         # ---------------------------------------------------------------------
@@ -679,12 +704,13 @@ class HardGates:
             logger.debug("Failed to extract network domains for TOS gate", exc_info=True)
             network_domains = []
 
-        visa_ecosystem_hits = list(
-            dict.fromkeys(
-                _matches_any_domain(network_domains, self.config.visa_slot_ecosystem_domains)
-                + _matches_any_domain(ext_conn_matches, self.config.visa_slot_ecosystem_domains)
-            )
+        network_ecosystem_hits = _matches_any_domain(
+            network_domains, self.config.visa_slot_ecosystem_domains
         )
+        declared_ecosystem_hits = _matches_any_domain(
+            ext_conn_matches, self.config.visa_slot_ecosystem_domains
+        )
+        visa_ecosystem_hits = list(dict.fromkeys(network_ecosystem_hits + declared_ecosystem_hits))
 
         # Evidence anchor 3: code patterns in SAST findings (best-effort)
         tos_patterns = [
@@ -714,13 +740,17 @@ class HardGates:
         domain_string_hits = list(dict.fromkeys(domain_string_hits))
 
         # Capability inference: automation or capture capability
-        has_injection_capability = any(
-            p in (perms.api_permissions or [])
-            for p in ["scripting", "webRequest", "webRequestBlocking", "declarativeNetRequest"]
-        ) or bool(manifest.get("content_scripts"))
-        has_capture_capability = any(
-            p in (perms.api_permissions or []) for p in ["tabCapture", "desktopCapture"]
-        ) or any("html2canvas" in ph.lower() for ph in pattern_hits)
+        injection_declared = [
+            p for p in ["scripting", "webRequest", "webRequestBlocking", "declarativeNetRequest"]
+            if p in (perms.api_permissions or [])
+        ] + (["content_scripts"] if manifest.get("content_scripts") else [])
+        capture_declared = [
+            p for p in ["tabCapture", "desktopCapture"] if p in (perms.api_permissions or [])
+        ]
+        has_injection_capability = bool(injection_declared)
+        has_capture_capability = bool(capture_declared) or any(
+            "html2canvas" in ph.lower() for ph in pattern_hits
+        )
 
         if protected_domain_hits and (
             has_injection_capability
@@ -791,6 +821,26 @@ class HardGates:
         if travel_docs_block:
             decision = "BLOCK"
 
+        conditions: Dict[str, List[str]] = {}
+        if prohibited_present:
+            conditions["restricted_permission"] = list(prohibited_present)
+            if ext_conn_wildcard:
+                conditions["privileged_bridge"] = list(prohibited_present)
+            if capability_evidence:
+                conditions["restricted_capability_code"] = sorted(set(capability_rule_ids))
+                conditions["restricted_capability_in_use"] = sorted(capability_evidence)
+        if ext_conn_wildcard:
+            conditions["open_external_connect"] = ["externally_connectable"]
+        if travel_docs_block:
+            conditions["protected_service_access"] = list(protected_domain_hits)
+            conditions["protected_service_automation"] = list(protected_domain_hits)
+            declared = injection_declared + capture_declared + declared_ecosystem_hits
+            if declared:
+                conditions["protected_service_capability"] = list(dict.fromkeys(declared))
+            in_code = pattern_hits + network_ecosystem_hits + domain_string_hits
+            if in_code:
+                conditions["protected_service_code"] = list(dict.fromkeys(in_code))
+
         if decision == "ALLOW":
             return GateResult(
                 gate_id=gate_id,
@@ -824,6 +874,7 @@ class HardGates:
                     "externally_connectable_matches": ext_conn_matches[:20],
                 },
             },
+            conditions=conditions,
         )
     
     # =========================================================================
@@ -894,6 +945,8 @@ class HardGates:
         key_found: list = []
         exfil_found: list = []
         fallback_send_found: list = []
+        # Rule ids behind each behavior, for the decision-table practice model.
+        rule_ids: Dict[str, List[str]] = {}
 
         for finding in sast.deduped_findings:
             suffix = _pm_behavior_suffix(finding.check_id)
@@ -901,6 +954,7 @@ class HardGates:
                 continue
             if suffix in _PM_BENIGN_COMPATIBLE:
                 benign_compat.append(suffix)
+                rule_ids.setdefault("common_capability", []).append(finding.check_id)
                 if suffix in _PM_CREDENTIALED_SEND:
                     credentialed_send.append(suffix)
                     fallback_send_found.append(finding)
@@ -908,8 +962,11 @@ class HardGates:
             if suffix in _PM_SUSPICIOUS_EXTERNAL:
                 suspicious_external.append(suffix)
                 fallback_send_found.append(finding)
+                rule_ids.setdefault("unusual_domain", []).append(finding.check_id)
             if suffix in _PM_STANDALONE_DANGEROUS:
                 standalone_findings.append((suffix, finding))
+            if suffix in (_PM_REMOTE_CODE | _PM_DECODED_CODE):
+                rule_ids.setdefault("external_code", []).append(finding.check_id)
             if suffix in _PM_REMOTE_CODE:
                 remote_code.append(suffix)
             elif suffix in _PM_DECODED_CODE:
@@ -933,14 +990,20 @@ class HardGates:
         sends_found = [
             f for f in exfil_found if _pm_behavior_suffix(f.check_id) not in _PM_NOT_A_SEND
         ]
+        send_rule_ids = [f.check_id for f in exfil_found]
         if (secret_read or key_capture) and not sends_found and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
             sends_found.extend(fallback_send_found)
+            send_rule_ids.extend(f.check_id for f in fallback_send_found)
 
         # A read and a send pair up only when found close together in one file,
         # and only when the send is a network call, not an encoder or a canvas read.
-        secret_sent = bool(secret_read and sends_found) and _pm_connected(secret_found, sends_found)
-        keys_sent = bool(key_capture and sends_found) and _pm_connected(key_found, sends_found)
+        secret_pairing = (
+            _pm_pairing(secret_found, sends_found) if secret_read and sends_found else None
+        )
+        keys_pairing = _pm_pairing(key_found, sends_found) if key_capture and sends_found else None
+        secret_sent = secret_pairing is not None
+        keys_sent = keys_pairing is not None
 
         # Evidence-quality guard: a standalone-dangerous behavior may hard-BLOCK
         # only with high-quality evidence — a corroborating concrete signal, or a
@@ -949,8 +1012,10 @@ class HardGates:
         # downgraded to WARN so the final result is NEEDS_REVIEW, not BLOCK.
         corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(decoded_code) or secret_sent
         for suffix, finding in standalone_findings:
+            rule_ids.setdefault("malicious_pattern", []).append(finding.check_id)
             if _pm_standalone_high_quality(finding, corroborated_concrete):
                 standalone_dangerous.append(suffix)
+                rule_ids.setdefault("malicious_confirmed", []).append(finding.check_id)
             else:
                 standalone_weak.append(suffix)
 
@@ -1046,6 +1111,24 @@ class HardGates:
             )
 
         reasons = block_reasons if decision == "BLOCK" else review_reasons
+        rule_ids["secret_read"] = [f.check_id for f in secret_found]
+        rule_ids["key_capture"] = [f.check_id for f in key_found]
+        rule_ids["network_send"] = send_rule_ids if exfil else []
+        for code, pairing, reads in (
+            ("secret_sent", secret_pairing, secret_found),
+            ("keys_sent", keys_pairing, key_found),
+        ):
+            if pairing is not None:
+                name = code if pairing == "located" else f"{code}_unplaced"
+                rule_ids[name] = [f.check_id for f in reads + sends_found]
+        purpose = []
+        if is_benign_claimed and has_network and has_clipboard:
+            purpose.append("clipboardRead with network access")
+        if is_benign_claimed and has_capture:
+            purpose.append("screen capture")
+        if purpose:
+            rule_ids["purpose_exceeded"] = purpose
+        conditions = {code: sorted(set(ids)) for code, ids in rule_ids.items() if ids}
         evidence_ids = (
             [f"mismatch:remote_code:{s}" for s in sorted(set(remote_code))]
             + [f"mismatch:decoded_code:{s}" for s in sorted(set(decoded_code))]
@@ -1079,6 +1162,7 @@ class HardGates:
                 "has_clipboard": has_clipboard,
                 "has_capture": has_capture,
             },
+            conditions=conditions,
         )
     
     # =========================================================================
@@ -1138,6 +1222,7 @@ class HardGates:
                     network_findings.append(finding.check_id)
                     break
         
+        network_rule_ids = sorted(set(network_findings))
         network_findings = list(set(network_findings))[:5]
         has_network_patterns = len(network_findings) > 0
         
@@ -1192,6 +1277,17 @@ class HardGates:
                     "network_findings": network_findings,
                     "has_privacy_policy": has_privacy_policy,
                     "risk_factors": risk_factors,
+                },
+                conditions={
+                    code: items
+                    for code, items in (
+                        ("sensitive_permission", list(sensitive_found)),
+                        ("network_permission", (["webRequest"] if "webRequest" in all_permissions else []) + (["broad host access"] if perms.has_broad_host_access else [])),
+                        ("network_code", network_rule_ids),
+                        ("no_privacy_policy", ["privacy policy"] if has_privacy_policy is False else []),
+                        ("exposure", [f"{risk_factors} of 3"]),
+                    )
+                    if items
                 },
             )
         
