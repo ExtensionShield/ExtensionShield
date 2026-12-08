@@ -293,7 +293,7 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 - **Stop if:** criterion 2 fails for a reason other than a projector bug. That
   is a design error and work halts for review.
 - **Check:** `python scripts/scoring/evidence_bundles.py table <bundle_dir>`.
-- **Record:** §8. Implemented 2026-12-08; awaiting owner review.
+- **Record:** §8. Implemented 2026-12-08 (#354); approved by the owner on 2026-12-08.
 
 ### Phase 3: gate triage and policy comparison (read-only)
 
@@ -311,6 +311,9 @@ bundles**: they are recaptured and phase 3 is rerun before promotion.
 - **Validation:** accuracy against independent labels is "not measured".
 - **Stop if:** a candidate turns a current BLOCK or review into ALLOW without
   owner acceptance of that case; that candidate is out (ADR 0005 §2.3).
+- **Check:** `python scripts/scoring/policy_comparison.py <bundle_dir>... --answer-key <key.csv>`.
+- **Record:** §8. Tooling built 2026-12-08; the comparison runs after the owner
+  returns the answer key.
 
 The parity policy is not expected to lower the review rate; gates fire on most
 trusted reviews. Phase 3 shows which rows produce them.
@@ -382,7 +385,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
 | D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
-| D7 | Policy document and registry open or commercial | Open | Phase 4 |
+| D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | Open; recommended: parity path | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
 | D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Open | Phase 6 |
@@ -401,7 +404,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Done |
 | `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
 | `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Not started |
-| `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Not started |
+| `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Done |
 | Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | Not started |
 
 No public or committed document describes an unfixed scanner weakness.
@@ -526,3 +529,39 @@ Deviations from this plan and ADR 0006:
 
 Remaining before phase 3: owner review of this record. Phase 3 also needs a
 partial answer key.
+
+Phase 2 was reviewed and approved by the owner on 2026-12-08.
+
+### Phase 3: gate triage and policy comparison
+
+Step 1, tooling only. No comparison result is recorded here until the owner
+has returned the answer key.
+
+- **Tool.** `scripts/scoring/policy_comparison.py` decides every frozen bundle
+  under the five policies of §5 and writes one report. The four table policies
+  are the default policy document and three copies of it, each with one named
+  change, each valid under the policy validator and recorded with its own
+  version and hash. The default policy document is not changed.
+- **Report content.** Verdict counts and changes against the live verdict with
+  95% intervals; every change with the regraded claim that decided it, its
+  basis, and the deciding row before and after; every live verdict decided by a
+  threshold or the low-confidence rung; the share of decisions resting on
+  grants; for the baseline, which claims decide reviews and blocks alone and
+  jointly, by source (gate, rulepack, unclassified finding) and with coverage
+  reviews counted apart; decisions that rest on a store-listing fact where the
+  listing describes another version; policy agreement with the owner key.
+  Accuracy against independent labels is reported as "not measured".
+- **Stop rule.** A policy that turns a current BLOCK or review into ALLOW for a
+  package the owner key does not mark ALLOW is reported as out.
+- **Inputs recorded.** Set manifest hashes, policy hashes, the answer-key hash
+  and the source tree. The report carries a hash of its own content and is
+  identical for identical inputs.
+- **Evidence.** Both set manifests verify and every bundle replays to its
+  stored decision on the phase 2 code. No analyzer, collection or rulepack code
+  has changed since capture, so no rescan was made.
+- **Answer key.** The template lists packages in a fixed random order, so a key
+  filled from the top is a random sample of each set. The owner fills it before
+  seeing any comparison result (ADR 0003 amendment 1 §A1).
+
+Owner decision D7 was given with the phase 3 instruction and is recorded in §6
+and in `docs/OPEN_CORE_BOUNDARIES.md`.

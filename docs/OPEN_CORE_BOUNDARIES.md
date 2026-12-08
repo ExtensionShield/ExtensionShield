@@ -9,6 +9,7 @@ ExtensionShield is **open-core**: the scanner, CLI, and local analysis are **MIT
 - [OSS vs Cloud](#oss-vs-cloud)
 - [Cloud endpoints in OSS mode](#cloud-endpoints-in-oss-mode)
 - [Configuration](#configuration)
+- [Decision policy](#decision-policy)
 - [Summary](#summary)
 
 ---
@@ -50,6 +51,24 @@ Examples of gated features: user history, karma, telemetry summary, review queue
 ---
 
 Careers defaults to enabled in cloud mode and disabled in OSS mode. Set `CAREERS_ENABLED` to override that default. Existing deployments can migrate `ENTERPRISE_FORMS_ENABLED` to `CAREERS_ENABLED` and `ENTERPRISE_FROM_EMAIL` to `CAREERS_FROM_EMAIL`. The old variables are read only when the corresponding Careers setting is unset. Use `EXTSHIELD_MODE=cloud` for new hosted configurations. `enterprise` is a legacy alias for the same cloud mode.
+
+## Decision policy
+
+How a verdict is reached is part of the open-source core. These stay MIT-licensed and in this repository:
+
+| Part | Where |
+|------|-------|
+| The decision architecture: evidence grading, assessments, the verdict rows and `resolve()` | `src/extension_shield/scoring/` and [ADR 0006](adr/0006-evidence-graded-decision-table.md) |
+| The default policy document | `POLICY` in `src/extension_shield/scoring/decision_table.py` |
+| The claim registry | The `claims`, `sources` and `rulepack` sections of the default policy document |
+
+Anyone can read the policy a verdict was decided under, run it locally and reproduce the verdict from the same evidence. A decision records the version and hash of its policy document.
+
+Commercial services remain separate. They are services built around the core, such as hosting, accounts, history and team features. No part of the decision architecture, the default policy document or the claim registry is withheld for them.
+
+Recorded as owner decision D7 on 2026-12-08 in the [decision-table migration plan](scoring/decision-table-migration.md).
+
+---
 
 ## Summary
 
