@@ -1,10 +1,13 @@
 """Practice-mode decisions: other decision models run on the same evidence.
 
-The live verdict comes from `resolve()` with the shipped policy. This module asks
-what two candidate models would have said for the same scan, so the three can be
-compared before anything changes:
+The live verdict comes from `resolve()` with the shipped policy. This module
+records what the other decision models say for the same scan, so they can be
+compared with it:
 
 - `current`     the live verdict, copied for reference.
+- `weighted_score`  the weighted-score chain (thresholds, gates, rulepacks and the
+                low-confidence rung). Recorded while the decision table is the
+                live verdict; before that it is `current`.
 - `local_only`  the same weighted score, but built only from factors read from the
                 package itself. ChromeStats, Webstore, Maintenance and Consistency
                 leave the score; ToSViolations is left to its gate and rulepack.
@@ -32,7 +35,7 @@ from extension_shield.scoring.weights import LAYER_WEIGHTS
 
 logger = logging.getLogger(__name__)
 
-SHADOW_VERSION = "0.2.0"
+SHADOW_VERSION = "0.3.0"
 
 # Factors a scan can explain from the package and its declared listing fields.
 LOCAL_FACTORS = {
@@ -108,11 +111,16 @@ def evaluate_shadow(
     rule_results: Optional[Sequence[Any]] = None,
     sast_findings: Optional[Sequence[Any]] = None,
     subject_id: Optional[str] = None,
+    weighted_decision: Any = None,
+    table_summary: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
     """What each candidate model decides for this scan. Never raises.
 
     `decision_table` needs every gate result (not only triggered ones), the
     rulepack results and the SAST matches; it is left out when they are not given.
+    A caller that has already evaluated the table passes its `table_summary`.
+    `weighted_decision` is the weighted-score chain's decision when it is not the
+    live one.
     """
     try:
         common = dict(
@@ -132,6 +140,8 @@ def evaluate_shadow(
             governance=scoring_result.governance_score,
         )
         models: Dict[str, Dict[str, Any]] = {"current": _summary(live_decision, **live_scores)}
+        if weighted_decision is not None:
+            models["weighted_score"] = _summary(weighted_decision, **live_scores)
 
         local = _local_only_scores(scoring_result)
         if local is not None:
@@ -144,7 +154,9 @@ def evaluate_shadow(
             )
             models["local_only"] = _summary(decision, **local)
 
-        if gate_results is not None and rule_results is not None:
+        if table_summary is not None:
+            models["decision_table"] = table_summary
+        elif gate_results is not None and rule_results is not None:
             try:
                 decision, findings, observations = decision_table.evaluate(
                     extension_id=common["extension_id"],

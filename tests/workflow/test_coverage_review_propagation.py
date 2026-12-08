@@ -63,20 +63,19 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     ):
         assert scoring[field] == expected_scoring[field]
     expected_decision = example["payload"]["governance_bundle"]["decision"]
-    assert {key: decision[key] for key in expected_decision} == expected_decision
+    # The shared example was decided by a score threshold; the table reaches the
+    # same verdict and reasons from the coverage gap.
+    assert {key: decision[key] for key in expected_decision} == {
+        **expected_decision, "final_authority": "table_coverage"
+    }
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_reasons"] == scoring["coverage_review_reasons"]
     assert decision["decision_version"] == DECISION_VERSION
-    assert recompute_final_decision(bundle) == {
-        key: decision[key]
-        for key in (
-            "final_verdict",
-            "final_authority",
-            "final_reasons",
-            "insufficient_data",
-            "decision_version",
-        )
-    }
+    # The weighted-score chain, kept for rollback, agrees on the verdict and reasons.
+    weighted = recompute_final_decision(bundle)
+    assert weighted["final_authority"] == "score_threshold"
+    for key in ("final_verdict", "final_reasons", "decision_version"):
+        assert weighted[key] == decision[key]
 
 
 def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(synthetic_workflow):
@@ -91,7 +90,7 @@ def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(
     assert bundle["scoring_v2"]["decision"] == "BLOCK"
     assert bundle["scoring_v2"]["coverage_review_reasons"]
     assert bundle["decision"]["final_verdict"] == "BLOCK"
-    assert bundle["decision"]["final_authority"] == "hard_gate"
+    assert bundle["decision"]["final_authority"] == "table_violation"
     assert recompute_final_decision(bundle)["final_verdict"] == "BLOCK"
 
 
@@ -110,4 +109,6 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
         reason in bundle["decision"]["final_reasons"]
         for reason in scoring["coverage_review_reasons"]
     )
-    assert recompute_final_decision(bundle)["final_reasons"] == bundle["decision"]["final_reasons"]
+    assert bundle["decision"]["final_reasons"] == scoring["coverage_review_reasons"]
+    # The weighted-score chain adds its own score line to the same reasons.
+    assert recompute_final_decision(bundle)["final_reasons"][:2] == scoring["coverage_review_reasons"]

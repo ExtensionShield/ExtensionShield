@@ -293,7 +293,8 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         refresh_governance_decision(report)
         result = decision(report)
         assert result["final_verdict"] == "BLOCK"
-        assert result["final_authority"] == "hard_gate"
+        # A complete replay is decided by the table; an incomplete one by the stored gate.
+        assert result["final_authority"] == ("hard_gate" if missing_pack else "table_violation")
         assert expected_reason in result["final_reasons"]
         assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
@@ -328,7 +329,7 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
     assert result["final_verdict"] == ("BLOCK" if independent_block else "ALLOW")
     assert "replay_status" not in result
     if independent_block:
-        assert result["final_authority"] == "baseline_governance"
+        assert result["final_authority"] == "table_violation"
         assert any(
             "captures government-portal credentials" in reason for reason in result["final_reasons"]
         )

@@ -296,7 +296,7 @@ def test_table_check_reports_a_difference_where_a_gate_decided(tmp_path, monkeyp
 )
 def test_live_cause(authority, verdict, warn, cause):
     replayed = {
-        "decision": {"final_authority": authority, "final_verdict": verdict},
+        "weighted_decision": {"final_authority": authority, "final_verdict": verdict},
         "scoring": {
             "gate_results": [{"triggered": warn, "decision": "WARN"}],
             "coverage_review_reasons": [],

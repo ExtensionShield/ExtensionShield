@@ -645,6 +645,7 @@ def evaluate(
     """Project, derive, assess, then resolve() in table mode."""
     from extension_shield.scoring.decision import resolve
 
+    gate_results, rule_results = list(gate_results or []), list(rule_results or [])
     observations, findings, fired = project(
         gate_results=gate_results,
         rule_results=rule_results,
@@ -664,7 +665,70 @@ def evaluate(
         ),
         org_policy=org_policy,
     )
+    decision.reasons = plain_reasons(decision, findings, gate_results, rule_results, policy)
     return decision, findings, observations
+
+
+def plain_reasons(
+    decision: Any,
+    findings: Sequence[Finding],
+    gate_results: Sequence[Any],
+    rule_results: Sequence[Any],
+    policy: Dict[str, Any] = POLICY,
+) -> List[str]:
+    """The reasons of a block or a review, as their sources worded them.
+
+    resolve() names the deciding findings by id. A report needs sentences, so
+    each deciding finding is replaced by what produced it: the gate's reasons, the
+    rule's recommended action, or a count of unclassified code matches. A coverage
+    review gives every gap. The ids stay in the assessments.
+    """
+    if decision.deciding_row == "R5":
+        gaps = [m for a in decision.assessments if a.coverage != "complete" for m in a.missing]
+        return list(dict.fromkeys(gaps)) or list(decision.reasons)
+    level = {"R3": "violation", "R4": "concern"}.get(decision.deciding_row)
+    if level is None:
+        return list(decision.reasons)
+    deciding = {
+        finding_id
+        for a in decision.assessments
+        if a.level == level
+        for finding_id in a.deciding_finding_ids
+    }
+    gates_of: Dict[str, List[str]] = {}
+    for key, source in policy["sources"].items():
+        gates_of.setdefault(source[0], []).append(key.split(".")[0])
+    for claim_id, entry in policy["claims"].items():
+        if entry.get("derive"):
+            gates_of.setdefault(claim_id, []).append(
+                entry["derive"]["established_by"].split(".")[0]
+            )
+    gates = {g.gate_id: g for g in gate_results if getattr(g, "triggered", False)}
+    rules = {r.rule_id: r for r in rule_results}
+    from_gates: List[str] = []
+    from_rules: List[str] = []
+    code_matches = 0
+    for finding in sorted(findings, key=lambda f: f.finding_id):
+        if finding.finding_id not in deciding:
+            continue
+        if finding.claim_id.startswith("rulepack."):
+            rule = rules.get(finding.claim_id.split(":", 1)[1])
+            text = getattr(rule, "recommended_action", None) or getattr(rule, "explanation", None)
+            if text:
+                from_rules.append(text)
+        elif finding.claim_id.startswith("unclassified_code_finding."):
+            code_matches += len(finding.observation_ids)
+        else:
+            for gate_id in gates_of.get(finding.claim_id, []):
+                gate = gates.get(gate_id)
+                from_gates.extend(list(getattr(gate, "reasons", None) or [])[:2])
+    reasons = from_gates + from_rules
+    if code_matches:
+        reasons.append(
+            f"Static analysis matched {code_matches} code pattern"
+            f"{'s' if code_matches != 1 else ''} that need{'s' if code_matches == 1 else ''} review"
+        )
+    return list(dict.fromkeys(reasons)) or list(decision.reasons)
 
 
 def summarize(
@@ -717,10 +781,19 @@ def summarize(
     }
 
 
-def stored_record(summary: Dict[str, Any], *, authoritative: bool = False) -> Dict[str, Any]:
+def stored_record(summary: Dict[str, Any], *, authoritative: bool) -> Dict[str, Any]:
     """What a scan stores, and a detail endpoint serves, for the table decision.
 
-    `authoritative` is False while the table runs beside the live verdict: the
-    record then explains what the table would decide and is not the verdict.
+    `authoritative` says whether the table produced the verdict. When it is
+    False the record explains what the table would decide and is not the verdict.
     """
     return {"authoritative": authoritative, **summary}
+
+
+def decision_fields(summary: Dict[str, Any]) -> Dict[str, Any]:
+    """The table's part of a stored decision: the row, the policy, the assessments."""
+    return {
+        "deciding_row": summary["deciding_row"],
+        "policy_version": summary["policy_version"],
+        "assessments": summary["assessments"],
+    }

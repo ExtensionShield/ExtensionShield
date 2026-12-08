@@ -98,5 +98,7 @@ def test_saved_block_stays_when_the_retired_rule_does_not_explain_it(monkeypatch
         refresh_governance_decision(report)
         result = decision(report)
         assert result["final_verdict"] == "BLOCK"
-        assert result["final_authority"] == "hard_gate"
+        assert result["final_authority"] == (
+            "table_violation" if case == "valid remote-code finding" else "hard_gate"
+        )
         assert PM_REMOTE_CODE_REASON in result["final_reasons"]

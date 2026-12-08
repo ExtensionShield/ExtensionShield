@@ -42,6 +42,7 @@ from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
+from extension_shield.scoring import decision as decision_authority
 from extension_shield.workflow.node_types import CLEANUP_NODE
 
 
@@ -361,7 +362,7 @@ def governance_node(state: dict) -> Command:
 
         # Persist a baseline result. An authorized caller can evaluate its own
         # policy separately against the baseline evidence and extension identity.
-        final_decision = resolve_decision(
+        weighted_decision = resolve_decision(
             extension_id=scoring_result.extension_id or "",
             overall_score=scoring_result.overall_score,
             security_score=scoring_result.security_score,
@@ -375,12 +376,36 @@ def governance_node(state: dict) -> Command:
             baseline_block_reasons=baseline_block_reasons,
             baseline_review_reasons=baseline_review_reasons,
         )
+        # The decision table (ADR 0006) reads the same gate results, rule results
+        # and code findings. While it decides, a failure here fails the scan: there
+        # is no verdict without it.
+        table_summary = None
+        try:
+            table_decision, table_findings, table_observations = decision_table.evaluate(
+                extension_id=scoring_result.extension_id or "",
+                gate_results=gate_results,
+                rule_results=rule_results.rule_results,
+                sast_findings=signal_pack.sast.deduped_findings,
+                subject_id=facts.artifact_hash,
+                coverage_gaps=list(scoring_result.coverage_review_reasons or []),
+                analyzed=not scoring_result.insufficient_data,
+            )
+            table_summary = decision_table.summarize(
+                table_decision, table_findings, table_observations
+            )
+        except Exception:
+            if decision_authority.TABLE_DECIDES:
+                raise
+            logger.warning("Decision table practice model failed", exc_info=True)
+        final_decision = table_decision if decision_authority.TABLE_DECIDES else weighted_decision
         final_verdict = final_decision.verdict.value
-        # Practice mode: what the candidate models would decide on this evidence.
+        # Practice mode: what the other models would decide on this evidence.
         # Stored beside the scan record; never part of the report.
         shadow_decisions = evaluate_shadow(
             scoring_result=scoring_result,
             live_decision=final_decision,
+            weighted_decision=weighted_decision if decision_authority.TABLE_DECIDES else None,
+            table_summary=table_summary,
             blocking_gates=blocking_gates,
             warning_gates=warning_gates,
             baseline_block_reasons=baseline_block_reasons,
@@ -479,6 +504,9 @@ def governance_node(state: dict) -> Command:
                 # refreshed on read after decision-logic changes (see
                 # governance/decision_refresh.py + api/payload_helpers.py).
                 "decision_version": DECISION_VERSION,
+                # The table row that decided, its policy and the three assessments
+                # it read (ADR 0006). Present only when the table is the verdict.
+                **(decision_table.decision_fields(table_summary) if decision_authority.TABLE_DECIDES else {}),
                 # From rules engine (detail/audit)
                 "verdict": report.decision.verdict,
                 "rationale": report.decision.rationale,
@@ -503,10 +531,18 @@ def governance_node(state: dict) -> Command:
             ),
         }
         # The decision table's findings, assessments, deciding row and policy
-        # version (ADR 0006). Not the verdict until the table is promoted.
-        table_model = ((shadow_decisions or {}).get("models") or {}).get("decision_table")
-        if table_model is not None:
-            governance_bundle["decision_table"] = decision_table.stored_record(table_model)
+        # version (ADR 0006), marked with whether it produced the verdict.
+        if table_summary is not None:
+            governance_bundle["decision_table"] = decision_table.stored_record(
+                table_summary, authoritative=decision_authority.TABLE_DECIDES
+            )
+        if decision_authority.TABLE_DECIDES:
+            # One verdict everywhere: the scoring block repeats the final decision.
+            governance_bundle["scoring_v2"].update(
+                decision=final_verdict,
+                reasons=list(final_decision.reasons),
+                decision_authority=final_decision.authority,
+            )
 
         return Command(
             goto=CLEANUP_NODE,

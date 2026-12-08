@@ -232,7 +232,7 @@ class TestEnforcementBundleEndpoint:
             decision = response.json()["bundle"]["decision"]
 
             assert decision["final_verdict"] == "ALLOW"
-            assert decision["final_authority"] == "score_pass"
+            assert decision["final_authority"] == "table_pass"
             assert isinstance(decision["final_reasons"], list)
         finally:
             scan_results.pop(ext_id, None)

@@ -74,15 +74,21 @@ def test_a_scan_stores_the_table_record_in_its_bundle(state):
     update = governance_node(state).update
     stored = update["governance_bundle"]["decision_table"]
     assert set(stored) == RECORD_KEYS
-    assert stored["authoritative"] is False
+    assert stored["authoritative"] is True
+    decision = update["governance_bundle"]["decision"]
+    assert decision["final_verdict"] == stored["verdict"] == update["governance_verdict"]
+    for field in ("deciding_row", "policy_version", "assessments"):
+        assert decision[field] == stored[field]
     assert stored["policy_version"] == decision_table.POLICY_VERSION
     assert stored["deciding_row"] in ("R3", "R4", "R5", "R6")
     assert [a["dimension"] for a in stored["assessments"]] == list(decision_table.DIMENSIONS)
     assert stored["findings"] and all(f["observations"] >= 1 for f in stored["findings"])
 
 
-def test_storing_the_record_does_not_change_the_live_decision(monkeypatch):
+def test_on_rollback_a_failing_table_does_not_change_the_live_decision(monkeypatch):
+    monkeypatch.setattr("extension_shield.scoring.decision.TABLE_DECIDES", False)
     with_table = governance_node(REVIEW_STATE).update
+    assert with_table["governance_bundle"]["decision_table"]["authoritative"] is False
 
     def boom(**_):
         raise RuntimeError("table broke")
@@ -175,7 +181,24 @@ def test_a_payload_without_saved_analysis_keeps_no_record():
         assert "decision_table" not in payload
 
 
-def test_a_failing_table_replay_leaves_the_verdict(monkeypatch):
+def test_a_failing_table_replay_is_never_an_allow(monkeypatch):
+    """Without the table there is no verdict: the stored scan is sent to review."""
+    row = _row()
+
+    def boom(**_):
+        raise RuntimeError("table broke")
+
+    monkeypatch.setattr(commercial_replay.decision_table, "evaluate", boom)
+    payload = deepcopy(row)
+    refresh_governance_decision(payload, detail=True)
+    assert "decision_table" not in payload
+    decision = payload["governance_bundle"]["decision"]
+    assert decision["final_verdict"] != "ALLOW"
+    assert decision["replay_status"] == "incomplete"
+
+
+def test_on_rollback_a_failing_table_replay_leaves_the_verdict(monkeypatch):
+    monkeypatch.setattr("extension_shield.scoring.decision.TABLE_DECIDES", False)
     expected = _row()
     refresh_governance_decision(expected)
 
@@ -215,7 +238,7 @@ def test_a_list_read_after_a_detail_read_returns_no_record():
     assert "decision_table" in cache[EXTENSION_ID]
     response, _ = _request("batch", row, cached=cache)
     assert "decision_table" not in response.text
-    assert "deciding_row" not in response.text
+    assert '"findings"' not in response.text
 
 
 def test_the_detail_response_keeps_every_field_it_had():

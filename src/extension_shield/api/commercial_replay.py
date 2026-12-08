@@ -12,6 +12,7 @@ from extension_shield.governance.decision_refresh import (
 )
 from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
+from extension_shield.scoring import decision as decision_authority
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import PM_REMOTE_CODE_REASON, is_retired_remote_code_rule
@@ -126,12 +127,12 @@ def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
     return _rescore(pack, manifest)[0]
 
 
-def _table_record(pack: SignalPack, bundle: dict, result, gates, scan_id: str) -> dict | None:
-    """The decision table's record, re-derived from the evidence the replay just used.
+def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str) -> tuple | None:
+    """The decision table's decision and its record, re-derived from the evidence
+    the replay just used.
 
-    Never the stored copy: a served record always comes from the saved signal
-    pack, the saved rule inputs and the current policy document. A failure
-    leaves the record out and does not affect the replayed verdict.
+    Never the stored copy: it always comes from the saved signal pack, the saved
+    rule inputs and the current policy document. None when it cannot be derived.
     """
     try:
         rules, load_errors = evaluate_saved_rules(bundle, scan_id)
@@ -146,9 +147,7 @@ def _table_record(pack: SignalPack, bundle: dict, result, gates, scan_id: str) -
             coverage_gaps=list(result.coverage_review_reasons or []),
             analyzed=not result.insufficient_data,
         )
-        return decision_table.stored_record(
-            decision_table.summarize(decision, findings, observations)
-        )
+        return decision, decision_table.summarize(decision, findings, observations)
     except Exception:
         logger.warning("Could not replay the decision table for a saved scan", exc_info=True)
         return None
@@ -220,9 +219,35 @@ def replay_independent_scan(
                 if "replay_status" not in decision and (
                     not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
                 ):
-                    record = _table_record(pack, bundle, result, gates, scan_id) if table else None
-                    if record is not None:
-                        bundle["decision_table"] = record
+                    decides = decision_authority.TABLE_DECIDES
+                    replayed = (
+                        _table_decision(pack, bundle, result, gates, scan_id)
+                        if table or decides
+                        else None
+                    )
+                    if decides and replayed is None:
+                        # No table decision, no verdict: fall through to manual review.
+                        raise ValueError("the decision table could not be replayed")
+                    final, summary = replayed or (None, None)
+                    if decides:
+                        reasons = list(dict.fromkeys(final.reasons))
+                        decision = {
+                            **decision,
+                            "final_verdict": final.verdict.value,
+                            "final_authority": final.authority,
+                            "final_reasons": reasons,
+                            "insufficient_data": final.insufficient_data,
+                            **decision_table.decision_fields(summary),
+                        }
+                        scoring.update(
+                            decision=final.verdict.value,
+                            reasons=reasons,
+                            decision_authority=final.authority,
+                        )
+                    if table and summary is not None:
+                        bundle["decision_table"] = decision_table.stored_record(
+                            summary, authoritative=decides
+                        )
                     return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass

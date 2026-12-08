@@ -507,7 +507,14 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';
     case 'score_pass':
+    case 'table_pass':
       return 'No blocking issue in the checks performed.';
+    case 'table_violation':
+      return 'Decided by a finding that blocks on its own.';
+    case 'table_concern':
+      return 'Decided by a finding that needs review.';
+    case 'table_coverage':
+      return 'Limited by analysis coverage; needs review.';
     default:
       return null;
   }
