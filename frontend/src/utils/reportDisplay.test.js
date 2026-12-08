@@ -559,3 +559,55 @@ describe('resolveStoreStatus — Chrome Web Store liveness (Part 4)', () => {
     expect(resolveStoreStatus({ store_status: 'nope' }).unavailable).toBe(false);
   });
 });
+
+// The decision table's authorities replace the weighted-score chain's after the
+// switch. These pin today's copy beside the authority each one replaces. Where a
+// table authority says less than the old one, the test records it for the
+// promotion PR's relabel step; the copy itself is not changed here.
+describe('decision table authorities beside the authorities they replace', () => {
+  const gateContext = { gate: 'SENSITIVE_EXFIL' };
+  const ruleContext = { rulepack: 'CWS_LIMITED_USE', ruleId: 'R2' };
+
+  it('gives every table authority a sentence, never the humanized fallback', () => {
+    for (const authority of ['table_pass', 'table_violation', 'table_concern', 'table_coverage']) {
+      const display = resolveDecisionAuthorityDisplay(authority, { ...gateContext, ...ruleContext });
+      expect(display.description).toEqual(expect.any(String));
+      expect(display.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('reads a table pass exactly as a score pass', () => {
+    expect(describeDecisionAuthority('table_pass')).toBe(describeDecisionAuthority('score_pass'));
+  });
+
+  it('reads a table coverage review exactly as the coverage limitations it replaces', () => {
+    const coverage = describeDecisionAuthority('table_coverage');
+    expect(coverage).toBe('Limited by analysis coverage; needs review.');
+    expect(coverage).toBe(describeDecisionAuthority('low_confidence'));
+    expect(coverage).toBe(describeDecisionAuthority('score_threshold', { coverageCapApplied: true }));
+  });
+
+  it('records for the relabel step: a table violation does not name the gate a hard gate names', () => {
+    expect(describeDecisionAuthority('hard_gate', gateContext)).toContain('SENSITIVE_EXFIL');
+    const violation = describeDecisionAuthority('table_violation', gateContext);
+    expect(violation).toBe('Decided by a finding that blocks on its own.');
+    expect(violation).not.toContain('SENSITIVE_EXFIL');
+  });
+
+  it('records for the relabel step: a table decision does not name the governance rule', () => {
+    expect(describeDecisionAuthority('baseline_governance', ruleContext)).toContain('CWS_LIMITED_USE::R2');
+    for (const authority of ['table_violation', 'table_concern']) {
+      expect(describeDecisionAuthority(authority, ruleContext)).not.toContain('CWS_LIMITED_USE');
+    }
+    expect(describeDecisionAuthority('table_concern', ruleContext)).toBe(
+      'Decided by a finding that needs review.'
+    );
+  });
+
+  it('records for the relabel step: no table authority carries the Policy decision tag', () => {
+    expect(resolveDecisionAuthorityDisplay('baseline_governance', ruleContext).isPolicyDecision).toBe(true);
+    for (const authority of ['table_pass', 'table_violation', 'table_concern', 'table_coverage']) {
+      expect(resolveDecisionAuthorityDisplay(authority, ruleContext).isPolicyDecision).toBe(false);
+    }
+  });
+});
