@@ -26,6 +26,10 @@ RECORD_KEYS = {
     "findings",
 }
 VERDICT_FIELDS = ("final_verdict", "final_authority", "final_reasons", "governance_verdict")
+TABLE_FIELDS = ("deciding_row", "policy_version", "assessments")
+
+# Every test here runs with the table deciding and on the rollback path.
+pytestmark = pytest.mark.usefixtures("decision_mode")
 
 
 def _row(state=REVIEW_STATE):
@@ -70,31 +74,42 @@ def _request(route, row, cached=None):
 
 
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
-def test_a_scan_stores_the_table_record_in_its_bundle(state):
+def test_a_scan_stores_the_table_record_in_its_bundle(state, decision_mode):
     update = governance_node(state).update
     stored = update["governance_bundle"]["decision_table"]
     assert set(stored) == RECORD_KEYS
-    assert stored["authoritative"] is True
+    assert stored["authoritative"] is decision_mode
     decision = update["governance_bundle"]["decision"]
+    # These fixtures are decided the same way by both chains.
     assert decision["final_verdict"] == stored["verdict"] == update["governance_verdict"]
-    for field in ("deciding_row", "policy_version", "assessments"):
-        assert decision[field] == stored[field]
+    for field in TABLE_FIELDS:
+        if decision_mode:
+            assert decision[field] == stored[field]
+        else:
+            assert field not in decision
     assert stored["policy_version"] == decision_table.POLICY_VERSION
     assert stored["deciding_row"] in ("R3", "R4", "R5", "R6")
     assert [a["dimension"] for a in stored["assessments"]] == list(decision_table.DIMENSIONS)
     assert stored["findings"] and all(f["observations"] >= 1 for f in stored["findings"])
 
 
-def test_on_rollback_a_failing_table_does_not_change_the_live_decision(monkeypatch):
-    monkeypatch.setattr("extension_shield.scoring.decision.TABLE_DECIDES", False)
+def test_a_failing_table_fails_the_scan_or_leaves_the_rollback_decision(
+    monkeypatch, decision_mode
+):
+    """While the table decides a scan without it fails (the existing ERROR path).
+    On rollback the stored decision is the weighted one, with or without the table."""
     with_table = governance_node(REVIEW_STATE).update
-    assert with_table["governance_bundle"]["decision_table"]["authoritative"] is False
+    assert with_table["governance_bundle"]["decision_table"]["authoritative"] is decision_mode
 
     def boom(**_):
         raise RuntimeError("table broke")
 
     monkeypatch.setattr(decision_table, "evaluate", boom)
     without = governance_node(REVIEW_STATE).update
+    if decision_mode:
+        assert without["governance_verdict"] == "ERROR"
+        assert without["governance_bundle"] is None
+        return
     assert "decision_table" not in without["governance_bundle"]
     assert without["governance_verdict"] == with_table["governance_verdict"]
     assert without["governance_bundle"]["decision"] == with_table["governance_bundle"]["decision"]
@@ -181,9 +196,14 @@ def test_a_payload_without_saved_analysis_keeps_no_record():
         assert "decision_table" not in payload
 
 
-def test_a_failing_table_replay_is_never_an_allow(monkeypatch):
-    """Without the table there is no verdict: the stored scan is sent to review."""
-    row = _row()
+@pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
+def test_a_failing_table_replay_fails_safely(monkeypatch, decision_mode, state):
+    """While the table decides there is no verdict without it: the stored scan goes
+    to review, never ALLOW, and an established block stays a block. On rollback
+    the weighted score still decides, so the verdict is unchanged."""
+    row = _row(state)  # stored before the table breaks
+    expected = deepcopy(row)
+    refresh_governance_decision(expected)
 
     def boom(**_):
         raise RuntimeError("table broke")
@@ -193,23 +213,13 @@ def test_a_failing_table_replay_is_never_an_allow(monkeypatch):
     refresh_governance_decision(payload, detail=True)
     assert "decision_table" not in payload
     decision = payload["governance_bundle"]["decision"]
-    assert decision["final_verdict"] != "ALLOW"
-    assert decision["replay_status"] == "incomplete"
-
-
-def test_on_rollback_a_failing_table_replay_leaves_the_verdict(monkeypatch):
-    monkeypatch.setattr("extension_shield.scoring.decision.TABLE_DECIDES", False)
-    expected = _row()
-    refresh_governance_decision(expected)
-
-    def boom(**_):
-        raise RuntimeError("table broke")
-
-    monkeypatch.setattr(commercial_replay.decision_table, "evaluate", boom)
-    payload = _row()
-    refresh_governance_decision(payload, detail=True)
-    assert "decision_table" not in payload
-    assert {k: payload[k] for k in VERDICT_FIELDS} == {k: expected[k] for k in VERDICT_FIELDS}
+    if decision_mode:
+        assert decision["final_verdict"] != "ALLOW"
+        assert decision["replay_status"] == "incomplete"
+        if expected["final_verdict"] == "BLOCK":
+            assert decision["final_verdict"] == "BLOCK"
+    else:
+        assert {k: payload[k] for k in VERDICT_FIELDS} == {k: expected[k] for k in VERDICT_FIELDS}
 
 
 # --- endpoints --------------------------------------------------------------------

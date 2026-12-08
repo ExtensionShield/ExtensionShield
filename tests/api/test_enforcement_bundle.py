@@ -220,8 +220,8 @@ class TestEnforcementBundleEndpoint:
         finally:
             scan_results.pop(ext_id, None)
 
-    def test_enforcement_bundle_decision_structure(self, client, sample_scan_result):
-        """Test that decision has correct structure."""
+    def test_enforcement_bundle_decision_structure(self, client, sample_scan_result, decision_mode):
+        """Same verdict in both modes; the authority names the chain that decided."""
         ext_id = sample_scan_result["extension_id"]
         scan_results[ext_id] = sample_scan_result
 
@@ -232,8 +232,10 @@ class TestEnforcementBundleEndpoint:
             decision = response.json()["bundle"]["decision"]
 
             assert decision["final_verdict"] == "ALLOW"
-            assert decision["final_authority"] == "table_pass"
+            assert decision["final_authority"] == ("table_pass" if decision_mode else "score_pass")
             assert isinstance(decision["final_reasons"], list)
+            for field in ("deciding_row", "policy_version", "assessments"):
+                assert (field in decision) is decision_mode
         finally:
             scan_results.pop(ext_id, None)
 
