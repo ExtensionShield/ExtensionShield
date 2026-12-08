@@ -175,7 +175,10 @@ class ScoringEngine:
     # found in its message or in the scanned code.
     # 2.4.12: a read and a send pair into a block only when found in the same file.
     # 2.4.18: a read and a send pair into a block only when close together in the file.
-    VERSION = "2.4.18"
+    # 2.4.19 requires code inventory v6 (a computed script path is covered when
+    # its fixed parts leave it only packaged scripts to name); coverage recorded
+    # by an older inventory needs a rescan.
+    VERSION = "2.4.19"
 
     def __init__(
         self,

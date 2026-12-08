@@ -103,3 +103,24 @@ def test_code_only_the_newer_inventory_finds_is_never_allowed(monkeypatch, tmp_p
     assert _verdict(pack) == "NEEDS_REVIEW"
     if not ROLLBACK_BUILD:
         assert analysis["coverage"]["state"] == "partial"
+
+
+LANGUAGE_LOADER = "chrome.scripting.executeScript({target, files: ['lang/' + code + '.js']})"
+
+
+def test_a_computed_scripting_path_is_allowed_only_when_the_inventory_reads_it(monkeypatch, tmp_path):
+    """The reference the v6 checks exist for: unaccounted without them, covered with them."""
+    analysis, pack = _fresh_scan(
+        monkeypatch, tmp_path, {"worker.js": LANGUAGE_LOADER, "lang/en.js": "1", "lang/fr.js": "2"}
+    )
+    assert _verdict(pack) == ("NEEDS_REVIEW" if ROLLBACK_BUILD else "ALLOW")
+    if IMPLEMENTED >= 6:
+        assert analysis["coverage"]["state"] == "complete"
+
+
+def test_a_script_url_with_an_unknown_part_is_never_allowed(monkeypatch, tmp_path):
+    """importScripts takes a URL, so a known folder and ending do not pin the file."""
+    _, pack = _fresh_scan(
+        monkeypatch, tmp_path, {"worker.js": "importScripts('lang/' + code + '.js')", "lang/en.js": "1"}
+    )
+    assert _verdict(pack) == "NEEDS_REVIEW"

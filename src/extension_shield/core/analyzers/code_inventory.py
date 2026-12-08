@@ -10,8 +10,12 @@ anything:
   module imports, workers and ``chrome.scripting``, whatever their extension.
 
 A reference the inventory cannot resolve (a computed argument, a bare module
-name, a script the manifest declares but the package lacks) or a remote script
-is recorded as unaccounted code, which keeps coverage partial. A page or script
+name, a name too long to be a file's, a script the manifest declares but the
+package lacks) or a remote script is recorded as unaccounted code, which keeps
+coverage partial. A computed path is
+resolved in two cases only: its whole value can be read from the text
+(``script_paths``), or it is a ``chrome.scripting`` file whose known start and
+end leave it nothing but packaged scripts to name. A page or script
 that names a file the package does not contain is different: nothing can load
 from that name, so it is listed as absent and is not counted, unless the package
 has a service worker ``fetch`` handler that could answer the request. So is anything the
@@ -28,12 +32,16 @@ from __future__ import annotations
 import logging
 import posixpath
 import re
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
+
+from extension_shield.core.analyzers import script_paths
+from extension_shield.core.analyzers.script_paths import ScriptPath
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +54,17 @@ logger = logging.getLogger(__name__)
 #    answer it. A path that climbs above the package root is resolved from the
 #    root, as the browser does. A missing path whose file name exists elsewhere
 #    in the package counts that file as code.
-INVENTORY_VERSION = 5
+# 6: a script path built in the source is read where the text fixes its value:
+#    literals joined with "+", both sides of "? :", runtime.getURL and new URL
+#    around them, {file: x} in a file list. A chrome.scripting file with an
+#    unknown part is covered when it starts in a known folder and ends in a
+#    script extension. Text that cannot be a call or a property name
+#    ("import(...)" in a message, "file://" in a string, a method called
+#    import) is not a reference. A reference from a page or script is looked
+#    up as the browser reads it: without the control characters, tabs and
+#    line breaks a URL drops, with "/" for a backslash, and by a file name
+#    compared without case. A name too long to be a file's is unaccounted.
+INVENTORY_VERSION = 6
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -59,6 +77,9 @@ _SCRIPT_TYPES = frozenset({
     "text/x-javascript", "text/x-ecmascript", "text/jscript", "text/livescript",
 })
 _URL_ATTRIBUTES = ("href", "src", "action", "formaction", "data")
+# Distinct chrome.scripting patterns looked up in one package. Each look-up
+# goes through every packaged file. Past this many a pattern stays unaccounted.
+_MAX_PATTERNS = 200
 _TRIVIAL_JS_URLS = frozenset({"", ";", "void(0)", "void(0);", "void 0", "void 0;"})
 _MAX_TEXT_BYTES = 20 * 1024 * 1024
 
@@ -92,17 +113,20 @@ def archive_kind(head: bytes) -> Optional[str]:
 # A service worker that handles fetch events can answer a request for a script
 # the package does not contain.
 _FETCH_HANDLER = re.compile(r"""addEventListener\s*\(\s*['"`]fetch['"`]|\bonfetch\s*=""")
-_STRING = re.compile(r"""'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`([^`$\\]*)`""")
-_IMPORT_SCRIPTS = re.compile(r"\bimportScripts\s*\(([^)]*)\)")
-_WORKER = re.compile(r"\bnew\s+(?:Shared)?Worker\s*\(\s*([^,)]*)")
-_DYNAMIC_IMPORT = re.compile(r"(?<![\w$.])import\s*\(\s*([^,)]*)")
+# Each of these ends on the "(" of the call.
+_IMPORT_SCRIPTS = re.compile(r"\bimportScripts\s*\(")
+_WORKER = re.compile(r"\bnew\s+(?:Shared)?Worker\s*\(")
+_DYNAMIC_IMPORT = re.compile(r"(?<![\w$.])import\s*\(")
+# ``import(x) {`` on one line defines a method called import; it loads nothing.
+_METHOD_BODY = re.compile(r"[ \t]*\{")
 _STATIC_IMPORT = re.compile(
     r"""(?:^|[;\n}])\s*(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])([^'"\n]+)\1"""
     r"""|(?:^|[;\n}])\s*import\s*(['"])([^'"\n]+)\3"""
 )
 _SCRIPTING_CALL = re.compile(r"\b(?:executeScript|registerContentScripts|updateContentScripts)\b")
-_SCRIPTING_FILES = re.compile(r"\b(?:files|js)\s*:\s*(\[[^\]]*\]|[A-Za-z_$][\w$.]*)")
-_LEGACY_FILE = re.compile(r"\bfile\s*:\s*([^,}\n]+)")
+# Each of these ends where the property value starts.
+_SCRIPTING_FILES = re.compile(r"\b(?:files|js)\s*:\s*(?=[\[A-Za-z_$])")
+_LEGACY_FILE = re.compile(r"\bfile\s*:\s*")
 
 
 @dataclass
@@ -115,6 +139,10 @@ class CodeInventory:
     # References from pages and scripts to files the package does not contain.
     # Nothing loads from them, so they are reported but not counted as code.
     absent: List[str] = field(default_factory=list)
+    # chrome.scripting paths with an unknown part, each as a pattern that names
+    # only packaged scripts. Those scripts are in ``files`` already, so the
+    # reference is reported but not counted.
+    patterns: List[str] = field(default_factory=list)
     remote: List[str] = field(default_factory=list)
     unreadable: List[str] = field(default_factory=list)
     archive_anomalies: List[str] = field(default_factory=list)
@@ -143,6 +171,18 @@ def _read_bytes(path: Path) -> Tuple[Optional[bytes], str]:
         return None, "could not be read"
 
 
+def _is_file(path: Path) -> Optional[bool]:
+    """Whether ``path`` is a file. None when the file system will not say: the
+    name is longer than it allows, for one."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        # Nothing by that name, or a name no file can have (a NUL in it).
+        return False
+    except OSError:
+        return None
+
+
 def _script_text(data: bytes) -> str:
     """Decode a script by its byte-order mark, as a browser does, else as UTF-8."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -150,13 +190,21 @@ def _script_text(data: bytes) -> str:
     return data.decode("utf-8-sig", errors="ignore")
 
 
-def _literals(arguments: str) -> Tuple[List[str], bool]:
-    """Return the string literals in an argument list and whether anything else is there."""
-    values = [next(group for group in match.groups() if group is not None)
-              for match in _STRING.finditer(arguments)]
-    rest = _STRING.sub("", arguments)
-    computed = bool(re.sub(r"[\s,\[\]]", "", rest))
-    return values, computed
+def _name_key(name: str) -> str:
+    """A file name as Windows and macOS compare it: without case. Windows also
+    drops dots and spaces from the end."""
+    return name.casefold().rstrip(". ")
+
+
+def _can_be_a_key(text: str, start: int) -> bool:
+    """Whether the name at ``start`` can be a property name in an object.
+
+    A property name follows "{", "," or space (or a comment). The same word in
+    a string or a regular expression, as in "file://" or /^file:/, follows a
+    quote or another character.
+    """
+    before = text[start - 1:start]
+    return not before or before.isspace() or before in "{," or text[start - 2:start] == "*/"
 
 
 class _Builder:
@@ -168,6 +216,10 @@ class _Builder:
         # (message, file name) of references to files missing from the package.
         self._missing: List[Tuple[str, str]] = []
         self._answers_requests = False
+        # Every packaged file, with its path as it compares without case.
+        self._package: List[Tuple[str, str]] = []
+        # (start, end) of each pattern looked up, and how many files it names.
+        self._named: Dict[Tuple[str, str], int] = {}
 
     # -- path resolution ------------------------------------------------------
 
@@ -191,7 +243,10 @@ class _Builder:
         ``declared`` marks a manifest entry: the browser requires that file, so a
         missing one stays unaccounted.
         """
-        value = reference.strip()
+        stripped = reference.strip()
+        value = stripped
+        if not declared:
+            value = script_paths.url_input(value)
         lowered = value.lower()
         if not value:
             self.inventory.unresolved.append(f"{source}: empty script reference")
@@ -199,15 +254,18 @@ class _Builder:
         if lowered.startswith(("http:", "https:", "//", "ftp:")):
             self.inventory.remote.append(f"{source}: {value[:200]}")
             return
-        if lowered.startswith(("data:", "blob:", "javascript:")):
+        if lowered.startswith(("data:", "blob:", "filesystem:", "javascript:")):
             self.inventory.unresolved.append(f"{source}: {value[:40]} script")
             return
         if lowered.startswith("chrome-extension://"):
             value = "/" + value.split("/", 3)[3] if value.count("/") >= 3 else "/"
-        elif not bare_ok and not value.startswith(("./", "../", "/")):
-            self.inventory.unresolved.append(f"{source}: unresolved module '{value[:100]}'")
+        elif not bare_ok and not stripped.startswith(("./", "../", "/")):
+            self.inventory.unresolved.append(f"{source}: unresolved module '{stripped[:100]}'")
             return
         path = unquote(value.split("#", 1)[0].split("?", 1)[0])
+        if not declared:
+            # "%5C" is a backslash, which separates folders on Windows.
+            path = path.replace("\\", "/")
         joined = path.lstrip("/") if path.startswith("/") else posixpath.join(base_dir, path)
         normalized = posixpath.normpath(joined) if joined else "."
         outside = normalized.startswith("../") or normalized in (".", "..")
@@ -218,7 +276,11 @@ class _Builder:
             # A URL cannot climb above its origin: the browser drops the extra "..".
             normalized = posixpath.normpath("/" + joined).lstrip("/") or "."
         target = self.root / normalized
-        rel = self._rel(target) if target.is_file() else None
+        found = _is_file(target)
+        if found is None:
+            self.inventory.unresolved.append(f"{source}: '{value[:100]}' could not be looked up")
+            return
+        rel = self._rel(target) if found else None
         if rel is not None:
             self.add_file(rel)
             return
@@ -233,15 +295,17 @@ class _Builder:
 
         The path a script is resolved against is a guess (a worker resolves
         against its page, not its file), so a missing path whose file name exists
-        elsewhere in the package counts that file as code. Otherwise the file is
-        absent, unless a fetch handler could answer for it.
+        elsewhere in the package counts that file as code. Names are compared
+        as ``_name_key`` has them. Otherwise the file is absent, unless a fetch
+        handler could answer for it.
         """
         by_name: Dict[str, List[str]] = {}
         for path in package_files:
-            by_name.setdefault(path.name, []).append(self._rel(path))
+            by_name.setdefault(_name_key(path.name), []).append(self._rel(path))
         missing, self._missing = self._missing, []
         for message, name in missing:
-            same_name = by_name.get(name) if name not in ("", ".", "..") else None
+            key = _name_key(name)
+            same_name = by_name.get(key) if key else None
             if same_name:
                 for rel in same_name:
                     self.add_file(rel)
@@ -307,35 +371,130 @@ class _Builder:
         base_dir = posixpath.dirname(rel)
         if _FETCH_HANDLER.search(text):
             self._answers_requests = True
+        # Bounds the time spent reading this file's calls. A call left unread
+        # is recorded as a computed path.
+        allowance = script_paths.Allowance(len(text))
 
-        def literal_args(arguments: str, what: str, *, root_relative: bool = False) -> None:
-            values, computed = _literals(arguments)
-            if computed:
-                # String pieces of a computed path are fragments, not file names.
-                self.inventory.unresolved.append(f"{rel}: {what} with a computed path")
+        def loader(match, what: str, *, every_argument: bool = False, bare_ok: bool = True) -> None:
+            call = script_paths.call_arguments(text, match.end() - 1, allowance)
+            if call is None:
+                self._urls(rel, None, what)
                 return
-            for value in values:
-                self.resolve(value, "" if root_relative else base_dir, rel)
+            arguments, end = call
+            if not arguments or not script_paths.starts_an_expression(arguments[0]):
+                return
+            if what == "import()" and _METHOD_BODY.match(text, end + 1):
+                return
+            self._urls(rel, arguments if every_argument else arguments[:1], what, bare_ok=bare_ok)
 
         for match in _IMPORT_SCRIPTS.finditer(text):
-            literal_args(match.group(1), "importScripts()")
+            loader(match, "importScripts()", every_argument=True)
         for match in _WORKER.finditer(text):
-            literal_args(match.group(1), "Worker()")
+            loader(match, "Worker()")
         for match in _DYNAMIC_IMPORT.finditer(text):
-            values, computed = _literals(match.group(1))
-            if computed:
-                self.inventory.unresolved.append(f"{rel}: import() with a computed path")
-                continue
-            for value in values:
-                self.resolve(value, base_dir, rel, bare_ok=False)
+            loader(match, "import()", bare_ok=False)
         for match in _STATIC_IMPORT.finditer(text):
             self.resolve(match.group(2) or match.group(4), base_dir, rel, bare_ok=False)
         if _SCRIPTING_CALL.search(text):
             for match in _SCRIPTING_FILES.finditer(text):
-                literal_args(match.group(1), "chrome.scripting file list", root_relative=True)
+                if _can_be_a_key(text, match.start()):
+                    value = script_paths.property_value(text, match.end(), allowance)
+                    self._package_paths(
+                        rel, value and script_paths.list_items(value), "chrome.scripting file list"
+                    )
         if re.search(r"\btabs\s*\.\s*executeScript\b", text):
             for match in _LEGACY_FILE.finditer(text):
-                literal_args(match.group(1), "tabs.executeScript file", root_relative=True)
+                if not _can_be_a_key(text, match.start()):
+                    continue
+                value = script_paths.property_value(text, match.end(), allowance)
+                # Nothing after the colon: text, not a property.
+                if value != []:
+                    self._package_paths(rel, value and [value], "tabs.executeScript file")
+
+    def _urls(self, rel: str, arguments, what: str, *, bare_ok: bool = True) -> None:
+        """Record what importScripts, Worker or import() is given. They take URLs.
+
+        Only a value known in full names a file. A known start and end are not
+        enough here: a "?" or "#" in the unknown part would cut the end off.
+        ``arguments`` is None when the call could not be read.
+        """
+        computed = arguments is None
+        for argument in arguments or ():
+            for value in script_paths.values(argument):
+                if value.exact:
+                    self.resolve(value.start, posixpath.dirname(rel), rel, bare_ok=bare_ok)
+                else:
+                    computed = True
+        if computed:
+            self.inventory.unresolved.append(f"{rel}: {what} with a computed path")
+
+    def _package_paths(self, rel: str, items, what: str) -> None:
+        """Record the files chrome.scripting or tabs.executeScript is given.
+
+        Chrome reads each as a file path under the package root, not as a URL.
+        ``items`` is None when the value is not a list that could be read.
+        """
+        computed = items is None
+        for item in items or ():
+            for value in script_paths.values(item):
+                if value.url:
+                    computed = True
+                elif value.exact:
+                    self._file_path(value.start, rel)
+                else:
+                    scripts = self._scripts_named(value)
+                    if scripts:
+                        self.inventory.patterns.append(
+                            f"{rel}: {what} '{value.start}*{value.end}' names "
+                            f"{scripts} packaged script{'s' if scripts > 1 else ''}"
+                        )
+                    else:
+                        computed = True
+        if computed:
+            self.inventory.unresolved.append(f"{rel}: {what} with a computed path")
+
+    def _file_path(self, path: str, source: str) -> None:
+        """Record the file a chrome.scripting path names.
+
+        Chrome takes the text as the name of a file under the package root, so
+        "%41" or "#" in it is part of the name. Where no file has that name the
+        text is read as a URL, as every other reference is.
+        """
+        rel = self._rel(self.root / path.lstrip("/")) if path.strip("/") else None
+        if rel is not None and _is_file(self.root / rel):
+            self.add_file(rel)
+        else:
+            self.resolve(path, "", source)
+
+    def _scripts_named(self, value: ScriptPath) -> int:
+        """How many packaged files a path with an unknown part can name.
+
+        The path has to start in a known folder and end in a script extension,
+        with nothing known that climbs out ("..").
+
+        Chrome takes the path as a file under the package root, not as a URL,
+        so the ending cannot be cut off with "?" or "#". Whatever the unknown
+        part holds, the file is packaged and its name ends in a script
+        extension. Every such file is counted as code here. Zero leaves the
+        reference unaccounted.
+        """
+        start = value.start[1:] if value.start.startswith("/") else value.start
+        start, end = start.casefold(), value.end.casefold()
+        folder = posixpath.dirname(start).split("/")
+        if any(part in ("", ".", "..") for part in folder) or ".." in end.split("/"):
+            return 0
+        if "\\" in start + end or not end.endswith(tuple(SCRIPT_SUFFIXES)):
+            return 0
+        if (start, end) not in self._named and len(self._named) < _MAX_PATTERNS:
+            length = len(start) + len(end)
+            scripts = [
+                rel for rel, name in self._package
+                if len(name) >= length and name.startswith(start) and name.endswith(end)
+            ]
+            for script in scripts:
+                self.add_file(script)
+            self._named[start, end] = len(scripts)
+        return self._named.get((start, end), 0)
 
     def nested_archive(self, path: Path) -> None:
         """Record a packaged file that is itself an archive. It is not opened."""
@@ -358,6 +517,7 @@ class _Builder:
         package_files = sorted(
             path for path in self.root.rglob("*") if path.is_file() and self._rel(path)
         )
+        self._package = [(rel, rel.casefold()) for rel in map(self._rel, package_files)]
         for path in package_files:
             suffix = path.suffix.lower()
             if suffix in CODE_SUFFIXES:
