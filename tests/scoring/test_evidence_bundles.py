@@ -239,6 +239,37 @@ def test_table_check_on_a_folder(tmp_path):
     assert block["rests_on_grant"] and block["deciding"][0].startswith("privileged_bridge#")
 
 
+def test_serve_check_on_a_folder(tmp_path):
+    eb.write_gz_json(tmp_path / "a.json.gz", _record(REVIEW_STATE))
+    eb.write_gz_json(tmp_path / "b.json.gz", _record(BLOCK_STATE))
+    eb.write_gz_json(tmp_path / "c.json.gz", {"governance_bundle": None})
+    report = eb.serve_check(tmp_path)
+    assert all(report["criteria"].values()), report["failures"]
+    assert report["counts"] == {"bundles": 3, "checked": 2, "not_replayable": 1}
+
+
+def test_serve_check_reports_a_record_on_a_list_read(tmp_path, monkeypatch):
+    from extension_shield.api import payload_helpers
+
+    eb.write_gz_json(tmp_path / "a.json.gz", _record(REVIEW_STATE))
+    replay = payload_helpers.replay_scan_decision
+    monkeypatch.setattr(
+        payload_helpers,
+        "replay_scan_decision",
+        lambda payload, **kwargs: replay(payload, **{**kwargs, "table": True}),
+    )
+    monkeypatch.setattr(
+        payload_helpers,
+        "_project_independent_replay",
+        lambda payload, detail=False, inner=payload_helpers._project_independent_replay: inner(
+            payload, True
+        ),
+    )
+    report = eb.serve_check(tmp_path)
+    assert report["criteria"]["list_has_no_record"] is False
+    assert len(report["failures"]) == 1
+
+
 def test_table_check_reports_a_difference_where_a_gate_decided(tmp_path, monkeypatch):
     from extension_shield.scoring import decision_table
 

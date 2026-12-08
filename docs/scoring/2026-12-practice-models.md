@@ -34,8 +34,12 @@ results keep it.
 - `scoring/shadow.py` computes the three results after the live verdict is final.
   If it fails, the scan carries on and nothing is recorded. If only
   `decision_table` fails, the other two are still recorded.
-- The result is kept in `scan_records.shadow`. It is not in the report, the
-  governance bundle, or any API response.
+- The result is kept in `scan_records.shadow`. It is not in the report or in any
+  list response.
+- Since phase 4 of the migration plan, the `decision_table` result is also
+  stored in the governance bundle under `decision_table`, marked
+  `authoritative: false`, and scan detail responses return a freshly derived
+  copy. The other two results are stored nowhere else.
 - `SqliteScanHistory.shadow_comparison()` returns the verdict transitions and the
   scans where a model disagrees with the current one.
 - `scripts/sql/2026-12-scan-history.sql` adds the `shadow` column for Supabase. It

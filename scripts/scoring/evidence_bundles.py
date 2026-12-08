@@ -4,7 +4,7 @@ Phase 1 of the decision-table migration (ADR 0006, docs/scoring/decision-table-m
 A bundle is everything one scan saw and decided, saved once so that decision
 logic can be replayed against it many times without scanning again.
 
-Five commands, run from the repository root with ``src`` on the path:
+Commands, run from the repository root with ``src`` on the path:
 
     listings <out_dir> <extension_id>...
         Fetch the public Chrome Web Store page for each id, through the same
@@ -35,6 +35,11 @@ Five commands, run from the repository root with ``src`` on the path:
         Phase 2: replay every bundle, confirm the live decision is unchanged, and
         check the decision-table practice model against the phase 2 acceptance
         criteria (migration plan section 5). Exit status 1 when a criterion fails.
+
+    serve <bundle_dir> [--report <file>]
+        Phase 4: read every bundle the way the API serves a stored scan, as a
+        list row and as a detail response, and check the phase 4 acceptance
+        criteria. Exit status 1 when a criterion fails.
 
 Bundles hold real extension data and are never committed (ADR 0003 section 3).
 Nothing here changes how production scans or decides.
@@ -471,19 +476,18 @@ def _rule_rows(rule_results: Iterable[Dict[str, Any]]) -> List[Tuple]:
     )
 
 
-def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
-    """Decide again from the saved evidence, along the path governance_node takes.
+def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Rebuild what governance_node had in hand when it decided, from the bundle alone.
 
-    Reads only the bundle. Rebuilds the signal pack, rescores it, re-runs the
-    rules engine on the saved facts, signals, listing and context, then calls
-    resolve() and the practice models with the same arguments the workflow
-    uses (workflow/governance_nodes.py). Returns the recomputed values.
+    Rebuilds the signal pack, rescores it, re-runs the rules engine on the saved
+    facts, signals, listing and context, then calls resolve() with the same
+    arguments the workflow uses (workflow/governance_nodes.py). Returns the
+    objects, for replay_record() and for policy comparison.
     """
     from extension_shield.governance.rules_engine import RulesEngine
     from extension_shield.governance.signal_pack import SignalPack
     from extension_shield.scoring.decision import resolve as resolve_decision
     from extension_shield.scoring.engine import ScoringEngine
-    from extension_shield.scoring.shadow import evaluate_shadow
 
     bundle = record["governance_bundle"]
     saved_pack = bundle["signal_pack"]
@@ -539,17 +543,49 @@ def replay_record(record: Dict[str, Any]) -> Dict[str, Any]:
         baseline_block_reasons=block_reasons,
         baseline_review_reasons=review_reasons,
     )
+    return {
+        "pack": pack,
+        "result": result,
+        "gates": gates,
+        "blocking": blocking,
+        "warning": warning,
+        "rules": rules,
+        "block_reasons": block_reasons,
+        "review_reasons": review_reasons,
+        "decision": decision,
+        "subject_id": (bundle.get("facts") or {}).get("artifact_hash"),
+    }
+
+
+def replay_record(
+    record: Dict[str, Any], evidence: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Decide again from the saved evidence, along the path governance_node takes.
+
+    Reads only the bundle. Returns the recomputed values, including the
+    practice models. `evidence` is a replay_evidence() result for this record,
+    when the caller already has one.
+    """
+    from extension_shield.scoring.shadow import evaluate_shadow
+
+    evidence = evidence or replay_evidence(record)
+    result, gates, rules, decision = (
+        evidence["result"],
+        evidence["gates"],
+        evidence["rules"],
+        evidence["decision"],
+    )
     shadow = evaluate_shadow(
         scoring_result=result,
         live_decision=decision,
-        blocking_gates=blocking,
-        warning_gates=warning,
-        baseline_block_reasons=block_reasons,
-        baseline_review_reasons=review_reasons,
+        blocking_gates=evidence["blocking"],
+        warning_gates=evidence["warning"],
+        baseline_block_reasons=evidence["block_reasons"],
+        baseline_review_reasons=evidence["review_reasons"],
         gate_results=gates,
         rule_results=rules.rule_results,
-        sast_findings=pack.sast.deduped_findings,
-        subject_id=(bundle.get("facts") or {}).get("artifact_hash"),
+        sast_findings=evidence["pack"].sast.deduped_findings,
+        subject_id=evidence["subject_id"],
     )
     return {
         "scoring": {
@@ -868,6 +904,88 @@ def table_check(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
     }
 
 
+# --- phase 4: what the API serves for a stored scan ---------------------------
+
+
+def serve_check(bundle_dir: Path) -> Dict[str, Any]:
+    """The phase 4 acceptance criteria on one frozen bundle set.
+
+    Each bundle is read as the API reads a stored scan: once as a list row and
+    once as a detail response. The verdict must be the stored one both ways,
+    the two must differ only by the decision table's record, and that record
+    must be what the decision table decides on the same evidence.
+    """
+    import logging
+
+    from extension_shield.api.payload_helpers import refresh_governance_decision
+    from extension_shield.scoring.decision_table import stored_record
+
+    logging.disable(logging.CRITICAL)
+    attempts: List[str] = []
+    rows = []
+    started = time.time()
+    with no_network(attempts):
+        for path in sorted(bundle_dir.glob("*.json.gz")):
+            record = read_gz_json(path)
+            row: Dict[str, Any] = {"bundle": path.name, "extension_id": record.get("extension_id")}
+            rows.append(row)
+            bundle = record.get("governance_bundle")
+            if not bundle:
+                row["status"] = "not_replayable"
+                continue
+            stored = {
+                "extension_id": record.get("extension_id"),
+                "status": "completed",
+                "manifest": record.get("manifest"),
+                # A stored copy of the record must never be the one served.
+                "governance_bundle": {**bundle, "decision_table": {"authoritative": True}},
+                "scoring_v2": bundle.get("scoring_v2"),
+            }
+            listed, detailed = copy.deepcopy(stored), copy.deepcopy(stored)
+            refresh_governance_decision(listed)
+            refresh_governance_decision(detailed, detail=True)
+            served = detailed.pop("decision_table", None)
+            decision = detailed["governance_bundle"]["decision"]
+            expected = replay_record(record)["shadow"]["models"].get("decision_table")
+            row.update(
+                status="checked",
+                verdict_unchanged=all(
+                    decision.get(field) == bundle["decision"].get(field)
+                    for field in DECISION_FIELDS
+                )
+                and "replay_status" not in decision,
+                list_has_no_record="decision_table" not in json.dumps(listed, default=str),
+                detail_adds_only_the_record=_normalise(detailed) == _normalise(listed),
+                record_is_the_table_decision=expected is not None
+                and _normalise(served) == _normalise(stored_record(expected)),
+                served_bundle_has_no_record="decision_table" not in detailed["governance_bundle"],
+            )
+    checked = [r for r in rows if r["status"] == "checked"]
+    names = (
+        "verdict_unchanged",
+        "list_has_no_record",
+        "detail_adds_only_the_record",
+        "record_is_the_table_decision",
+        "served_bundle_has_no_record",
+    )
+    criteria = {name: all(r[name] for r in checked) for name in names}
+    criteria["no_network"] = not attempts
+    return {
+        "bundle_dir": str(bundle_dir),
+        "checked_at": now_iso(),
+        "source": source_description(),
+        "seconds": round(time.time() - started, 1),
+        "criteria": criteria,
+        "counts": {
+            "bundles": len(rows),
+            "checked": len(checked),
+            "not_replayable": len(rows) - len(checked),
+        },
+        "failures": [r for r in checked if not all(r[name] for name in names)],
+        "network_attempts": sorted(set(attempts)),
+    }
+
+
 # --- census of stored reports ----------------------------------------------
 
 REQUIRED_INPUTS = ("signal_pack", "facts", "signals", "store_listing", "context", "rule_results")
@@ -988,9 +1106,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("census")
     p.add_argument("source", type=Path, help="SQLite database or JSON-lines export of scan_results")
 
-    p = sub.add_parser("table")
-    p.add_argument("bundle_dir", type=Path)
-    p.add_argument("--report", type=Path)
+    for name in ("table", "serve"):
+        p = sub.add_parser(name)
+        p.add_argument("bundle_dir", type=Path)
+        p.add_argument("--report", type=Path)
 
     args = parser.parse_args(argv)
     if args.command == "listings":
@@ -1006,8 +1125,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.report.write_text(text)
         print(json.dumps({k: report[k] for k in ("counts", "seconds", "network_attempts")}))
         return 1 if report["counts"].get("mismatch") or report["counts"].get("error") else 0
-    if args.command == "table":
-        report = table_check(args.bundle_dir)
+    if args.command in ("table", "serve"):
+        report = (table_check if args.command == "table" else serve_check)(args.bundle_dir)
         if args.report:
             args.report.write_text(json.dumps(report, indent=1, default=str))
         print(json.dumps({k: report[k] for k in ("criteria", "counts", "seconds")}, indent=1))

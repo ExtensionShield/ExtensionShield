@@ -307,7 +307,12 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=list).encode()
 
 
-POLICY_SHA256 = hashlib.sha256(_canonical(POLICY)).hexdigest()
+def policy_sha256(policy: Dict[str, Any]) -> str:
+    """The hash a decision records for the policy document it was decided under."""
+    return hashlib.sha256(_canonical(policy)).hexdigest()
+
+
+POLICY_SHA256 = policy_sha256(POLICY)
 POLICY_VERSION = f"{POLICY['version']}+{POLICY_SHA256[:12]}"
 
 
@@ -652,19 +657,26 @@ def evaluate(
     decision = resolve(
         extension_id=extension_id,
         assessments=assessments,
-        policy_version=POLICY_VERSION if policy is POLICY else policy["version"],
+        policy_version=(
+            POLICY_VERSION
+            if policy is POLICY
+            else f"{policy['version']}+{policy_sha256(policy)[:12]}"
+        ),
         org_policy=org_policy,
     )
     return decision, findings, observations
 
 
 def summarize(
-    decision: Any, findings: Sequence[Finding], observations: Dict[str, Observation]
+    decision: Any,
+    findings: Sequence[Finding],
+    observations: Dict[str, Observation],
+    policy: Dict[str, Any] = POLICY,
 ) -> Dict[str, Any]:
     """The stored practice-mode record for one scan."""
     rows = []
     for f in findings:
-        level, granted = grade(f.claim_id, f.basis)
+        level, granted = grade(f.claim_id, f.basis, policy)
         located = [
             observations[i].locator
             for i in f.observation_ids
@@ -703,3 +715,12 @@ def summarize(
         ],
         "findings": rows,
     }
+
+
+def stored_record(summary: Dict[str, Any], *, authoritative: bool = False) -> Dict[str, Any]:
+    """What a scan stores, and a detail endpoint serves, for the table decision.
+
+    `authoritative` is False while the table runs beside the live verdict: the
+    record then explains what the table would decide and is not the verdict.
+    """
+    return {"authoritative": authoritative, **summary}

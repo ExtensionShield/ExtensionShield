@@ -258,7 +258,10 @@ context, stored under its own key and version, and a test asserts that
 ### 9. Policy document and versioning
 
 The claim registry, derivation rules, grading rows and verdict rows form one
-versioned document. Every decision records its version and hash.
+versioned document. The document, the registry and the decision architecture
+are open source (owner decision D7, 2026-12-08). A policy is a replaceable
+component: a new version replaces the document without a code change. Every
+decision records its version and hash.
 `DECISION_VERSION` is bumped whenever the document changes. A validator, run as
 a test, rejects a document that violates §5 rule 1, §6 or the properties in §10.
 
@@ -294,6 +297,13 @@ changes shape.
   that only reproduces current blocks and reviews may proceed under a written
   exception to ADR 0003 §6; a policy that relaxes a class of cases needs the
   labeled set.
+- **Sequence** (owner decisions D8 and D12, 2026-12-08). The first promotion
+  takes the parity path: policy version 0 is promoted as a provisional policy
+  that reproduces current blocks and reviews. Completing the architecture does
+  not wait for policy calibration. Later policy versions come from an
+  independent research track and each ships as a policy-document change with
+  its own evidence. The switch itself still needs the owner's explicit
+  approval, verified production compatibility and a tested rollback build.
 - **Rollback** switches `resolve()` back to the current policy. The thresholds and
   arithmetic stay until the rollback window closes. The coverage floor is never
   lowered (ADR 0005 §1.4).
@@ -321,6 +331,5 @@ changes shape.
 
 The grading of unclassified code findings; whether declaration-only blocks
 remain; what an organization exception may override; whether any number remains
-after cleanup; the rollback window; whether the policy document is open or
-commercial; dynamic analysis and specific providers. The plan lists these as
+after cleanup; the rollback window; dynamic analysis and specific providers. The plan lists these as
 owner decisions with the phase that needs each.
