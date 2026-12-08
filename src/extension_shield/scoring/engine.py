@@ -178,7 +178,10 @@ class ScoringEngine:
     # 2.4.19 requires code inventory v6 (a computed script path is covered when
     # its fixed parts leave it only packaged scripts to name); coverage recorded
     # by an older inventory needs a rescan.
-    VERSION = "2.4.19"
+    # 2.4.20 requires code inventory v7 (a packaged file of any name whose text
+    # could run as a script is code); coverage recorded by an older inventory
+    # needs a rescan.
+    VERSION = "2.4.20"
 
     def __init__(
         self,

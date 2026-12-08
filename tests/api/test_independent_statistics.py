@@ -120,3 +120,16 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
             "risk_distribution": {"high": 0, "medium": 1, "low": 0},
         }
     assert seen == list(pages)
+
+
+def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, tmp_path):
+    db = Database(str(tmp_path / "statistics.db"))
+    monkeypatch.setattr(api, "db", db)
+    score = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
+    allow = {"final_verdict": "ALLOW", "final_authority": "score_pass"}
+    assert db.save_scan_result(_scan("f" * 32, score, {**allow, "decision_version": "2.2.5"}))
+    assert db.save_scan_result(_scan("g" * 32, score, {**allow, "decision_version": DECISION_VERSION}))
+
+    stats = TestClient(api.app).get("/api/statistics").json()
+    assert stats["avg_security_score"] == 98
+    assert stats["risk_distribution"] == {"high": 0, "medium": 0, "low": 2}
