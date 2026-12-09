@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReportLead, NOT_ASSESSED, OLDER_REPORT_NOTICE } from './reportLead';
+import { buildReportLead, ASSESSMENTS_UNAVAILABLE, OLDER_REPORT_NOTICE } from './reportLead';
 
 const assessed = (verdict, row, levels, coverage = 'complete', findings = []) => ({
   final_verdict: verdict,
@@ -62,6 +62,16 @@ describe('buildReportLead', () => {
     expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('This older report recorded a finding that blocks this extension.');
   });
 
+  it('shows final_verdict as the served decision, and assessments only when the record agrees', () => {
+    const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
+    raw.final_verdict = 'BLOCK';
+    const lead = buildReportLead(raw);
+    expect(lead.verdict).toBe('BLOCK');
+    expect(lead.state).toBe('assessments_unavailable');
+    expect(lead.tiles.every((t) => t.levelLabel === ASSESSMENTS_UNAVAILABLE)).toBe(true);
+    expect(buildReportLead({ decision: 'BLOCK', scoring_v2: { decision: 'BLOCK' } }).state).toBe('unavailable');
+  });
+
   it('adds the scope note to an ALLOW and names the coverage row', () => {
     expect(buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'note'])).scopeNote).toMatch(/checks performed/);
     expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).sentence).toMatch(/could be analyzed/);
@@ -69,10 +79,10 @@ describe('buildReportLead', () => {
 
   it('shows an older report without assessments as not assessed, with a rescan notice', () => {
     const lead = buildReportLead({ final_verdict: 'NEEDS_REVIEW', scoring_v2: { security_score: 30, privacy_score: 90 } });
-    expect(lead.state).toBe('older_report');
+    expect(lead.state).toBe('assessments_unavailable');
     expect(lead.verdictLabel).toBe('Needs review');
     expect(lead.notice).toBe(OLDER_REPORT_NOTICE);
-    expect(lead.tiles.map((t) => t.levelLabel)).toEqual([NOT_ASSESSED, NOT_ASSESSED, NOT_ASSESSED]);
+    expect(lead.tiles.map((t) => t.levelLabel)).toEqual([ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE]);
   });
 
   it('explains coverage recorded by an older inventory instead of quoting stale counts', () => {
@@ -94,7 +104,7 @@ describe('buildReportLead', () => {
     raw.decision_table.authoritative = false;
     raw.final_verdict = 'NEEDS_REVIEW';
     const lead = buildReportLead(raw);
-    expect(lead.state).toBe('older_report');
+    expect(lead.state).toBe('assessments_unavailable');
     expect(lead.verdict).toBe('NEEDS_REVIEW');
   });
 

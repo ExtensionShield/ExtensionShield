@@ -1065,7 +1065,7 @@ const ScanResultsPageV2 = () => {
               rawScanResult={scanResults}
               viewModel={viewModel}
               riskIndex={overallScore}
-              riskIndexFromOlderScan={reportLead.state === "older_report"}
+              riskIndexFromOlderScan={reportLead.state === "assessments_unavailable"}
             />
           </div>
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ReportLead from './ReportLead';
-import { NOT_ASSESSED } from '../../utils/reportLead';
+import { ASSESSMENTS_UNAVAILABLE } from '../../utils/reportLead';
 
 const current = {
   final_verdict: 'NEEDS_REVIEW',
@@ -36,7 +36,7 @@ describe('ReportLead', () => {
   it('shows an older report as not assessed, with its recorded reasons', () => {
     render(<ReportLead raw={{ final_verdict: 'BLOCK', final_reasons: ['Credential capture pattern'], overall_security_score: 20 }} />);
     expect(screen.getByText('Blocked')).toBeTruthy();
-    expect(screen.getAllByText(NOT_ASSESSED)).toHaveLength(3);
+    expect(screen.getAllByText(ASSESSMENTS_UNAVAILABLE)).toHaveLength(3);
     expect(screen.getAllByText('Credential capture pattern').length).toBeGreaterThan(0);
     expect(screen.getByText(/A fresh scan can provide the current assessments/)).toBeTruthy();
     expect(screen.queryByText(/20/)).toBeNull();

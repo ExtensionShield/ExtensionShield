@@ -6,7 +6,7 @@ Status: wired into the report page on local branch `phase6-report-lead-local`, n
 
 `utils/reportLead.js` builds it and `components/report/ReportLead.jsx` renders it. Neither reads a numeric score; a test pins that.
 
-1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut.
+1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut. It is always `final_verdict`, the served decision. Assessments are shown only from a deciding record that agrees with it.
 2. **One plain-language sentence for the deciding rule**, such as "Some findings need a human review before you install." Older reports, which have no deciding rule, say "This older report recorded a finding that blocks this extension" or "…findings that need a human review". The exact scanner wording stays in Decision details.
 3. **A scope note on every ALLOW**: it covers only the checks performed.
 4. **Three tiles: Security, Privacy, Governance.** They replace the layer score cards and open the same layer details. Each shows its level and coverage and up to two concern or violation findings.
@@ -25,7 +25,7 @@ For these reports the lead shows:
 - **The verdict as served.**
 - **A short notice:** "This report comes from an older scanner version. A fresh scan can provide the current assessments."
 - **Up to three recorded reasons, as text.** For an older BLOCK this names the gate that blocked it.
-- **Three tiles that read "Not assessed in this report".** They are never filled in from the old layer scores: a number turned into a level would look like an assessment the table never made.
+- **Three tiles that read "Assessments unavailable".** They are never filled in from the old layer scores: a number turned into a level would look like an assessment the table never made.
 
 A record that is present but does not decide, such as a preview, is treated the same way.
 
@@ -51,7 +51,7 @@ Fields:
 They appear on `/api/scan/results/{id}`, `/api/recent`, `/api/history`, `/api/statistics` and `/api/scan/enforcement_bundle/{id}`.
 
 1. **Announce now; nothing changes in responses yet:**
-   - a changelog entry and an API note naming each field and its replacement (`final_verdict`, `final_reasons`, `decision_table.verdict`, `decision_table.assessments[]`);
+   - a changelog entry and an API note naming each field and its replacement (`final_verdict` as the served decision, `final_reasons`, and `decision_table.assessments[]` when present);
    - the standard HTTP headers on those endpoints: `Deprecation` (RFC 9745), `Sunset` (RFC 8594) with the removal date, and `Link: <api note>; rel="deprecation"`.
 2. **Removal date:** at least 90 days after the notice, and not before all of these hold:
    - the rollback window has closed (at least 2027-01-08 and one extension release cycle);

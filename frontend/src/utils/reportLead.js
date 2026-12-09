@@ -1,18 +1,18 @@
 /**
- * What the top of a report shows once the decision table decides (phase 6
- * proposal): the verdict, one sentence from the deciding row, and one tile per
- * dimension. It never reads the numeric score.
+ * What the top of a report shows (phase 6): the served verdict, one
+ * plain-language sentence, and one tile per dimension. It never reads the
+ * numeric score.
  *
- * Three states:
- * - "assessed": the response carries the table's authoritative record.
- * - "older_report": a verdict but no usable record, as for reports whose
- *   evidence cannot be replayed under the current version. The tiles say the
- *   dimension was not assessed in this report; nothing is filled in from the
- *   layer scores.
- * - "unavailable": no verdict at all.
+ * The verdict is always final_verdict, the served decision. Three states:
+ * - "assessed": the response carries the table's deciding record and it agrees
+ *   with final_verdict, so its assessments are shown.
+ * - "assessments_unavailable": final_verdict but no usable assessments, as for
+ *   older reports. The tiles say the assessments are unavailable; nothing is
+ *   filled in from the layer scores.
+ * - "unavailable": no final_verdict.
  */
 import { LEVEL_LABEL, COVERAGE_LABEL, readDecisionTable } from './decisionTable';
-import { resolveScanVerdict } from './signalMapper';
+import { normalizeVerdict } from './signalMapper';
 
 export const DIMENSIONS = ['security', 'privacy', 'governance'];
 export const DIMENSION_LABEL = { security: 'Security', privacy: 'Privacy', governance: 'Governance' };
@@ -58,7 +58,7 @@ const OLDER_SENTENCE = {
   NEEDS_REVIEW: 'This older report recorded findings that need a human review.',
 };
 
-export const NOT_ASSESSED = 'Not assessed in this report';
+export const ASSESSMENTS_UNAVAILABLE = 'Assessments unavailable';
 
 const RANK = { violation: 3, concern: 2, note: 1, none: 0 };
 
@@ -93,17 +93,22 @@ function recordedReasons(raw) {
 }
 
 export function buildReportLead(raw) {
-  const verdict = resolveScanVerdict(raw);
+  // final_verdict is the served decision; nothing else sets the verdict shown.
+  const verdict = normalizeVerdict(raw?.final_verdict);
+  if (!verdict) {
+    return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+  }
   const table = readDecisionTable(raw);
-  if (table && table.authoritative) {
+  // Assessments are shown only from a deciding record that agrees with the served decision.
+  if (table && table.authoritative && table.verdict === verdict) {
     return {
       state: 'assessed',
-      verdict: table.verdict,
-      verdictLabel: VERDICT_LABEL[table.verdict],
+      verdict,
+      verdictLabel: VERDICT_LABEL[verdict],
       row: table.decidingRow,
       sentence: ROW_SENTENCE[table.decidingRow] ?? null,
       reason: ROW_SENTENCE[table.decidingRow] ?? null,
-      scopeNote: table.verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
+      scopeNote: verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
       notice: null,
       reasons: [],
       coverageNote: coverageNote(raw, table.assessments),
@@ -124,30 +129,27 @@ export function buildReportLead(raw) {
       }),
     };
   }
-  if (verdict) {
-    return {
-      state: 'older_report',
-      verdict,
-      verdictLabel: VERDICT_LABEL[verdict],
-      row: null,
-      sentence: null,
-      reason: OLDER_SENTENCE[verdict] ?? null,
-      scopeNote: null,
-      notice: OLDER_REPORT_NOTICE,
-      reasons: recordedReasons(raw),
-      coverageNote: null,
-      tiles: DIMENSIONS.map((d) => ({
-        dimension: d,
-        title: DIMENSION_LABEL[d],
-        level: null,
-        levelLabel: NOT_ASSESSED,
-        tone: 'neutral',
-        coverage: null,
-        coverageLabel: null,
-        topFindings: [],
-        deciding: false,
-      })),
-    };
-  }
-  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+  return {
+    state: 'assessments_unavailable',
+    verdict,
+    verdictLabel: VERDICT_LABEL[verdict],
+    row: null,
+    sentence: null,
+    reason: OLDER_SENTENCE[verdict] ?? null,
+    scopeNote: null,
+    notice: OLDER_REPORT_NOTICE,
+    reasons: recordedReasons(raw),
+    coverageNote: null,
+    tiles: DIMENSIONS.map((d) => ({
+      dimension: d,
+      title: DIMENSION_LABEL[d],
+      level: null,
+      levelLabel: ASSESSMENTS_UNAVAILABLE,
+      tone: 'neutral',
+      coverage: null,
+      coverageLabel: null,
+      topFindings: [],
+      deciding: false,
+    })),
+  };
 }
