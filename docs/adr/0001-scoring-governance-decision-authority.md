@@ -1,8 +1,10 @@
 # ADR 0001: Single Decision Authority, Confidence, and Protected-Service Governance
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0006](0006-evidence-graded-decision-table.md) from decision version 2.3.0
 - **Date:** 2026-06-12
 - **Area:** Scoring engine (`scoring/`) and governance pipeline (`governance/`, `workflow/`)
+
+From decision version 2.3.0 the evidence-graded decision table of [ADR 0006](0006-evidence-graded-decision-table.md) decides the verdict. §1's single authority stands, with the table's rows in place of the chain below. §2 (confidence), §4 (thresholds) and §5 (layer weights) now shape only the descriptive risk index, not the verdict. A rollback build restores the chain below.
 
 The coverage examples below record the original decision. [ADR 0002](0002-scoring-layer-ownership.md) describes the current independent evidence model.
 
@@ -67,8 +69,8 @@ forces `NEEDS_REVIEW`. This is intentionally distinct from the pre-existing
 
 ### 4. Single threshold policy
 `DecisionPolicy` (`BLOCK_SCORE=30`, `REVIEW_SCORE=75`, `LOW_CONFIDENCE=0.5`) is
-the only source of thresholds. `gates.get_final_decision` delegates to
-`resolve()`; the divergent `<50` path is gone.
+the only source of thresholds. `gates.get_final_decision` delegated to
+`resolve()` and has since been removed; the divergent `<50` path is gone.
 
 ### 5. Layer weights
 Standardized on the in-code behavior **`0.34 / 0.33 / 0.33`** (security /
