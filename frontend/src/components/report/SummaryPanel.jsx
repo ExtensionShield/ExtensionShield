@@ -1,7 +1,14 @@
 import React from 'react';
 import './SummaryPanel.scss';
 import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus } from '../../utils/normalizeScanResult';
-import { resolveDecisionAuthorityDisplay, resolveVerdictDisplay, POLICY_DECISION_LABEL } from '../../utils/reportDisplay';
+import {
+  resolveDecisionAuthorityDisplay,
+  resolveVerdictDisplay,
+  resolveScoreLabel,
+  isTableDecision,
+  tableDecidingRule,
+  POLICY_DECISION_LABEL,
+} from '../../utils/reportDisplay';
 
 /**
  * SummaryPanel – consumer-friendly scan summary.
@@ -46,12 +53,22 @@ const SummaryPanel = ({
   const authorityGovFinding = (keyFindings || []).find(
     (f) => f?.evidence?.kind === 'governance' && (f.evidence.ruleId || f.evidence.rulepack)
   );
-  const authorityDisplay = resolveDecisionAuthorityDisplay(decisionAuthority, {
+  // Once the table decides, the rule and gate come from the table's own
+  // deciding findings, not from the weighted chain's evidence.
+  const tableDecides = isTableDecision(decisionAuthority);
+  const tableRule = tableDecides ? tableDecidingRule(rawScanResult?.decision_table) : null;
+  const authorityDisplay = resolveDecisionAuthorityDisplay(decisionAuthority, tableDecides ? {
+    ruleId: tableRule,
+    gate: decisionAuthority === 'table_violation' && Array.isArray(authorityScoringV2.hard_gates_triggered)
+      ? authorityScoringV2.hard_gates_triggered[0] || null
+      : null,
+  } : {
     coverageCapApplied: Boolean(authorityScoringV2.coverage_cap_applied),
     rulepack: authorityGovFinding?.evidence?.rulepack || null,
     ruleId: authorityGovFinding?.evidence?.ruleId || null,
     gate: Array.isArray(authorityScoringV2.hard_gates_triggered) ? authorityScoringV2.hard_gates_triggered[0] : null,
   });
+  const scoreLabel = resolveScoreLabel(decisionAuthority);
 
   // SAST/engine keyFindings – use for Quick Summary concerns when they add value
   const engineConcerns = (keyFindings || [])
@@ -120,7 +137,7 @@ const SummaryPanel = ({
   const decisionReasons = scores?.reasons || [];
   const primaryReason = decisionReasons[0];
   const summaryLead = verdict.key === 'NEEDS_REVIEW' && primaryReason && overallScore !== null && overallScore >= 80
-    ? `High score (${overallScore}/100), but review recommended because ${primaryReason}.`
+    ? `High ${tableDecides ? 'risk index' : 'score'} (${overallScore}/100), but review recommended because ${primaryReason}.`
     : primaryReason || verdict.body;
 
   const renderRiskCallout = () => (
@@ -131,7 +148,7 @@ const SummaryPanel = ({
       </div>
       <div className="summary-risk-stats">
         <div className="summary-risk-stat">
-          <span className="summary-risk-stat-label">Score</span>
+          <span className="summary-risk-stat-label">{scoreLabel}</span>
           <strong className="summary-risk-stat-value">
             {overallScore !== null ? `${overallScore}/100` : 'Unknown'}
           </strong>

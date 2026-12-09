@@ -13,14 +13,16 @@ const DIMENSION_LABEL = { security: 'Security', privacy: 'Privacy', governance: 
  * The evidence-graded decision for a scan (ADR 0006): one level and one
  * coverage state per dimension, then the findings behind them.
  *
- * Rendered only when the display switch is on and the response carries a
- * usable record. Until the table is promoted the record is not the verdict,
- * and the heading says so.
+ * Rendered when the response carries a usable record that decides the verdict,
+ * or, as a preview, when the display switch is on. A preview record is not the
+ * verdict, and the heading says so.
  */
 export default function DecisionTablePreview({ raw, enabled = DECISION_TABLE_VIEW }) {
-  if (!enabled) return null;
   const table = readDecisionTable(raw);
   if (!table) return null;
+  // Once the record decides the verdict it is always shown; the display switch
+  // only governs the preview of a record that does not decide.
+  if (!enabled && !table.authoritative) return null;
   const shown = table.findings.filter((f) => f.level === 'violation' || f.level === 'concern');
   const notes = table.findings.length - shown.length;
   return (

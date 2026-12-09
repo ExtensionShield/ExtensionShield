@@ -232,4 +232,42 @@ describe('SummaryPanel', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Policy decision:/i)).toBeNull();
   });
+
+  it('labels the number a risk index and names the deciding rule once the table decides', () => {
+    render(
+      <SummaryPanel
+        scores={{
+          overall: { score: 85, band: 'GOOD', confidence: 0.9 },
+          decision: 'NEEDS_REVIEW',
+          reasons: ['a governance rule needs review'],
+          decisionAuthority: 'table_concern',
+        }}
+        rawScanResult={{
+          decision_table: {
+            assessments: [
+              { dimension: 'governance', deciding: ['rulepack.review:CWS_LIMITED_USE::R4#aec60542'] },
+            ],
+          },
+        }}
+      />
+    );
+    expect(screen.getByText('Risk index')).toBeInTheDocument();
+    expect(screen.queryByText('Score')).toBeNull();
+    expect(screen.getByText(/High risk index \(85\/100\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Decided by findings that need review, including governance rule CWS_LIMITED_USE::R4.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Policy decision:')).toBeInTheDocument();
+  });
+
+  it('keeps the score label on the weighted chain', () => {
+    render(
+      <SummaryPanel
+        scores={{ overall: { score: 85, band: 'GOOD' }, decision: 'ALLOW', decisionAuthority: 'score_pass' }}
+        rawScanResult={{}}
+      />
+    );
+    expect(screen.getByText('Score')).toBeInTheDocument();
+    expect(screen.queryByText('Risk index')).toBeNull();
+  });
 });

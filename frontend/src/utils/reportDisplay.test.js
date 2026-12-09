@@ -17,6 +17,11 @@ import {
   resolveStoreStatus,
   GOVERNANCE_SCORE_LABEL,
   POLICY_DECISION_LABEL,
+  isTableDecision,
+  resolveScoreLabel,
+  tableDecidingRule,
+  SCORE_INDEX_LABEL,
+  SCORE_INDEX_NOTE,
 } from './reportDisplay';
 
 const CHROMESTATS_DEFAULT = {
@@ -561,9 +566,9 @@ describe('resolveStoreStatus — Chrome Web Store liveness (Part 4)', () => {
 });
 
 // The decision table's authorities replace the weighted-score chain's after the
-// switch. These pin today's copy beside the authority each one replaces. Where a
-// table authority says less than the old one, the test records it for the
-// promotion PR's relabel step; the copy itself is not changed here.
+// switch. Each says at least what the authority it replaces said: a table
+// violation names the gate, a table decision names the governance rule, and a
+// rule-decided table verdict carries the Policy decision tag.
 describe('decision table authorities beside the authorities they replace', () => {
   const gateContext = { gate: 'SENSITIVE_EXFIL' };
   const ruleContext = { rulepack: 'CWS_LIMITED_USE', ruleId: 'R2' };
@@ -587,27 +592,58 @@ describe('decision table authorities beside the authorities they replace', () =>
     expect(coverage).toBe(describeDecisionAuthority('score_threshold', { coverageCapApplied: true }));
   });
 
-  it('records for the relabel step: a table violation does not name the gate a hard gate names', () => {
+  it('names the gate on a table violation, as a hard gate does', () => {
     expect(describeDecisionAuthority('hard_gate', gateContext)).toContain('SENSITIVE_EXFIL');
-    const violation = describeDecisionAuthority('table_violation', gateContext);
-    expect(violation).toBe('Decided by a finding that blocks on its own.');
-    expect(violation).not.toContain('SENSITIVE_EXFIL');
-  });
-
-  it('records for the relabel step: a table decision does not name the governance rule', () => {
-    expect(describeDecisionAuthority('baseline_governance', ruleContext)).toContain('CWS_LIMITED_USE::R2');
-    for (const authority of ['table_violation', 'table_concern']) {
-      expect(describeDecisionAuthority(authority, ruleContext)).not.toContain('CWS_LIMITED_USE');
-    }
-    expect(describeDecisionAuthority('table_concern', ruleContext)).toBe(
-      'Decided by a finding that needs review.'
+    expect(describeDecisionAuthority('table_violation', gateContext)).toBe(
+      'Decided by a finding that blocks on its own (SENSITIVE_EXFIL).'
     );
+    expect(describeDecisionAuthority('table_violation')).toBe('Decided by a finding that blocks on its own.');
   });
 
-  it('records for the relabel step: no table authority carries the Policy decision tag', () => {
+  it('names the governance rule on a table decision, as baseline governance does', () => {
+    expect(describeDecisionAuthority('baseline_governance', ruleContext)).toContain('CWS_LIMITED_USE::R2');
+    expect(describeDecisionAuthority('table_concern', ruleContext)).toBe(
+      'Decided by findings that need review, including governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_violation', ruleContext)).toBe(
+      'Decided by a finding that blocks on its own: governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_concern')).toBe('Decided by a finding that needs review.');
+  });
+
+  it('tags a rule-decided table verdict as a policy decision, and nothing else', () => {
     expect(resolveDecisionAuthorityDisplay('baseline_governance', ruleContext).isPolicyDecision).toBe(true);
-    for (const authority of ['table_pass', 'table_violation', 'table_concern', 'table_coverage']) {
+    expect(resolveDecisionAuthorityDisplay('table_concern', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', { ...ruleContext, ...gateContext }).isPolicyDecision).toBe(false);
+    expect(resolveDecisionAuthorityDisplay('table_concern').isPolicyDecision).toBe(false);
+    for (const authority of ['table_pass', 'table_coverage']) {
       expect(resolveDecisionAuthorityDisplay(authority, ruleContext).isPolicyDecision).toBe(false);
     }
+  });
+});
+
+describe('the number once the table decides', () => {
+  it('labels it a risk index only when a table authority decided', () => {
+    expect(isTableDecision('table_concern')).toBe(true);
+    expect(isTableDecision('score_threshold')).toBe(false);
+    expect(isTableDecision(null)).toBe(false);
+    expect(resolveScoreLabel('table_pass')).toBe(SCORE_INDEX_LABEL);
+    expect(resolveScoreLabel('score_pass')).toBe('Score');
+    expect(resolveScoreLabel(undefined)).toBe('Score');
+    expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
+  });
+
+  it('reads the governance rule from the table\'s deciding findings', () => {
+    const record = {
+      assessments: [
+        { dimension: 'security', deciding: ['unclassified_code_finding.error#8535978a'] },
+        { dimension: 'governance', deciding: ['key_capture#2d8c2e0e', 'rulepack.review:CWS_LIMITED_USE::R4#aec60542'] },
+      ],
+    };
+    expect(tableDecidingRule(record)).toBe('CWS_LIMITED_USE::R4');
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11#1'] }] })).toBeNull();
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.block:ENTERPRISE_GOV_BASELINE::R2#1'] }] })).toBe('ENTERPRISE_GOV_BASELINE::R2');
+    expect(tableDecidingRule(null)).toBeNull();
   });
 });

@@ -51,3 +51,21 @@ describe('DecisionTablePreview', () => {
     expect(screen.queryByText(/does not decide the verdict/)).toBeNull();
   });
 });
+
+describe('DecisionTablePreview once the table decides', () => {
+  it('shows an authoritative record even with the display switch off', () => {
+    render(<DecisionTablePreview raw={{ decision_table: record({ authoritative: true }) }} />);
+    expect(screen.getByText('Evidence behind this verdict')).toBeTruthy();
+    expect(screen.queryByText('This preview does not decide the verdict shown above.')).toBeNull();
+  });
+
+  it('adds the risk index note to the report details only when a table authority decided', () => {
+    render(<ReportDecisionDetails scores={{ decisionAuthority: 'table_concern' }} raw={{}} />);
+    expect(screen.getByText(/does not set the verdict/)).toBeTruthy();
+  });
+
+  it('leaves the report details without the note on the weighted chain', () => {
+    render(<ReportDecisionDetails scores={{ decisionAuthority: 'score_threshold' }} raw={{}} />);
+    expect(screen.queryByText(/does not set the verdict/)).toBeNull();
+  });
+});
