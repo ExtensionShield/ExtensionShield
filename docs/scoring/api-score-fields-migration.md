@@ -23,7 +23,7 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 
 **`final_verdict` is the served decision.** Read the verdict there, on every report.
 
-**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When `decision_table.assessments` is absent, treat the assessments as unavailable. Do not derive them from anything else. Without assessments, `final_verdict` is never `ALLOW`. A fresh scan provides the assessments.
+**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When `decision_table.assessments` is absent, treat the assessments as unavailable. Do not derive them from anything else. A fresh scan provides the assessments.
 
 ## Reading coverage
 
