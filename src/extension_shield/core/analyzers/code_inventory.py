@@ -119,10 +119,49 @@ _WORKER = re.compile(r"\bnew\s+(?:Shared)?Worker\s*\(")
 _DYNAMIC_IMPORT = re.compile(r"(?<![\w$.])import\s*\(")
 # ``import(x) {`` on one line defines a method called import; it loads nothing.
 _METHOD_BODY = re.compile(r"[ \t]*\{")
-_STATIC_IMPORT = re.compile(
-    r"""(?:^|[;\n}])\s*(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])([^'"\n]+)\1"""
-    r"""|(?:^|[;\n}])\s*import\s*(['"])([^'"\n]+)\3"""
-)
+# A static import or export names its module in the first quoted text after the
+# keyword: ``import x from "m"``, ``export * from "m"``, ``import "m"``.
+_MODULE_KEYWORD = re.compile(r"(?:import|export)\b")
+_CLAUSE_END = re.compile(r"""[;'"`()]""")
+_FROM = re.compile(r"\bfrom")
+_QUOTED = re.compile(r"""(['"])([^'"\n]+)\1""")
+
+
+def _static_imports(text: str) -> Iterable[str]:
+    """The module named by each static import or export statement in ``text``.
+
+    A statement starts the text, or follows ";", "}" or a line break. Every
+    character is read a fixed number of times, so the time grows with the
+    length of the text and nothing else.
+    """
+    done = 0  # end of the last statement found
+    stop = -1  # the first of ; ' " ` ( ) after a keyword, shared by the keywords before it
+    blank = quoted = named_from = None
+    for keyword in _MODULE_KEYWORD.finditer(text):
+        start, end = keyword.span()
+        if start < done:
+            continue
+        first, line_break = start, False
+        while first > done and text[first - 1].isspace():
+            first -= 1
+            line_break = line_break or text[first] == "\n"
+        if not (first == 0 or line_break or text[first - 1] in ";}"):
+            continue
+        if stop < end:
+            found = _CLAUSE_END.search(text, end)
+            stop = found.start() if found else len(text)
+            blank = stop
+            while blank > end and text[blank - 1].isspace():
+                blank -= 1
+            quoted = _QUOTED.match(text, stop)
+            named_from = blank - 4 > end and _FROM.match(text, blank - 4) is not None
+        if quoted is None:
+            continue
+        if (named_from and blank - 4 > end) or (keyword.group() == "import" and blank == end):
+            yield quoted.group(2)
+            done = quoted.end()
+
+
 _SCRIPTING_CALL = re.compile(r"\b(?:executeScript|registerContentScripts|updateContentScripts)\b")
 # Each of these ends where the property value starts.
 _SCRIPTING_FILES = re.compile(r"\b(?:files|js)\s*:\s*(?=[\[A-Za-z_$])")
@@ -393,8 +432,8 @@ class _Builder:
             loader(match, "Worker()")
         for match in _DYNAMIC_IMPORT.finditer(text):
             loader(match, "import()", bare_ok=False)
-        for match in _STATIC_IMPORT.finditer(text):
-            self.resolve(match.group(2) or match.group(4), base_dir, rel, bare_ok=False)
+        for module in _static_imports(text):
+            self.resolve(module, base_dir, rel, bare_ok=False)
         if _SCRIPTING_CALL.search(text):
             for match in _SCRIPTING_FILES.finditer(text):
                 if _can_be_a_key(text, match.start()):
