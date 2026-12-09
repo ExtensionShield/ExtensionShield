@@ -1,10 +1,31 @@
 # Phase 5 handoff
 
-Written at the end of phase 4 (2026-12-08) and updated when the phase 5 test
-work closed the same day. Read this, then the sections it points to. Nothing
-else in the repository needs re-reading to continue phase 5.
+Written at the end of phase 4 (2026-12-08) and updated as phase 5 moved. Read
+this, then the sections it points to. Nothing else in the repository needs
+re-reading to continue phase 5.
 
-## Phase 5 status (2026-12-08)
+## Phase 5 status (2026-12-09)
+
+Code inventory 7 is merged and live (#360). The switch evidence is decided;
+plan §8, "Phase 5 (2026-12-09)", records the decisions, the reasons and the
+read-only production checks.
+
+- **Decided:** no benchmarking of the numeric score; the switch evidence is
+  one inventory 7 verification scan plus a targeted batch of 22 rescans, with
+  an independent check of every package that comes back ALLOW, instead of a
+  full refresh of the 114 production scans.
+- **Builds (local):** promotion `phase5-promotion-c3a` (table decides,
+  `DECISION_VERSION` 2.3.0) and rollback `phase5-rollback-c3a`, tag
+  `phase5-rollback-build` (weighted chain decides, 2.3.1), both on `c3a2a35`.
+  They replace the 2026-12-08 builds below.
+- **Context-blind test:** passes for the score and store statistics; the
+  ChromeStats cases are expected failures while rulepack rule
+  `ENTERPRISE_GOV_BASELINE::R11` reads that rating.
+- **Next:** check 1 on the first inventory 7 scan, then the 22-scan batch on
+  the owner's approval. What else phase 5 needs: plan §8, "What phase 5 still
+  needs".
+
+## Phase 5 test work (2026-12-08)
 
 Production preparation and the phase 5 test work are complete. The switch is
 not made; it waits for the owner's separate approval.
@@ -73,8 +94,8 @@ not made; it waits for the owner's separate approval.
   verdict on every scan, is stored with the scan, and is served on detail reads
   as `decision_table` with `authoritative: false`.
 - **Live verdict:** still the weighted score, thresholds, gates and rulepacks.
-  ScoringEngine `2.4.19`, `DECISION_VERSION` `2.2.5`, code inventory 6,
-  practice mode `0.2.0`, policy version `0+3b9d0bd25b09`.
+  ScoringEngine `2.4.20`, `DECISION_VERSION` `2.2.6`, code inventory 7
+  (#360), practice mode `0.2.0`, policy version `0+3b9d0bd25b09`.
 - **Policy version 0** reproduces the live verdict on all 155 replayable frozen
   bundles. It is the parity policy: a versioned document that a later version
   replaces without a code change.
@@ -112,7 +133,8 @@ not made; it waits for the owner's separate approval.
 ## Checks to rerun after any change
 
 The frozen bundles are not in the repository (ADR 0003 §3); they sit beside it
-in the test-set folder, under `frozen/819ce13/` (`cohort96`, `trusted60`).
+in the test-set folder. The current capture is `frozen/1c6dc94/` (inventory 7;
+no verdict change against `frozen/819ce13/`), sets `cohort96` and `trusted60`.
 
 ```
 python scripts/scoring/evidence_bundles.py verify <set>

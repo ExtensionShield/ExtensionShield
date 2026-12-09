@@ -809,3 +809,97 @@ decision.
   review. 32 older stored reports do; all were decided under 2.1.x, before
   code inventories, and cannot be re-decided from saved evidence, so they
   stay in review on every build until rescanned.
+
+### Phase 5 (2026-12-09): switch evidence decided, preparation local
+
+Code inventory 7 is merged and live (#360, `c3a2a35`, deployed 2026-12-09
+04:06 UTC): ScoringEngine `2.4.20`, `DECISION_VERSION` `2.2.6`, inventory 7
+required for ALLOW. Every stored ALLOW was measured by inventory 6 and is
+served as NEEDS_REVIEW ("Rescan needed") until it is rescanned.
+
+#### Decisions (owner, 2026-12-09)
+
+1. **No benchmarking of the numeric score.** The table takes no number
+   (ADR 0006 §1, §10) and policy calibration is Track R (D12), which blocks
+   nothing. Earlier live verdicts are a comparison baseline, not ground truth:
+   the weighted score has had calculation errors, and a verdict both paths
+   agree on is not shown correct by their agreement.
+2. **Switch evidence.** One inventory 7 verification scan (post-deploy check
+   1), then a targeted batch of 22 rescans: the 9 current ALLOW reports, the 3
+   BLOCKs, and 10 reviews (the 3 that rest on a single concern, plus a seeded
+   sample across coverage states). Every package that comes back ALLOW also
+   gets a check that uses none of the scanner's inputs: every packaged file
+   parsed by a JavaScript engine and compared with the code inventory and the
+   analyzed list; network calls, `eval` and remote loads extracted by a
+   separate parser; what the package sends where, read against its listing
+   and permissions.
+3. **Why not a full refresh of the 114 production scans.** Inventory 7 changes
+   coverage, which both decisions read, so it cannot by itself make them
+   disagree: the 114 saved reports replay on `c3a2a35` with no difference
+   from the earlier run. ALLOW is the costly error, and both paths share their
+   code and coverage inputs, so their agreement cannot detect a wrong ALLOW;
+   the independent check can. Every review among the 114 rests on a concern
+   (row R4, 101) or a coverage gap (R5, 2); none rests on an unclassified code
+   finding alone (D3), so none becomes ALLOW unless its evidence changes. That
+   case (a package whose code or findings change on a fresh scan) is the risk
+   the smaller batch leaves; it is covered by listing every new ALLOW daily
+   during the window and giving it the same independent check.
+
+#### Read-only production checks (2026-12-09)
+
+- **First inventory 7 scan:** none recorded yet; the allow floor is still
+  (2.2.0, 6) and rises to (2.2.0, 7) with the first scan the new build records.
+- **Practice results** (`scripts/sql/2026-12-phase-5-check.sql`, check 2, from
+  2026-12-08): 118 completed scans, 115 with a practice result (the other 3
+  predate the column), policy version `0+3b9d0bd25b09` on all. 114 agree; 1
+  differs: the BLOCK for artifact `47c4a368dadf`, decided by the security
+  score alone, which the table reviews (R4). Rows used: R3 2, R4 102, R5 2,
+  R6 9. Stored records match the practice results on all 115.
+- **Designed differences (issue 4):** no live decision by the low-confidence
+  rung and no BLOCK from an unplaced read and send among the 115.
+- **Stored-report census** (check 3): 1,773 reports. 1,601 hold every input a
+  re-decision reads; 172 hold no bundle or manifest and show "Rescan needed".
+  116 carry a stored table record. 130 were decided under `DECISION_VERSION`
+  2.2.5; 1,471 under earlier versions.
+
+#### Builds (local, not pushed)
+
+| Build | Branch | `TABLE_DECIDES` | `DECISION_VERSION` |
+|---|---|---|---|
+| Promotion | `phase5-promotion-c3a` | `True` | `2.3.0` |
+| Rollback | `phase5-rollback-c3a`, tag `phase5-rollback-build` | `False` | `2.3.1` |
+
+Both sit on `c3a2a35` and keep 2.2.5 and 2.2.6 reports counted. On both:
+pytest 2,022 passed, 1 skipped, 3 expected failures; vitest 414 passed, 2
+skipped; lint 0 errors; frozen evidence recaptured at inventory 7 (no verdict
+change against `819ce13`): `verify` passes, `replay`, `table` and `serve` 96
+of 96 and 59 of 59. The 114 production reports serve the table verdicts on the
+promotion build and the live verdicts on the rollback build, except the 8
+stored ALLOWs, which both serve as NEEDS_REVIEW until rescanned.
+
+#### Context-blind test (ADR 0006 §8)
+
+`tests/scoring/test_context_blind.py` runs a scan through the governance node
+and changes one context input at a time. The score and the store statistics
+(installs, rating, rating count, update date) leave the table's verdict, row
+and claims unchanged. A high or critical ChromeStats rating does not: rulepack
+rule `ENTERPRISE_GOV_BASELINE::R11` turns it into a review rule, which reaches
+the table as a concern. Those cases are marked as expected failures; the
+policy is unchanged. How R11 leaves policy version 0 is an owner decision
+(see below). R11 decided none of the 115 compared scans.
+
+#### What phase 5 still needs
+
+1. Check 1 on the first inventory 7 scan.
+2. The 22-scan batch (owner approval), with the independent check of every
+   ALLOW and paired reruns for any verdict change.
+3. Practice results equal offline replay on those scans.
+4. A decision on R11 (made advisory, removed, or accepted in writing for
+   policy version 0) and on the other shared-input findings tracked in the
+   private notes, each fixed in its own PR with a verdict comparison or
+   accepted in writing.
+5. Owner acceptances: ADR 0006 Accepted; policy version 0 with its provisional
+   grants and the two declaration-only blocks; the ADR 0003 §6 exception; the
+   rollback window (D6); the agreement window.
+6. The promotion PR from `phase5-promotion-c3a`, with the relabel step and the
+   methodology page. Merging it is the production switch.
