@@ -8,8 +8,8 @@ import './RiskVerdictBadge.scss';
  *
  * Rules:
  * - The badge label/color come ONLY from the verdict (via resolveVerdictBadge):
- *   ALLOW -> Allowed, NEEDS_REVIEW -> Review, BLOCK -> Blocked. Score band is a
- *   fallback that never upgrades to Allowed.
+ *   ALLOW -> Allowed, NEEDS_REVIEW -> Review, BLOCK -> Blocked, otherwise
+ *   Unrated. The badge never reads the numeric score.
  * - Listing trust never replaces or recolors the verdict badge — it renders as
  *   its own small secondary chip so an ALLOW stays visibly Allowed while the
  *   listing caveat is still shown.
@@ -19,8 +19,8 @@ import './RiskVerdictBadge.scss';
  *   the tooltip. `unverified` is the boolean fallback for callers without
  *   payload-level provenance.
  */
-const RiskVerdictBadge = ({ level, score, decision, unverified = false, warnings = [] }) => {
-  const { label, colorClass, hex } = resolveVerdictBadge({ decision, level, score });
+const RiskVerdictBadge = ({ decision, unverified = false, warnings = [] }) => {
+  const { label, colorClass, hex } = resolveVerdictBadge({ decision });
   const provenanceWarnings = Array.isArray(warnings) && warnings.length > 0
     ? warnings
     : (unverified ? ['Unverified listing'] : []);

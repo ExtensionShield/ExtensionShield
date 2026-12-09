@@ -461,14 +461,8 @@ const VersionHistorySection = ({ scanHistory }) => {
           const isLatest = index === 0;
           const previousScan = scanHistory[index + 1];
           const scoreDelta = previousScan ? getScoreDelta(scan.score, previousScan.score) : null;
-          // Verdict-driven label: a NEEDS_REVIEW capped at a high score must read
-          // "Review", never a green score-band "LOW". Falls back to the band
-          // without ever upgrading to Safe when no verdict is available.
-          const verdictBadge = resolveVerdictBadge({
-            decision: scan.decision,
-            level: scan.risk_level,
-            score: scan.score,
-          });
+          // The label comes from the verdict only, never from the score.
+          const verdictBadge = resolveVerdictBadge({ decision: scan.decision });
 
           return (
             <div key={scan.timestamp || index} className={`version-item ${isLatest ? 'latest' : ''}`}>
