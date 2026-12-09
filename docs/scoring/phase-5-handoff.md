@@ -11,8 +11,9 @@ not made; it waits for the owner's separate approval.
 
 - **Production comparison:** the practice-results column and `record_scan`
   were installed on production with the owner's approval, then 114 fresh
-  scans were compared. One difference, no new ALLOW: package `bfogiafe`
-  (hash prefix) is a BLOCK decided only by the security score (28, no
+  scans were compared. One difference, no new ALLOW: the report for
+  artifact `47c4a368dadf` (prefix of `artifact.file_sha256`) is a BLOCK
+  decided only by the security score (28, no
   blocking gate); policy version 0 has no row for that and reviews it
   (NEEDS_REVIEW, row R4). No review decided only by a score threshold and no
   low-confidence decision appeared in the batch.
@@ -20,17 +21,23 @@ not made; it waits for the owner's separate approval.
 
   | Build | Branch | Commit | `TABLE_DECIDES` | `DECISION_VERSION` |
   |---|---|---|---|---|
-  | Promotion (table decides) | `phase5-tests-local` | tip, on `6bb2ee6` | `True` | `2.3.0` |
-  | Rollback (weighted chain decides) | `phase5-rollback-tests-local` | tip, rollback commit on top | `False` | `2.3.1` |
+  | Promotion (table decides) | `phase5-promotion-inv7-local` | tip, on `8cfe217` | `True` | `2.3.0` |
+  | Rollback (weighted chain decides) | `phase5-rollback-inv7-local` | tip, rollback commit on top | `False` | `2.3.1` |
 
-  The rollback commit changes only the flag, the version and
-  `_INDEPENDENT_DECISION_VERSIONS` (adds `2.3.0`). Both builds carry the same
-  test tree.
-- **Verification, identical on both builds:** pytest 1,923 passed and 1
+  Both builds sit on code inventory 7 (`639a80b`, ScoringEngine 2.4.20),
+  which sits on the static-import fix (`debd68f`). The rollback commit changes
+  only the flag, the version and `_INDEPENDENT_DECISION_VERSIONS` (adds
+  `2.3.0`). Both builds carry the same test tree. The earlier builds without
+  inventory 7 are `phase5-tests-local` and `phase5-rollback-tests-local`.
+- **Verification, identical on both builds:** pytest 2,001 passed and 1
   skipped; vitest 414 passed and 2 skipped; `npm run lint` 0 errors; frozen
-  `verify` passes, `replay`, `table` and `serve` 96 of 96 and 59 of 59; the 114
+  evidence recaptured at `639a80b` (no verdict change against `819ce13`):
+  `verify` passes, `replay`, `table` and `serve` 96 of 96 and 59 of 59. The 114
   production reports replay to the live verdicts on the rollback build and to
-  the table verdicts on the promotion build, 114 of 114 each.
+  the table verdicts on the promotion build, except the 8 stored ALLOWs: their
+  coverage was measured by inventory 6, so both builds serve them as
+  NEEDS_REVIEW until they are rescanned (106 of 114 each). Without inventory 7
+  the match was 114 of 114 on each build.
 - **Tests now mode-aware:** a `decision_mode` fixture (`tests/conftest.py`)
   runs the decision tests with the table deciding and on rollback, each
   asserting what its mode should do. A failing table fails safe while it
