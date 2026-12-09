@@ -21,9 +21,9 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 | `avg_security_score` on `/api/statistics` | verdict counts. Their field name will be given before removal. |
 | The score's explanation text | `final_reasons` |
 
-**`final_verdict` is the served decision.** Read the verdict there, on every report.
+**`final_verdict` is the served decision.** Read the decision from `final_verdict`, on every report.
 
-**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When `decision_table.assessments` is absent, treat the assessments as unavailable. Do not derive them from anything else. A fresh scan provides the assessments.
+**`decision_table` is optional.** Use its assessments to explain that decision only when `decision_table.authoritative` is `true` and `decision_table.verdict` matches `final_verdict`. Otherwise, treat the assessments as unavailable, and do not derive them from anything else. Older reports have no `decision_table`; a fresh scan provides the assessments.
 
 ## Reading coverage
 
