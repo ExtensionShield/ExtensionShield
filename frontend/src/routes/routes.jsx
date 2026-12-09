@@ -189,8 +189,8 @@ export const routes = [
     path: "/research/methodology",
     element: <MethodologyPage />,
     seo: {
-      title: "Chrome Extension Risk Score & Security Analysis Methodology | ExtensionShield",
-      description: "How ExtensionShield scores Chrome extensions using static analysis, permissions, store listing signals, and governance evidence.",
+      title: "Chrome Extension Security Analysis Methodology | ExtensionShield",
+      description: "How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK for Chrome extensions: findings graded by evidence and a fixed decision table, with a descriptive risk index.",
       canonical: "/research/methodology"
     },
     priority: 0.7,

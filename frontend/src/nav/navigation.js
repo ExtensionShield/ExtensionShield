@@ -47,7 +47,7 @@ export const topNavItems = [
     dropdownItems: [
       { icon: "🔬", label: "Findings", description: "Original research from our scan corpus", path: "/research" },
       { icon: "📋", label: "Case Studies", description: "Real-world analysis", path: "/research/case-studies" },
-      { icon: "⚙️", label: "How We Score", description: "How we score risk", path: "/research/methodology" },
+      { icon: "⚙️", label: "How We Decide", description: "How a verdict is decided", path: "/research/methodology" },
       { icon: "📰", label: "Guides", description: "Extension security reference", path: "/guides" }
     ]
   },
@@ -161,7 +161,7 @@ export const footerConfig = {
       links: [
         { label: "Findings", path: "/research" },
         { label: "Case Studies", path: "/research/case-studies" },
-        { label: "How We Score", path: "/research/methodology" },
+        { label: "How We Decide", path: "/research/methodology" },
         { label: "Guides", path: "/guides" }
       ]
     },

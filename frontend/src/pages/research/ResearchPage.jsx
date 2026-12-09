@@ -61,12 +61,12 @@ const ResearchPage = () => {
               </div>
             </Link>
 
-            {/* How We Score */}
+            {/* How We Decide */}
             <Link to="/research/methodology" className="research-card">
               <div className="card-icon">⚙️</div>
               <div className="card-content">
-                <h3>How We Score</h3>
-                <p>How we score risk using static analysis, permissions, store listing signals, and evidence provenance.</p>
+                <h3>How We Decide</h3>
+                <p>How findings from static analysis, permissions and the store listing are graded by evidence and turned into a verdict.</p>
                 <span className="card-link">
                   Learn our approach
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
