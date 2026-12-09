@@ -24,12 +24,17 @@ class ExtensionDownloader:
 
     @staticmethod
     def _get_chrome_headers() -> Dict[str, str]:
-        """Chrome-like headers required by clients2.google.com to avoid blocking/HTML error pages."""
+        """Chrome-like headers required by clients2.google.com to avoid blocking/HTML error pages.
+
+        The User-Agent uses the same CHROME_VERSION as the download URL, so there is a
+        single source of truth for the Chrome version.
+        """
+        chrome_version = os.getenv("CHROME_VERSION", "131.0.0.0")
         return {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/131.0.0.0 Safari/537.36"
+                f"Chrome/{chrome_version} Safari/537.36"
             ),
             "Accept": "application/x-chrome-extension,*/*",
         }
@@ -54,12 +59,6 @@ class ExtensionDownloader:
         )
         return download_url
 
-    # User-Agent sent when downloading from Chrome Web Store (server IPs often get HTML without it)
-    CHROME_USER_AGENT = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/118.0.0.0 Safari/537.36"
-    )
-
     def _download(self, extension_id: str, download_url: str) -> Optional[Dict]:
         """
         Downloads the extension from the given URL
@@ -80,7 +79,8 @@ class ExtensionDownloader:
             # Extensions can be large (AdBlock is ~75MB), so raise the default 25MB
             # limit. Change it with MAX_CRX_BYTES.
             ALLOWED_HOSTS = {"clients2.google.com"}
-            headers = {"User-Agent": ExtensionDownloader.CHROME_USER_AGENT}
+            # Chrome-like User-Agent: server IPs often get HTML without it
+            headers = ExtensionDownloader._get_chrome_headers()
             max_crx_bytes = int(os.getenv("MAX_CRX_BYTES", str(200 * 1024 * 1024)))  # 200MB
             response = safe_get(
                 download_url,
