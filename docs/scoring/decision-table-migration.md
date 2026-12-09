@@ -866,40 +866,39 @@ served as NEEDS_REVIEW ("Rescan needed") until it is rescanned.
 
 | Build | Branch | `TABLE_DECIDES` | `DECISION_VERSION` |
 |---|---|---|---|
-| Promotion | `phase5-promotion-c3a` | `True` | `2.3.0` |
-| Rollback | `phase5-rollback-c3a`, tag `phase5-rollback-build` | `False` | `2.3.1` |
+| Promotion | `phase5-promotion-054` | `True` | `2.3.0` |
+| Rollback | `phase5-rollback-054`, tag `phase5-rollback-build` | `False` | `2.3.1` |
 
-Both sit on `c3a2a35` and keep 2.2.5 and 2.2.6 reports counted. On both:
-pytest 2,022 passed, 1 skipped, 3 expected failures; vitest 414 passed, 2
-skipped; lint 0 errors; frozen evidence recaptured at inventory 7 (no verdict
-change against `819ce13`): `verify` passes, `replay`, `table` and `serve` 96
-of 96 and 59 of 59. The 114 production reports serve the table verdicts on the
-promotion build and the live verdicts on the rollback build, except the 8
-stored ALLOWs, which both serve as NEEDS_REVIEW until rescanned.
+Both sit on `054a5df` (#361, R11 advisory) and keep 2.2.5, 2.2.6 and 2.2.7
+reports counted. On both: pytest 2,028 passed, 1 skipped; vitest 414 passed,
+2 skipped; lint 0 errors; frozen evidence `frozen/b28b353`: `verify` passes,
+`replay`, `table` and `serve` 96 of 96 and 59 of 59. The 114 production
+reports serve the table verdicts on the promotion build and the live verdicts
+on the rollback build, except the 8 stored ALLOWs, which both serve as
+NEEDS_REVIEW until rescanned.
 
 #### Context-blind test (ADR 0006 §8)
 
 `tests/scoring/test_context_blind.py` runs a scan through the governance node
-and changes one context input at a time. The score and the store statistics
-(installs, rating, rating count, update date) leave the table's verdict, row
-and claims unchanged. A high or critical ChromeStats rating does not: rulepack
-rule `ENTERPRISE_GOV_BASELINE::R11` turns it into a review rule, which reaches
-the table as a concern. Those cases are marked as expected failures; the
-policy is unchanged. How R11 leaves policy version 0 is an owner decision
-(see below). R11 decided none of the 115 compared scans.
+and changes one context input at a time. The score, the store statistics
+(installs, rating, rating count, update date) and the ChromeStats rating leave
+the table's verdict, deciding row and concerns unchanged; a ChromeStats rating
+shows only as a note. It passed once rulepack rule
+`ENTERPRISE_GOV_BASELINE::R11` was made advisory (#361, recorded above).
 
 #### What phase 5 still needs
 
-1. Check 1 on the first inventory 7 scan.
+1. Check 1 on the first inventory 7 scan: passed on a scan at 04:41 UTC on
+   2026-12-09 (inventory 7 in the record and the signal pack, allow floor
+   (2.2.0, 7), both verdicts saved).
 2. The 22-scan batch (owner approval), with the independent check of every
    ALLOW and paired reruns for any verdict change.
 3. Practice results equal offline replay on those scans.
-4. A decision on R11 (made advisory, removed, or accepted in writing for
-   policy version 0) and on the other shared-input findings tracked in the
-   private notes, each fixed in its own PR with a verdict comparison or
+4. R11: made advisory (#361). The other shared-input findings tracked in the
+   private notes: each fixed in its own PR with a verdict comparison, or
    accepted in writing.
 5. Owner acceptances: ADR 0006 Accepted; policy version 0 with its provisional
    grants and the two declaration-only blocks; the ADR 0003 §6 exception; the
    rollback window (D6); the agreement window.
-6. The promotion PR from `phase5-promotion-c3a`, with the relabel step and the
+6. The promotion PR from `phase5-promotion-054`, with the relabel step and the
    methodology page. Merging it is the production switch.
