@@ -315,6 +315,10 @@
     if (data.status === 'scanning') {
       return '<span class="risk-pill r-scanning"><span class="pill-spinner"></span></span>';
     }
+    if (data.status === 'unconfirmed') {
+      return '<span class="risk-pill r-unk">ALLOW · Unconfirmed</span>'
+        + '<div class="decision-caveat">Could not confirm the saved decision with ExtensionShield.</div>';
+    }
     var verdict = data.decision?.verdict;
     var presentation = {
       ALLOW: ['ALLOW', 'r-safe'],
@@ -381,9 +385,9 @@
     chrome.storage.local.set(o);
   }
 
-  function fetchResults(extId) {
+  function fetchResults(extId, options) {
     var url = API + '/api/scan/results/' + encodeURIComponent(extId);
-    return fetch(url).then(function (res) {
+    return fetch(url, options).then(function (res) {
       if (res.status === 404) return { _st: 'not_found' };
       if (!res.ok) return { _st: 'error' };
       return res.json().then(function (j) { j._st = 'ok'; return j; });
@@ -481,8 +485,15 @@
 
     if (!force) {
       return getCache(id, ver).then(function (cached) {
-        if (cached) return cached;
-        return doFetchAndMaybeScan();
+        if (!cached) return doFetchAndMaybeScan();
+        if (cached.decision?.verdict !== 'ALLOW') return cached;
+
+        return fetchResults(id, { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(function (payload) {
+          if (payload._st === 'error') return { ...cached, status: 'unconfirmed', score: null, findings: null };
+          var row = fromPayload(payload);
+          if (row.status === 'ok') setCache(id, ver, row);
+          return row;
+        });
       });
     }
     return doFetchAndMaybeScan();

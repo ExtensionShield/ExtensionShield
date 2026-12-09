@@ -83,3 +83,98 @@ for (const { id, payload, expected, coverage, installedVersion } of fixtures) {
     assert.ok(!JSON.stringify(cached).includes('Synthetic private organization reason'));
   });
 }
+
+async function openPopup(cachedVerdict, fetchResponse) {
+  const extension = { id: 'a'.repeat(32), name: 'Fixture', version: '1.0.0', enabled: true };
+  const rendered = [];
+  const writes = [];
+  const requests = [];
+  const rows = {
+    set innerHTML(value) { rendered.length = 0; },
+    appendChild(row) { rendered.push(row.innerHTML); },
+    querySelectorAll() { return []; },
+  };
+  const elements = { rows, status: {}, statusText: {}, errorBar: {} };
+  const context = vm.createContext({
+    AbortSignal,
+    setTimeout(callback) { queueMicrotask(callback); },
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      return fetchResponse();
+    },
+    document: {
+      getElementById(id) { return elements[id] ?? null; },
+      querySelector() { return null; },
+      createElement() {
+        return {
+          classList: { add() {} },
+          setAttribute() {},
+          get innerHTML() { return this.html ?? this.textContent; },
+          set innerHTML(value) { this.html = value; },
+        };
+      },
+      documentElement: { classList: { toggle() {} } },
+      body: { classList: { toggle() {} } },
+    },
+    chrome: {
+      permissions: { contains(_query, callback) { callback(true); } },
+      runtime: { sendMessage(_message, callback) { callback([extension]); } },
+      storage: { local: {
+        get([key], callback) {
+          const cached = {
+            t: Date.now(),
+            d: {
+              id: extension.id, name: extension.name, version: extension.version,
+              scannedVersion: extension.version, status: 'ok', score: 98,
+              decision: { verdict: cachedVerdict }, coverage: { level: 'full' },
+            },
+          };
+          callback(key.startsWith('es:2:') ? { [key]: cached } : {});
+        },
+        set(entries) { writes.push(...Object.values(entries)); },
+      } },
+    },
+  });
+  for (const file of ['scan-decision.js', 'popup.js']) {
+    const source = fs.readFileSync(path.join(repoRoot, 'packages/extension/src', file), 'utf8');
+    vm.runInContext(source, context);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  return { row: rendered[0], requests, writes };
+}
+
+test('popup verifies a cached Allow and replaces it with the API verdict', async () => {
+  const { row, requests, writes } = await openPopup('ALLOW', () => ({
+    ok: true,
+    json: async () => ({
+      manifest: { version: '1.0.0' },
+      governance_bundle: { decision: { final_verdict: 'NEEDS_REVIEW' } },
+    }),
+  }));
+  assert.match(row, /r-med">NEEDS REVIEW/);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.cache, 'no-store');
+  assert.equal(writes[0].d.decision.verdict, 'NEEDS_REVIEW');
+});
+
+test('popup shows an unconfirmed, neutral badge when the API is unreachable', async () => {
+  const { row, requests, writes } = await openPopup('ALLOW', () => { throw new Error('offline'); });
+  assert.match(row, /r-unk">ALLOW · Unconfirmed/);
+  assert.doesNotMatch(row, /r-safe|Score 98/);
+  assert.equal(requests.length, 1);
+  assert.equal(writes.length, 0);
+});
+
+test('popup shows no current verdict for a cached Allow whose report disappeared', async () => {
+  const { row, requests } = await openPopup('ALLOW', () => ({ ok: false, status: 404 }));
+  assert.match(row, /r-unk">Decision unavailable/);
+  assert.equal(requests.length, 1);
+});
+
+for (const [verdict, label] of [['BLOCK', 'BLOCK'], ['NEEDS_REVIEW', 'NEEDS REVIEW']]) {
+  test(`popup still displays a cached ${label} immediately`, async () => {
+    const { row, requests } = await openPopup(verdict, () => { throw new Error('unexpected fetch'); });
+    assert.match(row, new RegExp(`">${label}<`));
+    assert.equal(requests.length, 0);
+  });
+}
