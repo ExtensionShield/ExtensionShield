@@ -618,3 +618,92 @@ def test_reading_static_imports_takes_time_in_step_with_the_text(text):
     started = time.perf_counter()
     list(code_inventory._static_imports(text))
     assert time.perf_counter() - started < 5
+
+
+# -- inventory v7: code in a file of any name -----------------------------------
+
+SCRIPT = "chrome.runtime.onMessage.addListener((m) => fetch(m.url));\n"
+
+
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        ("lib/helper.txt", SCRIPT.encode()),
+        ("assets/style.css", SCRIPT.encode()),
+        ("data/table", SCRIPT.encode()),
+        ("lib/helper.dat", b"\xef\xbb\xbf" + SCRIPT.encode()),
+        ("lib/helper.dat", SCRIPT.encode("utf-16")),
+        ("page.html", ("<!-- a comment\n" + SCRIPT).encode()),
+    ],
+)
+def test_a_file_of_any_name_whose_text_could_run_as_a_script_is_code(tmp_path, name, data):
+    _write(tmp_path, "worker.js", b"1")
+    _write(tmp_path, name, data)
+    inv = build_inventory(str(tmp_path), WORKER)
+    assert inv.files == {"worker.js", name}
+    assert inv.unaccounted == []
+
+
+def test_text_that_parses_as_a_script_is_code_even_when_it_reads_as_notes(tmp_path):
+    # A label followed by a comment: a valid script.
+    _write(tmp_path, "notes.md", b"Source:\nhttps://example.test/lib.js\nload()\n")
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.files == {"notes.md"}
+    assert inv.text_only == {"notes.md"}
+
+
+def test_a_named_file_is_not_counted_only_by_its_text(tmp_path):
+    _write(tmp_path, "worker.js", b"importScripts('lib.dat');")
+    _write(tmp_path, "lib.dat", b"run()")
+    _write(tmp_path, "a/b.txt", b"run()")
+    inv = build_inventory(str(tmp_path), WORKER)
+    assert inv.files == {"worker.js", "lib.dat", "a/b.txt"}
+    assert inv.text_only == {"a/b.txt"}
+
+
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        ("_locales/en/messages.json", b'{"name": {"message": "Example"}}'),
+        ("config.dat", b"[1, 2, 3]\n"),
+        ("icon.svg", b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'),
+        ("popup.html", b"<!DOCTYPE html><html><body><p>hi</p></body></html>"),
+        ("empty.txt", b" \n\t"),
+        ("icon.png", b"\x89PNG\r\n\x1a\n" + bytes(range(256))),
+        ("legacy.txt", "café();".encode("latin-1")),
+        ("LICENSE", b"MIT License\n\nCopyright (c) 2020 Example\n"),
+        ("README.md", b"# Example\n\nA short description.\n"),
+        ("theme.css", b"body { color: red; }\n"),
+        ("theme.min.css", b".a{color:red}.b{margin:0 auto}"),
+        ("schema.json", b'{\n  // a comment\n  "type": "object"\n}\n'),
+    ],
+)
+def test_a_file_that_cannot_run_as_a_script_is_not_code(tmp_path, name, data):
+    _write(tmp_path, "worker.js", b"1")
+    _write(tmp_path, name, data)
+    inv = build_inventory(str(tmp_path), WORKER)
+    assert inv.files == {"worker.js"}
+    assert inv.unaccounted == []
+
+
+def test_references_in_a_code_file_of_any_name_are_followed(tmp_path):
+    _write(tmp_path, "worker.js", b"1")
+    _write(tmp_path, "lib/loader.txt", b"importScripts('https://cdn.example.test/x.js');")
+    inv = build_inventory(str(tmp_path), WORKER)
+    assert "lib/loader.txt" in inv.files
+    assert inv.remote == ["lib/loader.txt: https://cdn.example.test/x.js"]
+
+
+def test_text_too_large_to_read_is_unaccounted(tmp_path, monkeypatch):
+    monkeypatch.setattr(code_inventory, "_MAX_TEXT_BYTES", 16)
+    _write(tmp_path, "lib/big.txt", SCRIPT.encode())
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.files == set()
+    assert inv.unreadable == ["lib/big.txt: text file larger than 0 MB"]
+
+
+def test_a_binary_file_larger_than_the_text_limit_is_not_read_in_full(tmp_path, monkeypatch):
+    monkeypatch.setattr(code_inventory, "_MAX_TEXT_BYTES", 16)
+    _write(tmp_path, "media/clip.bin", b"\xff\xd8\xff" + bytes(64))
+    inv = build_inventory(str(tmp_path), {})
+    assert inv.total == 0

@@ -1,5 +1,7 @@
 """Code coverage recorded by the SAST analyzer and carried into the signal pack."""
 
+import os
+
 import pytest
 
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
@@ -399,3 +401,75 @@ def test_one_unanalyzed_script_in_the_folder_keeps_coverage_partial(monkeypatch,
     assert coverage["state"] == "partial"
     assert coverage["unanalyzed_examples"] == ["lang/big.js"]
     assert coverage["pattern_references"] == 1
+
+
+def test_code_found_by_its_text_is_scanned_as_a_script(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "1", "a/b.txt": "run()"})
+    coverage = _analyze(monkeypatch, root, WORKER)["coverage"]
+    assert coverage["state"] == "complete"
+    assert (coverage["code_files"], coverage["analyzed_files"]) == (2, 2)
+
+
+THEME = {"manifest_version": 3, "name": "t", "version": "1", "theme": {"colors": {"frame": [1, 2, 3]}}}
+
+
+def test_code_found_only_by_its_text_does_not_make_coverage_complete(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"README.md": "Source:\nhttps://example.test/theme\nload()\n"})
+    coverage = _analyze(monkeypatch, root, THEME)["coverage"]
+    assert coverage["state"] == "no_code"
+    assert (coverage["code_files"], coverage["analyzed_files"]) == (1, 1)
+
+
+def test_a_named_file_with_another_extension_is_not_renamed_for_semgrep(monkeypatch, tmp_path):
+    root = _package(tmp_path, {"worker.js": "importScripts('lib.dat');", "lib.dat": "eval(1)", "a/b.txt": "run()"})
+    seen = {}
+
+    def scan(file_paths, extension_dir, **kwargs):
+        seen["as_script"] = kwargs.get("as_script")
+        return {JavaScriptAnalyzer._get_relative_path(p, extension_dir): [] for p in file_paths}
+
+    analyzer = JavaScriptAnalyzer()
+    monkeypatch.setattr(analyzer, "_is_semgrep_installed", lambda: True)
+    monkeypatch.setattr(analyzer, "_summarize_sast_findings", lambda **kwargs: None)
+    monkeypatch.setattr(analyzer, "_scan_file_for_third_party_api", lambda *a, **k: None)
+    monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
+    monkeypatch.setattr(analyzer, "_run_parallel_batch_scans", scan)
+    analyzer.analyze(root, manifest=WORKER)
+    assert seen["as_script"] == {os.path.normpath(os.path.join(root, "a/b.txt"))}
+
+
+def test_a_file_with_another_extension_is_passed_under_a_script_name(tmp_path):
+    real = tmp_path / "pkg" / "lib.dat"
+    real.parent.mkdir()
+    real.write_text("1")
+    alias_dir = tmp_path / "aliases"
+    alias_dir.mkdir()
+
+    targets, aliases = JavaScriptAnalyzer._alias_targets([str(real)], str(alias_dir), {str(real)})
+
+    assert targets[0].endswith(".js")
+    assert open(targets[0]).read() == "1"
+    assert aliases == {targets[0]: str(real)}
+
+
+def test_a_file_with_another_extension_keeps_its_name_unless_found_by_its_text(tmp_path):
+    real = tmp_path / "pkg" / "lib.dat"
+    real.parent.mkdir()
+    real.write_text("1")
+    targets, aliases = JavaScriptAnalyzer._alias_targets([str(real)], str(tmp_path))
+    assert (targets, aliases) == ([str(real)], {})
+
+
+def test_a_file_with_another_extension_is_read_by_semgrep(tmp_path):
+    if not JavaScriptAnalyzer._resolve_semgrep_executable():
+        pytest.skip("semgrep not installed")
+    root = _package(tmp_path, {"lib/helper.txt": 'const pw = document.querySelector(\'input[type="password"]\').value;\n'})
+    from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH
+
+    helper = str(tmp_path / "lib/helper.txt")
+    found = JavaScriptAnalyzer._run_semgrep_batch_scan(
+        [helper], root, config=str(BUNDLED_RULES_PATH), as_script={helper}
+    )
+
+    assert "__sast_error__" not in found
+    assert any("password_extraction" in f["check_id"] for f in found["lib/helper.txt"])

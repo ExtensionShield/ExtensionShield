@@ -86,6 +86,11 @@ def _partial_code_coverage_reason(sast) -> str:
             "SAST coverage was recorded by an older code inventory; a rescan is "
             "needed to confirm every code unit was analyzed"
         )
+    if sast.coverage_state == "no_code":
+        return (
+            "SAST found no code the package names; only text files that could "
+            "run as scripts were scanned"
+        )
     if sast.code_files:
         return (
             f"SAST coverage was partial: {sast.unanalyzed_files} of {sast.code_files} "
