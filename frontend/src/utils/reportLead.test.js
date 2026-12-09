@@ -54,12 +54,12 @@ describe('buildReportLead', () => {
     expect(partial.tiles[0]).toMatchObject({ levelLabel: 'No findings in analyzed files', tone: 'neutral' });
   });
 
-  it('heads the report with one specific reason, else the row sentence', () => {
+  it('heads the report with the plain-language rule, never the scanner wording', () => {
     const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
-    raw.decision_table.reasons = ['Sends data to external servers', 'Second reason'];
-    expect(buildReportLead(raw).reason).toBe('Sends data to external servers');
-    expect(buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'none'])).reason).toMatch(/Nothing that needs review/);
-    expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('Remote code');
+    raw.decision_table.reasons = ['Sends data to external servers'];
+    expect(buildReportLead(raw).reason).toBe('Some findings need a human review before you install.');
+    expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).reason).toMatch(/could be analyzed/);
+    expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('This older report recorded a finding that blocks this extension.');
   });
 
   it('adds the scope note to an ALLOW and names the coverage row', () => {

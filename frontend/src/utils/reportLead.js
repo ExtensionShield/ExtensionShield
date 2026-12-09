@@ -49,12 +49,14 @@ function tileLabel(level, coverage) {
   return { levelLabel: LEVEL_LABEL[level], tone: level, coverageLabel: COVERAGE_LABEL[coverage] };
 }
 
-/** The one specific reason for the header: the first recorded reason, else the deciding row's sentence. */
-function headerReason(raw, fallback) {
-  const fromTable = Array.isArray(raw?.decision_table?.reasons) ? raw.decision_table.reasons : [];
-  const first = [...fromTable, ...recordedReasons(raw)].find((r) => typeof r === 'string' && r.trim());
-  return first ?? fallback ?? null;
-}
+/**
+ * Plain-language header lines for older reports, which have no deciding row.
+ * The exact recorded wording stays in Decision details and the reasons list.
+ */
+const OLDER_SENTENCE = {
+  BLOCK: 'This older report recorded a finding that blocks this extension.',
+  NEEDS_REVIEW: 'This older report recorded findings that need a human review.',
+};
 
 export const NOT_ASSESSED = 'Not assessed in this report';
 
@@ -100,7 +102,7 @@ export function buildReportLead(raw) {
       verdictLabel: VERDICT_LABEL[table.verdict],
       row: table.decidingRow,
       sentence: ROW_SENTENCE[table.decidingRow] ?? null,
-      reason: headerReason(raw, ROW_SENTENCE[table.decidingRow]),
+      reason: ROW_SENTENCE[table.decidingRow] ?? null,
       scopeNote: table.verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
       notice: null,
       reasons: [],
@@ -129,7 +131,7 @@ export function buildReportLead(raw) {
       verdictLabel: VERDICT_LABEL[verdict],
       row: null,
       sentence: null,
-      reason: headerReason(raw, null),
+      reason: OLDER_SENTENCE[verdict] ?? null,
       scopeNote: null,
       notice: OLDER_REPORT_NOTICE,
       reasons: recordedReasons(raw),

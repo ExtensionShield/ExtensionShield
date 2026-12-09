@@ -7,7 +7,7 @@ Status: wired into the report page on local branch `phase6-report-lead-local`, n
 `utils/reportLead.js` builds it and `components/report/ReportLead.jsx` renders it. Neither reads a numeric score; a test pins that.
 
 1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut.
-2. **One specific reason**: the first recorded reason. A report with none (an ALLOW, usually) uses the deciding row's sentence, such as "Nothing that needs review was found in the checks performed."
+2. **One plain-language sentence for the deciding rule**, such as "Some findings need a human review before you install." Older reports, which have no deciding rule, say "This older report recorded a finding that blocks this extension" or "…findings that need a human review". The exact scanner wording stays in Decision details.
 3. **A scope note on every ALLOW**: it covers only the checks performed.
 4. **Three tiles: Security, Privacy, Governance.** They replace the layer score cards and open the same layer details. Each shows its level and coverage and up to two concern or violation findings.
    - "Nothing found" appears only when the dimension was fully analyzed.
