@@ -123,7 +123,7 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
     assert seen == list(pages)
 
 
-@pytest.mark.parametrize("previous", ["2.2.5", "2.2.6"])
+@pytest.mark.parametrize("previous", ["2.2.5", "2.2.6", "2.2.7"])
 def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, tmp_path, previous):
     db = Database(str(tmp_path / "statistics.db"))
     monkeypatch.setattr(api, "db", db)
@@ -141,7 +141,7 @@ def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, t
 # based on independent evidence. When DECISION_VERSION is bumped, add the old value
 # here: its reports stay independent. 2.3.0 is the decision table's version, kept
 # by the rollback build (2.3.1) for the reports the switched build wrote.
-SHIPPED_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.2.5", "2.2.6", "2.3.0")
+SHIPPED_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.2.5", "2.2.6", "2.2.7", "2.3.0")
 
 
 def _parts(version):
