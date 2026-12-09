@@ -776,3 +776,36 @@ critical path (issue 6).
 **Phase 7 (cleanup).** Needs the rollback window closed (D6), no reader of the
 number, and every §4.8 row closed: rows 4, 6, 10, 11 and 13 close here. ADR
 0001 and 0002 amendments are applied (ADR 0002 is not yet authorized, §7).
+
+### Rulepack change (2026-12-09): ChromeStats rule made advisory
+
+`ENTERPRISE_GOV_BASELINE::R11` asked for review on a high or critical
+ChromeStats rating. A third-party reputation rating may not decide the table's
+verdict (ADR 0006 §8), and the context-blind test
+(`tests/scoring/test_context_blind.py`) failed on it. The rule is now advisory:
+it stays on the report as a note and no longer decides a verdict on either
+path. It was added as a review rule in #244; this reverses that by owner
+decision.
+
+- **Decision version:** `2.2.7`. Reports decided under 2.2.6 stay counted.
+- **Validated with:** commit `b28b353` (on `c3a2a35`), ScoringEngine `2.4.20`,
+  code inventory 7, practice mode `0.2.0`, policy version `0+3b9d0bd25b09`
+  (unchanged; the policy document does not include the rulepacks).
+- **Rulepack revision:** `ENTERPRISE_GOV_BASELINE.yaml` sha256
+  `5c5f4258fb2ee26d20bdc73ad1582164578944bbe1c65b4c7b27ccb523933e76`
+  (git blob `084428d`; was `7bf01f8f…`, blob `a137629`).
+  `CWS_LIMITED_USE.yaml` `ab834c58…` and
+  `PROTECTED_SERVICE_AUTOMATION.yaml` `32438129…` unchanged. Bundled Semgrep
+  rules `f15feb55…`, Semgrep 1.182.1.
+- **Replay of `frozen/1c6dc94` on `b28b353`:** on all 155 replayable bundles
+  the only difference is R11's `advisory` flag (false to true). No verdict,
+  score, rule verdict or practice result changes.
+- **New capture `frozen/b28b353`** (offline, 96 + 60 packages): `verify`
+  passes; `replay`, `table` and `serve` 96 of 96 and 59 of 59, one trusted
+  package not replayable. Same verdict as `1c6dc94` on every package. Where
+  the fresh capture's findings differ from `1c6dc94`, the difference comes
+  from the scan run, not this change.
+- **Production:** none of the 115 scans since 2026-12-08 has R11 asking for
+  review. 32 older stored reports do; all were decided under 2.1.x, before
+  code inventories, and cannot be re-decided from saved evidence, so they
+  stay in review on every build until rescanned.
