@@ -966,12 +966,10 @@ const ScanResultsPageV2 = () => {
               </div>
 
               <div className="report-hero-copy">
-                <span>{verdict.label}</span>
-                <h2 className="report-hero-headline">{verdict.headline}</h2>
-                <p className="report-hero-body">{verdict.body}</p>
-                {reportLead.sentence && <p className="report-hero-body">{reportLead.sentence}</p>}
+                {/* One prominent verdict (the mark) and one specific reason. */}
+                <h2 className="report-hero-headline">{reportLead.reason || verdict.headline}</h2>
                 {reportLead.scopeNote && <p className="report-hero-body">{reportLead.scopeNote}</p>}
-                <ReportDecisionDetails scores={scores} raw={scanResults} />
+                <ReportDecisionDetails scores={scores} raw={scanResults} showCoverage={false} />
               </div>
             </div>
           </section>

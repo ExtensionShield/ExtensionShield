@@ -6,24 +6,16 @@ Status: wired into the report page on local branch `phase6-report-lead-local`, n
 
 `utils/reportLead.js` builds it and `components/report/ReportLead.jsx` renders it. Neither reads a numeric score; a test pins that.
 
-1. **The verdict**: Allowed, Needs review or Blocked, in place of the donut.
-2. **One sentence from the deciding row:**
-   - R1: "Your organization blocks this extension."
-   - R2: "Your organization allows this extension as an exception."
-   - R3: "A finding blocks this extension on its own."
-   - R4: "Some findings need a human review before you install."
-   - R5: "Not every code file could be analyzed, so it needs a review."
-   - R6: "Nothing that needs review was found in the checks performed."
+1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut.
+2. **One specific reason**: the first recorded reason. A report with none (an ALLOW, usually) uses the deciding row's sentence, such as "Nothing that needs review was found in the checks performed."
 3. **A scope note on every ALLOW**: it covers only the checks performed.
-4. **Three tiles: Security, Privacy, Governance.** Each shows:
-   - its level (Violation, Concern, Note or Nothing found);
-   - its coverage (fully, partly or not analyzed);
-   - up to two of its concern or violation findings.
+4. **Three tiles: Security, Privacy, Governance.** They replace the layer score cards and open the same layer details. Each shows its level and coverage and up to two concern or violation findings.
+   - "Nothing found" appears only when the dimension was fully analyzed.
+   - Partly analyzed with no findings reads "No findings in analyzed files", in neutral styling.
+   - No coverage and no findings reads "Not analyzed", in neutral styling. A dimension with findings but no coverage keeps its level, with "Not analyzed" under it.
+5. **A coverage note** when any dimension is partly or not analyzed: how many code files were not analyzed, or that coverage was recorded by an older scanner version and the extension needs a rescan. It says the report cannot be Allowed until then.
 
-   The tiles replace the three layer score cards and open the same layer details.
-5. **A coverage note** when any dimension is partly or not analyzed: how many code files were not analyzed, or that the coverage was recorded by an older scanner version and the extension needs a rescan. It says the report cannot be Allowed until then.
-
-The existing "Why this verdict" and evidence sections stay below, unchanged.
+The "Decision details" and "Evidence behind this verdict" disclosures stay below the reason, collapsed. The site's methodology pop-up now says that findings and coverage decide the verdict.
 
 ## Older reports without assessments
 
@@ -31,7 +23,7 @@ A report whose stored evidence cannot be replayed under the current decision ver
 
 For these reports the lead shows:
 - **The verdict as served.**
-- **A notice:** "This report comes from an older scanner version, so it has no assessment by dimension. The verdict shown is the one served for older reports, and it is never Allowed without a rescan. Rescan the extension to get the current assessment."
+- **A short notice:** "This report comes from an older scanner version. A fresh scan can provide the current assessments."
 - **Up to three recorded reasons, as text.** For an older BLOCK this names the gate that blocked it.
 - **Three tiles that read "Not assessed in this report".** They are never filled in from the old layer scores: a number turned into a level would look like an assessment the table never made.
 

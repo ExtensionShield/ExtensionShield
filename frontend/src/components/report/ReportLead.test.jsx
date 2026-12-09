@@ -37,8 +37,8 @@ describe('ReportLead', () => {
     render(<ReportLead raw={{ final_verdict: 'BLOCK', final_reasons: ['Credential capture pattern'], overall_security_score: 20 }} />);
     expect(screen.getByText('Blocked')).toBeTruthy();
     expect(screen.getAllByText(NOT_ASSESSED)).toHaveLength(3);
-    expect(screen.getByText('Credential capture pattern')).toBeTruthy();
-    expect(screen.getByText(/older scanner version/)).toBeTruthy();
+    expect(screen.getAllByText('Credential capture pattern').length).toBeGreaterThan(0);
+    expect(screen.getByText(/A fresh scan can provide the current assessments/)).toBeTruthy();
     expect(screen.queryByText(/20/)).toBeNull();
   });
 });

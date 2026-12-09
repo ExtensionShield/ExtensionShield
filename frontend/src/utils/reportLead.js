@@ -29,9 +29,32 @@ export const ROW_SENTENCE = {
 };
 
 export const OLDER_REPORT_NOTICE =
-  'This report comes from an older scanner version, so it has no assessment by dimension. ' +
-  'The verdict shown is the one served for older reports, and it is never Allowed without a rescan. ' +
-  'Rescan the extension to get the current assessment.';
+  'This report comes from an older scanner version. A fresh scan can provide the current assessments.';
+
+export const NO_FINDINGS_PARTIAL = 'No findings in analyzed files';
+export const NOT_ANALYZED = 'Not analyzed';
+
+/**
+ * What a tile says. "Nothing found" is only claimed for a fully analyzed
+ * dimension: partly analyzed reads "No findings in analyzed files" and absent
+ * coverage reads "Not analyzed", both in neutral styling.
+ */
+function tileLabel(level, coverage) {
+  if (level === 'none' && coverage === 'partial') {
+    return { levelLabel: NO_FINDINGS_PARTIAL, tone: 'neutral', coverageLabel: COVERAGE_LABEL.partial };
+  }
+  if (level === 'none' && coverage === 'none') {
+    return { levelLabel: NOT_ANALYZED, tone: 'neutral', coverageLabel: null };
+  }
+  return { levelLabel: LEVEL_LABEL[level], tone: level, coverageLabel: COVERAGE_LABEL[coverage] };
+}
+
+/** The one specific reason for the header: the first recorded reason, else the deciding row's sentence. */
+function headerReason(raw, fallback) {
+  const fromTable = Array.isArray(raw?.decision_table?.reasons) ? raw.decision_table.reasons : [];
+  const first = [...fromTable, ...recordedReasons(raw)].find((r) => typeof r === 'string' && r.trim());
+  return first ?? fallback ?? null;
+}
 
 export const NOT_ASSESSED = 'Not assessed in this report';
 
@@ -77,6 +100,7 @@ export function buildReportLead(raw) {
       verdictLabel: VERDICT_LABEL[table.verdict],
       row: table.decidingRow,
       sentence: ROW_SENTENCE[table.decidingRow] ?? null,
+      reason: headerReason(raw, ROW_SENTENCE[table.decidingRow]),
       scopeNote: table.verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
       notice: null,
       reasons: [],
@@ -90,9 +114,8 @@ export function buildReportLead(raw) {
           dimension: a.dimension,
           title: DIMENSION_LABEL[a.dimension],
           level: a.level,
-          levelLabel: LEVEL_LABEL[a.level],
           coverage: a.coverage,
-          coverageLabel: COVERAGE_LABEL[a.coverage],
+          ...tileLabel(a.level, a.coverage),
           topFindings: top,
           deciding: a.deciding.length > 0,
         };
@@ -106,6 +129,7 @@ export function buildReportLead(raw) {
       verdictLabel: VERDICT_LABEL[verdict],
       row: null,
       sentence: null,
+      reason: headerReason(raw, null),
       scopeNote: null,
       notice: OLDER_REPORT_NOTICE,
       reasons: recordedReasons(raw),
@@ -115,6 +139,7 @@ export function buildReportLead(raw) {
         title: DIMENSION_LABEL[d],
         level: null,
         levelLabel: NOT_ASSESSED,
+        tone: 'neutral',
         coverage: null,
         coverageLabel: null,
         topFindings: [],
@@ -122,5 +147,5 @@ export function buildReportLead(raw) {
       })),
     };
   }
-  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
 }

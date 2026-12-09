@@ -34,10 +34,10 @@
   &__tile {
     display: flex;
     --level-color: var(--cov-neutral, #94a3b8);
-    &.level-none { --level-color: var(--risk-good, #10b981); }
-    &.level-note { --level-color: var(--cov-info, #2563eb); }
-    &.level-concern { --level-color: var(--risk-warn, #f59e0b); }
-    &.level-violation { --level-color: var(--risk-bad, #ef4444); }
+    &--none { --level-color: var(--risk-good, #10b981); }
+    &--note { --level-color: var(--cov-info, #2563eb); }
+    &--concern { --level-color: var(--risk-warn, #f59e0b); }
+    &--violation { --level-color: var(--risk-bad, #ef4444); }
   }
 
   &__tile-button,
@@ -71,12 +71,12 @@
     font-size: 1.15rem;
     font-weight: 700;
     color: var(--level-color);
-    &.level-unassessed { font-size: 0.95rem; font-weight: 600; }
+    &--neutral { font-size: 0.95rem; font-weight: 600; color: var(--theme-text-secondary, #64748b); }
   }
   &__tile-coverage {
     font-size: 0.8rem;
     color: var(--theme-text-secondary, inherit);
-    &.coverage-partial, &.coverage-none { color: var(--risk-warn, #f59e0b); font-weight: 600; }
+    &.coverage-partial, &.coverage-none { font-weight: 600; }
   }
   &__tile-findings { font-size: 0.85rem; color: var(--theme-text-secondary, inherit); }
   &__tile-link { display: inline-flex; align-items: center; gap: 2px; font-size: 0.8rem; color: var(--theme-accent, inherit); }

@@ -34,11 +34,32 @@ describe('buildReportLead', () => {
     expect(lead.sentence).toMatch(/human review/);
     expect(lead.tiles.map((t) => [t.title, t.levelLabel, t.coverageLabel])).toEqual([
       ['Security', 'Concern', 'Partly analyzed'],
-      ['Privacy', 'Nothing found', 'Partly analyzed'],
+      ['Privacy', 'No findings in analyzed files', 'Partly analyzed'],
       ['Governance', 'Note', 'Partly analyzed'],
     ]);
     expect(lead.tiles[0].topFindings).toHaveLength(2);
     expect(lead.tiles[2].topFindings).toEqual([]);
+  });
+
+  it('never says Nothing found unless the dimension was fully analyzed', () => {
+    const lead = buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'note'], 'none'));
+    expect(lead.tiles.map((t) => [t.levelLabel, t.tone, t.coverageLabel])).toEqual([
+      ['Not analyzed', 'neutral', null],
+      ['Not analyzed', 'neutral', null],
+      ['Note', 'note', 'Not analyzed'],
+    ]);
+    const full = buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'none']));
+    expect(full.tiles[0]).toMatchObject({ levelLabel: 'Nothing found', tone: 'none', coverageLabel: 'Fully analyzed' });
+    const partial = buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial'));
+    expect(partial.tiles[0]).toMatchObject({ levelLabel: 'No findings in analyzed files', tone: 'neutral' });
+  });
+
+  it('heads the report with one specific reason, else the row sentence', () => {
+    const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
+    raw.decision_table.reasons = ['Sends data to external servers', 'Second reason'];
+    expect(buildReportLead(raw).reason).toBe('Sends data to external servers');
+    expect(buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'none'])).reason).toMatch(/Nothing that needs review/);
+    expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('Remote code');
   });
 
   it('adds the scope note to an ALLOW and names the coverage row', () => {
