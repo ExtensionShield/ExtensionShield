@@ -4,8 +4,9 @@ was emitted by the signal extractor but consumed by no rule, so an elevated
 ChromeStats risk could not influence the governance verdict (and a
 chromestats-risk-only extension could clear as ALLOW).
 
-ENTERPRISE_GOV_BASELINE::R11 now consumes CHROMESTATS_RISK and escalates to
-NEEDS_REVIEW.
+ENTERPRISE_GOV_BASELINE::R11 consumes CHROMESTATS_RISK and reports it for
+review. It is advisory (ADR 0006 §8): a reviewer sees it, but a third-party
+reputation rating never decides a verdict.
 """
 
 from pathlib import Path
@@ -38,11 +39,16 @@ def _verdict_for(results, rule_id):
     return None
 
 
+def _rule(results, rule_id):
+    return next(r for r in results.rule_results if r.rule_id == rule_id)
+
+
 def test_chromestats_risk_signal_triggers_review_rule():
     results = _eval(
         [{"type": "CHROMESTATS_RISK", "evidence_refs": [], "confidence": 0.8, "severity": "high"}]
     )
     assert _verdict_for(results, "ENTERPRISE_GOV_BASELINE::R11") == "NEEDS_REVIEW"
+    assert _rule(results, "ENTERPRISE_GOV_BASELINE::R11").advisory is True
 
 
 def test_no_chromestats_signal_does_not_trigger_rule():

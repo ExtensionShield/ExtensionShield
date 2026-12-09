@@ -168,6 +168,7 @@ rules:
       signals contains type="CHROMESTATS_RISK"
     verdict: "NEEDS_REVIEW"
     confidence: 0.7
+    advisory: true  # third-party reputation is context for a reviewer, never a verdict (ADR 0006 §8)
     recommended_action: "Manually review the extension's ChromeStats risk indicators before approval"
     citations: []
     evidence_refs: []
