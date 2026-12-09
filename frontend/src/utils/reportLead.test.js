@@ -108,6 +108,19 @@ describe('buildReportLead', () => {
     expect(lead.verdict).toBe('NEEDS_REVIEW');
   });
 
+  it('regression: a practice record with the same verdict still shows Assessments unavailable', () => {
+    for (const authoritative of [false, undefined, 'true']) {
+      const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
+      raw.decision_table.authoritative = authoritative;
+      expect(raw.final_verdict).toBe(raw.decision_table.verdict);
+      const lead = buildReportLead(raw);
+      expect(lead.state).toBe('assessments_unavailable');
+      expect(lead.verdict).toBe('NEEDS_REVIEW');
+      expect(lead.tiles.map((t) => t.levelLabel)).toEqual([ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE]);
+      expect(lead.coverageNote).toBeNull();
+    }
+  });
+
   it('never reads the numeric score', () => {
     const base = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
     const withScores = { ...base, overall_security_score: 12, scoring_v2: { overall_score: 99, security_score: 5 } };

@@ -41,4 +41,11 @@ describe('ReportLead', () => {
     expect(screen.getByText(/A fresh scan can provide the current assessments/)).toBeTruthy();
     expect(screen.queryByText(/20/)).toBeNull();
   });
+
+  it('regression: renders Assessments unavailable for a practice record that matches the verdict', () => {
+    const practice = { ...current, decision_table: { ...current.decision_table, authoritative: false } };
+    render(<ReportLead raw={practice} showVerdict={false} />);
+    expect(screen.getAllByText(ASSESSMENTS_UNAVAILABLE)).toHaveLength(3);
+    expect(screen.queryByText('Concern')).toBeNull();
+  });
 });
