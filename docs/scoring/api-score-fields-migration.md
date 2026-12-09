@@ -16,12 +16,14 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 |---|---|
 | `overall_security_score`, `scoring_v2.overall_score`, `report_view_model.scorecard.score` | `final_verdict`: `ALLOW`, `NEEDS_REVIEW` or `BLOCK` |
 | `security_score`, `privacy_score`, `governance_score`, `scoring_v2.*_score` | `decision_table.assessments[]`: one entry per dimension with `level` (`none`, `note`, `concern`, `violation`) and `coverage` (`complete`, `partial`, `none`). See "Reading coverage" below. |
-| `risk_level`, `overall_risk`, `scoring_v2.risk_level`, `report_view_model.scorecard.score_label` | `final_verdict`, and the deciding row in `decision_table.deciding_row` |
+| `risk_level`, `overall_risk`, `scoring_v2.risk_level`, `report_view_model.scorecard.score_label` | `final_verdict`. When present, `decision_table.deciding_row` names the rule that decided it. |
 | `risk_and_signals.risk` | `decision_table.assessments[]` and `decision_table.findings[]` |
 | `avg_security_score` on `/api/statistics` | verdict counts. Their field name will be given before removal. |
 | The score's explanation text | `final_reasons` |
 
-**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When it or its `assessments` are absent, use the served `final_verdict`: it is always present on a completed report, and without assessments it is never `ALLOW`. A fresh scan provides the assessments.
+**`final_verdict` is the served decision.** Read the verdict there, on every report.
+
+**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When `decision_table.assessments` is absent, treat the assessments as unavailable. Do not derive them from anything else. Without assessments, `final_verdict` is never `ALLOW`. A fresh scan provides the assessments.
 
 ## Reading coverage
 
