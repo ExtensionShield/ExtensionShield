@@ -37,6 +37,30 @@ export const NOT_ASSESSED = 'Not assessed in this report';
 
 const RANK = { violation: 3, concern: 2, note: 1, none: 0 };
 
+/**
+ * One plain sentence when any dimension was not fully analyzed. Counts come
+ * from the served code coverage record; otherwise the assessment's own reason.
+ */
+export function coverageNote(raw, assessments) {
+  const gaps = assessments.filter((a) => a.coverage !== 'complete');
+  if (gaps.length === 0) return null;
+  const cc = raw?.code_coverage && typeof raw.code_coverage === 'object' ? raw.code_coverage : {};
+  const total = Number.isInteger(cc.code_files) ? cc.code_files : null;
+  const missing = Number.isInteger(cc.unanalyzed_files) ? cc.unanalyzed_files : null;
+  const tail = 'so this report cannot be Allowed until a scan analyzes all of it.';
+  if (cc.current === false) {
+    return 'Code coverage was recorded by an older version of the scanner, so this report cannot be Allowed until the extension is rescanned.';
+  }
+  if (cc.status === 'no_code' || total === 0) {
+    return `The scanner found no code files it could analyze, ${tail}`;
+  }
+  if (total !== null && missing !== null && missing > 0) {
+    return `${missing} of ${total} code ${total === 1 ? 'file was' : 'files were'} not analyzed, ${tail}`;
+  }
+  const reason = gaps.flatMap((a) => a.missing)[0];
+  return reason ? `Analysis was incomplete (${reason}), ${tail}` : `Part of the package was not analyzed, ${tail}`;
+}
+
 /** The recorded reasons of an older report (text, never numbers), at most three. */
 function recordedReasons(raw) {
   const list = Array.isArray(raw?.final_reasons) ? raw.final_reasons : Array.isArray(raw?.decision_reasons_v2) ? raw.decision_reasons_v2 : [];
@@ -56,6 +80,7 @@ export function buildReportLead(raw) {
       scopeNote: table.verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
       notice: null,
       reasons: [],
+      coverageNote: coverageNote(raw, table.assessments),
       tiles: table.assessments.map((a) => {
         const top = table.findings
           .filter((f) => f.dimension === a.dimension && RANK[f.level] >= RANK.concern)
@@ -84,6 +109,7 @@ export function buildReportLead(raw) {
       scopeNote: null,
       notice: OLDER_REPORT_NOTICE,
       reasons: recordedReasons(raw),
+      coverageNote: null,
       tiles: DIMENSIONS.map((d) => ({
         dimension: d,
         title: DIMENSION_LABEL[d],
@@ -96,5 +122,5 @@ export function buildReportLead(raw) {
       })),
     };
   }
-  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, scopeNote: null, notice: null, reasons: [], tiles: [] };
+  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
 }

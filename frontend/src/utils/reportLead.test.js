@@ -54,6 +54,15 @@ describe('buildReportLead', () => {
     expect(lead.tiles.map((t) => t.levelLabel)).toEqual([NOT_ASSESSED, NOT_ASSESSED, NOT_ASSESSED]);
   });
 
+  it('explains coverage recorded by an older inventory instead of quoting stale counts', () => {
+    const raw = assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'note'], 'partial');
+    raw.code_coverage = { status: 'partial', current: false, code_files: 49, unanalyzed_files: 48 };
+    expect(buildReportLead(raw).coverageNote).toMatch(/older version of the scanner/);
+    raw.code_coverage = { status: 'partial', current: true, code_files: 49, unanalyzed_files: 2 };
+    expect(buildReportLead(raw).coverageNote).toMatch(/^2 of 49 code files were not analyzed/);
+    expect(buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'none'])).coverageNote).toBeNull();
+  });
+
   it('keeps the recorded reasons of an older BLOCK, as text', () => {
     const lead = buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Critical code pattern', '', 'Second reason'] });
     expect(lead.reasons).toEqual(['Critical code pattern', 'Second reason']);

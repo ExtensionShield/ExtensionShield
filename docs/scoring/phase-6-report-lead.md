@@ -1,12 +1,12 @@
 # Phase 6 proposal: a report led by the verdict and the three assessments
 
-Status: proposal, local branch `phase6-report-lead-local`, not wired into any page. It is the second phase 6 step, after the list badge change. Plan §5, "Phase 6", has the scope.
+Status: wired into the report page on local branch `phase6-report-lead-local`, not pushed. It is the second phase 6 step, after the list badge change. Plan §5, "Phase 6", has the scope.
 
 ## What the top of a report shows
 
 `utils/reportLead.js` builds it and `components/report/ReportLead.jsx` renders it. Neither reads a numeric score; a test pins that.
 
-1. **The verdict**: Allowed, Needs review or Blocked.
+1. **The verdict**: Allowed, Needs review or Blocked, in place of the donut.
 2. **One sentence from the deciding row:**
    - R1: "Your organization blocks this extension."
    - R2: "Your organization allows this extension as an exception."
@@ -20,7 +20,8 @@ Status: proposal, local branch `phase6-report-lead-local`, not wired into any pa
    - its coverage (fully, partly or not analyzed);
    - up to two of its concern or violation findings.
 
-   The tiles replace the three layer score cards.
+   The tiles replace the three layer score cards and open the same layer details.
+5. **A coverage note** when any dimension is partly or not analyzed: how many code files were not analyzed, or that the coverage was recorded by an older scanner version and the extension needs a rescan. It says the report cannot be Allowed until then.
 
 The existing "Why this verdict" and evidence sections stay below, unchanged.
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { resolveCoverage } from '../../utils/normalizeScanResult';
-import { resolveDecisionAuthorityDisplay, isTableDecision, SCORE_INDEX_NOTE } from '../../utils/reportDisplay';
+import { resolveDecisionAuthorityDisplay } from '../../utils/reportDisplay';
 import { readScanLimitations } from '../../utils/scanDecision';
 import DecisionTablePreview from './DecisionTablePreview';
 
@@ -18,7 +18,6 @@ export default function ReportDecisionDetails({ scores, raw }) {
   const differentBuild = scannedVersion && listedVersion && scannedVersion !== listedVersion;
   return (
     <>
-      {isTableDecision(scores?.decisionAuthority) && <p className="score-index-note">{SCORE_INDEX_NOTE}</p>}
       {coverage.level !== 'full' && <p>{coverage.label}</p>}
       {differentBuild && (
         <p>Store listing is version {listedVersion}. The verdict applies to version {scannedVersion}.</p>

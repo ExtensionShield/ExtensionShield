@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import DecisionTablePreview from './DecisionTablePreview';
+import EvidenceTechnicalDetails from './EvidenceTechnicalDetails';
 import ReportDecisionDetails from './ReportDecisionDetails';
 import { record } from '../../utils/__fixtures__/decisionTableRecord';
 
@@ -59,9 +60,20 @@ describe('DecisionTablePreview once the table decides', () => {
     expect(screen.queryByText('This preview does not decide the verdict shown above.')).toBeNull();
   });
 
-  it('adds the risk index note to the report details only when a table authority decided', () => {
+  it('keeps the risk index note out of the verdict area', () => {
     render(<ReportDecisionDetails scores={{ decisionAuthority: 'table_concern' }} raw={{}} />);
+    expect(screen.queryByText(/does not set the verdict/)).toBeNull();
+  });
+
+  it('shows the risk index with its note in the technical details only', () => {
+    render(<EvidenceTechnicalDetails rawScanResult={{}} viewModel={null} riskIndex={73} />);
+    expect(screen.getByText('Risk index 73 of 100')).toBeTruthy();
     expect(screen.getByText(/does not set the verdict/)).toBeTruthy();
+  });
+
+  it('labels a risk index from an older scan', () => {
+    render(<EvidenceTechnicalDetails rawScanResult={{}} viewModel={null} riskIndex={40} riskIndexFromOlderScan />);
+    expect(screen.getByText(/from an older scan/)).toBeTruthy();
   });
 
   it('leaves the report details without the note on the weighted chain', () => {
