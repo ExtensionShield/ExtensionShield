@@ -202,7 +202,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         unanalyzed = sorted(((inventory.files - analyzed) | skipped_rel)) + inventory.unaccounted
         if scan_error:
             state = "failed"
-        elif not inventory.total:
+        elif inventory.total == len(inventory.text_only):
+            # Text that could run but that nothing names is scanned, yet alone
+            # it is not code the package is known to run.
             state = "no_code"
         elif not analyzed:
             state = "not_analyzed"
@@ -291,22 +293,28 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return None
 
     @staticmethod
-    def _alias_targets(file_paths: List[str], alias_dir: str) -> tuple:
+    def _alias_targets(file_paths: List[str], alias_dir: str, as_script=frozenset()) -> tuple:
         """Give files Semgrep skips by name a neutral name it will read.
 
-        Semgrep silently leaves out any target called ``*.min.js``. An extension
-        can name its background script that way, so each such file is passed
-        through a symlink with a plain name. Returns the targets to pass and a
-        map from each alias back to the real path.
+        Semgrep silently leaves out any target called ``*.min.js``, and reads a
+        file as JavaScript only by its extension. An extension can name its
+        background script that way, so each such file is passed through a
+        symlink with a plain name. A file in ``as_script`` (code found by its
+        text under another extension) is passed with a ``.js`` name. Returns
+        the targets to pass and a map from each alias back to the real path.
         """
         targets: List[str] = []
         aliases: Dict[str, str] = {}
         for index, path in enumerate(file_paths):
             name = os.path.basename(path).lower()
-            if ".min." not in name:
+            suffix = os.path.splitext(name)[1]
+            renamed = suffix not in SCRIPT_SUFFIXES and path in as_script
+            if ".min." not in name and not renamed:
                 targets.append(path)
                 continue
-            alias = os.path.join(alias_dir, f"m{index}{os.path.splitext(name)[1]}")
+            if suffix not in SCRIPT_SUFFIXES:
+                suffix = ".js"
+            alias = os.path.join(alias_dir, f"m{index}{suffix}")
             try:
                 os.symlink(os.path.abspath(path), alias)
             except OSError:
@@ -399,7 +407,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return {"results": findings, "scan_error": detail, "incomplete": incomplete}
 
     @staticmethod
-    def _run_semgrep_scan(file_path: str, config: str = "auto") -> Optional[Dict]:
+    def _run_semgrep_scan(
+        file_path: str, config: str = "auto", as_script=frozenset()
+    ) -> Optional[Dict]:
         """Run Semgrep scan on a single JavaScript file."""
         semgrep_bin = JavaScriptAnalyzer._resolve_semgrep_executable()
         if not semgrep_bin:
@@ -408,7 +418,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         try:
             logger.info("Running SAST scan on file: %s with rule %s", file_path, config)
             with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
-                targets, aliases = JavaScriptAnalyzer._alias_targets([file_path], alias_dir)
+                targets, aliases = JavaScriptAnalyzer._alias_targets(
+                    [file_path], alias_dir, as_script
+                )
                 cmd = [
                     semgrep_bin,
                     "--config",
@@ -496,7 +508,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
     @staticmethod
     def _run_semgrep_batch_scan(
-        file_paths: List[str], extension_dir: str, config: str = "auto", timeout: int = 300
+        file_paths: List[str],
+        extension_dir: str,
+        config: str = "auto",
+        timeout: int = 300,
+        as_script=frozenset(),
     ) -> Dict[str, List]:
         """Run Semgrep scan on multiple JavaScript files in a single batch."""
         if not file_paths:
@@ -510,7 +526,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         try:
             logger.info("Running batch SAST scan on %d files with rule %s", len(file_paths), config)
             with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
-                targets, aliases = JavaScriptAnalyzer._alias_targets(file_paths, alias_dir)
+                targets, aliases = JavaScriptAnalyzer._alias_targets(
+                    file_paths, alias_dir, as_script
+                )
                 cmd = [
                     semgrep_bin,
                     "--config",
@@ -592,7 +610,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {"__sast_error__": [{"detail": str(exc)}]}
 
     def _run_parallel_batch_scans(
-        self, file_paths: List[str], extension_dir: str, config: str = "auto", max_workers: int = 4
+        self,
+        file_paths: List[str],
+        extension_dir: str,
+        config: str = "auto",
+        max_workers: int = 4,
+        as_script=frozenset(),
     ) -> Dict[str, List]:
         """Run Semgrep scans on files in parallel batches."""
         if not file_paths:
@@ -624,6 +647,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     extension_dir,
                     config,
                     self._batch_timeout(batch, timeout_per_file),
+                    as_script,
                 ): batch
                 for batch in batches
             }
@@ -912,13 +936,17 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         # content scripts the manifest names. Popup, options and side-panel
         # pages run with the same extension privileges, and so does anything
         # they import.
+        # Code found by its text under another name is scanned as a script too.
         packaged = [
             os.path.join(extension_dir, rel)
             for rel in inventory.files
-            if os.path.splitext(rel)[1].lower() in SCRIPT_SUFFIXES
+            if os.path.splitext(rel)[1].lower() in SCRIPT_SUFFIXES or rel in inventory.text_only
         ]
         js_files = sorted({os.path.normpath(path) for path in (*declared, *packaged)})
         files_to_scan, skipped_files = self._filter_files(js_files, extension_dir)
+        as_script = frozenset(
+            os.path.normpath(os.path.join(extension_dir, rel)) for rel in inventory.text_only
+        )
         scan_error_detail = (
             "Manifest contains invalid script references" if invalid_reference else None
         )
@@ -954,6 +982,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 extension_dir=extension_dir,
                 config=self.semgrep_config,
                 max_workers=max_workers,
+                as_script=as_script,
             )
         elif batch_enabled:
             # Use single batch scan
@@ -964,13 +993,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 extension_dir=extension_dir,
                 config=self.semgrep_config,
                 timeout=timeout,
+                as_script=as_script,
             )
         else:
             # Fall back to sequential scanning
             logger.info("Using sequential scanning (batch/parallel disabled)")
             for file_path in files_to_scan:
                 security_findings = self._run_semgrep_scan(
-                    file_path=file_path, config=self.semgrep_config
+                    file_path=file_path, config=self.semgrep_config, as_script=as_script
                 )
                 rel_path = self._get_relative_path(file_path, extension_dir)
                 all_findings[rel_path] = security_findings["results"] if security_findings else []

@@ -86,6 +86,11 @@ def _partial_code_coverage_reason(sast) -> str:
             "SAST coverage was recorded by an older code inventory; a rescan is "
             "needed to confirm every code unit was analyzed"
         )
+    if sast.coverage_state == "no_code":
+        return (
+            "SAST found no code the package names; only text files that could "
+            "run as scripts were scanned"
+        )
     if sast.code_files:
         return (
             f"SAST coverage was partial: {sast.unanalyzed_files} of {sast.code_files} "
@@ -178,7 +183,10 @@ class ScoringEngine:
     # 2.4.19 requires code inventory v6 (a computed script path is covered when
     # its fixed parts leave it only packaged scripts to name); coverage recorded
     # by an older inventory needs a rescan.
-    VERSION = "2.4.19"
+    # 2.4.20 requires code inventory v7 (a packaged file of any name whose text
+    # could run as a script is code); coverage recorded by an older inventory
+    # needs a rescan.
+    VERSION = "2.4.20"
 
     def __init__(
         self,

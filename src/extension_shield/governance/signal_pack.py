@@ -162,7 +162,7 @@ SAST_COVERAGE_FIELDS = (
 # Never lower this to roll back (ADR 0005 §1.4): a lower floor makes withdrawn
 # ALLOWs current again. Roll back the inventory instead and leave this alone;
 # tests/test_coverage_floor.py is the acceptance test for that build.
-CODE_INVENTORY_VERSION = 6
+CODE_INVENTORY_VERSION = 7
 
 
 class SastSignalPack(BaseModel):

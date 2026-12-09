@@ -140,3 +140,13 @@ def test_complete_coverage_from_an_older_inventory_stays_in_review(version):
     assert result.overall_score == INSUFFICIENT_DATA_SCORE_CAP
     assert result.decision == Decision.NEEDS_REVIEW
     assert any("older code inventory" in reason for reason in result.coverage_review_reasons)
+
+
+def test_text_scanned_without_named_code_stays_in_review():
+    pack = _build("complete")
+    pack.sast.coverage_state = "no_code"
+    pack.sast.code_files = 1
+    pack.sast.unanalyzed_files = 0
+    result = _score(pack)
+    assert result.decision == Decision.NEEDS_REVIEW
+    assert "SAST found no code the package names" in " ".join(result.coverage_review_reasons)

@@ -5,6 +5,7 @@ piece of code the package can run. This module lists that code without running
 anything:
 
 - JavaScript and WebAssembly files, by extension;
+- any other packaged file whose text could run as a script, whatever its name;
 - inline scripts, inline event handlers and ``javascript:`` URLs in packaged HTML;
 - local files loaded as scripts from HTML, the manifest, ``importScripts``,
   module imports, workers and ``chrome.scripting``, whatever their extension.
@@ -29,6 +30,8 @@ Scoring treats coverage recorded by an older inventory as unconfirmed.
 
 from __future__ import annotations
 
+import codecs
+import json
 import logging
 import posixpath
 import re
@@ -40,7 +43,7 @@ from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
-from extension_shield.core.analyzers import script_paths
+from extension_shield.core.analyzers import script_paths, script_syntax
 from extension_shield.core.analyzers.script_paths import ScriptPath
 
 logger = logging.getLogger(__name__)
@@ -64,7 +67,12 @@ logger = logging.getLogger(__name__)
 #    up as the browser reads it: without the control characters, tabs and
 #    line breaks a URL drops, with "/" for a backslash, and by a file name
 #    compared without case. A name too long to be a file's is unaccounted.
-INVENTORY_VERSION = 6
+# 7: a packaged file of any name is code when its text could run as a script:
+#    UTF-8 text (or UTF-16 with a byte-order mark) that is not empty, not JSON,
+#    does not start with markup ("<" other than "<!--") and has no certain
+#    syntax error. Such a file is scanned as a script and its references are
+#    followed.
+INVENTORY_VERSION = 7
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -186,6 +194,9 @@ class CodeInventory:
     unreadable: List[str] = field(default_factory=list)
     archive_anomalies: List[str] = field(default_factory=list)
     nested_archives: List[str] = field(default_factory=list)
+    # Files in ``files`` counted only because their text could run as a script:
+    # no script name, and nothing in the package names them.
+    text_only: Set[str] = field(default_factory=set)
 
     @property
     def unaccounted(self) -> List[str]:
@@ -220,6 +231,49 @@ def _is_file(path: Path) -> Optional[bool]:
         return False
     except OSError:
         return None
+
+
+# How much of a file is read to tell text from binary before reading all of it.
+_TEXT_SNIFF_BYTES = 64 * 1024
+_LEADING_SPACE = re.compile(r"[\s\ufeff]*")
+
+
+def _text_codec(data: bytes) -> str:
+    return "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+
+
+def _is_text_start(head: bytes) -> bool:
+    """Whether the first bytes of a file decode as script text (the last
+    character may be cut off)."""
+    decoder = codecs.getincrementaldecoder(_text_codec(head))("strict")
+    try:
+        decoder.decode(head, final=False)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def could_run_as_script(data: bytes) -> bool:
+    """Whether a packaged file could run as a script, whatever its name.
+
+    A script loaded by file path is read as UTF-8 text, or as UTF-16 when it
+    starts with a byte-order mark. Text that is empty runs nothing, JSON has no
+    effect when run, no script can start with markup ("<", except the "<!--" a
+    classic script reads as a comment), and text with a certain syntax error
+    runs nothing (``script_syntax``). Any other text is code.
+    """
+    try:
+        text = data.decode(_text_codec(data))
+    except UnicodeDecodeError:
+        return False
+    start = text[_LEADING_SPACE.match(text).end():]
+    if not start or (start.startswith("<") and not start.startswith("<!--")):
+        return False
+    try:
+        json.loads(text)
+    except ValueError:
+        return not script_syntax.certainly_not_a_script(text)
+    return False
 
 
 def _script_text(data: bytes) -> str:
@@ -353,7 +407,12 @@ class _Builder:
             else:
                 self.inventory.absent.append(message)
 
-    def add_file(self, rel: str) -> None:
+    def add_file(self, rel: str, by_text: bool = False) -> None:
+        if by_text:
+            if rel not in self.inventory.files:
+                self.inventory.text_only.add(rel)
+        else:
+            self.inventory.text_only.discard(rel)
         if rel not in self.inventory.files:
             self.inventory.files.add(rel)
         if rel not in self._read:
@@ -535,6 +594,27 @@ class _Builder:
             self._named[start, end] = len(scripts)
         return self._named.get((start, end), 0)
 
+    def text_code(self, path: Path) -> None:
+        """Count a packaged file of any other name as code when its text could
+        run as a script. Text too large to read is unaccounted. An archive, and
+        a file that cannot be read, are reported by ``nested_archive``."""
+        rel = self._rel(path)
+        try:
+            with path.open("rb") as handle:
+                head = handle.read(_TEXT_SNIFF_BYTES)
+        except OSError:
+            return
+        if archive_kind(head[:_ARCHIVE_HEAD_BYTES]) or not _is_text_start(head):
+            return
+        data, problem = _read_bytes(path)
+        if data is None:
+            # A page that cannot be read is reported where pages are read.
+            if problem != "could not be read" and path.suffix.lower() not in HTML_SUFFIXES:
+                self.inventory.unreadable.append(f"{rel}: text file {problem}")
+            return
+        if could_run_as_script(data):
+            self.add_file(rel, by_text=True)
+
     def nested_archive(self, path: Path) -> None:
         """Record a packaged file that is itself an archive. It is not opened."""
         rel = self._rel(path)
@@ -561,6 +641,8 @@ class _Builder:
             suffix = path.suffix.lower()
             if suffix in CODE_SUFFIXES:
                 self.add_file(self._rel(path))
+            else:
+                self.text_code(path)
             self.nested_archive(path)
         self.manifest(manifest)
         for path in package_files:
