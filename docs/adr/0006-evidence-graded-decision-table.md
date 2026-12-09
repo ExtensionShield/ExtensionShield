@@ -1,6 +1,6 @@
 # ADR 0006: Evidence-Graded Decision Table
 
-- **Status:** Proposed (approved by the owner on 2026-12-08 as the single target for controlled evaluation; not Accepted; no production change is authorized by this record)
+- **Status:** Accepted (owner sign-off 2026-12-09 08:30 UTC; proposed 2026-12-08). Takes effect with `DECISION_VERSION` 2.3.0, when the promotion PR merges; this record does not authorize the merge
 - **Date:** 2026-12-08
 - **Area:** Evidence records (`governance/signal_pack.py`, `governance/schemas.py`), gates and rules (`scoring/gates.py`, `governance/rulepacks/`), decision (`scoring/decision.py`), practice mode (`scoring/shadow.py`), replay (`governance/decision_refresh.py`, `api/commercial_replay.py`)
 - **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (layer ownership, §5 static-only ALLOW), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0005](0005-scan-evidence-model.md) (evidence, coverage and replay contract)

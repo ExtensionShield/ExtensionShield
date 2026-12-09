@@ -17,13 +17,20 @@ read-only production checks.
 - **Builds (local):** promotion `phase5-promotion-054` (table decides,
   `DECISION_VERSION` 2.3.0) and rollback `phase5-rollback-054`, tag
   `phase5-rollback-build` (weighted chain decides, 2.3.1), both on `054a5df`.
+  The promotion build carries the risk index relabel and the methodology page;
+  the rollback build restores the old methodology page.
   They replace the 2026-12-08 builds below.
 - **Context-blind test:** passes for the score, store statistics and
   ChromeStats rating since rulepack rule `ENTERPRISE_GOV_BASELINE::R11` was
   made advisory (#361, `DECISION_VERSION` 2.2.7).
 - **Check 1:** passed (2026-12-09 04:41 UTC).
-- **Next:** the 22-scan batch on the owner's approval. What else phase 5 needs: plan §8, "What phase 5 still
-  needs".
+- **22-scan batch:** done; production practice results equal offline replay on
+  22/22, and every ALLOW was checked independently.
+- **Owner sign-offs:** given 2026-12-09 08:30 UTC (plan §8, "Owner sign-offs"):
+  ADR 0006 Accepted, policy version 0, the ADR 0003 §6 exception, a 14-day
+  monitoring window and a rollback window of at least 30 days.
+- **Next:** the promotion PR from `phase5-promotion-054`. Merging it is the
+  production switch and needs the owner's separate approval after CI.
 
 ## Phase 5 test work (2026-12-08)
 

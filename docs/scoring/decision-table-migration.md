@@ -474,11 +474,11 @@ trusted reviews. Phase 3 shows which rows produce them.
 | # | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Keep current blocks and reviews as provisional grants in the shadow candidate | **Yes**, 2026-12-08, for comparison only; does not establish correctness | Phase 2 |
-| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Kept in policy version 0 (2026-12-08); withdrawal is a Track R question. The conflict stays recorded and the owner accepts it explicitly at phase 5 | Track R |
-| D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. A later change is Track R | Phase 5 check; Track R |
+| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Kept in policy version 0 (2026-12-08); withdrawal is a Track R question. The conflict was accepted explicitly by the owner on 2026-12-09 | Track R |
+| D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. Met in the 22-scan batch (2026-12-09). A later change is Track R | Phase 5 check; Track R |
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
-| D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
+| D6 | Rollback window length | **Yes**, 2026-12-09: at least 30 days, at least one extension release cycle, and until the monitoring window ends, whichever is latest | Phase 7 |
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
@@ -902,3 +902,33 @@ shows only as a note. It passed once rulepack rule
    rollback window (D6); the agreement window.
 6. The promotion PR from `phase5-promotion-054`, with the relabel step and the
    methodology page. Merging it is the production switch.
+
+#### Owner sign-offs (2026-12-09 08:30 UTC)
+
+Signed in writing by the owner. Items 1 to 5 of "What phase 5 still needs" are
+met; item 6 waits for the owner's separate merge approval after CI.
+
+- **ADR 0006** is Accepted. It takes effect with `DECISION_VERSION` 2.3.0.
+- **Policy version 0** (`0+3b9d0bd25b09`) is the first production policy, with
+  its provisional grants (D1) and the two declaration-only blocks (D2).
+- **ADR 0003 §6 exception.** The parity policy relaxes nothing except four cases
+  accepted one by one, by artifact hash: `04b709e6665b` and `587e7723e32f`
+  (ALLOW), `47c4a368dadf` (weighted chain BLOCK, table NEEDS_REVIEW; both
+  NEEDS_REVIEW on its rescan) and `6d916f9fa76d` (NEEDS_REVIEW). On the rescan
+  of each, the weighted chain and the table gave the same verdict, so the
+  promotion itself changes none of them.
+- **Privately tracked items.** The remaining shared-input findings are accepted
+  for policy version 0, and the remaining Track S items are deferred. None of
+  them can turn a scan into ALLOW.
+- **Monitoring (agreement) window:** 14 days from the deploy. At the end the
+  owner reviews the scan volume and extends the window if the evidence is too
+  thin. During it every new ALLOW gets the independent check, and production
+  verdicts are compared with offline replay; any unexplained verdict change
+  triggers a rollback first.
+- **Rollback window (D6):** at least 30 days, at least one extension release
+  cycle, and until the monitoring window ends, whichever is latest. Rollback
+  build: branch `phase5-rollback-054`, tag `phase5-rollback-build`. The allow
+  floor is never lowered.
+- **Website copy:** the promotion ships before the wider website rewrite. The
+  methodology page and the links to it change in this release; the other pages
+  listed for rewrite follow in their own change.
