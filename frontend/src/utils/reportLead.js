@@ -1,0 +1,100 @@
+/**
+ * What the top of a report shows once the decision table decides (phase 6
+ * proposal): the verdict, one sentence from the deciding row, and one tile per
+ * dimension. It never reads the numeric score.
+ *
+ * Three states:
+ * - "assessed": the response carries the table's authoritative record.
+ * - "older_report": a verdict but no usable record, as for reports whose
+ *   evidence cannot be replayed under the current version. The tiles say the
+ *   dimension was not assessed in this report; nothing is filled in from the
+ *   layer scores.
+ * - "unavailable": no verdict at all.
+ */
+import { LEVEL_LABEL, COVERAGE_LABEL, readDecisionTable } from './decisionTable';
+import { resolveScanVerdict } from './signalMapper';
+
+export const DIMENSIONS = ['security', 'privacy', 'governance'];
+export const DIMENSION_LABEL = { security: 'Security', privacy: 'Privacy', governance: 'Governance' };
+
+export const VERDICT_LABEL = { ALLOW: 'Allowed', NEEDS_REVIEW: 'Needs review', BLOCK: 'Blocked' };
+
+export const ROW_SENTENCE = {
+  R1: 'Your organization blocks this extension.',
+  R2: 'Your organization allows this extension as an exception.',
+  R3: 'A finding blocks this extension on its own.',
+  R4: 'Some findings need a human review before you install.',
+  R5: 'Not every code file could be analyzed, so it needs a review.',
+  R6: 'Nothing that needs review was found in the checks performed.',
+};
+
+export const OLDER_REPORT_NOTICE =
+  'This report comes from an older scanner version, so it has no assessment by dimension. ' +
+  'The verdict shown is the one served for older reports, and it is never Allowed without a rescan. ' +
+  'Rescan the extension to get the current assessment.';
+
+export const NOT_ASSESSED = 'Not assessed in this report';
+
+const RANK = { violation: 3, concern: 2, note: 1, none: 0 };
+
+/** The recorded reasons of an older report (text, never numbers), at most three. */
+function recordedReasons(raw) {
+  const list = Array.isArray(raw?.final_reasons) ? raw.final_reasons : Array.isArray(raw?.decision_reasons_v2) ? raw.decision_reasons_v2 : [];
+  return list.filter((r) => typeof r === 'string' && r.trim()).slice(0, 3);
+}
+
+export function buildReportLead(raw) {
+  const verdict = resolveScanVerdict(raw);
+  const table = readDecisionTable(raw);
+  if (table && table.authoritative) {
+    return {
+      state: 'assessed',
+      verdict: table.verdict,
+      verdictLabel: VERDICT_LABEL[table.verdict],
+      row: table.decidingRow,
+      sentence: ROW_SENTENCE[table.decidingRow] ?? null,
+      scopeNote: table.verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
+      notice: null,
+      reasons: [],
+      tiles: table.assessments.map((a) => {
+        const top = table.findings
+          .filter((f) => f.dimension === a.dimension && RANK[f.level] >= RANK.concern)
+          .slice(0, 2)
+          .map((f) => f.label);
+        return {
+          dimension: a.dimension,
+          title: DIMENSION_LABEL[a.dimension],
+          level: a.level,
+          levelLabel: LEVEL_LABEL[a.level],
+          coverage: a.coverage,
+          coverageLabel: COVERAGE_LABEL[a.coverage],
+          topFindings: top,
+          deciding: a.deciding.length > 0,
+        };
+      }),
+    };
+  }
+  if (verdict) {
+    return {
+      state: 'older_report',
+      verdict,
+      verdictLabel: VERDICT_LABEL[verdict],
+      row: null,
+      sentence: null,
+      scopeNote: null,
+      notice: OLDER_REPORT_NOTICE,
+      reasons: recordedReasons(raw),
+      tiles: DIMENSIONS.map((d) => ({
+        dimension: d,
+        title: DIMENSION_LABEL[d],
+        level: null,
+        levelLabel: NOT_ASSESSED,
+        coverage: null,
+        coverageLabel: null,
+        topFindings: [],
+        deciding: false,
+      })),
+    };
+  }
+  return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, scopeNote: null, notice: null, reasons: [], tiles: [] };
+}
