@@ -27,8 +27,8 @@ const MethodologyPage = () => {
   return (
     <>
       <SEOHead
-        title="Chrome Extension Risk Score & Security Analysis Methodology | ExtensionShield"
-        description="How the ExtensionShield score is calculated: three static analysis layers weighted 34/33/33, the hard gates that override them, the ALLOW/REVIEW/BLOCK thresholds, and what static analysis of a packaged build cannot establish."
+        title="Chrome Extension Security Analysis Methodology | ExtensionShield"
+        description="How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK: findings graded by evidence in three dimensions, a six-row decision table, the code coverage an ALLOW requires, the descriptive risk index, and what static analysis of a packaged build cannot establish."
         pathname="/research/methodology"
         schema={[breadcrumbSchema]}
       />
@@ -39,22 +39,23 @@ const MethodologyPage = () => {
           <nav className="breadcrumb">
             <Link to="/research">Research</Link>
             <span>/</span>
-            <span>How We Score</span>
+            <span>Methodology</span>
           </nav>
 
           <header className="methodology-header">
             <h1>How We Analyze Extensions</h1>
             <p className="subtitle">
-              Three analysis layers combine into one overall ExtensionShield score. Every input is
-              read from the packaged build and its store listing — the extension is never executed.
+              Findings from three analysis layers are graded by their evidence, and a fixed decision
+              table turns them into a verdict. Every input is read from the packaged build and its
+              store listing — the extension is never executed.
             </p>
           </header>
 
           {/* Aggregate Score - Showing End Result First */}
           <div className="aggregate-card">
             <div className="aggregate-header">
-              <h2>Aggregate Risk Score</h2>
-              <p>The weighted score for a synthetic extension with incomplete code analysis</p>
+              <h2>Risk index</h2>
+              <p>The descriptive index for a synthetic extension with incomplete code analysis</p>
             </div>
             <div className="aggregate-risk-display">
               <DonutScore
@@ -62,7 +63,7 @@ const MethodologyPage = () => {
                 band="WARN"
                 scoreOnly
                 size={280}
-                label="OVERALL"
+                label="RISK INDEX"
               />
               <span className="illustrative-label">Synthetic example · {example.verdict.replaceAll("_", " ")}</span>
             </div>
@@ -87,10 +88,11 @@ const MethodologyPage = () => {
           <p>
             The layer scores are {example.security} for security, {example.privacy} for privacy,
             and {example.governance} for governance. Their weighted sum is {weightedExample.toFixed(1)}. The engine caps
-            the overall score at {example.overall} because code analysis (SAST) did not run.
-            The API returns <strong>{example.verdict.replaceAll("_", " ")}</strong> with the reason
-            &ldquo;{example.reason}&rdquo; even though scoring confidence is
-            {" "}{(example.confidence * 100).toFixed(1)}%.
+            the index at {example.overall} because code analysis (SAST) did not run. The index
+            describes the scan; it does not decide it. The verdict is{" "}
+            <strong>{example.verdict.replaceAll("_", " ")}</strong> because the decision table
+            requires every code file to be analyzed before it can allow an extension, and here
+            none was.
             {" "}<a href="https://github.com/ExtensionShield/ExtensionShield/blob/master/tests/workflow/test_coverage_review_propagation.py">
               Reproduce the example with the workflow test
             </a>.
@@ -262,42 +264,61 @@ const MethodologyPage = () => {
 
           </div>
 
-          {/* How the layers become a decision */}
-          <section className="methodology-decision" aria-label="How the score becomes a decision">
-            <h2>From layers to a decision</h2>
+          {/* How the findings become a decision */}
+          <section className="methodology-decision" aria-label="How findings become a decision">
+            <h2>From findings to a decision</h2>
             <p>
-              The three layer scores are combined at the weights above into an overall score from
-              0&ndash;100. Higher scores reflect fewer scored risk signals. Coverage caps and
-              score adjustments can change the weighted result. The backend makes a separate
-              decision using the score, gates, coverage, and applicable policy.
+              Each layer reports findings, for example a critical code pattern, a restricted
+              permission, or code that sends data out. Every finding is graded by what supports
+              it: a declaration in the manifest or listing, a code pattern, or a data flow
+              traced in code. The same finding weighs more with stronger evidence. Each
+              dimension &mdash; security, privacy and governance &mdash; then takes the level of
+              its strongest finding: <strong>violation</strong>, <strong>concern</strong>,
+              {" "}<strong>note</strong> or nothing, together with how much of the package was
+              analyzed for it.
             </p>
 
-            <h3>Hard gates</h3>
+            <h3>The decision table</h3>
+            <p>The first row that applies decides the verdict.</p>
+            <ol>
+              <li>An organization blocklist entry: <strong>BLOCK</strong>.</li>
+              <li>An organization exception: <strong>ALLOW</strong>, marked as an exception.</li>
+              <li>Any dimension at violation: <strong>BLOCK</strong>.</li>
+              <li>Any dimension at concern: <strong>NEEDS REVIEW</strong>.</li>
+              <li>
+                Code coverage not complete in any dimension: <strong>NEEDS REVIEW</strong>.
+                Complete means every JavaScript and WebAssembly file in the package was analyzed
+                by the bundled rules, with no scan error.
+              </li>
+              <li>Otherwise: <strong>ALLOW</strong>, limited to the checks performed.</li>
+            </ol>
             <p>
-              A blocking gate can decide the verdict independently of the numeric score.
-              Warning gates contribute reasons for review. The engine evaluates four gates.
-            </p>
-            <ul>
-              <li><strong>CRITICAL_SAST</strong> — high-confidence critical static findings force BLOCK.</li>
-              <li><strong>TOS_VIOLATION</strong> — an explicit terms-of-service prohibition plus matching code patterns forces BLOCK.</li>
-              <li><strong>PURPOSE_MISMATCH</strong> — a stated purpose contradicted by credential-capture patterns raises WARN or BLOCK.</li>
-              <li><strong>SENSITIVE_EXFIL</strong> — sensitive permissions plus outbound-transfer patterns and no disclosure raises WARN.</li>
-            </ul>
-
-            <h3>Thresholds</h3>
-            <p>
-              With no higher-priority policy or blocking gate, an overall or security score
-              <strong> below 30</strong> produces BLOCK. A score from 30 through 74, a warning
-              gate, or a coverage review reason produces NEEDS_REVIEW. An otherwise allowing
-              result still requires review if coverage is insufficient or confidence falls below
-              0.5. An overall and security score of at least 75 can produce ALLOW when nothing
-              else requires review and the code scan analyzed every JavaScript and WebAssembly
-              file in the package. ALLOW is limited to the checks performed: network behavior and
-              threat-intelligence reputation are not assessed. The server applies organization
-              policy only in its authorized context.
+              Organization rows apply only where the server is authorized to use an
+              organization&rsquo;s policy. A store rating, user count or third-party reputation
+              score never decides a verdict; it can appear in a report as context. ALLOW is
+              limited to the checks performed: network behavior and threat-intelligence
+              reputation are not assessed.
             </p>
 
-            <h3>What the score is not</h3>
+            <h3>Findings that block on their own</h3>
+            <p>
+              A violation needs code evidence, not a declaration alone, except for the two
+              declared capabilities that are blocked by policy. Examples: a high-confidence
+              critical code pattern, credential interception, code loaded from outside the
+              package, or secrets or keystrokes sent out. Each report lists the deciding
+              findings and names the gate or rule behind them.
+            </p>
+
+            <h3>The risk index</h3>
+            <p>
+              The 0&ndash;100 number in a report is a descriptive index. The three layer scores
+              are combined at the weights above, with coverage caps and adjustments. Higher means
+              fewer scored risk signals. It helps compare scans, but no threshold on it sets the
+              verdict: an extension with a high index can still need review, and the verdict
+              always names the finding that decided it.
+            </p>
+
+            <h3>What a verdict is not</h3>
             <ul>
               <li>
                 <strong>It is not a runtime observation.</strong> ExtensionShield never installs or
@@ -311,18 +332,19 @@ const MethodologyPage = () => {
               </li>
               <li>
                 <strong>It cannot tell capability from intent.</strong> A password manager and a
-                credential stealer can declare identical permissions. A low score means broad
-                capability or patterns worth a human look — never proven misconduct.
+                credential stealer can declare identical permissions. A review or a low index means
+                broad capability or patterns worth a human look — never proven misconduct.
               </li>
               <li>
                 <strong>Coverage depends on the saved evidence.</strong> The report identifies when
                 some or all of the package's code was not analyzed and manual review is required.
-                An older report shows a score only when its independent evidence supports recalculation.
+                An older report shows a verdict only when its saved evidence supports deciding it again;
+                otherwise it asks for a rescan.
               </li>
               <li>
                 <strong>Written summaries are generated separately.</strong> Where a report includes
-                LLM-written prose, it explains the score; it never contributes to it. The score is
-                deterministic and reproducible from the open-source scoring code.
+                LLM-written prose, it explains the result; it never contributes to it. The verdict is
+                deterministic and reproducible from the open-source decision code.
               </li>
               <li>
                 <strong>It describes one build.</strong> Permissions and code change between

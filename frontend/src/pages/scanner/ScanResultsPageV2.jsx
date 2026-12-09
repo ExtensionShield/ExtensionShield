@@ -36,6 +36,8 @@ import {
   resolveScanAvailability,
   resolveEvidenceAvailability,
   resolveStoreStatus,
+  isTableDecision,
+  SCORE_INDEX_LABEL,
 } from "../../utils/reportDisplay";
 import FileViewerModal from "../../components/FileViewerModal";
 import StatusMessage from "../../components/StatusMessage";
@@ -1022,7 +1024,13 @@ const ScanResultsPageV2 = () => {
                 {overallScore === null ? (
                   <p>Score unavailable</p>
                 ) : (
-                  <DonutScore score={overallScore} band={overallBand} size={donutSize} scoreOnly />
+                  <DonutScore
+                    score={overallScore}
+                    band={overallBand}
+                    size={donutSize}
+                    scoreOnly
+                    label={isTableDecision(scores?.decisionAuthority) ? SCORE_INDEX_LABEL.toUpperCase() : undefined}
+                  />
                 )}
               </div>
 

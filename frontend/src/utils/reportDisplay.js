@@ -507,7 +507,19 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';
     case 'score_pass':
+    case 'table_pass':
       return 'No blocking issue in the checks performed.';
+    case 'table_violation':
+      if (gate) return `Decided by a finding that blocks on its own (${gate}).`;
+      return rule
+        ? `Decided by a finding that blocks on its own: governance rule ${rule}.`
+        : 'Decided by a finding that blocks on its own.';
+    case 'table_concern':
+      return rule
+        ? `Decided by findings that need review, including governance rule ${rule}.`
+        : 'Decided by a finding that needs review.';
+    case 'table_coverage':
+      return 'Limited by analysis coverage; needs review.';
     default:
       return null;
   }
@@ -526,6 +538,42 @@ export function resolveDecisionAuthorityDisplay(authority, context = {}) {
     authority,
     description,
     fallbackLabel: humanizeAuthorityToken(authority),
-    isPolicyDecision: authority === 'baseline_governance',
+    isPolicyDecision:
+      authority === 'baseline_governance' ||
+      ((authority === 'table_concern' || authority === 'table_violation') &&
+        Boolean(context.ruleId || context.rulepack) && !context.gate),
   };
+}
+
+/** True when the evidence-graded decision table decided the verdict (ADR 0006). */
+export function isTableDecision(authority) {
+  return typeof authority === 'string' && authority.startsWith('table_');
+}
+
+/**
+ * The 0-100 number, once the table decides, is a descriptive index: it
+ * summarizes the scan but no threshold on it sets the verdict.
+ */
+export const SCORE_INDEX_LABEL = 'Risk index';
+export const SCORE_INDEX_NOTE =
+  'The risk index summarizes the scan on a 0 to 100 scale. It does not set the verdict: the findings do.';
+
+/** Label for the overall number: "Risk index" when the table decides, else "Score". */
+export function resolveScoreLabel(authority) {
+  return isTableDecision(authority) ? SCORE_INDEX_LABEL : 'Score';
+}
+
+/**
+ * The governance rule among the table's deciding findings, as "PACK::Rn", or
+ * null. Used to name the rule and tag a table review as a policy decision.
+ */
+export function tableDecidingRule(rawDecisionTable) {
+  const assessments = Array.isArray(rawDecisionTable?.assessments) ? rawDecisionTable.assessments : [];
+  for (const a of assessments) {
+    for (const id of Array.isArray(a?.deciding) ? a.deciding : []) {
+      const m = /^rulepack\.(?:review|block):([^#]+)/.exec(String(id));
+      if (m) return m[1];
+    }
+  }
+  return null;
 }

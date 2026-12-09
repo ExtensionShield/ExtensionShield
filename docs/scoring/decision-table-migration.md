@@ -474,11 +474,11 @@ trusted reviews. Phase 3 shows which rows produce them.
 | # | Decision | Status | Needed by |
 |---|---|---|---|
 | D1 | Keep current blocks and reviews as provisional grants in the shadow candidate | **Yes**, 2026-12-08, for comparison only; does not establish correctness | Phase 2 |
-| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Kept in policy version 0 (2026-12-08); withdrawal is a Track R question. The conflict stays recorded and the owner accepts it explicitly at phase 5 | Track R |
-| D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. A later change is Track R | Phase 5 check; Track R |
+| D2 | Keep or withdraw the two declaration-only blocks (ADR 0005 §2.1 conflict) | Kept in policy version 0 (2026-12-08); withdrawal is a Track R question. The conflict was accepted explicitly by the owner on 2026-12-09 | Track R |
+| D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. Met in the 22-scan batch (2026-12-09). A later change is Track R | Phase 5 check; Track R |
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
-| D6 | Rollback window length | Open; at least one extension release cycle | Phase 7 |
+| D6 | Rollback window length | **Yes**, 2026-12-09: at least 30 days, at least one extension release cycle, and until the monitoring window ends, whichever is latest | Phase 7 |
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
@@ -809,3 +809,126 @@ decision.
   review. 32 older stored reports do; all were decided under 2.1.x, before
   code inventories, and cannot be re-decided from saved evidence, so they
   stay in review on every build until rescanned.
+
+### Phase 5 (2026-12-09): switch evidence decided, preparation local
+
+Code inventory 7 is merged and live (#360, `c3a2a35`, deployed 2026-12-09
+04:06 UTC): ScoringEngine `2.4.20`, `DECISION_VERSION` `2.2.6`, inventory 7
+required for ALLOW. Every stored ALLOW was measured by inventory 6 and is
+served as NEEDS_REVIEW ("Rescan needed") until it is rescanned.
+
+#### Decisions (owner, 2026-12-09)
+
+1. **No benchmarking of the numeric score.** The table takes no number
+   (ADR 0006 §1, §10) and policy calibration is Track R (D12), which blocks
+   nothing. Earlier live verdicts are a comparison baseline, not ground truth:
+   the weighted score has had calculation errors, and a verdict both paths
+   agree on is not shown correct by their agreement.
+2. **Switch evidence.** One inventory 7 verification scan (post-deploy check
+   1), then a targeted batch of 22 rescans: the 9 current ALLOW reports, the 3
+   BLOCKs, and 10 reviews (the 3 that rest on a single concern, plus a seeded
+   sample across coverage states). Every package that comes back ALLOW also
+   gets a check that uses none of the scanner's inputs: every packaged file
+   parsed by a JavaScript engine and compared with the code inventory and the
+   analyzed list; network calls, `eval` and remote loads extracted by a
+   separate parser; what the package sends where, read against its listing
+   and permissions.
+3. **Why not a full refresh of the 114 production scans.** Inventory 7 changes
+   coverage, which both decisions read, so it cannot by itself make them
+   disagree: the 114 saved reports replay on `c3a2a35` with no difference
+   from the earlier run. ALLOW is the costly error, and both paths share their
+   code and coverage inputs, so their agreement cannot detect a wrong ALLOW;
+   the independent check can. Every review among the 114 rests on a concern
+   (row R4, 101) or a coverage gap (R5, 2); none rests on an unclassified code
+   finding alone (D3), so none becomes ALLOW unless its evidence changes. That
+   case (a package whose code or findings change on a fresh scan) is the risk
+   the smaller batch leaves; it is covered by listing every new ALLOW daily
+   during the window and giving it the same independent check.
+
+#### Read-only production checks (2026-12-09)
+
+- **First inventory 7 scan:** none recorded yet; the allow floor is still
+  (2.2.0, 6) and rises to (2.2.0, 7) with the first scan the new build records.
+- **Practice results** (`scripts/sql/2026-12-phase-5-check.sql`, check 2, from
+  2026-12-08): 118 completed scans, 115 with a practice result (the other 3
+  predate the column), policy version `0+3b9d0bd25b09` on all. 114 agree; 1
+  differs: the BLOCK for artifact `47c4a368dadf`, decided by the security
+  score alone, which the table reviews (R4). Rows used: R3 2, R4 102, R5 2,
+  R6 9. Stored records match the practice results on all 115.
+- **Designed differences (issue 4):** no live decision by the low-confidence
+  rung and no BLOCK from an unplaced read and send among the 115.
+- **Stored-report census** (check 3): 1,773 reports. 1,601 hold every input a
+  re-decision reads; 172 hold no bundle or manifest and show "Rescan needed".
+  116 carry a stored table record. 130 were decided under `DECISION_VERSION`
+  2.2.5; 1,471 under earlier versions.
+
+#### Builds (local, not pushed)
+
+| Build | Branch | `TABLE_DECIDES` | `DECISION_VERSION` |
+|---|---|---|---|
+| Promotion | `phase5-promotion-054` | `True` | `2.3.0` |
+| Rollback | `phase5-rollback-054`, tag `phase5-rollback-build` | `False` | `2.3.1` |
+
+Both sit on `054a5df` (#361, R11 advisory) and keep 2.2.5, 2.2.6 and 2.2.7
+reports counted. On both: pytest 2,028 passed, 1 skipped; vitest 414 passed,
+2 skipped; lint 0 errors; frozen evidence `frozen/b28b353`: `verify` passes,
+`replay`, `table` and `serve` 96 of 96 and 59 of 59. The 114 production
+reports serve the table verdicts on the promotion build and the live verdicts
+on the rollback build, except the 8 stored ALLOWs, which both serve as
+NEEDS_REVIEW until rescanned.
+
+#### Context-blind test (ADR 0006 §8)
+
+`tests/scoring/test_context_blind.py` runs a scan through the governance node
+and changes one context input at a time. The score, the store statistics
+(installs, rating, rating count, update date) and the ChromeStats rating leave
+the table's verdict, deciding row and concerns unchanged; a ChromeStats rating
+shows only as a note. It passed once rulepack rule
+`ENTERPRISE_GOV_BASELINE::R11` was made advisory (#361, recorded above).
+
+#### What phase 5 still needs
+
+1. Check 1 on the first inventory 7 scan: passed on a scan at 04:41 UTC on
+   2026-12-09 (inventory 7 in the record and the signal pack, allow floor
+   (2.2.0, 7), both verdicts saved).
+2. The 22-scan batch (owner approval), with the independent check of every
+   ALLOW and paired reruns for any verdict change.
+3. Practice results equal offline replay on those scans.
+4. R11: made advisory (#361). The other shared-input findings tracked in the
+   private notes: each fixed in its own PR with a verdict comparison, or
+   accepted in writing.
+5. Owner acceptances: ADR 0006 Accepted; policy version 0 with its provisional
+   grants and the two declaration-only blocks; the ADR 0003 §6 exception; the
+   rollback window (D6); the agreement window.
+6. The promotion PR from `phase5-promotion-054`, with the relabel step and the
+   methodology page. Merging it is the production switch.
+
+#### Owner sign-offs (2026-12-09 08:30 UTC)
+
+Signed in writing by the owner. Items 1 to 5 of "What phase 5 still needs" are
+met; item 6 waits for the owner's separate merge approval after CI.
+
+- **ADR 0006** is Accepted. It takes effect with `DECISION_VERSION` 2.3.0.
+- **Policy version 0** (`0+3b9d0bd25b09`) is the first production policy, with
+  its provisional grants (D1) and the two declaration-only blocks (D2).
+- **ADR 0003 §6 exception.** The parity policy relaxes nothing except four cases
+  accepted one by one, by artifact hash: `04b709e6665b` and `587e7723e32f`
+  (ALLOW), `47c4a368dadf` (weighted chain BLOCK, table NEEDS_REVIEW; both
+  NEEDS_REVIEW on its rescan) and `6d916f9fa76d` (NEEDS_REVIEW). On the rescan
+  of each, the weighted chain and the table gave the same verdict, so the
+  promotion itself changes none of them.
+- **Privately tracked items.** The remaining shared-input findings are accepted
+  for policy version 0, and the remaining Track S items are deferred. None of
+  them can turn a scan into ALLOW.
+- **Monitoring (agreement) window:** 14 days from the deploy. At the end the
+  owner reviews the scan volume and extends the window if the evidence is too
+  thin. During it every new ALLOW gets the independent check, and production
+  verdicts are compared with offline replay; any unexplained verdict change
+  triggers a rollback first.
+- **Rollback window (D6):** at least 30 days, at least one extension release
+  cycle, and until the monitoring window ends, whichever is latest. Rollback
+  build: branch `phase5-rollback-054`, tag `phase5-rollback-build`. The allow
+  floor is never lowered.
+- **Website copy:** the promotion ships before the wider website rewrite. The
+  methodology page and the links to it change in this release; the other pages
+  listed for rewrite follow in their own change.

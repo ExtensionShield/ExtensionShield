@@ -103,8 +103,8 @@ const OpenSourcePage = () => {
                 </svg>
               </div>
               <div className="link-content">
-                <h3>How We Score</h3>
-                <p>How we score and analyze extensions.</p>
+                <h3>How We Decide</h3>
+                <p>How we analyze extensions and decide a verdict.</p>
               </div>
               <span className="arrow">→</span>
             </Link>

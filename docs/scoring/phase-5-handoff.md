@@ -1,7 +1,94 @@
 # Phase 5 handoff
 
-Written at the end of phase 4 (2026-12-08). Read this, then the sections it
-points to. Nothing else in the repository needs re-reading to start phase 5.
+Written at the end of phase 4 (2026-12-08) and updated as phase 5 moved. Read
+this, then the sections it points to. Nothing else in the repository needs
+re-reading to continue phase 5.
+
+## Phase 5 status (2026-12-09)
+
+Code inventory 7 is merged and live (#360). The switch evidence is decided;
+plan §8, "Phase 5 (2026-12-09)", records the decisions, the reasons and the
+read-only production checks.
+
+- **Decided:** no benchmarking of the numeric score; the switch evidence is
+  one inventory 7 verification scan plus a targeted batch of 22 rescans, with
+  an independent check of every package that comes back ALLOW, instead of a
+  full refresh of the 114 production scans.
+- **Builds (local):** promotion `phase5-promotion-054` (table decides,
+  `DECISION_VERSION` 2.3.0) and rollback `phase5-rollback-054`, tag
+  `phase5-rollback-build` (weighted chain decides, 2.3.1), both on `054a5df`.
+  The promotion build carries the risk index relabel and the methodology page;
+  the rollback build restores the old methodology page.
+  They replace the 2026-12-08 builds below.
+- **Context-blind test:** passes for the score, store statistics and
+  ChromeStats rating since rulepack rule `ENTERPRISE_GOV_BASELINE::R11` was
+  made advisory (#361, `DECISION_VERSION` 2.2.7).
+- **Check 1:** passed (2026-12-09 04:41 UTC).
+- **22-scan batch:** done; production practice results equal offline replay on
+  22/22, and every ALLOW was checked independently.
+- **Owner sign-offs:** given 2026-12-09 08:30 UTC (plan §8, "Owner sign-offs"):
+  ADR 0006 Accepted, policy version 0, the ADR 0003 §6 exception, a 14-day
+  monitoring window and a rollback window of at least 30 days.
+- **Next:** the promotion PR from `phase5-promotion-054`. Merging it is the
+  production switch and needs the owner's separate approval after CI.
+
+## Phase 5 test work (2026-12-08)
+
+Production preparation and the phase 5 test work are complete. The switch is
+not made; it waits for the owner's separate approval.
+
+- **Production comparison:** the practice-results column and `record_scan`
+  were installed on production with the owner's approval, then 114 fresh
+  scans were compared. One difference, no new ALLOW: the report for
+  artifact `47c4a368dadf` (prefix of `artifact.file_sha256`) is a BLOCK
+  decided only by the security score (28, no
+  blocking gate); policy version 0 has no row for that and reviews it
+  (NEEDS_REVIEW, row R4). No review decided only by a score threshold and no
+  low-confidence decision appeared in the batch.
+- **Builds (local branches, not pushed):**
+
+  | Build | Branch | Commit | `TABLE_DECIDES` | `DECISION_VERSION` |
+  |---|---|---|---|---|
+  | Promotion (table decides) | `phase5-promotion-inv7-local` | tip, on `8cfe217` | `True` | `2.3.0` |
+  | Rollback (weighted chain decides) | `phase5-rollback-inv7-local` | tip, rollback commit on top | `False` | `2.3.1` |
+
+  Both builds sit on code inventory 7 (`639a80b`, ScoringEngine 2.4.20),
+  which sits on the static-import fix (`debd68f`). The rollback commit changes
+  only the flag, the version and `_INDEPENDENT_DECISION_VERSIONS` (adds
+  `2.3.0`). Both builds carry the same test tree. The earlier builds without
+  inventory 7 are `phase5-tests-local` and `phase5-rollback-tests-local`.
+- **Verification, identical on both builds:** pytest 2,001 passed and 1
+  skipped; vitest 414 passed and 2 skipped; `npm run lint` 0 errors; frozen
+  evidence recaptured at `639a80b` (no verdict change against `819ce13`):
+  `verify` passes, `replay`, `table` and `serve` 96 of 96 and 59 of 59. The 114
+  production reports replay to the live verdicts on the rollback build and to
+  the table verdicts on the promotion build, except the 8 stored ALLOWs: their
+  coverage was measured by inventory 6, so both builds serve them as
+  NEEDS_REVIEW until they are rescanned (106 of 114 each). Without inventory 7
+  the match was 114 of 114 on each build.
+- **Tests now mode-aware:** a `decision_mode` fixture (`tests/conftest.py`)
+  runs the decision tests with the table deciding and on rollback, each
+  asserting what its mode should do. A failing table fails safe while it
+  decides (a fresh scan errors, a stored scan goes to review) and leaves the
+  weighted verdict on rollback. New coverage: reports written by the 2.3.0
+  build read on 2.3.1 through detail, list and enforcement, including an
+  allow-floor case; every shipped decision version stays independent;
+  served-path counterparts of the direct replay tests; the website's `table_*`
+  authority sentences.
+- **Recorded policy version 0 behavior, unchanged:** a review decided only by
+  a score threshold becomes ALLOW under the table (gap 1); its tests stay as a
+  record of policy version 0. Low confidence and a score-only BLOCK have no
+  table-mode verdict assertion yet; their rollback verdicts and the shared
+  safety rules are tested. A fresh scan where code analysis ran does not reach
+  the low-confidence rung (confidence stays above the 0.5 cutoff).
+- **For the promotion PR's relabel step (website copy, not changed yet):** the
+  `table_violation` sentence does not name the gate the `hard_gate` sentence
+  names; `table_violation` and `table_concern` do not name the rule the
+  `baseline_governance` sentence names; no `table_*` authority shows the
+  "Policy decision" tag. The reasons list still carries the gate sentences.
+  Tests pin today's sentences in `frontend/src/utils/reportDisplay.test.js`.
+- **Broader test cleanup** (tests that still assume one scoring shape) waits
+  for phases 6 and 7.
 
 ## Where things stand
 
@@ -14,8 +101,9 @@ points to. Nothing else in the repository needs re-reading to start phase 5.
   verdict on every scan, is stored with the scan, and is served on detail reads
   as `decision_table` with `authoritative: false`.
 - **Live verdict:** still the weighted score, thresholds, gates and rulepacks.
-  ScoringEngine `2.4.19`, `DECISION_VERSION` `2.2.5`, code inventory 6,
-  practice mode `0.2.0`, policy version `0+3b9d0bd25b09`.
+  ScoringEngine `2.4.20`, `DECISION_VERSION` `2.2.7`, code inventory 7
+  (#360), R11 advisory (#361), practice mode `0.2.0`, policy version
+  `0+3b9d0bd25b09`.
 - **Policy version 0** reproduces the live verdict on all 155 replayable frozen
   bundles. It is the parity policy: a versioned document that a later version
   replaces without a code change.
@@ -53,7 +141,8 @@ points to. Nothing else in the repository needs re-reading to start phase 5.
 ## Checks to rerun after any change
 
 The frozen bundles are not in the repository (ADR 0003 §3); they sit beside it
-in the test-set folder, under `frozen/819ce13/` (`cohort96`, `trusted60`).
+in the test-set folder. The current capture is `frozen/b28b353/` (inventory 7,
+R11 advisory; same verdicts as `frozen/1c6dc94/` and `frozen/819ce13/`), sets `cohort96` and `trusted60`.
 
 ```
 python scripts/scoring/evidence_bundles.py verify <set>

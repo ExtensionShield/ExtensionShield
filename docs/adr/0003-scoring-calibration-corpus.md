@@ -216,6 +216,10 @@ superseded by the same rule.
 
 On 2026-12-08 the owner chose the first of these for the first promotion: the
 parity policy, under an exception to be written and signed at promotion. The
+exception was signed on 2026-12-09 (08:30 UTC): policy version 0 relaxes
+nothing except four cases accepted one by one, recorded by artifact hash in the
+[migration plan](../scoring/decision-table-migration.md) §8, "Owner sign-offs".
+The
 labeled set, the answer key and later policy versions are an independent
 research track that does not gate the architecture
 ([migration plan](../scoring/decision-table-migration.md) §5).

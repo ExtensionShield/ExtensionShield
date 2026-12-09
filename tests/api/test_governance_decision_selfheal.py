@@ -64,7 +64,21 @@ def _payload(bundle):
     }
 
 
+def _stored(monkeypatch, pack, table_decides):
+    """A stored report with its saved signal pack, as the given decision mode wrote it."""
+    from tests.api.test_switched_data_on_rollback import _write
+
+    return _write(monkeypatch, pack, table_decides=table_decides)
+
+
+def _served(row):
+    refresh_governance_decision(row)
+    decision = row["governance_bundle"]["decision"]
+    return row["final_verdict"], row["decision_authority"], decision.get("replay_status")
+
+
 def test_advisory_only_findings_do_not_prevent_a_verified_allow():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     payload = _payload(
         _bundle(
             signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
@@ -90,6 +104,7 @@ def test_selfheal_corrects_stale_block_from_downgraded_rule():
 
 
 def test_current_baseline_with_complete_evidence_is_stable():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     bundle = _bundle(
         signals=["HOST_PERMS_BROAD"],
         declared_categories=[],
@@ -220,6 +235,7 @@ def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
 def test_replay_with_supplied_org_policy_honors_resolver_precedence(
     block, allow, verdict, authority
 ):
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=80)
     bundle["signal_pack"] = {"extension_id": extension_id}
@@ -255,6 +271,7 @@ def test_unidentified_legacy_gate_block_requires_manual_review():
 )
 @pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
 def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict):
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     bundle = _bundle(signals=[], declared_categories=[], overall=90)
     bundle["scoring_v2"][score_field] = score
 
@@ -263,8 +280,53 @@ def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict)
     assert result["final_verdict"] == verdict
 
 
+@pytest.mark.parametrize(
+    "evidence,verdict",
+    [({}, "ALLOW"), ({"coverage": "partial"}, "NEEDS_REVIEW"), ({"critical": True}, "BLOCK")],
+    ids=["allow", "review", "block"],
+)
+@pytest.mark.parametrize("score", [0, 29, 30, 74, 75])
+@pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
+def test_served_replay_rescores_the_saved_pack_not_the_saved_scores(
+    monkeypatch, decision_mode, evidence, verdict, score_field, score
+):
+    """Served-path counterpart of the test above.
+
+    A stored report with its saved pack is scored again from that pack, so an edited
+    saved score does not move the served verdict, with the table deciding or not.
+    """
+    from tests.scoring.test_shadow_models import _pack
+
+    row = _stored(monkeypatch, _pack(**evidence), decision_mode)
+    written = row["governance_bundle"]["decision"]
+    assert written["final_verdict"] == verdict
+    for scoring in (row["scoring_v2"], row["governance_bundle"]["scoring_v2"]):
+        scoring[score_field] = score
+
+    assert _served(row) == (verdict, written["final_authority"], None)
+
+
+@pytest.mark.parametrize("score", [0, 29, 30, 74, 75])
+@pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
+def test_served_report_without_its_pack_is_not_decided_by_saved_scores(
+    decision_mode, score_field, score
+):
+    """Served-path counterpart of the test above, for a report saved without its pack.
+
+    The exact thresholds belong to the weighted chain; served, a report the API
+    cannot replay goes to review whatever its saved score says.
+    """
+    bundle = _bundle(signals=[], declared_categories=[], overall=90)
+    bundle["scoring_v2"][score_field] = score
+
+    verdict, _, replay_status = _served(_payload(bundle))
+
+    assert (verdict, replay_status) == ("NEEDS_REVIEW", "incomplete")
+
+
 @pytest.mark.parametrize("overall", [5, 98])
 def test_standalone_replay_does_not_use_pre_removal_scores(overall):
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     bundle = _bundle(signals=[], declared_categories=[], overall=overall)
     bundle["scoring_v2"].update(scoring_version="2.1.3", weights_version="v1")
 
@@ -276,6 +338,7 @@ def test_standalone_replay_does_not_use_pre_removal_scores(overall):
 
 
 def test_retired_gate_and_coverage_cannot_override_current_independent_scoring():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     bundle = _bundle(signals=[], declared_categories=[], overall=98, stale_final="ALLOW")
     retired_gate = {
         "gate_id": "VT_MALWARE",
@@ -385,6 +448,7 @@ def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
 
 
 def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="BLOCK")
     bundle["decision"]["final_authority"] = "hard_gate"
@@ -407,6 +471,7 @@ def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable(
 
 
 def test_complete_low_confidence_replay_preserves_its_deciding_authority():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
     bundle["scoring_v2"]["overall_confidence"] = 0.3
     bundle["decision"].update(final_authority="low_confidence", insufficient_data=True)
@@ -415,6 +480,133 @@ def test_complete_low_confidence_replay_preserves_its_deciding_authority():
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_authority"] == "low_confidence"
     assert decision["decision_version"] == DECISION_VERSION
+
+
+@pytest.mark.parametrize("critical", [False, True], ids=["no finding", "critical finding"])
+def test_served_low_confidence_report_is_rescored_from_its_saved_pack(
+    monkeypatch, decision_mode, critical
+):
+    """Served-path counterpart of the test above.
+
+    The saved confidence is not an input when the saved pack is there: the pack is
+    scored again. Low confidence has no table-mode verdict yet (ADR 0006 section 12),
+    so only the rollback verdict and the shared rule are asserted: an established
+    violation blocks whatever the confidence.
+    """
+    from tests.scoring.test_shadow_models import _pack
+
+    row = _stored(monkeypatch, _pack(critical=critical), decision_mode)
+    for scoring in (row["scoring_v2"], row["governance_bundle"]["scoring_v2"]):
+        scoring["overall_confidence"] = 0.3
+    row["governance_bundle"]["decision"].update(
+        final_verdict="NEEDS_REVIEW", final_authority="low_confidence", insufficient_data=True
+    )
+
+    verdict, authority, replay_status = _served(row)
+
+    assert replay_status is None
+    if critical:
+        assert verdict == "BLOCK"
+        assert authority == ("table_violation" if decision_mode else "hard_gate")
+    elif not decision_mode:
+        assert (verdict, authority) == ("ALLOW", "score_pass")
+
+
+def test_served_low_confidence_report_without_its_pack_goes_to_review(decision_mode):
+    """Served-path counterpart of the test above, for a report saved without its pack.
+
+    Without the pack the served path cannot replay the decision, so it reviews in
+    both modes instead of trusting the saved confidence.
+    """
+    bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
+    bundle["scoring_v2"]["overall_confidence"] = 0.3
+    bundle["decision"].update(final_authority="low_confidence", insufficient_data=True)
+
+    verdict, _, replay_status = _served(_payload(bundle))
+
+    assert (verdict, replay_status) == ("NEEDS_REVIEW", "incomplete")
+
+
+def _score_only_block_pack(*, critical=False, coverage="complete"):
+    """Many code findings and obfuscated files: a security score under 30, no BLOCK gate."""
+    from extension_shield.governance.signal_pack import EntropySignalPack
+    from tests.scoring.utils import (
+        add_network_analysis,
+        add_permissions,
+        make_min_signal_pack,
+        make_sast_finding,
+        set_code_coverage,
+    )
+
+    pack = make_min_signal_pack(extension_id="abcd" * 8)
+    pack.sast.files_scanned = 40
+    set_code_coverage(pack, state=coverage, unanalyzed=0 if coverage == "complete" else 3)
+    pack.sast.deduped_findings = [
+        make_sast_finding(check_id=f"error-{i}", file_path=f"e{i}.js", severity="ERROR")
+        for i in range(11)
+    ] + [
+        make_sast_finding(check_id=f"warning-{i}", file_path=f"w{i}.js", severity="WARNING")
+        for i in range(28)
+    ]
+    if critical:
+        pack.sast.deduped_findings.append(
+            make_sast_finding(check_id="eval", file_path="bg.js", severity="CRITICAL")
+        )
+    pack.entropy = EntropySignalPack(
+        files_analyzed=40,
+        obfuscated_count=20,
+        suspicious_count=20,
+        suspected_obfuscation_files=[f"o{i}.js" for i in range(20)],
+        high_risk_patterns={"function_constructor": 18, "eval_usage": 3},
+        overall_risk="high",
+    )
+    add_network_analysis(pack)
+    add_permissions(
+        pack,
+        api_permissions=["cookies", "webRequest", "tabs", "storage", "history"],
+        has_broad_host_access=True,
+    )
+    return pack
+
+
+def test_score_only_block_keeps_its_rollback_verdict_when_served(monkeypatch, decision_mode):
+    """A score-only BLOCK: no gate blocks it, the weighted score does.
+
+    Its table-mode verdict is not decided yet (ADR 0006 section 12), so only the
+    rollback verdict is asserted, on the fresh scan and on the served path.
+    """
+    row = _stored(monkeypatch, _score_only_block_pack(), decision_mode)
+    scoring = row["governance_bundle"]["scoring_v2"]
+    assert scoring["security_score"] < 30
+    assert not [
+        gate for gate in scoring["gate_results"]
+        if gate.get("triggered") and gate.get("decision") == "BLOCK"
+    ]
+    written = row["governance_bundle"]["decision"]
+    fresh = (written["final_verdict"], written["final_authority"])
+
+    served = _served(row)
+
+    assert served[2] is None
+    if not decision_mode:
+        assert fresh == served[:2] == ("BLOCK", "score_threshold")
+
+
+@pytest.mark.parametrize("coverage", ["complete", "partial"])
+def test_an_established_violation_blocks_a_score_only_case_in_both_modes(
+    monkeypatch, decision_mode, coverage
+):
+    """The table is never looser than an established violation, and a coverage gap
+    never hides one: the same low-score evidence plus a critical finding blocks on
+    the fresh scan and on the served path, with the table deciding and on rollback.
+    """
+    pack = _score_only_block_pack(critical=True, coverage=coverage)
+    row = _stored(monkeypatch, pack, decision_mode)
+    written = row["governance_bundle"]["decision"]
+    expected = ("BLOCK", "table_violation" if decision_mode else "hard_gate")
+
+    assert (written["final_verdict"], written["final_authority"]) == expected
+    assert _served(row)[:2] == expected
 
 
 def test_successful_maintenance_replay_clears_old_incomplete_status():

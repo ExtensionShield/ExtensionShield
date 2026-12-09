@@ -40,7 +40,7 @@ def workflow_fixture(monkeypatch):
     return pack, state
 
 
-def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflow):
+def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflow, decision_mode):
     """Keep the 80-point review decision aligned with the shared example."""
     _, state = synthetic_workflow
     bundle = governance_node(state).update["governance_bundle"]
@@ -63,23 +63,26 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     ):
         assert scoring[field] == expected_scoring[field]
     expected_decision = example["payload"]["governance_bundle"]["decision"]
-    assert {key: decision[key] for key in expected_decision} == expected_decision
+    # The shared example was decided by a score threshold; the table reaches the
+    # same verdict and reasons from the coverage gap.
+    authority = "table_coverage" if decision_mode else "score_threshold"
+    assert {key: decision[key] for key in expected_decision} == {
+        **expected_decision, "final_authority": authority
+    }
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_reasons"] == scoring["coverage_review_reasons"]
     assert decision["decision_version"] == DECISION_VERSION
-    assert recompute_final_decision(bundle) == {
-        key: decision[key]
-        for key in (
-            "final_verdict",
-            "final_authority",
-            "final_reasons",
-            "insufficient_data",
-            "decision_version",
-        )
-    }
+    # The weighted-score chain (recomputed directly, whatever the mode) agrees on
+    # the verdict and reasons.
+    weighted = recompute_final_decision(bundle)
+    assert weighted["final_authority"] == "score_threshold"
+    for key in ("final_verdict", "final_reasons", "decision_version"):
+        assert weighted[key] == decision[key]
 
 
-def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(synthetic_workflow):
+def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(
+    synthetic_workflow, decision_mode
+):
     """Keep the baseline hard-gate block despite an untrusted policy claim."""
     pack, state = synthetic_workflow
     add_sast_findings(pack, n=3, severity="CRITICAL")
@@ -91,11 +94,13 @@ def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(
     assert bundle["scoring_v2"]["decision"] == "BLOCK"
     assert bundle["scoring_v2"]["coverage_review_reasons"]
     assert bundle["decision"]["final_verdict"] == "BLOCK"
-    assert bundle["decision"]["final_authority"] == "hard_gate"
+    assert bundle["decision"]["final_authority"] == (
+        "table_violation" if decision_mode else "hard_gate"
+    )
     assert recompute_final_decision(bundle)["final_verdict"] == "BLOCK"
 
 
-def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflow):
+def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflow, decision_mode):
     """Preserve all coverage review reasons through cached decision replay."""
     pack, state = synthetic_workflow
     pack.sast.scan_error = True
@@ -110,4 +115,11 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
         reason in bundle["decision"]["final_reasons"]
         for reason in scoring["coverage_review_reasons"]
     )
-    assert recompute_final_decision(bundle)["final_reasons"] == bundle["decision"]["final_reasons"]
+    assert bundle["decision"]["final_verdict"] == "NEEDS_REVIEW"
+    weighted = recompute_final_decision(bundle)
+    # The weighted-score chain adds its own score line to the same reasons.
+    assert weighted["final_reasons"][:2] == scoring["coverage_review_reasons"]
+    if decision_mode:
+        assert bundle["decision"]["final_reasons"] == scoring["coverage_review_reasons"]
+    else:
+        assert bundle["decision"]["final_reasons"] == weighted["final_reasons"]

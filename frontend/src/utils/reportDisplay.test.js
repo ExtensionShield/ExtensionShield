@@ -17,6 +17,11 @@ import {
   resolveStoreStatus,
   GOVERNANCE_SCORE_LABEL,
   POLICY_DECISION_LABEL,
+  isTableDecision,
+  resolveScoreLabel,
+  tableDecidingRule,
+  SCORE_INDEX_LABEL,
+  SCORE_INDEX_NOTE,
 } from './reportDisplay';
 
 const CHROMESTATS_DEFAULT = {
@@ -557,5 +562,88 @@ describe('resolveStoreStatus — Chrome Web Store liveness (Part 4)', () => {
     expect(resolveStoreStatus(null).unavailable).toBe(false);
     expect(resolveStoreStatus(undefined).status).toBe('unknown');
     expect(resolveStoreStatus({ store_status: 'nope' }).unavailable).toBe(false);
+  });
+});
+
+// The decision table's authorities replace the weighted-score chain's after the
+// switch. Each says at least what the authority it replaces said: a table
+// violation names the gate, a table decision names the governance rule, and a
+// rule-decided table verdict carries the Policy decision tag.
+describe('decision table authorities beside the authorities they replace', () => {
+  const gateContext = { gate: 'SENSITIVE_EXFIL' };
+  const ruleContext = { rulepack: 'CWS_LIMITED_USE', ruleId: 'R2' };
+
+  it('gives every table authority a sentence, never the humanized fallback', () => {
+    for (const authority of ['table_pass', 'table_violation', 'table_concern', 'table_coverage']) {
+      const display = resolveDecisionAuthorityDisplay(authority, { ...gateContext, ...ruleContext });
+      expect(display.description).toEqual(expect.any(String));
+      expect(display.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('reads a table pass exactly as a score pass', () => {
+    expect(describeDecisionAuthority('table_pass')).toBe(describeDecisionAuthority('score_pass'));
+  });
+
+  it('reads a table coverage review exactly as the coverage limitations it replaces', () => {
+    const coverage = describeDecisionAuthority('table_coverage');
+    expect(coverage).toBe('Limited by analysis coverage; needs review.');
+    expect(coverage).toBe(describeDecisionAuthority('low_confidence'));
+    expect(coverage).toBe(describeDecisionAuthority('score_threshold', { coverageCapApplied: true }));
+  });
+
+  it('names the gate on a table violation, as a hard gate does', () => {
+    expect(describeDecisionAuthority('hard_gate', gateContext)).toContain('SENSITIVE_EXFIL');
+    expect(describeDecisionAuthority('table_violation', gateContext)).toBe(
+      'Decided by a finding that blocks on its own (SENSITIVE_EXFIL).'
+    );
+    expect(describeDecisionAuthority('table_violation')).toBe('Decided by a finding that blocks on its own.');
+  });
+
+  it('names the governance rule on a table decision, as baseline governance does', () => {
+    expect(describeDecisionAuthority('baseline_governance', ruleContext)).toContain('CWS_LIMITED_USE::R2');
+    expect(describeDecisionAuthority('table_concern', ruleContext)).toBe(
+      'Decided by findings that need review, including governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_violation', ruleContext)).toBe(
+      'Decided by a finding that blocks on its own: governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_concern')).toBe('Decided by a finding that needs review.');
+  });
+
+  it('tags a rule-decided table verdict as a policy decision, and nothing else', () => {
+    expect(resolveDecisionAuthorityDisplay('baseline_governance', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_concern', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', { ...ruleContext, ...gateContext }).isPolicyDecision).toBe(false);
+    expect(resolveDecisionAuthorityDisplay('table_concern').isPolicyDecision).toBe(false);
+    for (const authority of ['table_pass', 'table_coverage']) {
+      expect(resolveDecisionAuthorityDisplay(authority, ruleContext).isPolicyDecision).toBe(false);
+    }
+  });
+});
+
+describe('the number once the table decides', () => {
+  it('labels it a risk index only when a table authority decided', () => {
+    expect(isTableDecision('table_concern')).toBe(true);
+    expect(isTableDecision('score_threshold')).toBe(false);
+    expect(isTableDecision(null)).toBe(false);
+    expect(resolveScoreLabel('table_pass')).toBe(SCORE_INDEX_LABEL);
+    expect(resolveScoreLabel('score_pass')).toBe('Score');
+    expect(resolveScoreLabel(undefined)).toBe('Score');
+    expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
+  });
+
+  it('reads the governance rule from the table\'s deciding findings', () => {
+    const record = {
+      assessments: [
+        { dimension: 'security', deciding: ['unclassified_code_finding.error#8535978a'] },
+        { dimension: 'governance', deciding: ['key_capture#2d8c2e0e', 'rulepack.review:CWS_LIMITED_USE::R4#aec60542'] },
+      ],
+    };
+    expect(tableDecidingRule(record)).toBe('CWS_LIMITED_USE::R4');
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11#1'] }] })).toBeNull();
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.block:ENTERPRISE_GOV_BASELINE::R2#1'] }] })).toBe('ENTERPRISE_GOV_BASELINE::R2');
+    expect(tableDecidingRule(null)).toBeNull();
   });
 });

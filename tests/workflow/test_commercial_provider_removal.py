@@ -259,7 +259,7 @@ def test_weights_and_independent_coverage_controls(monkeypatch, mode):
 
 @pytest.mark.parametrize("missing_pack, retired_reason", [(False, False), (True, False), (True, True)])
 def test_independent_hard_block_survives_even_with_unverified_inputs(
-    monkeypatch, mode, missing_pack, retired_reason
+    monkeypatch, mode, missing_pack, retired_reason, decision_mode
 ):
     report = saved_report(monkeypatch, mode, stats={"malicious": 5, "undetected": 45})
     bundle = report["governance_bundle"]
@@ -293,7 +293,10 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
         refresh_governance_decision(report)
         result = decision(report)
         assert result["final_verdict"] == "BLOCK"
-        assert result["final_authority"] == "hard_gate"
+        # A complete replay is decided by the table while it decides; an incomplete
+        # one, and every replay on rollback, by the stored gate.
+        table_decided = decision_mode and not missing_pack
+        assert result["final_authority"] == ("table_violation" if table_decided else "hard_gate")
         assert expected_reason in result["final_reasons"]
         assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
@@ -303,7 +306,7 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
 
 @pytest.mark.parametrize("independent_block", [False, True])
 def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay(
-    monkeypatch, mode, independent_block
+    monkeypatch, mode, independent_block, decision_mode
 ):
     report = saved_report(monkeypatch, mode, complete_coverage=True)
     bundle = report["governance_bundle"]
@@ -328,7 +331,9 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
     assert result["final_verdict"] == ("BLOCK" if independent_block else "ALLOW")
     assert "replay_status" not in result
     if independent_block:
-        assert result["final_authority"] == "baseline_governance"
+        assert result["final_authority"] == (
+            "table_violation" if decision_mode else "baseline_governance"
+        )
         assert any(
             "captures government-portal credentials" in reason for reason in result["final_reasons"]
         )

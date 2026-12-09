@@ -86,6 +86,8 @@ SCORE_FIELDS = (
     "gate_results",
 )
 DECISION_FIELDS = ("final_verdict", "final_authority", "final_reasons", "insufficient_data")
+# Present on a decision the table made.
+TABLE_FIELDS = ("deciding_row", "policy_version", "assessments")
 
 
 # --- small helpers -----------------------------------------------------------
@@ -564,20 +566,47 @@ def replay_record(
 
     Reads only the bundle. Returns the recomputed values, including the
     practice models. `evidence` is a replay_evidence() result for this record,
-    when the caller already has one.
+    when the caller already has one. `decision` is the live verdict, from the
+    decision table while it decides; `weighted_decision` is always the
+    weighted-score chain's.
     """
+    from extension_shield.scoring import decision as authority
+    from extension_shield.scoring import decision_table
     from extension_shield.scoring.shadow import evaluate_shadow
 
     evidence = evidence or replay_evidence(record)
-    result, gates, rules, decision = (
+    result, gates, rules, weighted = (
         evidence["result"],
         evidence["gates"],
         evidence["rules"],
         evidence["decision"],
     )
+    table_decides = authority.TABLE_DECIDES
+    table = decision_table.evaluate(
+        extension_id=result.extension_id or "",
+        gate_results=gates,
+        rule_results=rules.rule_results,
+        sast_findings=evidence["pack"].sast.deduped_findings,
+        subject_id=evidence["subject_id"],
+        coverage_gaps=list(result.coverage_review_reasons or []),
+        analyzed=not result.insufficient_data,
+    )
+    summary = decision_table.summarize(*table)
+    decision = table[0] if table_decides else weighted
+
+    def fields(final) -> Dict[str, Any]:
+        return {
+            "final_verdict": final.verdict.value,
+            "final_authority": final.authority,
+            "final_reasons": final.reasons,
+            "insufficient_data": final.insufficient_data,
+        }
+
     shadow = evaluate_shadow(
         scoring_result=result,
         live_decision=decision,
+        weighted_decision=weighted if table_decides else None,
+        table_summary=summary,
         blocking_gates=evidence["blocking"],
         warning_gates=evidence["warning"],
         baseline_block_reasons=evidence["block_reasons"],
@@ -601,11 +630,10 @@ def replay_record(
         },
         "rules": _rule_rows(r.model_dump(mode="json") for r in rules.rule_results),
         "decision": {
-            "final_verdict": decision.verdict.value,
-            "final_authority": decision.authority,
-            "final_reasons": decision.reasons,
-            "insufficient_data": decision.insufficient_data,
+            **fields(decision),
+            **(decision_table.decision_fields(summary) if table_decides else {}),
         },
+        "weighted_decision": fields(weighted),
         "shadow": shadow,
         # Not compared with the bundle: read by the phase 2 check.
         "evidence": {
@@ -622,7 +650,11 @@ def stored_view(record: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "scoring": {field: scoring.get(field) for field in SCORE_FIELDS},
         "rules": _rule_rows((bundle.get("rule_results") or {}).get("rule_results", [])),
-        "decision": {field: decision.get(field) for field in DECISION_FIELDS},
+        "decision": {
+            field: decision.get(field)
+            for field in DECISION_FIELDS + TABLE_FIELDS
+            if field in DECISION_FIELDS or field in decision
+        },
         "shadow": record.get("shadow_decisions"),
     }
 
@@ -633,15 +665,33 @@ def _normalise(value: Any) -> Any:
 
 
 def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
+    """Where a replay differs from what the bundle stored.
+
+    A bundle captured while the weighted score decided is compared with the
+    replayed weighted-score chain, whichever chain is live now: that chain must
+    keep reproducing its own decisions until it is deleted. Whether the live
+    verdict is still the stored one is a separate question (`replay`, `table`).
+    """
     differences = []
     stored, replayed = _normalise(stored), _normalise(replayed)
+    captured_weighted = "deciding_row" not in (stored.get("decision") or {})
+    replayed_table = "deciding_row" in (replayed.get("decision") or {})
     for group in ("scoring", "rules", "decision", "shadow"):
         a, b = stored.get(group), replayed.get(group)
+        if group == "decision" and captured_weighted and replayed_table:
+            b = replayed.get("weighted_decision")
         if group == "shadow" and _shadow_versions_differ(a, b):
             # A newer practice-mode build: compare the models both versions have.
             a, b = a["models"], b["models"]
-            for key in sorted(set(a) & set(b)):
-                if a[key] != b[key]:
+            pairs = {key: key for key in set(a) & set(b)}
+            if captured_weighted and "weighted_score" in b and "weighted_score" not in a:
+                pairs["current"] = "weighted_score"
+            for key, other in sorted(pairs.items()):
+                x, y = a[key], b[other]
+                if key == "decision_table":
+                    # Reasons were ids before the table decided; they are sentences now.
+                    x, y = ({k: v for k, v in m.items() if k != "reasons"} for m in (x, y))
+                if x != y:
                     differences.append(f"shadow.models.{key}")
             continue
         if isinstance(a, dict) and isinstance(b, dict):
@@ -690,12 +740,17 @@ def replay(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
                 continue
             hashes = {sha256_bytes(canonical(_normalise(o))) for o in outputs}
             differences = compare(stored_view(record), outputs[0])
+            verdict = outputs[0]["decision"]["final_verdict"]
+            stored_verdict = (record["governance_bundle"].get("decision") or {}).get(
+                "final_verdict"
+            )
+            if verdict != stored_verdict:
+                differences.append("live verdict")
             row.update(
                 status="match" if not differences and len(hashes) == 1 else "mismatch",
-                verdict=outputs[0]["decision"]["final_verdict"],
-                stored_verdict=(record["governance_bundle"].get("decision") or {}).get(
-                    "final_verdict"
-                ),
+                verdict=verdict,
+                stored_verdict=stored_verdict,
+                live_authority=outputs[0]["decision"]["final_authority"],
                 differences=differences,
                 deterministic=len(hashes) == 1,
                 replay_sha256=sorted(hashes)[0],
@@ -739,8 +794,9 @@ _UNPLACED = {"secret_sent_unplaced", "keys_sent_unplaced"}
 
 
 def live_cause(replayed: Dict[str, Any]) -> str:
-    """What decided the live verdict: rule_or_gate, coverage, threshold or low_confidence."""
-    decision, scoring = replayed["decision"], replayed["scoring"]
+    """What decided the weighted-score verdict: rule_or_gate, coverage, threshold or
+    low_confidence."""
+    decision, scoring = replayed["weighted_decision"], replayed["scoring"]
     authority, verdict = decision["final_authority"], decision["final_verdict"]
     if authority in _RULE_OR_GATE_AUTHORITIES:
         return "rule_or_gate"
@@ -816,13 +872,15 @@ def table_check(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
             replayed = outputs[0]
             hashes = {sha256_bytes(canonical(_normalise(o))) for o in outputs}
             model = (replayed["shadow"] or {}).get("models", {}).get("decision_table")
-            live = replayed["decision"]["final_verdict"]
+            # "live" in this check is the weighted-score chain, the verdict the
+            # bundle was captured under; the table is compared with it.
+            live = replayed["weighted_decision"]["final_verdict"]
             row.update(
                 status="checked",
                 live_unchanged=not compare(stored_view(record), replayed),
                 deterministic=len(hashes) == 1,
                 live=live,
-                live_authority=replayed["decision"]["final_authority"],
+                live_authority=replayed["weighted_decision"]["final_authority"],
                 cause=live_cause(replayed),
                 subject=(record["governance_bundle"].get("facts") or {}).get("artifact_hash"),
             )
@@ -918,6 +976,7 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
     import logging
 
     from extension_shield.api.payload_helpers import refresh_governance_decision
+    from extension_shield.scoring import decision as authority
     from extension_shield.scoring.decision_table import stored_record
 
     logging.disable(logging.CRITICAL)
@@ -947,17 +1006,38 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
             served = detailed.pop("decision_table", None)
             decision = detailed["governance_bundle"]["decision"]
             expected = replay_record(record)["shadow"]["models"].get("decision_table")
+            table_decides = authority.TABLE_DECIDES
+            # The verdict a client sees is the stored one. While the weighted score
+            # decides, so are its authority and reasons; once the table decides,
+            # they are the table's, with its row, policy and assessments.
+            same_as = (
+                {
+                    "final_verdict": expected["verdict"],
+                    "final_authority": expected["authority"],
+                    **{field: expected[field] for field in TABLE_FIELDS},
+                }
+                if table_decides and expected
+                else {field: bundle["decision"].get(field) for field in DECISION_FIELDS}
+            )
             row.update(
                 status="checked",
-                verdict_unchanged=all(
-                    decision.get(field) == bundle["decision"].get(field)
-                    for field in DECISION_FIELDS
+                verdict_unchanged=decision.get("final_verdict")
+                == bundle["decision"].get("final_verdict")
+                and all(
+                    _normalise(decision.get(field)) == _normalise(value)
+                    for field, value in same_as.items()
+                )
+                # The practice record keeps the first four reasons.
+                and (
+                    not (table_decides and expected)
+                    or list(decision.get("final_reasons") or [])[:4] == expected["reasons"]
                 )
                 and "replay_status" not in decision,
                 list_has_no_record="decision_table" not in json.dumps(listed, default=str),
                 detail_adds_only_the_record=_normalise(detailed) == _normalise(listed),
                 record_is_the_table_decision=expected is not None
-                and _normalise(served) == _normalise(stored_record(expected)),
+                and _normalise(served)
+                == _normalise(stored_record(expected, authoritative=table_decides)),
                 served_bundle_has_no_record="decision_table" not in detailed["governance_bundle"],
             )
     checked = [r for r in rows if r["status"] == "checked"]
