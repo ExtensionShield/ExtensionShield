@@ -61,3 +61,41 @@ def test_rulepack_still_valid_after_new_rule():
     assert errors == []
     ids = {rp.get("rulepack_id") for rp in rulepacks}
     assert "ENTERPRISE_GOV_BASELINE" in ids
+
+
+def test_a_chromestats_rating_alone_decides_neither_verdict():
+    """A package that is otherwise clean stays ALLOW on both paths with R11 firing."""
+    from extension_shield.scoring import decision_table as dt
+    from extension_shield.scoring.decision import resolve
+    from extension_shield.scoring.models import Decision
+
+    results = _eval(
+        [{"type": "CHROMESTATS_RISK", "evidence_refs": [], "confidence": 0.8, "severity": "high"}]
+    )
+    r11 = _rule(results, "ENTERPRISE_GOV_BASELINE::R11")
+    assert r11.verdict == "NEEDS_REVIEW"
+
+    table, _, _ = dt.evaluate(
+        extension_id="a" * 32,
+        gate_results=[],
+        rule_results=[r11],
+        sast_findings=[],
+        subject_id="sha256:" + "ab" * 32,
+        coverage_gaps=[],
+    )
+    assert (table.verdict, table.deciding_row) == (Decision.ALLOW, "R6")
+
+    # The live path takes rulepack review reasons the way governance_node does.
+    review_reasons = [
+        r.recommended_action
+        for r in [r11]
+        if r.verdict == "NEEDS_REVIEW" and not getattr(r, "advisory", False)
+    ]
+    live = resolve(
+        overall_score=96,
+        security_score=93,
+        privacy_score=95,
+        governance_score=100,
+        baseline_review_reasons=review_reasons,
+    )
+    assert live.verdict == Decision.ALLOW
