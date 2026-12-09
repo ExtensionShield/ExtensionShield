@@ -21,17 +21,19 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 | `avg_security_score` on `/api/statistics` | verdict counts. Their field name will be given before removal. |
 | The score's explanation text | `final_reasons` |
 
-`decision_table` appears only on reports the current scanner can decide. An older report has no `decision_table`; its `final_verdict` is still set and is never `ALLOW`. A fresh scan provides the assessments.
+**`decision_table` is optional.** It appears only on reports the current scanner can decide, and older reports do not have it. When it or its `assessments` are absent, use the served `final_verdict`: it is always present on a completed report, and without assessments it is never `ALLOW`. A fresh scan provides the assessments.
 
 ## Reading coverage
 
-A score gave a number even when part of the extension was not analyzed. The assessments say so instead. Partial coverage and no analysis are different, and should be handled differently:
+A score gave a number even when part of the extension was not analyzed. The assessments say so instead. `coverage` describes the code analysis. Partial coverage and no analysis are different, and should be handled differently:
 
 | `coverage` | Meaning | How to read `level` |
 |---|---|---|
-| `complete` | Every code file was analyzed. | `none` means nothing was found. |
-| `partial` | Some code files were analyzed, but not all of them were, or not all could be confirmed. | `level` describes the analyzed files only. `none` means no findings in the analyzed files, not that the extension is clear. |
-| `none` | No code was analyzed for this dimension. | `none` carries no information about the code. A higher level comes from evidence outside the code, such as the manifest. |
+| `complete` | The required checks completed. | `none` means nothing was found by those checks. |
+| `partial` | Some required checks did not complete, or some code files were not analyzed or could not be confirmed as analyzed. | For code, `level` describes only what was analyzed. `none` means no findings in the analyzed files, not that the extension is clear. |
+| `none` | The code was not analyzed for this dimension. | `none` says nothing about the code. |
+
+Findings can also come from the manifest or the store listing, such as permissions or declared data use. Those findings count whatever the code coverage is. A dimension with `partial` or `none` coverage can still have a `note`, `concern` or `violation` from them.
 
 An `ALLOW` from the scanner requires `complete` coverage on every dimension, and covers only the checks performed. An organization's own exception, once available, is labeled as an exception.
 
@@ -48,7 +50,6 @@ An `ALLOW` from the scanner requires `complete` coverage on every dimension, and
 1. **This notice and a changelog entry**, published on the same day.
 2. **Response headers on the affected endpoints:**
    - `Deprecation: @<unix time of publication>` (RFC 9745);
-   - `Sunset: <HTTP date of removal>` (RFC 8594), added once the removal date is set;
    - `Link: <https://extensionshield.com/…/api-score-fields>; rel="deprecation"`.
 3. **A final reminder** in the changelog 30 days before removal.
 
