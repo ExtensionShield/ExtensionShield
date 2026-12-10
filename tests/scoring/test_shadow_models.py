@@ -70,11 +70,10 @@ def _weighted(update, table_decides):
     return models["weighted_score"] if table_decides else models["current"]
 
 
-def _expected(table_decides, *, weighted, table, local_only):
+def _expected(table_decides, *, weighted, table):
     """Practice verdicts as each mode records them."""
     expected = {
         "current": table if table_decides else weighted,
-        "local_only": local_only,
         "decision_table": table,
     }
     if table_decides:
@@ -85,9 +84,9 @@ def _expected(table_decides, *, weighted, table, local_only):
 def test_clean_package_is_allowed_by_every_model(scan, decision_mode):
     update = scan(_pack())
     assert _verdicts(update) == _expected(
-        decision_mode, weighted="ALLOW", table="ALLOW", local_only="ALLOW"
+        decision_mode, weighted="ALLOW", table="ALLOW"
     )
-    agrees = {"local_only": True, "decision_table": True}
+    agrees = {"decision_table": True}
     if decision_mode:
         agrees["weighted_score"] = True
     assert update["shadow_decisions"]["agrees_with_current"] == agrees
@@ -128,37 +127,17 @@ def test_update_age_decides_only_in_the_weighted_score_model(scan, decision_mode
     assert _weighted(scan(_pack(warnings=5)), decision_mode)["verdict"] == "ALLOW"
     update = scan(_pack(warnings=5, last_updated="2023-01-01"))
     assert _verdicts(update) == _expected(
-        decision_mode, weighted="NEEDS_REVIEW", table="ALLOW", local_only="ALLOW"
+        decision_mode, weighted="NEEDS_REVIEW", table="ALLOW"
     )
     reasons = _weighted(update, decision_mode)["reasons"]
     assert any("below threshold" in reason for reason in reasons)
-
-
-def test_local_only_drops_listing_and_derived_factors(scan):
-    local = scan(_pack())["shadow_decisions"]["models"]["local_only"]
-    assert local["dropped_factors"] == [
-        "ChromeStats",
-        "Consistency",
-        "Maintenance",
-        "ToSViolations",
-        "Webstore",
-    ]
-
-
-def test_local_only_score_ignores_rating_and_update_age(scan):
-    # Install count still reaches the score through the Obfuscation factor's
-    # popularity discount (normalize_entropy); that is a separate correction.
-    good = scan(_pack(warnings=2))["shadow_decisions"]["models"]["local_only"]
-    bad = scan(_pack(warnings=2, rating_avg=1.5, last_updated="2022-01-01"))
-    bad = bad["shadow_decisions"]["models"]["local_only"]
-    assert (good["security"], good["overall"]) == (bad["security"], bad["overall"])
 
 
 def test_many_warnings_still_reach_review_by_score_but_not_by_the_table(scan, decision_mode):
     """The threshold-only case: no gate, complete coverage, a pile of low findings."""
     update = scan(_pack(warnings=16))
     assert _verdicts(update) == _expected(
-        decision_mode, weighted="NEEDS_REVIEW", table="ALLOW", local_only="NEEDS_REVIEW"
+        decision_mode, weighted="NEEDS_REVIEW", table="ALLOW"
     )
     disagrees = "weighted_score" if decision_mode else "decision_table"
     assert update["shadow_decisions"]["agrees_with_current"][disagrees] is False
@@ -173,19 +152,6 @@ def test_a_blocking_gate_blocks_in_every_model(scan, decision_mode):
 def test_incomplete_coverage_is_reviewed_in_every_model(scan, decision_mode):
     update = scan(_pack(coverage="partial"))
     assert set(_verdicts(update).values()) == {"NEEDS_REVIEW"}
-    # The coverage cap carries into the local-only score.
-    models = update["shadow_decisions"]["models"]
-    assert models["local_only"]["overall"] <= models["current"]["overall"]
-
-
-def test_layer_formula_matches_the_engine(scan):
-    """With every factor kept, the practice formula reproduces the engine's score."""
-    pack = _pack(warnings=3, rating_avg=2.5, last_updated="2023-01-01")
-    result = ScoringEngine().calculate_scores(signal_pack=pack, manifest=make_test_manifest())
-    layers = (result.security_layer, result.privacy_layer, result.governance_layer)
-    scores = [shadow._layer_score(layer.factors) for layer in layers]
-    assert shadow._overall(*scores) == result.base_overall
-    assert scores == [layer.score for layer in layers]  # no gate fired, so no penalty
 
 
 def test_practice_results_are_not_in_the_report(scan, decision_mode):
@@ -200,14 +166,14 @@ def test_practice_results_are_not_in_the_report(scan, decision_mode):
     }
     for value in (bundle, update["governance_report"]):
         text = json.dumps(value, default=str)
-        assert "shadow" not in text and "decision_table" not in text and "local_only" not in text
+        assert "shadow" not in text and "decision_table" not in text
 
 
 def test_a_failure_in_practice_mode_does_not_touch_the_live_verdict(scan, monkeypatch, decision_mode):
     def boom(*args, **kwargs):
         raise RuntimeError("practice mode broke")
 
-    monkeypatch.setattr(shadow, "_local_only_scores", boom)
+    monkeypatch.setattr(shadow, "_summary", boom)
     update = scan(_pack())
     assert update["shadow_decisions"] is None
     assert update["governance_verdict"] == "ALLOW"
@@ -291,16 +257,14 @@ def test_practice_results_are_stored_beside_the_scan_not_in_it(tmp_path, scan, d
     if decision_mode:
         assert comparison["transitions"] == {
             "weighted_score": {"ALLOW->NEEDS_REVIEW": 1},
-            "local_only": {"ALLOW->ALLOW": 1},
             "decision_table": {"ALLOW->ALLOW": 1},
         }
         assert {c["model"] for c in comparison["changes"]} == {"weighted_score"}
     else:
         assert comparison["transitions"] == {
-            "local_only": {"NEEDS_REVIEW->ALLOW": 1},
             "decision_table": {"NEEDS_REVIEW->ALLOW": 1},
         }
-        assert {c["model"] for c in comparison["changes"]} == {"local_only", "decision_table"}
+        assert {c["model"] for c in comparison["changes"]} == {"decision_table"}
     assert all(c["scan_id"] == "a" for c in comparison["changes"])
 
 
@@ -331,3 +295,11 @@ def test_summary_counts_agreement_too():
         "transitions": {"decision_table": {"BLOCK->BLOCK": 1, "ALLOW->ALLOW": 1}},
         "changes": [],
     }
+
+
+def test_local_only_is_retired(scan, decision_mode):
+    """It rebuilt layer scores the table never reads; stored results keep it."""
+    record = scan(_pack(warnings=3))["shadow_decisions"]
+    assert record["shadow_version"] == "0.4.0"
+    assert "local_only" not in record["models"]
+    assert not hasattr(shadow, "_local_only_scores")
