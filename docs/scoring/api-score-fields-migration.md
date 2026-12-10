@@ -7,7 +7,9 @@ Status: draft. Nothing has been published and no response has changed. The remov
 Remove this section when the notice is published. Each item is required, because a field without a usable replacement cannot be deprecated.
 
 1. **Statistics.** `GET /api/statistics` serves `verdict_counts` (below). Today it serves only figures derived from the score.
-2. **List and batch responses.** `GET /api/recent`, `GET /api/history`, `GET /api/history/private` and `POST /api/scan/batch-results` carry `assessments` on each row: the three entries of `decision_table.assessments[]` with `dimension`, `level` and `coverage`, and no findings (plan, phase 6 scope). Today only the detail and enforcement responses carry them.
+2. **List and batch responses.** `GET /api/recent`, `GET /api/history`, `GET /api/history/private` and `POST /api/scan/batch-results` carry `assessments` on each row (below), with no findings (plan, phase 6 scope). Today rows carry them only inside `governance_bundle.decision`, which is not a documented field.
+
+Items 1 and 2 are one release, deployed and checked before publication.
 3. **Headers.** The affected endpoints send the headers listed under "How you will be told".
 4. **Date.** The owner sets the removal date (D10).
 
@@ -25,6 +27,8 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 
 **`decision_table` is optional.** Use its assessments to explain the decision only when `decision_table.authoritative` is `true` and `decision_table.verdict` matches `final_verdict`. Otherwise treat the assessments as unavailable, and do not derive them from anything else. Older reports have no `decision_table`; a fresh scan provides the assessments.
 
+**`assessments` is on every report row**, list and detail: one entry per dimension with `dimension`, `level` and `coverage`, and no findings. It is present only when the decision table decided the served `final_verdict`; otherwise it is absent, never filled from a score. On a detail read it equals `decision_table.assessments[]` without `deciding` and `missing`.
+
 ## What to read instead
 
 ### The verdict and the risk level
@@ -39,7 +43,7 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 
 | If you read | Read instead |
 |---|---|
-| `security_score`, `privacy_score`, `governance_score` | `decision_table.assessments[]` on a report, `assessments[]` on a list row: one entry per dimension with `level` (`none`, `note`, `concern`, `violation`) and `coverage` (`complete`, `partial`, `none`). See "Reading coverage". On `/api/history`, `security_score` holds the overall score; read `final_verdict` instead. |
+| `security_score`, `privacy_score`, `governance_score` | `assessments[]` on any report row, or `decision_table.assessments[]` on a detail read: one entry per dimension with `level` (`none`, `note`, `concern`, `violation`) and `coverage` (`complete`, `partial`, `none`). See "Reading coverage". On `/api/history`, `security_score` holds the overall score; read `final_verdict` instead. |
 | `scoring_v2.security_score`, `.privacy_score`, `.governance_score`, and `scoring_v2.security_layer`, `.privacy_layer`, `.governance_layer` with their `score`, `risk`, `risk_level`, `confidence` and `factors` | `decision_table.assessments[]` for the level and coverage, `decision_table.findings[]` for what was found |
 | `risk_and_signals.risk` | `decision_table.assessments[]` and `decision_table.findings[]`. The rest of `risk_and_signals` stays. |
 
@@ -61,7 +65,7 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 | `high_risk_extensions`, `risk_distribution` (`high`, `medium`, `low`) | `verdict_counts` (`ALLOW`, `NEEDS_REVIEW`, `BLOCK`): reports counted by their served `final_verdict`. This is not a renamed copy: the risk levels came from the score, so a report counted as `high` may be `NEEDS_REVIEW` or `BLOCK`. |
 | `total_scans`, `total_files_analyzed`, `total_vulnerabilities` | Unchanged |
 
-`verdict_counts` counts every completed report with a served verdict. Today's figures count only reports whose scores were computed by the current scoring version, so the totals will differ.
+`verdict_counts` counts the completed reports decided under the current decision version, whose stored verdict is the one served. Older reports are re-decided when read and are counted once rescanned. A verdict set by an organization's own policy is not counted. Today's figures count reports by scoring version instead, so the totals will differ.
 
 ### Enforcement bundle (`GET /api/scan/enforcement_bundle/{extension_id}`)
 
