@@ -1,112 +1,122 @@
 <!DOCTYPE html>
-<html lang="en" class="light">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>ExtensionShield</title>
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="popup.css">
 </head>
-<body class="light">
-  <div class="bg-logo" aria-hidden="true">
-    <img src="icons/logo.svg" alt="" width="320" height="320">
-  </div>
-  <div class="app">
-  <div class="app-inner" data-tab="extensions">
-  <header class="header">
-    <div class="brand">
-      <img src="icons/logo.svg" alt="" class="brand-icon">
-      <span class="brand-name">ExtensionShield</span>
-    </div>
-    <div class="header-actions">
-      <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle light/dark mode" title="Toggle theme">
-        <span class="theme-icon-light" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-        </span>
-        <span class="theme-icon-dark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        </span>
-      </button>
-    </div>
-  </header>
+<body>
+  <div class="app" id="app" data-view="loading">
 
-  <!-- Below header: only in Extensions pane -->
-  <div id="belowHeader" class="below-header">
-    <span class="below-header-text"><span id="extCountText">—</span> extensions installed</span>
-    <a href="https://extensionshield.com/scan" target="_blank" rel="noopener noreferrer" class="below-header-link">View on site</a>
-  </div>
-
-  <div class="tabs-wrap">
-    <button type="button" class="tab-btn active" id="tabExtensions" data-tab="extensions">Extensions</button>
-    <button type="button" class="tab-btn" id="tabScanUrl" data-tab="scanurl">Scan URL</button>
-  </div>
-
-  <div class="panes">
-    <div id="paneExtensions" class="pane active">
-  <div id="status" class="status" hidden>
-    <div class="spinner"></div>
-    <span id="statusText">Scanning…</span>
-  </div>
-
-  <div id="errorBar" class="error-bar" hidden></div>
-
-  <div id="content" class="content">
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th class="th-ext">Extension</th>
-          <th class="th-risk">Verdict</th>
-          <th class="th-evidence th-report">
-            <span class="th-report-label">Report</span>
-            <span class="th-report-arrow">↗</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </div>
-
-  <footer class="footer"></footer>
-    </div>
-
-    <div id="paneScanUrl" class="pane">
-      <div class="scan-url-pane">
-        <div class="scan-search-container" id="scanSearchContainer">
-          <span class="scan-search-chrome-icon" aria-hidden="true">
-            <img src="icons/chrome.svg" alt="" width="20" height="20" class="scan-search-chrome-logo">
+    <!-- ── Header ── -->
+    <header class="header">
+      <a class="brand" href="https://extensionshield.com" target="_blank" rel="noopener noreferrer" title="Open extensionshield.com">
+        <img src="icons/logo.svg" alt="" class="brand-icon" width="24" height="24">
+        <span class="brand-name">ExtensionShield</span>
+      </a>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="rescanBtn" aria-label="Rescan all extensions" title="Rescan all extensions" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="themeToggle" aria-label="Switch to dark mode" title="Toggle theme">
+          <span class="theme-icon-light" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
           </span>
-          <input type="text" id="scanUrlInput" class="scan-search-input" placeholder="Search extension name or paste Store URL" autocomplete="off">
-          <button type="button" id="scanUrlSubmit" class="scan-search-btn" aria-label="Scan extension">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="M21 21l-4.35-4.35"></path></svg>
+          <span class="theme-icon-dark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ── Tabs (segmented control) ── -->
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button type="button" class="tab" id="tabExtensions" role="tab" aria-selected="true" aria-controls="paneExtensions" data-tab="extensions">My extensions</button>
+      <button type="button" class="tab" id="tabScanUrl" role="tab" aria-selected="false" aria-controls="paneScanUrl" data-tab="scanurl" tabindex="-1">Check a URL</button>
+    </div>
+
+    <!-- ══════════ Pane: My extensions ══════════ -->
+    <section id="paneExtensions" class="pane is-active" role="tabpanel" aria-labelledby="tabExtensions">
+
+      <!-- First-run / permission screen -->
+      <div id="onboarding" class="onboarding" hidden>
+        <img src="icons/logo.svg" alt="" class="onboarding-logo" width="56" height="56">
+        <h1 class="onboarding-title">See the risk of every extension you have installed</h1>
+        <p class="onboarding-text">ExtensionShield needs Chrome's <strong>“manage your extensions”</strong> permission to read the list of extensions in this profile. Only extension IDs are sent to extensionshield.com — never your browsing data.</p>
+        <button type="button" class="btn btn-primary" id="grantBtn">Allow and scan my extensions</button>
+        <button type="button" class="btn btn-link" id="skipToUrlBtn">Just check a Web Store URL instead</button>
+        <p id="onboardingError" class="form-error" role="alert" hidden></p>
+      </div>
+
+      <!-- Summary strip -->
+      <div id="summary" class="summary" hidden>
+        <div class="summary-counts" role="group" aria-label="Filter by verdict">
+          <button type="button" class="count is-active" data-filter="all"><span class="count-num" id="cntAll">0</span><span class="count-lbl">all</span></button>
+          <button type="button" class="count count-high" data-filter="high"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntHigh">0</span><span class="count-lbl">blocked</span></button>
+          <button type="button" class="count count-med" data-filter="med"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntMed">0</span><span class="count-lbl">review</span></button>
+          <button type="button" class="count count-safe" data-filter="safe"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntSafe">0</span><span class="count-lbl">allowed</span></button>
+          <button type="button" class="count count-unk" data-filter="unk"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntUnk">0</span><span class="count-lbl">pending</span></button>
+        </div>
+        <p class="summary-status" id="statusText" role="status" aria-live="polite"></p>
+      </div>
+
+      <!-- Banner for recoverable errors (offline, rate limit) -->
+      <div id="errorBar" class="banner banner-error" role="alert" hidden>
+        <span id="errorText"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="errorRetry">Retry</button>
+      </div>
+
+      <!-- List -->
+      <div class="list-wrap">
+        <ul id="rows" class="ext-list" aria-label="Installed extensions"></ul>
+        <div id="emptyState" class="empty" hidden>
+          <p class="empty-title">No extensions installed</p>
+          <p class="empty-text">Nothing to scan in this Chrome profile. You can still check any extension before installing it.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="emptyToUrlBtn">Check a Web Store URL</button>
+        </div>
+        <div id="filterEmpty" class="empty" hidden>
+          <p class="empty-text">No extensions match this filter.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ Pane: Check a URL ══════════ -->
+    <section id="paneScanUrl" class="pane" role="tabpanel" aria-labelledby="tabScanUrl" hidden>
+      <form class="scan-form" id="scanForm" novalidate>
+        <label for="scanUrlInput" class="scan-label">Paste a Chrome Web Store link or extension ID</label>
+        <div class="scan-search" id="scanSearchContainer">
+          <img src="icons/chrome.svg" alt="" width="18" height="18" class="scan-search-icon" aria-hidden="true">
+          <input type="text" id="scanUrlInput" class="scan-search-input" placeholder="chromewebstore.google.com/detail/…" autocomplete="off" spellcheck="false" aria-describedby="scanUrlMessage">
+          <button type="submit" id="scanUrlSubmit" class="scan-search-btn" aria-label="Check extension">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
           </button>
         </div>
-        <div id="scanUrlMessage" class="scan-url-message" role="status" aria-live="polite"></div>
-        <div id="scanResultsContent" class="scan-results-content" hidden>
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th class="th-ext">Extension</th>
-                <th class="th-risk">Verdict</th>
-                <th class="th-evidence th-report">
-                  <span class="th-report-label">Report</span>
-                  <span class="th-report-arrow">↗</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody id="scanResultRows"></tbody>
-          </table>
-        </div>
-        <a href="https://extensionshield.com/scan" target="_blank" rel="noopener noreferrer" class="scan-url-detail-link">
-          Detailed results available on site. Click here
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        </a>
+        <p id="scanUrlMessage" class="scan-message" role="status" aria-live="polite"></p>
+      </form>
+
+      <ul id="scanResultRows" class="ext-list ext-list-single" aria-label="Scan result" hidden></ul>
+
+      <div class="scan-hint" id="scanHint">
+        <p class="scan-hint-title">Check before you install</p>
+        <p class="scan-hint-text">We scan permissions, network endpoints, code signals and publisher transparency, then assess Security, Privacy and Governance and give a verdict. Most scans finish in under a minute.</p>
       </div>
-    </div>
+    </section>
+
+    <!-- ── Footer ── -->
+    <footer class="footer">
+      <a href="https://extensionshield.com/scan" target="_blank" rel="noopener noreferrer" class="footer-link">
+        Full reports on extensionshield.com
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      </a>
+      <span class="footer-meta" id="footerMeta"></span>
+    </footer>
   </div>
-  </div>
-  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="scan-decision.js"></script>
   <script src="popup.js"></script>
