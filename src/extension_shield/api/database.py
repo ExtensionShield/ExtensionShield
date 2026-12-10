@@ -134,6 +134,11 @@ def _is_extension_id(s: str) -> bool:
     return bool(s and len(s) == 32 and all(c in "abcdefghijklmnop" for c in s))
 
 
+# Columns a search reads for every candidate; full rows are read only for the
+# top results (see SupabaseDatabase._load_ranked_rows).
+_SEARCH_CANDIDATE_COLS = "extension_id, extension_name, scanned_at"
+
+
 def _relevance_rank(extension_name: str, extension_id: str, search_term: str) -> int:
     """Return a numeric rank for search relevance (lower = better). Used for Supabase in-memory sort."""
     if not search_term or not (extension_name or extension_id):
@@ -1768,6 +1773,31 @@ class SupabaseDatabase:
             print(f"Error getting scan history (Supabase): {e}")
             return []
 
+    def _load_ranked_rows(
+        self, candidates: List[Dict[str, Any]], term: str, limit: int, select_cols: str
+    ) -> List[Dict[str, Any]]:
+        """Rank light search candidates, then read full rows for the winners only.
+
+        Candidates carry only id, name and scan time, so a search reads up to
+        ``limit`` saved reports instead of every candidate's report.
+        """
+        ranked = sorted(
+            candidates,
+            key=lambda r: _relevance_rank(r.get("extension_name"), r.get("extension_id"), term),
+        )[:limit]
+        ids = [r.get("extension_id") for r in ranked if r.get("extension_id")]
+        if not ids:
+            return []
+        resp = (
+            self.client.table(self.table_scan_results)
+            .select(select_cols)
+            .eq("status", "completed")
+            .in_("extension_id", ids)
+            .execute()
+        )
+        by_id = {r.get("extension_id"): r for r in (getattr(resp, "data", None) or [])}
+        return [by_id[i] for i in ids if i in by_id]
+
     def get_recent_scans(
         self, limit: int = 10, search: Optional[str] = None, include_all: bool = False
     ) -> List[Dict[str, Any]]:
@@ -1786,7 +1816,7 @@ class SupabaseDatabase:
             limit_fetch = min(200, limit * 15) if (search and search.strip()) else limit
             q = (
                 self.client.table(self.table_scan_results)
-                .select(select_cols)
+                .select(_SEARCH_CANDIDATE_COLS if (search and search.strip()) else select_cols)
                 .eq("status", "completed")
             )
             if not include_all:
@@ -1805,13 +1835,7 @@ class SupabaseDatabase:
 
             # Rank by relevance when search is present: exact title > title starts with > title contains > id contains; then recency (query already ordered by scanned_at)
             if search and search.strip():
-                term = search.strip()
-                rows = sorted(
-                    rows,
-                    key=lambda r: _relevance_rank(
-                        r.get("extension_name"), r.get("extension_id"), term
-                    ),
-                )[:limit]
+                rows = self._load_ranked_rows(rows, search.strip(), limit, select_cols)
 
             print(f"[get_recent_scans Supabase] Retrieved {len(rows)} scans from database")
 
@@ -1848,7 +1872,9 @@ class SupabaseDatabase:
                     limit_fetch = min(200, limit * 15) if (search and search.strip()) else limit
                     q = (
                         self.client.table(self.table_scan_results)
-                        .select(select_cols)
+                        .select(
+                            _SEARCH_CANDIDATE_COLS if (search and search.strip()) else select_cols
+                        )
                         .eq("status", "completed")
                         .order("scanned_at", desc=True)  # actual last-scan time (see main branch)
                     )
@@ -1858,13 +1884,7 @@ class SupabaseDatabase:
                     resp = q.limit(limit_fetch).execute()
                     rows = getattr(resp, "data", None) or []
                     if search and search.strip():
-                        term = search.strip()
-                        rows = sorted(
-                            rows,
-                            key=lambda r: _relevance_rank(
-                                r.get("extension_name"), r.get("extension_id"), term
-                            ),
-                        )[:limit]
+                        rows = self._load_ranked_rows(rows, search.strip(), limit, select_cols)
                     print(
                         f"[get_recent_scans Supabase] Retrieved {len(rows)} scans (no visibility/source filter)"
                     )
