@@ -1,11 +1,11 @@
 import React from 'react';
-import { Code2, ShieldCheck, Store, BarChart3, ShieldAlert } from 'lucide-react';
+import { Code2, Globe2, Store, BarChart3, ShieldAlert } from 'lucide-react';
 import { resolveAnalyzerCoverage } from '../../utils/reportDisplay';
 import './AnalyzerCoverage.scss';
 
 const ANALYZER_ICON = {
   sast: Code2,
-  virustotal: ShieldCheck,
+  network: Globe2,
   listing: Store,
   chromestats: BarChart3,
 };

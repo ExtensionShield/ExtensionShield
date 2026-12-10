@@ -9,6 +9,7 @@ import {
   getSignalDisplayLabel,
   resolveScanVerdict,
 } from "../../utils/signalMapper";
+import { verdictRank } from "../../utils/assessmentSignals";
 import RiskVerdictBadge from "../../components/report/RiskVerdictBadge";
 import { enrichScans } from "../../utils/scanEnrichment";
 import { EXTENSION_ICON_PLACEHOLDER, getExtensionIconUrl } from "../../utils/constants";
@@ -22,12 +23,11 @@ import "./ScannerPage.scss";
 const SignalTooltip = ({ type, children }) => {
   const tooltips = {
     security: "Security: Technical vulnerabilities, SAST findings, and code quality analysis",
-    privacy: "Privacy: Data collection risks, permissions analysis, and exfiltration detection",
-    governance: "Governance: Policy compliance, behavioral consistency, and regulatory adherence",
+    privacy: "Privacy: declared permissions, host-access breadth, risky permission combinations, and capture capability. External URLs found in code are listed as evidence, not scored — we do not observe traffic",
+    governance: "Governance: terms-of-service alignment, disclosure consistency, and whether declared permissions match the stated purpose",
     // Legacy tooltips for backward compatibility
     code: "Code Analysis: SAST scanning, entropy detection, and obfuscation checks",
     perms: "Permissions: Analysis of requested browser permissions and access levels",
-    intel: "Threat Intel: VirusTotal scan results and malware detection flags"
   };
 
   return (
@@ -46,7 +46,6 @@ const SignalChip = ({ type, signal }) => {
     // Legacy labels for backward compatibility
     code: "Code", 
     perms: "Perms", 
-    intel: "Intel" 
   };
   
   const icons = {
@@ -82,13 +81,6 @@ const SignalChip = ({ type, signal }) => {
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       </svg>
     ),
-    intel: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="8" x2="12" y2="12" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
-    )
   };
 
   const colorClass = getSignalColorClass(signal?.level);
@@ -245,9 +237,12 @@ const ScannerPage = () => {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [loadScans]);
 
-  // Live update: poll every 10s so new scans appear shortly after completion (reduced from 20s)
+  // Live update: poll every 10s so new scans appear shortly after completion (reduced from 20s).
+  // Skip ticks while the tab is hidden; the visibilitychange handler above refreshes on return.
   useEffect(() => {
-    const interval = setInterval(() => loadScans(false), 10000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") loadScans(false);
+    }, 10000);
     return () => clearInterval(interval);
   }, [loadScans]);
 
@@ -400,6 +395,12 @@ const ScannerPage = () => {
           bVal = b.timestamp ?? b.scanned_at ?? b.created_at ?? b.updated_at;
         }
 
+        if (sortConfig.key === "verdict") {
+          // The Risk column sorts by verdict, never by the score.
+          aVal = verdictRank(resolveScanVerdict(a));
+          bVal = verdictRank(resolveScanVerdict(b));
+        }
+
         // Handle null/undefined values
         if (aVal == null) return 1;
         if (bVal == null) return -1;
@@ -411,7 +412,7 @@ const ScannerPage = () => {
         } else if (sortConfig.key === "timestamp" || sortConfig.key === "scanned_at") {
           aVal = new Date(aVal).getTime();
           bVal = new Date(bVal).getTime();
-        } else if (sortConfig.key === "score" || sortConfig.key === "findings_count") {
+        } else if (sortConfig.key === "verdict" || sortConfig.key === "findings_count") {
           aVal = Number(aVal) || 0;
           bVal = Number(bVal) || 0;
         } else if (typeof aVal === "string") {
@@ -450,7 +451,7 @@ const ScannerPage = () => {
       "priceCurrency": "USD",
       "description": "Free Chrome extension scanner and security audit"
     },
-    "description": "Free Chrome extension scanner and security audit. Scan any extension by URL for risk score, permissions, malware check. For developers: audit extensions before release.",
+    "description": "Free Chrome extension scanner and security audit. Scan an extension by URL to review its risk score, permissions, and code findings. Developers can audit extensions before release.",
     "url": "https://extensionshield.com/scan"
   };
 
@@ -581,7 +582,7 @@ const ScannerPage = () => {
               <svg className="scanner-scan-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M20 6L9 17l-5-5" />
               </svg>
-              Checks permissions, network access, code behavior, and known threats.
+              Reviews permissions, network access, and suspicious code patterns.
             </p>
             <button
               type="button"
@@ -669,13 +670,13 @@ const ScannerPage = () => {
                           )}
                         </div>
                       </th>
-                      <th className="sortable" onClick={() => handleSort("score")}>
+                      <th className="sortable" onClick={() => handleSort("verdict")}>
                         <div className="th-content">
                           <svg className="th-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                           </svg>
                           Risk
-                          {sortConfig.key === "score" && (
+                          {sortConfig.key === "verdict" && (
                             <span className="sort-arrow">{sortConfig.direction === "asc" ? "↑" : "↓"}</span>
                           )}
                         </div>
@@ -759,7 +760,7 @@ const ScannerPage = () => {
                           )}
                         </td>
                         <td>
-                          <RiskVerdictBadge level={scan.risk_level} score={scan.score} decision={resolveScanVerdict(scan)} />
+                          <RiskVerdictBadge decision={resolveScanVerdict(scan)} />
                         </td>
                         <td className="signals-cell">
                           <div className="signals-container">

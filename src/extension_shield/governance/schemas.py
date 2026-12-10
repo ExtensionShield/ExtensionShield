@@ -91,17 +91,6 @@ class SastFinding(BaseModel):
     code_snippet: Optional[str] = None
 
 
-class VirusTotalFileFinding(BaseModel):
-    """VirusTotal analysis for a single file."""
-    
-    file_name: str
-    file_path: str
-    sha256: str
-    detection_stats: Optional[Dict[str, int]] = None
-    threat_level: str = Field(default="clean")
-    malware_families: List[str] = Field(default_factory=list)
-
-
 class EntropyFileFinding(BaseModel):
     """Entropy analysis for a single file."""
     
@@ -124,11 +113,6 @@ class SecurityFindings(BaseModel):
     # SAST findings
     sast_findings: List[SastFinding] = Field(default_factory=list)
     sast_risk_level: str = Field(default="low")
-    
-    # VirusTotal findings
-    virustotal_findings: List[VirusTotalFileFinding] = Field(default_factory=list)
-    virustotal_threat_level: str = Field(default="clean")
-    virustotal_malicious_count: int = Field(default=0)
     
     # Entropy/obfuscation findings
     entropy_findings: List[EntropyFileFinding] = Field(default_factory=list)

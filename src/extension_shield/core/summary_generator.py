@@ -1,13 +1,15 @@
 """
 Summary Generator
 
-Generates executive summaries from all analysis results with overall risk assessment.
+Writes the executive summary for the served verdict, from the decision and the
+analysis results. The model never sees the score.
 """
 
 import os
+import re
 import json
 import logging
-from typing import Dict, Optional, Any
+from typing import Any, Dict, List, Optional, Tuple
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -15,24 +17,109 @@ from extension_shield.llm.prompts import get_prompts
 from extension_shield.llm.clients.fallback import invoke_with_fallback
 from extension_shield.llm.validators import validate_summary, validate_summary_not_generic
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
+from extension_shield.utils.verdict_risk import decision_assessments, is_organization_authority
 
 load_dotenv()
 logger = logging.getLogger(__name__)
 
 
-def _summary_contradicts_label(text: str, score_label: str) -> bool:
-    """
-    Check if executive summary text contradicts the authoritative score_label.
+_VERDICTS = ("ALLOW", "NEEDS_REVIEW", "BLOCK")
+_FINDING_LEVELS = ("violation", "concern", "note")
+_MAX_FINDINGS = 12
+_MAX_REASONS = 6
 
-    Returns True if the text contains wording that conflicts with the risk label,
-    e.g. a LOW RISK label paired with "high risk" language.
+
+_AUTHORITY_KEYS = ("authority", "final_authority", "decision_authority")
+# A sentence that states the score, such as the rollback path's
+# "Overall score 41/100 below threshold".
+_SCORE_TEXT = re.compile(r"\bscores?\b|\b\d{1,3}\s*/\s*100\b", re.IGNORECASE)
+
+
+def _mapping(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def without_score_text(reasons: Any) -> List[str]:
+    """The reasons that are strings and do not state a score."""
+    if not isinstance(reasons, (list, tuple)):
+        return []
+    return [r for r in reasons if isinstance(r, str) and r.strip() and not _SCORE_TEXT.search(r)]
+
+
+def _string_list(value: Any) -> Optional[List[str]]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        return None
+    return list(value)
+
+
+def decision_context(
+    governance_bundle: Optional[Dict[str, Any]], verdict: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    """What the summary may see of the served decision. Never the score.
+
+    The verdict and its reasons; the assessments and findings only when the
+    decision table decided this verdict. None without a verdict, and for an
+    organization's own policy decision, whose findings may disagree with it.
     """
-    t = (text or "").lower()
-    if score_label == "LOW RISK":
-        return any(x in t for x in ["high risk", "high-risk", "critical", "avoid", "severe"])
-    if score_label == "HIGH RISK":
-        return any(x in t for x in ["low risk", "low-risk", "safe", "no concerns", "no risk"])
-    return False
+    bundle = _mapping(governance_bundle)
+    decision = _mapping(bundle.get("decision"))
+    verdict = verdict or decision.get("final_verdict")
+    if verdict not in _VERDICTS:
+        return None
+    if any(
+        is_organization_authority(source.get(key))
+        for source in (bundle, decision, _mapping(bundle.get("scoring_v2")))
+        for key in _AUTHORITY_KEYS
+    ):
+        return None
+
+    reasons = without_score_text(decision.get("final_reasons"))
+    assessments = decision_assessments({"governance_bundle": bundle, "final_verdict": verdict})
+    findings = []
+    table = _mapping(bundle.get("decision_table"))
+    if assessments and table.get("authoritative") is True:
+        for row in table.get("findings") or []:
+            row = _mapping(row)
+            if row.get("level") in _FINDING_LEVELS and all(
+                isinstance(row.get(k), str) for k in ("claim", "dimension")
+            ):
+                findings.append(
+                    {"claim": row["claim"], "dimension": row["dimension"], "level": row["level"]}
+                )
+        findings.sort(key=lambda f: _FINDING_LEVELS.index(f["level"]))
+
+    gates = []
+    for gate in _mapping(bundle.get("scoring_v2")).get("gate_results") or []:
+        gate = _mapping(gate)
+        if gate.get("triggered") is True and isinstance(gate.get("gate_id"), str):
+            gates.append(
+                {
+                    "gate_id": gate["gate_id"],
+                    "decision": gate.get("decision"),
+                    "reasons": without_score_text(gate.get("reasons")),
+                }
+            )
+
+    return {
+        "verdict": verdict,
+        "reasons": reasons[:_MAX_REASONS],
+        "assessments": assessments or [],
+        "findings": findings[:_MAX_FINDINGS],
+        "gates_triggered": gates,
+    }
+
+
+def legacy_score(governance_bundle: Optional[Dict[str, Any]]) -> Tuple[int, str]:
+    """The engine score and label for the deprecated summary fields only.
+
+    Read from the verdict step's own scoring; never shown to the model.
+    """
+    scoring = _mapping(_mapping(governance_bundle).get("scoring_v2"))
+    score = scoring.get("overall_score")
+    if type(score) is not int:
+        # No score: the label errs toward caution, as before.
+        return 0, "MEDIUM RISK"
+    return score, SummaryGenerator._map_risk_label(scoring.get("risk_level"))
 
 
 class SummaryGenerator:
@@ -151,160 +238,55 @@ class SummaryGenerator:
             "has_all_urls": has_all_urls,
         }
 
-    def _compute_score_context(
-        self,
-        analysis_results: Dict,
-        manifest: Dict,
-        metadata: Optional[Dict],
-        scan_id: Optional[str],
-        extension_id: Optional[str],
-        return_details: bool = False,
-    ):
-        """Compute score + label for summary prompt, with safe fallback."""
-        score = 0
-        score_label = "LOW RISK"
-        scoring_result = None
-        scoring_engine = None
-        signal_pack = None
-
-        try:
-            from extension_shield.governance.tool_adapters import SignalPackBuilder
-            from extension_shield.scoring.engine import ScoringEngine
-
-            signal_pack_builder = SignalPackBuilder()
-            signal_pack = signal_pack_builder.build(
-                scan_id=scan_id or "summary",
-                analysis_results=analysis_results,
-                metadata=metadata or {},
-                manifest=manifest or {},
-                extension_id=extension_id,
-            )
-
-            user_count = signal_pack.webstore_stats.installs
-            if user_count is None and metadata:
-                raw_count = metadata.get("user_count") or metadata.get("users")
-                if raw_count is not None:
-                    try:
-                        user_count = int(str(raw_count).replace(",", "").replace("+", ""))
-                    except ValueError:
-                        user_count = None
-
-            scoring_engine = ScoringEngine(weights_version="v1")
-            scoring_result = scoring_engine.calculate_scores(
-                signal_pack=signal_pack,
-                manifest=manifest,
-                user_count=user_count,
-                permissions_analysis=analysis_results.get("permissions_analysis"),
-            )
-
-            score = int(scoring_result.overall_score)
-            score_label = self._map_risk_label(scoring_result.risk_level.value)
-        except Exception as exc:
-            logger.warning("Failed to compute score context for summary: %s", exc)
-            # Default to MEDIUM RISK on error — never lie about risk direction.
-            score = 0
-            score_label = "MEDIUM RISK"
-
-        if return_details:
-            return score, score_label, scoring_result, scoring_engine, signal_pack
-
-        return score, score_label
-
     def _build_facts_pack(
         self,
         analysis_results: Dict,
         manifest: Dict,
         metadata: Optional[Dict],
-        scan_id: Optional[str],
         extension_id: Optional[str],
-    ) -> tuple[Dict[str, Any], int, str, str]:
-        """
-        Build a structured facts pack for summary_rewrite.
-
-        Returns:
-            facts_pack, score, score_label, host_scope_label
-        """
+        decision: Dict[str, Any],
+        host_access_summary: Dict[str, Any],
+        capability_flags: Dict[str, Any],
+        external_domains: Any,
+        network_evidence: Any,
+    ) -> Dict[str, Any]:
+        """The facts the summary is written from: the served decision and the evidence."""
         metadata = metadata or {}
-        score, score_label, scoring_result, scoring_engine, signal_pack = self._compute_score_context(
-            analysis_results=analysis_results,
-            manifest=manifest,
-            metadata=metadata,
-            scan_id=scan_id,
-            extension_id=extension_id,
-            return_details=True,
-        )
-
-        host_access_summary = self._classify_host_access_scope(manifest or {})
-        host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
-
-        gate_results = []
-        if scoring_engine and hasattr(scoring_engine, "_last_gate_results"):
-            gate_results = scoring_engine._last_gate_results or []
-
-        gate_summaries = [
-            {
-                "gate_id": g.gate_id,
-                "decision": g.decision,
-                "confidence": g.confidence,
-                "reasons": g.reasons,
-            }
-            for g in gate_results
-            if getattr(g, "triggered", False)
-        ]
-
-        # Gather permissions from manifest
-        manifest_permissions = {
-            "permissions": manifest.get("permissions", []) if isinstance(manifest, dict) else [],
-            "host_permissions": manifest.get("host_permissions", []) if isinstance(manifest, dict) else [],
-            "optional_permissions": manifest.get("optional_permissions", []) if isinstance(manifest, dict) else [],
-        }
-
-        # Compute capability flags for richer facts
-        impact_analyzer = ImpactAnalyzer()
-        external_domains = impact_analyzer._extract_external_domains(analysis_results)
-        network_evidence = ImpactAnalyzer._extract_network_evidence_from_sast(
-            analysis_results.get("javascript_analysis")
-        )
-        capability_flags = impact_analyzer._compute_capability_flags(
-            manifest=manifest,
-            analysis_results=analysis_results,
-            host_access_summary=host_access_summary,
-            external_domains=external_domains,
-            network_evidence=network_evidence,
-        )
-
-        facts_pack = {
-            "score": score,
-            "score_label": score_label,
+        manifest = manifest if isinstance(manifest, dict) else {}
+        webstore = analysis_results.get("webstore_analysis") or {}
+        return {
+            "verdict": decision["verdict"],
+            "verdict_reasons": decision.get("reasons") or [],
+            "assessments": decision.get("assessments") or [],
+            "findings": decision.get("findings") or [],
+            "gates_triggered": decision.get("gates_triggered") or [],
             "host_access": host_access_summary,
-            "manifest_permissions": manifest_permissions,
+            "manifest_permissions": {
+                "permissions": manifest.get("permissions", []),
+                "host_permissions": manifest.get("host_permissions", []),
+                "optional_permissions": manifest.get("optional_permissions", []),
+            },
             "permissions_summary": analysis_results.get("permissions_analysis") or {},
-            "webstore": analysis_results.get("webstore_analysis") or {},
+            "webstore": webstore,
             "sast": analysis_results.get("javascript_analysis") or {},
-            "virustotal": analysis_results.get("virustotal_analysis") or {},
             "entropy": analysis_results.get("entropy_analysis") or {},
-            "gates_triggered": gate_summaries,
             "capability_flags": capability_flags,
             "external_domains": external_domains,
             "network_evidence": network_evidence,
             "extension": {
                 "name": (
-                    (manifest or {}).get("name")
+                    manifest.get("name")
                     or metadata.get("title")
                     or metadata.get("name")
                     or extension_id
                 ),
-                "version": (manifest or {}).get("version") or metadata.get("version"),
-                "user_count": metadata.get("user_count")
-                or metadata.get("users")
-                or (signal_pack.webstore_stats.installs if signal_pack else None),
+                "version": manifest.get("version") or metadata.get("version"),
+                "user_count": metadata.get("user_count") or metadata.get("users"),
                 "rating": metadata.get("rating")
                 or metadata.get("avg_rating")
-                or (analysis_results.get("webstore_analysis") or {}).get("rating"),
+                or (webstore.get("rating") if isinstance(webstore, dict) else None),
             },
         }
-
-        return facts_pack, score, score_label, host_scope_label
 
     def _get_summary_rewrite_prompt_template(
         self,
@@ -331,62 +313,6 @@ class SummaryGenerator:
 
         return template
 
-    def _get_summary_prompt_template(
-        self,
-        analysis_results: Dict,
-        manifest: Dict,
-        metadata: Optional[Dict],
-        scan_id: Optional[str],
-        extension_id: Optional[str],
-    ) -> PromptTemplate:
-        """Create prompt template for summary generation."""
-        template_str = get_prompts("summary_generation")
-        template_str = template_str.get("summary_generation")
-
-        if not template_str:
-            raise ValueError("Summary generation prompt template not found")
-
-        score, score_label = self._compute_score_context(
-            analysis_results=analysis_results,
-            manifest=manifest,
-            metadata=metadata,
-            scan_id=scan_id,
-            extension_id=extension_id,
-        )
-
-        manifest_json = self._json_block(manifest)
-        permissions_summary_json = self._json_block(analysis_results.get("permissions_analysis"))
-        webstore_result_json = self._json_block(analysis_results.get("webstore_analysis"))
-        sast_result_json = self._json_block(analysis_results.get("javascript_analysis"))
-        
-        # Classify host access scope
-        host_access_summary = self._classify_host_access_scope(manifest)
-        host_access_summary_json = self._json_block(host_access_summary)
-
-        template = PromptTemplate(
-            input_variables=[
-                "score",
-                "score_label",
-                "host_access_summary_json",
-                "manifest_json",
-                "permissions_summary_json",
-                "webstore_result_json",
-                "sast_result_json",
-            ],
-            template=template_str,
-            template_format="jinja2",
-        ).partial(
-            score=score,
-            score_label=score_label,
-            host_access_summary_json=host_access_summary_json,
-            manifest_json=manifest_json,
-            permissions_summary_json=permissions_summary_json,
-            webstore_result_json=webstore_result_json,
-            sast_result_json=sast_result_json,
-        )
-
-        return template
-
     def generate(
         self,
         analysis_results: Dict,
@@ -394,23 +320,27 @@ class SummaryGenerator:
         metadata: Optional[Dict] = None,
         scan_id: Optional[str] = None,
         extension_id: Optional[str] = None,
+        decision: Optional[Dict[str, Any]] = None,
+        legacy_score: Optional[Tuple[int, str]] = None,
     ) -> Optional[Dict]:
         """
-        Generate executive summary from all analysis results.
+        Write the executive summary for the served verdict.
 
         Args:
             analysis_results: Dict containing results from all analyzers
             manifest: Parsed manifest.json data
             metadata: Extension metadata (optional)
-            scan_id: Scan identifier for scoring context (optional)
-            extension_id: Extension ID for scoring context (optional)
+            scan_id: Scan identifier (optional, unused)
+            extension_id: Extension ID (optional)
+            decision: The served decision, as ``decision_context`` returns it.
+                Without a verdict no summary is written.
+            legacy_score: (score, label) for the deprecated score fields only;
+                never shown to the model.
 
         Returns:
-            Dict with executive summary including:
-                - overall_risk_level: "low" | "medium" | "high"
-                - summary: Executive summary text
-                - key_findings: List of critical findings
-                - recommendations: List of actionable recommendations
+            Dict with one_liner, why_this_score and what_to_watch, plus the legacy
+            summary/key_findings/recommendations and the deprecated score fields.
+            None when no summary could be written.
         """
         if not analysis_results:
             logger.warning("No analysis results provided for summary generation")
@@ -420,42 +350,66 @@ class SummaryGenerator:
             logger.warning("No manifest data provided for summary generation")
             return None
 
-        prompt = None
-        facts_score = None
-        facts_score_label = None
-        facts_host_scope_label = None
+        verdict = (decision or {}).get("verdict")
+        if verdict not in _VERDICTS:
+            logger.info("No served verdict; not writing an executive summary")
+            return None
 
-        # Prefer summary_rewrite prompt if available (facts pack + draft fallback)
+        score, score_label = legacy_score or (0, "MEDIUM RISK")
+        reasons = without_score_text(decision.get("reasons"))
+        decision = {**decision, "reasons": reasons}
+
+        host_access_summary = self._classify_host_access_scope(manifest)
+        host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
+        impact_analyzer = ImpactAnalyzer()
+        external_domains = impact_analyzer._extract_external_domains(analysis_results)
+        network_evidence = ImpactAnalyzer._extract_network_evidence_from_sast(
+            analysis_results.get("javascript_analysis")
+        )
+        capability_flags = impact_analyzer._compute_capability_flags(
+            manifest=manifest,
+            analysis_results=analysis_results,
+            host_access_summary=host_access_summary,
+            external_domains=external_domains,
+            network_evidence=network_evidence,
+        )
+
+        from extension_shield.core.report_view_model import _fallback_executive_summary
+
+        fallback = _fallback_executive_summary(
+            score=score,
+            score_label=score_label,
+            host_scope_label=host_scope_label,
+            verdict=verdict,
+            reasons=reasons,
+        )
+
         try:
-            facts_pack, facts_score, facts_score_label, facts_host_scope_label = self._build_facts_pack(
+            facts_pack = self._build_facts_pack(
                 analysis_results=analysis_results,
                 manifest=manifest,
                 metadata=metadata,
-                scan_id=scan_id,
                 extension_id=extension_id,
+                decision=decision,
+                host_access_summary=host_access_summary,
+                capability_flags=capability_flags,
+                external_domains=external_domains,
+                network_evidence=network_evidence,
             )
-            from extension_shield.core.report_view_model import _fallback_executive_summary
-            draft_summary = _fallback_executive_summary(
-                score=facts_score,
-                score_label=facts_score_label,
-                host_scope_label=facts_host_scope_label,
-            )
+            draft_summary = {
+                key: fallback[key] for key in ("one_liner", "why_this_score", "what_to_watch")
+            }
             prompt = self._get_summary_rewrite_prompt_template(
                 facts_pack=facts_pack,
                 draft_summary=draft_summary,
             )
         except Exception as exc:
-            logger.warning("Failed to build summary_rewrite prompt; falling back: %s", exc)
-
+            logger.warning("Failed to build the summary prompt: %s", exc)
+            return None
         if prompt is None:
-            prompt = self._get_summary_prompt_template(
-                analysis_results=analysis_results,
-                manifest=manifest,
-                metadata=metadata,
-                scan_id=scan_id,
-                extension_id=extension_id,
-            )
-        # Use OpenAI 4-1 (gpt-4o) for better summary generation
+            logger.warning("Summary prompt template not found")
+            return None
+
         model_name = os.getenv("LLM_MODEL", "gpt-4o")
         model_parameters = {
             "temperature": 0.3,  # Slightly higher for more natural language
@@ -463,109 +417,61 @@ class SummaryGenerator:
         }
 
         try:
-            # Format prompt to messages
-            formatted_prompt = prompt.format_prompt()
-            messages = formatted_prompt.to_messages()
-
-            # Invoke with fallback
+            messages = prompt.format_prompt().to_messages()
             response = invoke_with_fallback(
                 messages=messages,
                 model_name=model_name,
                 model_parameters=model_parameters,
             )
-
-            # Parse JSON response
             parser = JsonOutputParser()
-            summary = parser.parse(response.content if hasattr(response, "content") else str(response))
-            if isinstance(summary, dict):
-                score = summary.get("score")
-                score_label = summary.get("score_label")
-                if score is None:
-                    if facts_score is not None and facts_score_label is not None:
-                        score = facts_score
-                        score_label = facts_score_label
-                    else:
-                        score, score_label = self._compute_score_context(
-                            analysis_results=analysis_results,
-                            manifest=manifest,
-                            metadata=metadata,
-                            scan_id=scan_id,
-                            extension_id=extension_id,
-                        )
-                    summary["score"] = score
-                    summary["score_label"] = score_label
-
-                summary.setdefault("summary", summary.get("one_liner"))
-                summary.setdefault("key_findings", summary.get("why_this_score", []))
-                summary.setdefault("recommendations", summary.get("what_to_watch", []))
-                summary.setdefault(
-                    "overall_risk_level",
-                    self._normalize_label_to_level(summary.get("score_label", "")),
-                )
-                summary.setdefault("overall_security_score", summary.get("score", 0))
-                
-                # Validate against authoritative signals
-                host_access_summary = self._classify_host_access_scope(manifest)
-                host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
-                
-                # Compute capability flags for validation
-                impact_analyzer = ImpactAnalyzer()
-                external_domains = impact_analyzer._extract_external_domains(analysis_results)
-                network_evidence = ImpactAnalyzer._extract_network_evidence_from_sast(
-                    analysis_results.get("javascript_analysis")
-                )
-                capability_flags = impact_analyzer._compute_capability_flags(
-                    manifest=manifest,
-                    analysis_results=analysis_results,
-                    host_access_summary=host_access_summary,
-                    external_domains=external_domains,
-                    network_evidence=network_evidence,
-                )
-                
-                validation = validate_summary(
-                    output=summary,
-                    score_label=score_label,
-                    host_scope_label=host_scope_label,
-                    capability_flags=capability_flags,
-                )
-                
-                # Check for generic filler
-                if validation.ok:
-                    generic_validation = validate_summary_not_generic(summary)
-                    if not generic_validation.ok:
-                        validation = generic_validation
-                
-                if not validation.ok:
-                    # logger.warning(
-                    #     "LLM summary validation failed, using fallback. Reasons: %s",
-                    #     "; ".join(validation.reasons),
-                    # )
-                    # Return deterministic fallback
-                    from extension_shield.core.report_view_model import _fallback_executive_summary
-                    return _fallback_executive_summary(
-                        score=score,
-                        score_label=score_label,
-                        host_scope_label=host_scope_label,
-                    )
-
-                # ── Post-LLM sanity check: one_liner must not contradict score_label ──
-                # Check BOTH keys: new format uses "one_liner", old format uses "summary"
-                one_liner = summary.get("one_liner", "") or summary.get("summary", "")
-                if _summary_contradicts_label(one_liner, score_label):
-                    logger.warning(
-                        "LLM one_liner contradicts score_label (%s). Discarding LLM summary.",
-                        score_label,
-                    )
-                    from extension_shield.core.report_view_model import _fallback_executive_summary
-                    return _fallback_executive_summary(
-                        score=score,
-                        score_label=score_label,
-                        host_scope_label=host_scope_label,
-                    )
-            
-            logger.info("Executive summary generated successfully")
-            return summary
+            reply = parser.parse(
+                response.content if hasattr(response, "content") else str(response)
+            )
         except Exception as exc:
             # Avoid noisy stack traces in normal operation; callers can decide how to handle None.
             logger.warning("Failed to generate executive summary: %s", exc)
             return None
+
+        # Keep only the three text fields the prompt asks for. The summary is
+        # stored with the report, so any other key the model returns could be read
+        # as part of the decision.
+        reply = reply if isinstance(reply, dict) else {}
+        one_liner = reply.get("one_liner")
+        why_this_score = _string_list(reply.get("why_this_score"))
+        what_to_watch = _string_list(reply.get("what_to_watch", []))
+        if not isinstance(one_liner, str) or why_this_score is None or what_to_watch is None:
+            logger.warning("Executive summary reply had the wrong shape")
+            return None
+
+        summary = {
+            "one_liner": one_liner,
+            "why_this_score": why_this_score,
+            "what_to_watch": what_to_watch,
+            # Legacy aliases
+            "summary": one_liner,
+            "key_findings": why_this_score,
+            "recommendations": what_to_watch,
+            # Deprecated score fields: from the verdict step's scoring, never the model.
+            "score": score,
+            "score_label": score_label,
+            "overall_security_score": score,
+            "overall_risk_level": self._normalize_label_to_level(score_label),
+        }
+
+        validation = validate_summary(
+            output=summary,
+            verdict=verdict,
+            host_scope_label=host_scope_label,
+            capability_flags=capability_flags,
+        )
+        if validation.ok:
+            validation = validate_summary_not_generic(summary)
+        if not validation.ok:
+            logger.info(
+                "Executive summary rejected (%s); using the deterministic summary",
+                "; ".join(validation.reasons)[:200],
+            )
+            return fallback
+
+        logger.info("Executive summary generated successfully")
+        return summary

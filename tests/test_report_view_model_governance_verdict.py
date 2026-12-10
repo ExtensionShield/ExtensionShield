@@ -15,43 +15,32 @@ from extension_shield.core.report_view_model import (
     _escalate_verdict,
     build_report_view_model,
 )
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
-CLEAN_VT = {
-    "enabled": True,
-    "files_analyzed": 1,
-    "files_found_in_vt": 1,
-    "total_malicious": 0,
-    "total_suspicious": 0,
-    "file_results": [
-        {
-            "file_name": "x.js",
-            "virustotal": {
-                "found": True,
-                "detection_stats": {
-                    "malicious": 0,
-                    "suspicious": 0,
-                    "undetected": 70,
-                    "harmless": 0,
-                    "total_engines": 70,
-                },
-                "malware_families": [],
-            },
-        }
-    ],
-    "summary": {"threat_level": "clean", "detected_families": [], "recommendation": ""},
-}
+NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
 
 SOFTENING = ["appears safe", "safe for general use", "low risk — appears safe"]
 
 
-def _build(governance_verdict=None, with_vt=True):
+def _build(
+    governance_verdict=None, with_network=True, governance_authority=None, complete_coverage=True
+):
     manifest = {"manifest_version": 3, "name": "t", "version": "1.0"}
     analysis_results = {
-        "javascript_analysis": {"sast_findings": {"app.js": []}, "scan_error": False},
+        "javascript_analysis": {
+            "sast_findings": {"app.js": []},
+            "scan_error": False,
+            "coverage": {
+                "inventory_version": CODE_INVENTORY_VERSION,
+                "state": "complete" if complete_coverage else "partial",
+                "code_files": 1 if complete_coverage else 2,
+                "unanalyzed_files": 0 if complete_coverage else 1,
+            },
+        },
         "permissions_analysis": {},
     }
-    if with_vt:
-        analysis_results["virustotal_analysis"] = CLEAN_VT
+    if with_network:
+        analysis_results["network_analysis"] = NETWORK_RESULT
     return build_report_view_model(
         manifest=manifest,
         analysis_results=analysis_results,
@@ -60,6 +49,7 @@ def _build(governance_verdict=None, with_vt=True):
         scan_id="s1",
         skip_llm=True,
         governance_verdict=governance_verdict,
+        governance_authority=governance_authority,
     )
 
 
@@ -76,6 +66,7 @@ def _no_softening(view_model):
 
 # --- pure helper -------------------------------------------------------------
 
+
 def test_escalate_verdict_is_severity_max():
     assert _escalate_verdict("ALLOW", "BLOCK") == "BLOCK"
     assert _escalate_verdict("BLOCK", "ALLOW") == "BLOCK"  # never downgrades
@@ -85,6 +76,7 @@ def test_escalate_verdict_is_severity_max():
 
 
 # --- governance escalates an engine ALLOW -----------------------------------
+
 
 def test_engine_allow_baseline_control():
     """Control: engine clears benign+clean-VT as ALLOW (LOW RISK) when no
@@ -107,8 +99,18 @@ def test_governance_review_escalates_consumer_verdict():
 
 # --- never downgrade ---------------------------------------------------------
 
+
 def test_governance_allow_never_downgrades_engine_review():
-    """Engine NEEDS_REVIEW (no threat coverage) must stay at review even if a
+    """Engine NEEDS_REVIEW (partial code coverage) must stay at review even if a
     stale/permissive governance verdict says ALLOW."""
-    vm = _build(governance_verdict="ALLOW", with_vt=False)
+    vm = _build(governance_verdict="ALLOW", with_network=False, complete_coverage=False)
     assert vm["scorecard"]["score_label"] != "LOW RISK"
+
+
+def test_explicit_org_exception_has_precedence_without_changing_numeric_score():
+    baseline = _build(with_network=False)
+    allowed = _build("ALLOW", with_network=False, governance_authority="org_allow_exception")
+
+    assert allowed["scorecard"]["score"] == baseline["scorecard"]["score"]
+    assert allowed["consumer_summary"]["verdict"] == "Allowed by organization policy exception."
+    assert "organization policy exception" in allowed["unified_summary"]["headline"]

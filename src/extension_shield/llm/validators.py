@@ -72,9 +72,49 @@ def validate_summary_not_generic(output: Dict[str, Any]) -> ValidationResult:
     return ValidationResult(ok=len(reasons) == 0, reasons=reasons)
 
 
+_SUMMARY_TEXT_FIELDS = [
+    "one_liner",
+    "summary",
+    "why_this_score",
+    "key_findings",
+    "what_to_watch",
+    "recommendations",
+]
+
+# Words that contradict an ALLOW verdict.
+_ALARM_WORDS = ["high risk", "high-risk", "critical", "avoid", "severe"]
+# Phrases that contradict a NEEDS_REVIEW or BLOCK verdict. Bare "safe" is not on
+# the list: "unsafe" and "not safe yet" agree with those verdicts.
+_REASSURING_PHRASES = [
+    "low risk",
+    "low-risk",
+    "no concerns",
+    "no risk",
+    "nothing to worry about",
+    "is safe",
+    "looks safe",
+    "appears safe",
+    "seems safe",
+    "safe to use",
+    "safe to install",
+]
+
+
+def summary_contradicts_verdict(text: Any, verdict: Optional[str]) -> List[str]:
+    """The words in ``text`` that contradict the served verdict (none when it agrees)."""
+    t = _normalize_text(text)
+    if verdict == "ALLOW":
+        words = _ALARM_WORDS
+    elif verdict in ("NEEDS_REVIEW", "BLOCK"):
+        words = _REASSURING_PHRASES
+    else:
+        return []
+    return [w for w in words if w in t]
+
+
 def validate_summary(
     output: Dict[str, Any],
-    score_label: str,
+    verdict: str,
     host_scope_label: str,
     capability_flags: Dict[str, Any],
 ) -> ValidationResult:
@@ -82,7 +122,8 @@ def validate_summary(
     Validate executive summary output against authoritative signals.
 
     Rules:
-    - score_label LOW RISK must not contain "high risk" or "critical" anywhere
+    - The text must not contradict the served verdict: no alarm words for ALLOW,
+      no reassurance for NEEDS_REVIEW or BLOCK
     - host_scope_label ALL_WEBSITES must be mentioned in what_to_watch (if what_to_watch empty or missing mention -> reject)
     - If can_read_cookies=false, reject if any field mentions cookies
     - If can_read_history=false, reject if any field mentions history
@@ -93,19 +134,12 @@ def validate_summary(
     if not isinstance(output, dict):
         return ValidationResult(ok=False, reasons=["Output is not a dictionary"])
 
-    # Rule 1: score_label LOW RISK must not contain "high risk" or "critical"
-    if score_label == "LOW RISK":
-        all_text = " ".join(_get_text_fields(output, ["one_liner", "summary", "why_this_score", "key_findings", "what_to_watch", "recommendations"]))
-        alarm_words = ["high risk", "critical", "critical risk", "high-risk", "avoid", "severe"]
-        if _contains_any(all_text, alarm_words):
-            reasons.append(f"LOW RISK score_label but output contains alarm words: {[w for w in alarm_words if w in all_text.lower()]}")
-            
-    # Additional Rule: HIGH RISK score_label must not contain "safe" or "low risk"
-    if score_label == "HIGH RISK":
-        all_text = " ".join(_get_text_fields(output, ["one_liner", "summary", "why_this_score", "key_findings", "what_to_watch", "recommendations"]))
-        safe_words = ["low risk", "low-risk", "safe", "no concerns", "no risk", "nothing to worry about"]
-        if _contains_any(all_text, safe_words):
-            reasons.append(f"HIGH RISK score_label but output contains safe words: {[w for w in safe_words if w in all_text.lower()]}")
+    # Rule 1: the text agrees with the verdict
+    contradicting = summary_contradicts_verdict(
+        " ".join(_get_text_fields(output, _SUMMARY_TEXT_FIELDS)), verdict
+    )
+    if contradicting:
+        reasons.append(f"{verdict} verdict but output contains: {contradicting}")
 
     # Rule 2: host_scope_label ALL_WEBSITES must be mentioned in what_to_watch
     if host_scope_label == "ALL_WEBSITES":
@@ -380,7 +414,7 @@ def validate_layer_details_references(
         return ValidationResult(ok=True, reasons=[])
     
     # Common gate IDs that need explanation
-    gate_ids = ["CRITICAL_SAST", "VT_MALWARE", "SENSITIVE_EXFIL", "PURPOSE_MISMATCH", 
+    gate_ids = ["CRITICAL_SAST", "SENSITIVE_EXFIL", "PURPOSE_MISMATCH",
                 "TOS_VIOLATION", "MANIFEST_POSTURE", "CAPTURE_SIGNALS"]
     
     # Common permission patterns

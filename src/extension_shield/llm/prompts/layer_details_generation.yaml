@@ -1,6 +1,6 @@
 layer_details_generation: |
   name: layer_details_generation
-  version: 2
+  version: 3
   output_format: json
 
   system: |
@@ -30,7 +30,6 @@ layer_details_generation: |
     | CRITICAL_SAST | "dangerous code patterns" |
     | SENSITIVE_EXFIL | "could send sensitive data externally (capability, not confirmed)" |
     | PURPOSE_MISMATCH | "doesn't match what it claims to do" |
-    | VT_MALWARE | "flagged by antivirus" |
     | TOS_VIOLATION | "breaks store rules" |
     
     WRITING RULES:
@@ -40,10 +39,18 @@ layer_details_generation: |
     4. Each bullet = one specific finding explained simply
     5. If no real finding, return empty string ""
     
-    TONE BY RISK LEVEL:
-    - LOW (85+): "Looks good", "No major issues"
-    - MEDIUM (60-84): "Some concerns", "Be aware that..."
-    - HIGH (<60): "Be careful", "Significant issues found"
+    Each section comes with its assessment: a level (none, note, concern or
+    violation) and a coverage (complete, partial or none), and the findings
+    behind it. The assessment is final: explain it, never argue with it.
+
+    TONE BY ASSESSMENT LEVEL:
+    - none or note: calm and factual ("No issues that need review", "Only minor notes")
+    - concern: cautious ("Needs review", "Check this before installing")
+    - violation: direct ("Serious finding", "Do not install until this is resolved")
+    - Never call a section with a concern or violation safe or low risk.
+    - Never describe a section at none or note as high risk, critical or one to avoid.
+    - If coverage is partial or none, say that some checks could not be completed.
+    - Do not give or invent any number, score or rating.
     
     EXAMPLES:
     
@@ -63,17 +70,14 @@ layer_details_generation: |
     ✅ GOOD: "Can communicate with other extensions and websites."
 
   user: |
-    Security Layer (score: {{ security_score }}/100, risk: {{ security_risk_level }}):
-    Factors: {{ security_factors_json }}
-    Gates: {{ security_gates_json }}
-    
-    Privacy Layer (score: {{ privacy_score }}/100, risk: {{ privacy_risk_level }}):
-    Factors: {{ privacy_factors_json }}
-    Gates: {{ privacy_gates_json }}
-    
-    Governance Layer (score: {{ governance_score }}/100, risk: {{ governance_risk_level }}):
-    Factors: {{ governance_factors_json }}
-    Gates: {{ governance_gates_json }}
+    Security (assessment, findings and gates):
+    {{ security_json }}
+
+    Privacy (assessment, findings and gates):
+    {{ privacy_json }}
+
+    Governance (assessment, findings and gates):
+    {{ governance_json }}
     
     Context:
     - Permissions: {{ permissions_summary_json }}

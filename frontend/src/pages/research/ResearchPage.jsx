@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import SEOHead from "../../components/SEOHead";
 import ShieldLogo from "../../components/ShieldLogo";
 import { researchArticles, articlePath } from "../../data/articles";
-import StatsIcon from "../../components/ui/StatsIcon";
 import "./ResearchPage.scss";
 
 const ResearchPage = () => {
@@ -62,29 +61,12 @@ const ResearchPage = () => {
               </div>
             </Link>
 
-            {/* Benchmarks */}
-            <Link to="/research/benchmarks" className="research-card">
-              <div className="card-icon">
-                <StatsIcon size={32} />
-              </div>
-              <div className="card-content">
-                <h3>Benchmarks</h3>
-                <p>Open, reproducible comparisons across scanners + industry risk trends.</p>
-                <span className="card-link">
-                  View benchmarks
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M5 12h14M12 5l7 7-7 7" />
-                  </svg>
-                </span>
-              </div>
-            </Link>
-
-            {/* How We Score */}
+            {/* How We Decide */}
             <Link to="/research/methodology" className="research-card">
               <div className="card-icon">⚙️</div>
               <div className="card-content">
-                <h3>How We Score</h3>
-                <p>How we score risk: static analysis, permission mapping, threat intelligence, and evidence chain-of-custody.</p>
+                <h3>How We Decide</h3>
+                <p>How findings from static analysis, permissions and the store listing are graded by evidence and turned into a verdict.</p>
                 <span className="card-link">
                   Learn our approach
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -93,13 +75,6 @@ const ResearchPage = () => {
                 </span>
               </div>
             </Link>
-
-            {/* A "Threat Intelligence — Coming Soon" card used to sit here. It
-                was removed in 2026-07: VirusTotal aggregation is not upcoming,
-                it already ships (core/analyzers/virustotal.py, surfaced in every
-                scan report and in the governance facts). Advertising a shipped
-                capability as unbuilt undersells the product and reads as filler.
-                Add a card back when there is a threat-intel page to link to. */}
 
             {/* Open Source */}
             <Link to="/open-source" className="research-card">

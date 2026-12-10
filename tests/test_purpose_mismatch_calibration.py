@@ -91,7 +91,27 @@ def test_secret_read_plus_exfil_blocks():
 def test_key_capture_plus_exfil_blocks():
     r = _pm([
         "src.extension_shield.config.credential.theft.keylogger",
-        "src.extension_shield.config.c2.exfiltration.image_steganography",
+        "src.extension_shield.config.c2.exfiltration.periodic_beacon",
+    ])
+    assert r.decision == "BLOCK"
+
+
+@pytest.mark.parametrize("not_a_send", ["image_steganography", "base64_encoded_data"])
+@pytest.mark.parametrize("read", ["credential.theft.keylogger", "credential.theft.form_serialization"])
+def test_an_encoder_or_canvas_read_is_not_a_send(read, not_a_send):
+    """A key listener next to a QR code drawn on a canvas sends nothing."""
+    r = _pm([
+        f"src.extension_shield.config.{read}",
+        f"src.extension_shield.config.c2.exfiltration.{not_a_send}",
+    ])
+    assert r.decision == "WARN"
+
+
+def test_a_read_next_to_an_encoder_still_pairs_with_a_real_send():
+    r = _pm([
+        "src.extension_shield.config.credential.theft.keylogger",
+        "src.extension_shield.config.c2.exfiltration.base64_encoded_data",
+        "src.extension_shield.config.c2.exfiltration.fetch_credentials_include",
     ])
     assert r.decision == "BLOCK"
 
@@ -199,3 +219,118 @@ def test_placeholder_snippet_dropped_by_adapter():
     a = SastAdapter()
     assert a._truncate_snippet("requires login") is None
     assert a._truncate_snippet("chrome.identity.getProfileUserInfo(cb)") is not None
+
+
+def test_decode_then_run_blocks_with_its_own_reason():
+    r = _pm(["src.extension_shield.config.c2.exfiltration.decoded_code_execution"])
+    assert r.decision == "BLOCK"
+    assert r.reasons == ["Decodes hidden text and runs it as code"]
+
+
+def test_unresolved_script_src_does_not_block():
+    r = _pm(["src.extension_shield.config.c2.exfiltration.script_src_unresolved"])
+    assert r.decision != "BLOCK"
+
+
+# --- a read and a send pair up only in the same file ---------------------------
+
+def _pm_in_files(pairs):
+    """pairs: [(check_id, file_path)]"""
+    sast = SastSignalPack(
+        deduped_findings=[
+            SastFindingNormalized(
+                check_id=c, file_path=f, line_number=5, severity="WARNING",
+                message="", code_snippet="x",
+            )
+            for c, f in pairs
+        ],
+        files_scanned=2, confidence=0.9,
+    )
+    return HardGates().evaluate_purpose_mismatch(
+        {"name": "Tool", "description": "A helper"}, sast, PermissionsSignalPack()
+    )
+
+
+KEY = "src.extension_shield.config.credential.theft.keylogger"
+FORM = "src.extension_shield.config.credential.theft.form_serialization"
+BEACON = "src.extension_shield.config.c2.exfiltration.periodic_beacon"
+
+
+def test_key_listener_and_send_in_different_files_is_review():
+    r = _pm_in_files([(KEY, "ui/popup-escape.js"), (BEACON, "scan/core.js")])
+    assert r.decision == "WARN"
+    assert any("whether the two are connected" in x for x in r.reasons)
+
+
+def test_key_listener_and_send_in_the_same_file_blocks():
+    r = _pm_in_files([(KEY, "content.js"), (BEACON, "content.js")])
+    assert r.decision == "BLOCK"
+    assert "Captures keystrokes and transmits them externally" in r.reasons
+
+
+def test_form_read_and_send_in_different_files_is_review():
+    r = _pm_in_files([(FORM, "forms.js"), (BEACON, "telemetry.js")])
+    assert r.decision == "WARN"
+
+
+def test_form_read_and_send_in_the_same_file_blocks():
+    r = _pm_in_files([(FORM, "content.js"), (BEACON, "content.js")])
+    assert r.decision == "BLOCK"
+
+
+def test_a_finding_with_no_file_still_pairs():
+    r = _pm_in_files([(FORM, ""), (BEACON, "telemetry.js")])
+    assert r.decision == "BLOCK"
+
+
+# --- in one file, a read and a send pair up only when close together -----------
+
+def _pm_at(pairs):
+    """pairs: [(check_id, file_path, spans)]"""
+    sast = SastSignalPack(
+        deduped_findings=[
+            SastFindingNormalized(
+                check_id=c, file_path=f, line_number=1, severity="WARNING",
+                message="", code_snippet="x", spans=spans,
+            )
+            for c, f, spans in pairs
+        ],
+        files_scanned=1, confidence=0.9,
+    )
+    return HardGates().evaluate_purpose_mismatch(
+        {"name": "Tool", "description": "A helper"}, sast, PermissionsSignalPack()
+    )
+
+
+def test_key_listener_far_from_the_send_in_one_bundle_is_review():
+    r = _pm_at([(KEY, "bundle.js", [[100, 180]]), (BEACON, "bundle.js", [[900_000, 900_200]])])
+    assert r.decision == "WARN"
+    assert any("not in the same part of the code" in x for x in r.reasons)
+
+
+def test_key_listener_next_to_the_send_blocks():
+    r = _pm_at([(KEY, "bundle.js", [[100, 180]]), (BEACON, "bundle.js", [[400, 520]])])
+    assert r.decision == "BLOCK"
+
+
+def test_send_inside_the_listener_blocks():
+    r = _pm_at([(KEY, "bundle.js", [[100, 5000]]), (BEACON, "bundle.js", [[3000, 3100]])])
+    assert r.decision == "BLOCK"
+
+
+def test_any_close_pair_among_several_matches_blocks():
+    r = _pm_at([
+        (KEY, "bundle.js", [[100, 180], [700_000, 700_090]]),
+        (BEACON, "bundle.js", [[300_000, 300_100], [700_500, 700_600]]),
+    ])
+    assert r.decision == "BLOCK"
+
+
+def test_form_read_far_from_the_send_is_review():
+    r = _pm_at([(FORM, "content.js", [[10, 90]]), (BEACON, "content.js", [[50_000, 50_100]])])
+    assert r.decision == "WARN"
+
+
+def test_finding_without_a_position_still_pairs():
+    r = _pm_at([(FORM, "content.js", None), (BEACON, "content.js", [[50_000, 50_100]])])
+    assert r.decision == "BLOCK"

@@ -24,12 +24,17 @@ class ExtensionDownloader:
 
     @staticmethod
     def _get_chrome_headers() -> Dict[str, str]:
-        """Chrome-like headers required by clients2.google.com to avoid blocking/HTML error pages."""
+        """Chrome-like headers required by clients2.google.com to avoid blocking/HTML error pages.
+
+        The User-Agent uses the same CHROME_VERSION as the download URL, so there is a
+        single source of truth for the Chrome version.
+        """
+        chrome_version = os.getenv("CHROME_VERSION", "131.0.0.0")
         return {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/131.0.0.0 Safari/537.36"
+                f"Chrome/{chrome_version} Safari/537.36"
             ),
             "Accept": "application/x-chrome-extension,*/*",
         }
@@ -54,12 +59,6 @@ class ExtensionDownloader:
         )
         return download_url
 
-    # User-Agent sent when downloading from Chrome Web Store (server IPs often get HTML without it)
-    CHROME_USER_AGENT = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/118.0.0.0 Safari/537.36"
-    )
-
     def _download(self, extension_id: str, download_url: str) -> Optional[Dict]:
         """
         Downloads the extension from the given URL
@@ -76,15 +75,17 @@ class ExtensionDownloader:
             file_path = os.path.join(self.extension_storage_path, filename)
             os.makedirs(self.extension_storage_path, exist_ok=True)
 
-            # Only allow clients2.google.com (SSRF). Chrome-like headers avoid HTML/204.
+            # Start at the update service. Allow Chrome's download hosts only on redirects.
             # Extensions can be large (AdBlock is ~75MB), so raise the default 25MB
             # limit. Change it with MAX_CRX_BYTES.
             ALLOWED_HOSTS = {"clients2.google.com"}
-            headers = {"User-Agent": ExtensionDownloader.CHROME_USER_AGENT}
+            # Chrome-like User-Agent: server IPs often get HTML without it
+            headers = ExtensionDownloader._get_chrome_headers()
             max_crx_bytes = int(os.getenv("MAX_CRX_BYTES", str(200 * 1024 * 1024)))  # 200MB
             response = safe_get(
                 download_url,
                 allowed_hosts=ALLOWED_HOSTS,
+                redirect_allowed_hosts={"clients2.googleusercontent.com", "chrome.google.com"},
                 stream=True,
                 timeout=120,
                 headers=headers,
@@ -92,7 +93,9 @@ class ExtensionDownloader:
             )
             response.raise_for_status()
 
-            content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+            content_type = (
+                (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+            )
             # Chrome Web Store may return CRX, octet-stream, zip, or empty (server IPs often get empty)
             allowed_types = (
                 "application/x-chrome-extension",
@@ -127,7 +130,8 @@ class ExtensionDownloader:
                 # Discard the truncated file so it is never treated as a valid CRX.
                 logger.error(
                     "Download exceeded max size (%s bytes) for %s; discarding.",
-                    max_crx_bytes, extension_id,
+                    max_crx_bytes,
+                    extension_id,
                 )
                 if os.path.exists(file_path):
                     os.remove(file_path)
@@ -140,7 +144,9 @@ class ExtensionDownloader:
             if file_size < 1024:
                 logger.error(
                     "Downloaded file too small (%s bytes) for %s - likely HTML error page or 204. "
-                    "Check CHROME_VERSION and User-Agent.", file_size, extension_id,
+                    "Check CHROME_VERSION and User-Agent.",
+                    file_size,
+                    extension_id,
                 )
                 if os.path.exists(file_path):
                     os.remove(file_path)
@@ -170,7 +176,9 @@ class ExtensionDownloader:
         try:
             extension_id = extract_extension_id_by_url(extension_url)
             if not extension_id:
-                logger.warning("Could not extract valid extension ID from URL: %s", extension_url[:80])
+                logger.warning(
+                    "Could not extract valid extension ID from URL: %s", extension_url[:80]
+                )
                 return None
             download_url = self._get_download_url(extension_id)
             file_info = self._download(extension_id, download_url)

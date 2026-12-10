@@ -6,7 +6,6 @@ Each adapter transforms raw tool output into normalized signals + evidence.
 
 Adapters:
 - SastAdapter: Normalizes SAST/Semgrep findings
-- VirusTotalAdapter: Normalizes VirusTotal scan results
 - EntropyAdapter: Normalizes entropy/obfuscation analysis
 - WebstoreStatsAdapter: Normalizes webstore metadata
 - WebstoreReviewsAdapter: Normalizes webstore review analysis
@@ -24,13 +23,12 @@ import re
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 
+
 from .signal_pack import (
     SignalPack,
     ToolEvidence,
     SastSignalPack,
     SastFindingNormalized,
-    VirusTotalSignalPack,
-    VendorHit,
     EntropySignalPack,
     WebstoreStatsSignalPack,
     WebstoreReviewsSignalPack,
@@ -42,6 +40,9 @@ from .signal_pack import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Most match ranges kept for one rule on one line of one file.
+MAX_FINDING_SPANS = 50
 
 
 # =============================================================================
@@ -77,6 +78,15 @@ class BaseToolAdapter:
             raw_data=raw_data,
         )
     
+    @staticmethod
+    def _match_span(finding: Dict[str, Any]) -> Optional[List[int]]:
+        """The [start, end] character range Semgrep reported for a match, if any."""
+        start = (finding.get("start") or {}).get("offset")
+        end = (finding.get("end") or {}).get("offset")
+        if isinstance(start, int) and isinstance(end, int) and 0 <= start <= end:
+            return [start, end]
+        return None
+
     def _truncate_snippet(self, text: Optional[str], max_len: int = 200) -> Optional[str]:
         """Return a real, truncated code snippet or None (drops fake placeholders).
 
@@ -99,6 +109,30 @@ class SastAdapter(BaseToolAdapter):
     """
     
     TOOL_NAME = "sast"
+
+    _COVERAGE_STATES = frozenset({"complete", "partial", "not_analyzed", "failed", "no_code"})
+
+    @classmethod
+    def _coverage_fields(cls, coverage: Any, scan_error: bool) -> Dict[str, Any]:
+        """Read the analyzer's coverage record. A malformed record counts as unrecorded."""
+        if not isinstance(coverage, dict) or coverage.get("state") not in cls._COVERAGE_STATES:
+            return {}
+        code_files = coverage.get("code_files")
+        unanalyzed = coverage.get("unanalyzed_files")
+        if type(code_files) is not int or type(unanalyzed) is not int:
+            return {}
+        examples = coverage.get("unanalyzed_examples")
+        state = "failed" if scan_error else coverage["state"]
+        version = coverage.get("inventory_version")
+        return {
+            "coverage_state": state,
+            "coverage_version": version if type(version) is int else None,
+            "code_files": max(code_files, 0),
+            "unanalyzed_files": max(unanalyzed, 0),
+            "unanalyzed_examples": [
+                item for item in examples if isinstance(item, str)
+            ][:20] if isinstance(examples, list) else [],
+        }
     
     def adapt(
         self,
@@ -119,12 +153,15 @@ class SastAdapter(BaseToolAdapter):
         
         sast_findings = js_analysis.get("sast_findings", {})
         scan_error = bool(js_analysis.get("scan_error", False))
+        coverage = self._coverage_fields(js_analysis.get("coverage"), scan_error)
         if not sast_findings:
             # D2: a failed/incomplete Semgrep run is missing coverage, not a clean
             # result. Even with zero findings, record the error so scoring forces
             # review rather than treating the absence of findings as safe.
-            if scan_error:
-                signal_pack.sast = SastSignalPack(files_scanned=0, scan_error=True)
+            if scan_error or coverage:
+                signal_pack.sast = SastSignalPack(
+                    files_scanned=0, scan_error=scan_error, **coverage
+                )
             return
         
         # Initialize counters
@@ -132,7 +169,7 @@ class SastAdapter(BaseToolAdapter):
         deduped_findings: List[SastFindingNormalized] = []
         raw_findings: Dict[str, int] = {}
         files_with_findings = 0
-        seen_findings: set = set()
+        seen_findings: Dict[str, SastFindingNormalized] = {}
         
         for file_path, findings_list in sast_findings.items():
             if not findings_list:
@@ -162,9 +199,12 @@ class SastAdapter(BaseToolAdapter):
                 
                 # Deduplicate by check_id + file + line
                 finding_key = f"{check_id}:{file_path}:{line_num}"
+                span = self._match_span(finding)
                 if finding_key in seen_findings:
+                    kept = seen_findings[finding_key]
+                    if span and kept.spans is not None and len(kept.spans) < MAX_FINDING_SPANS:
+                        kept.spans.append(span)
                     continue
-                seen_findings.add(finding_key)
                 
                 # Create normalized finding
                 normalized = SastFindingNormalized(
@@ -175,7 +215,9 @@ class SastAdapter(BaseToolAdapter):
                     message=message,
                     category=category,
                     code_snippet=self._truncate_snippet(snippet, 150),
+                    spans=[span] if span else None,
                 )
+                seen_findings[finding_key] = normalized
                 deduped_findings.append(normalized)
                 
                 # Create evidence for this finding
@@ -204,6 +246,7 @@ class SastAdapter(BaseToolAdapter):
             files_scanned=files_scanned,
             files_with_findings=files_with_findings,
             scan_error=scan_error,
+            **coverage,
         )
         
         logger.info(
@@ -212,126 +255,6 @@ class SastAdapter(BaseToolAdapter):
             files_scanned,
             counts_by_severity["CRITICAL"],
             counts_by_severity["ERROR"],
-        )
-
-
-# =============================================================================
-# VIRUSTOTAL ADAPTER
-# =============================================================================
-
-
-class VirusTotalAdapter(BaseToolAdapter):
-    """
-    Adapter for VirusTotal analysis results.
-    
-    Normalizes VT scan results into VirusTotalSignalPack + evidence.
-    """
-    
-    TOOL_NAME = "virustotal"
-    
-    def adapt(
-        self,
-        analysis_results: Dict[str, Any],
-        signal_pack: SignalPack,
-    ) -> None:
-        """
-        Adapt VirusTotal analysis results into signal pack.
-        
-        Args:
-            analysis_results: Full analysis_results dict from workflow
-            signal_pack: SignalPack to populate
-        """
-        vt_analysis = analysis_results.get("virustotal_analysis", {})
-        if not vt_analysis:
-            logger.debug("No VirusTotal analysis results to adapt")
-            return
-        
-        enabled = vt_analysis.get("enabled", False)
-        if not enabled:
-            signal_pack.virustotal = VirusTotalSignalPack(enabled=False)
-            return
-        
-        # Extract summary stats
-        total_malicious = vt_analysis.get("total_malicious", 0)
-        total_suspicious = vt_analysis.get("total_suspicious", 0)
-        files_analyzed = vt_analysis.get("files_analyzed", 0)
-        
-        # Extract summary data
-        summary = vt_analysis.get("summary", {})
-        threat_level = summary.get("threat_level", "clean")
-        detected_families = summary.get("detected_families", [])
-        
-        # Process file results for vendor hits
-        vendor_hits: List[VendorHit] = []
-        file_results = vt_analysis.get("file_results", [])
-        
-        total_engines = 0
-        harmless_count = 0
-        undetected_count = 0
-        
-        for file_result in file_results:
-            vt_data = file_result.get("virustotal", {})
-            if not vt_data or not vt_data.get("found"):
-                continue
-            
-            detection_stats = vt_data.get("detection_stats", {})
-            total_engines = max(total_engines, detection_stats.get("total_engines", 0))
-            harmless_count += detection_stats.get("harmless", 0)
-            undetected_count += detection_stats.get("undetected", 0)
-            
-            # Extract individual vendor hits (if available from raw data)
-            file_families = vt_data.get("malware_families", [])
-            for family in file_families:
-                vendor_hits.append(VendorHit(
-                    vendor_name="aggregated",
-                    result=family,
-                    category="malicious" if total_malicious > 0 else "suspicious",
-                ))
-            
-            # Create evidence for files with detections
-            if detection_stats.get("malicious", 0) > 0 or detection_stats.get("suspicious", 0) > 0:
-                file_path = file_result.get("file_path", file_result.get("file_name", "unknown"))
-                sha256 = vt_data.get("sha256", "unknown")
-                
-                evidence_content = f"{file_path}:{sha256}:{detection_stats}"
-                evidence = self._create_evidence(
-                    content=evidence_content,
-                    file_path=file_path,
-                    raw_data={
-                        "sha256": sha256,
-                        "malicious": detection_stats.get("malicious", 0),
-                        "suspicious": detection_stats.get("suspicious", 0),
-                        "families": file_families[:5],
-                    },
-                )
-                signal_pack.add_evidence(evidence)
-        
-        # Calculate ratios
-        ratios = {}
-        if total_engines > 0:
-            ratios["malicious_ratio"] = total_malicious / total_engines
-            ratios["suspicious_ratio"] = total_suspicious / total_engines
-        
-        # Populate signal pack
-        signal_pack.virustotal = VirusTotalSignalPack(
-            malicious_count=total_malicious,
-            suspicious_count=total_suspicious,
-            harmless_count=harmless_count,
-            undetected_count=undetected_count,
-            total_engines=total_engines,
-            vendor_hits=vendor_hits[:20],  # Limit vendor hits
-            malware_families=detected_families[:10],
-            ratios=ratios,
-            files_analyzed=files_analyzed,
-            enabled=True,
-            timestamp=datetime.now(timezone.utc),
-        )
-        
-        logger.info(
-            "VirusTotal adapter: %d malicious, %d suspicious across %d files",
-            total_malicious,
-            total_suspicious,
-            files_analyzed,
         )
 
 
@@ -482,6 +405,37 @@ class EntropyAdapter(BaseToolAdapter):
 # =============================================================================
 
 
+_POLICY_URL_KEYS = ("privacy_policy_url", "privacyPolicyUrl", "privacy_policy_link")
+_POLICY_MENTION = re.compile(r"privacy\s+policy", re.IGNORECASE)
+_HTTP_URL = re.compile(r"https?://\S+", re.IGNORECASE)
+
+
+def privacy_policy_state(metadata: Optional[Dict[str, Any]]) -> Optional[bool]:
+    """
+    Whether the store listing links a privacy policy.
+
+    True: a policy link is recorded. False: the Privacy section was read and
+    does not mention a policy. None: not known, which covers uploads with no
+    listing, a section that could not be read, and older listings saved before
+    the link was captured.
+    """
+    if not isinstance(metadata, dict) or not metadata:
+        return None
+    for key in _POLICY_URL_KEYS:
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip().lower().startswith(("http://", "https://")):
+            return True
+    text = metadata.get("privacy_policy") or metadata.get("privacyPolicy")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    if _HTTP_URL.search(text):
+        return True
+    if _POLICY_MENTION.search(text):
+        # The listing refers to a policy, but the link was not captured.
+        return None
+    return False
+
+
 class WebstoreStatsAdapter(BaseToolAdapter):
     """
     Adapter for webstore metadata/stats.
@@ -541,6 +495,8 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             "verified": metadata.get("developer_verified", False),
         }
         
+        has_privacy_policy = privacy_policy_state(metadata)
+
         # Populate signal pack
         signal_pack.webstore_stats = WebstoreStatsSignalPack(
             installs=installs,
@@ -554,7 +510,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             category=metadata.get("category"),
             is_featured=metadata.get("is_featured", False),
             follows_best_practices=metadata.get("follows_best_practices", False),
-            has_privacy_policy=bool(metadata.get("privacy_policy")),
+            has_privacy_policy=has_privacy_policy,
         )
         
         # Create evidence for notable stats
@@ -563,7 +519,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             evidence_parts.append(f"low_installs:{installs}")
         if rating_avg is not None and rating_avg < 3.5:
             evidence_parts.append(f"low_rating:{rating_avg}")
-        if not metadata.get("privacy_policy"):
+        if has_privacy_policy is False:
             evidence_parts.append("no_privacy_policy")
         
         if evidence_parts:
@@ -572,7 +528,7 @@ class WebstoreStatsAdapter(BaseToolAdapter):
                 raw_data={
                     "installs": installs,
                     "rating_avg": rating_avg,
-                    "has_privacy_policy": bool(metadata.get("privacy_policy")),
+                    "has_privacy_policy": has_privacy_policy,
                 },
             )
             signal_pack.add_evidence(evidence)
@@ -812,29 +768,32 @@ class ChromeStatsAdapter(BaseToolAdapter):
             logger.debug("No Chrome Stats analysis to adapt")
             return
         
-        enabled = chromestats.get("enabled", False)
-        if not enabled:
+        total_risk_score = chromestats.get("total_risk_score")
+        if (
+            not chromestats.get("enabled")
+            or chromestats.get("error")
+            or type(total_risk_score) is not int
+            or total_risk_score < 0
+        ):
             signal_pack.chromestats = ChromeStatsSignalPack(enabled=False)
             return
         
         risk_indicators = chromestats.get("risk_indicators", [])
-        total_risk_score = chromestats.get("total_risk_score", 0)
         overall_risk = chromestats.get("overall_risk_level", "low")
         
-        # Extract trend data
-        install_trends = chromestats.get("install_trends", {})
-        rating_patterns = chromestats.get("rating_patterns", {})
-        developer_reputation = chromestats.get("developer_reputation", {})
-        
+        version_match = chromestats.get("version_match")
+        provider_version = chromestats.get("provider_version")
+        scanned_version = chromestats.get("scanned_version")
+
         # Populate signal pack
         signal_pack.chromestats = ChromeStatsSignalPack(
             enabled=True,
             risk_indicators=risk_indicators,
             total_risk_score=total_risk_score,
             overall_risk_level=overall_risk,
-            install_trends=install_trends,
-            rating_patterns=rating_patterns,
-            developer_reputation=developer_reputation,
+            provider_version=provider_version if isinstance(provider_version, str) else None,
+            scanned_version=scanned_version if isinstance(scanned_version, str) else None,
+            version_match=version_match if isinstance(version_match, bool) else None,
         )
         
         # Create evidence for high-risk indicators
@@ -1086,7 +1045,6 @@ class SignalPackBuilder:
     
     def __init__(self):
         self.sast_adapter = SastAdapter()
-        self.virustotal_adapter = VirusTotalAdapter()
         self.entropy_adapter = EntropyAdapter()
         self.webstore_stats_adapter = WebstoreStatsAdapter()
         self.webstore_reviews_adapter = WebstoreReviewsAdapter()
@@ -1130,7 +1088,6 @@ class SignalPackBuilder:
         
         # Run all adapters
         self.sast_adapter.adapt(analysis_results, signal_pack)
-        self.virustotal_adapter.adapt(analysis_results, signal_pack)
         self.entropy_adapter.adapt(analysis_results, signal_pack)
         self.webstore_stats_adapter.adapt(metadata, signal_pack)
         self.webstore_reviews_adapter.adapt(analysis_results, metadata, signal_pack)

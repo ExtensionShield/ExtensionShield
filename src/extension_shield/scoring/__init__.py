@@ -12,7 +12,7 @@ Usage:
         FactorScore,
         LayerScore,
         ScoringResult,
-        SECURITY_WEIGHTS_V1,
+        SECURITY_WEIGHTS,
         PRIVACY_WEIGHTS_V1,
         GOVERNANCE_WEIGHTS_V1,
         LAYER_WEIGHTS,
@@ -30,7 +30,7 @@ from extension_shield.scoring.models import (
 )
 
 from extension_shield.scoring.weights import (
-    SECURITY_WEIGHTS_V1,
+    SECURITY_WEIGHTS,
     PRIVACY_WEIGHTS_V1,
     GOVERNANCE_WEIGHTS_V1,
     LAYER_WEIGHTS,
@@ -44,7 +44,6 @@ from extension_shield.scoring.weights import (
 from extension_shield.scoring.normalizers import (
     # Security normalizers
     normalize_sast,
-    normalize_virustotal,
     normalize_entropy,
     normalize_manifest_posture,
     normalize_chromestats,
@@ -64,13 +63,11 @@ from extension_shield.scoring.gates import (
     GateResult,
     GateConfig,
     HardGates,
-    evaluate_hard_gates,
     get_hard_gate_summary,
 )
 
 from extension_shield.scoring.engine import (
     ScoringEngine,
-    calculate_extension_score,
     get_score_explanation,
 )
 
@@ -91,7 +88,7 @@ __all__ = [
     "RiskLevel",
     "Decision",
     # Weights
-    "SECURITY_WEIGHTS_V1",
+    "SECURITY_WEIGHTS",
     "PRIVACY_WEIGHTS_V1",
     "GOVERNANCE_WEIGHTS_V1",
     "LAYER_WEIGHTS",
@@ -103,7 +100,6 @@ __all__ = [
     "GovernanceFactors",
     # Security normalizers
     "normalize_sast",
-    "normalize_virustotal",
     "normalize_entropy",
     "normalize_manifest_posture",
     "normalize_chromestats",
@@ -121,11 +117,9 @@ __all__ = [
     "GateResult",
     "GateConfig",
     "HardGates",
-    "evaluate_hard_gates",
     "get_hard_gate_summary",
     # Engine
     "ScoringEngine",
-    "calculate_extension_score",
     "get_score_explanation",
     # Explanation
     "ExplanationBuilder",

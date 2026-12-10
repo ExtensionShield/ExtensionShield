@@ -66,15 +66,8 @@
     ]
   },
   "max_file_size_kb": 500,
+  "sast_max_file_size_kb": 20480,
   "enabled": true,
-  "semgrep_config": "custom",
-  "semgrep_config_options": {
-    "custom": "config/custom_semgrep_rules.yaml",
-    "javascript": "p/javascript",
-    "security-audit": "p/security-audit",
-    "owasp-top-ten": "p/owasp-top-ten",
-    "auto": "auto"
-  },
   "scanning": {
     "batch_enabled": true,
     "batch_timeout_per_file_seconds": 10,

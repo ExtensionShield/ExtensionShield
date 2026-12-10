@@ -2,7 +2,7 @@
  * reportDisplay — pure presentation helpers for the scan report page.
  *
  * These functions turn the existing scan-result payload (governance_bundle,
- * scoring_v2, virustotal_analysis, metadata) into the calm, evidence-backed
+ * scoring_v2, signal_pack, metadata) into the calm, evidence-backed
  * display model the redesign needs. They invent no backend fields: every value
  * is read from data the API already returns, and missing data yields an honest
  * fallback state rather than an over-confident one.
@@ -11,6 +11,8 @@
  * every badge, headline, and summary line — never "Safe" once a verdict is
  * NEEDS_REVIEW or BLOCK.
  */
+
+import { readCoverageStatus } from './scanDecision';
 
 /** Normalize any decision string to one of the three canonical verdicts. */
 export function normalizeVerdictKey(decision) {
@@ -24,21 +26,21 @@ export function normalizeVerdictKey(decision) {
 /**
  * Verdict-first hero copy. Single source of truth for the badge label, headline,
  * and body across the whole page. Copy is evidence-backed and never fear-based.
- * A missing/unknown verdict resolves conservatively to NEEDS_REVIEW so the page
- * can never imply "safe" without an explicit ALLOW.
+ * An unavailable decision has its own display state.
  */
 export function resolveVerdictDisplay(decision) {
-  const key = normalizeVerdictKey(decision) || 'NEEDS_REVIEW';
+  const key = normalizeVerdictKey(decision);
   switch (key) {
     case 'ALLOW':
       return {
         key,
         label: 'ALLOW',
         tone: 'good',
-        headline: 'Allowed based on current evidence.',
+        headline: 'Allowed, limited to the checks performed.',
         body:
-          'We found no high-risk issues and had adequate analyzer visibility. ' +
-          'Continue to review permissions and updates over time.',
+          'Static analysis covered every code unit in this build and found no blocking issue. ' +
+          'Network behavior and threat-intelligence reputation were not assessed. ' +
+          'Review permissions and updates over time.',
       };
     case 'BLOCK':
       return {
@@ -47,11 +49,9 @@ export function resolveVerdictDisplay(decision) {
         tone: 'bad',
         headline: 'Block recommended.',
         body:
-          'We found strong evidence of malicious or policy-breaking behavior. ' +
-          'Do not install this extension, or remove it if already installed.',
+          'The decision for this scan is to block. Review the reasons before using this extension.',
       };
     case 'NEEDS_REVIEW':
-    default:
       return {
         key: 'NEEDS_REVIEW',
         label: 'NEEDS REVIEW',
@@ -61,6 +61,14 @@ export function resolveVerdictDisplay(decision) {
           'We found issues that need your attention or had limited visibility into ' +
           'the extension. Review the findings and evidence before deciding to install ' +
           'or continue using it.',
+      };
+    default:
+      return {
+        key: null,
+        label: 'DECISION UNAVAILABLE',
+        tone: 'neutral',
+        headline: 'Decision unavailable.',
+        body: 'The API did not return a verdict for this scan. Review the available evidence.',
       };
   }
 }
@@ -113,68 +121,61 @@ export function resolveAnalyzerCoverage(raw) {
   const sast = sp.sast || raw.sast_results || null;
   {
     const checks = 'Code patterns, security anti-patterns, risky functions';
+    // The API says whether saved coverage still counts (code_coverage.status).
+    // Coverage recorded by an older code inventory may have missed code, so it
+    // is "outdated", not complete.
+    const coverageState = sast ? readCoverageStatus(raw, sast) : null;
+    const codeFiles = num(sast?.code_files);
+    const unanalyzed = num(sast?.unanalyzed_files);
+    const plural = (n) => `${n} code unit${n === 1 ? '' : 's'}`;
     if (!sast) {
       rows.push(coverageRow('sast', 'SAST', checks, 'not_run',
         'Analyzer did not run at scan time.', lastUpdated));
-    } else if (sast.scan_error) {
+    } else if (sast.scan_error || coverageState === 'failed') {
       rows.push(coverageRow('sast', 'SAST', checks, 'failed',
         'Analyzer encountered an error; results unavailable.', lastUpdated));
+    } else if (coverageState === 'complete') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'full',
+        `Analyzed every code unit in the package (${plural(codeFiles)}).`, lastUpdated,
+        `Analyzed ${codeFiles} of ${codeFiles} code units`));
+    } else if (coverageState === 'outdated') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'scanned',
+        'Coverage was recorded by an older code inventory. A rescan is needed to confirm every code unit was analyzed.',
+        lastUpdated, 'Rescan needed'));
+    } else if (coverageState === 'partial') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'partial',
+        `${plural(unanalyzed)} of ${codeFiles} were not analyzed, so the code cannot be cleared.`,
+        lastUpdated, `Analyzed ${codeFiles - unanalyzed} of ${codeFiles} code units`));
+    } else if (coverageState === 'no_code') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
+        'No JavaScript or WebAssembly files were found in the package.', lastUpdated));
+    } else if (coverageState === 'not_analyzed') {
+      rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
+        `None of the package's ${plural(codeFiles)} were analyzed. This does not mean the code is clean.`,
+        lastUpdated));
     } else {
       const files = num(sast.files_scanned ?? sast.filesScanned);
-      const capApplied = Boolean(
-        raw.scoring_v2?.coverage_cap_applied ||
-        raw.governance_bundle?.scoring_v2?.coverage_cap_applied
-      );
       if (files <= 0) {
         rows.push(coverageRow('sast', 'SAST', checks, 'no_code_scanned',
           'SAST analyzed 0 files. This does not mean the code is clean.', lastUpdated));
-      } else if (capApplied) {
-        rows.push(coverageRow('sast', 'SAST', checks, 'partial',
-          `Partial scan — ${files} file${files === 1 ? '' : 's'} analyzed; some files were not analyzed.`, lastUpdated));
       } else {
-        // We know how many files were scanned but not the total scannable count,
-        // so we report what was done ("Analyzed N files") rather than claiming
+        // Older scans did not record the package's total code-file count, so we
+        // report what was done ("Analyzed N files") rather than claiming
         // "Full coverage" the payload cannot prove.
         rows.push(coverageRow('sast', 'SAST', checks, 'scanned',
-          'Completed on scanned files.', lastUpdated,
+          'Completed on scanned files. This scan did not record whether every code unit was analyzed.',
+          lastUpdated,
           `Analyzed ${files} file${files === 1 ? '' : 's'}`));
       }
     }
   }
 
-  // --- VirusTotal ---------------------------------------------------------
-  {
-    const checks = 'Known malicious files, URLs, and domains';
-    const vt = sp.virustotal || {};
-    const vtSummary = raw.virustotal_analysis || {};
-    const enabled = vt.enabled ?? vtSummary.enabled;
-    const analyzed = num(vt.files_analyzed ?? vtSummary.files_analyzed);
-    const found = num(vtSummary.files_found_in_vt ?? vt.files_found_in_vt);
-    const engines = num(vt.total_engines);
-    const malicious = num(vt.malicious_count ?? vtSummary.total_malicious);
-    // "Scanned" = VirusTotal actually returned engine verdicts (engines>0) or the
-    // scan explicitly recorded files found in the database.
-    const scanned = engines > 0 || found > 0;
-    if (enabled === false) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'not_run',
-        'Not run — analyzer disabled at scan time.', lastUpdated));
-    } else if (malicious > 0) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
-        `${malicious} engine${malicious === 1 ? '' : 's'} flagged this extension.`, lastUpdated));
-    } else if (scanned && analyzed > 0 && found > 0 && found < analyzed) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'partial',
-        `No detections on ${found} of ${analyzed} files; some files were not in the database.`, lastUpdated));
-    } else if (scanned) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'full',
-        'No detections.', lastUpdated));
-    } else if (analyzed > 0) {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'limited',
-        'Files were submitted but not found in the VirusTotal database.', lastUpdated));
-    } else {
-      rows.push(coverageRow('virustotal', 'VirusTotal', checks, 'not_run',
-        'Not run — no results at scan time.', lastUpdated));
-    }
-  }
+  // Independent network/exfiltration coverage is explicit in the saved signal pack.
+  rows.push(sp.network?.enabled === true
+    ? coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
+      'scanned', 'Network analysis results available.', lastUpdated)
+    : coverageRow('network', 'Network / exfiltration', 'Network behavior and exfiltration patterns',
+      'not_run', 'Not assessed. This scan does not analyze network behavior.', lastUpdated));
 
   // --- Chrome Web Store listing -------------------------------------------
   {
@@ -239,7 +240,7 @@ export function resolveEvidenceAvailability(raw) {
   if (!raw || typeof raw !== 'object') {
     // No payload: assume nothing is missing so callers fall back to their own
     // per-factor signals rather than mass-marking everything "Not analyzed".
-    return { code: true, malware: true, threatIntel: true, listing: true, manifest: true };
+    return { code: true, network: true, threatIntel: true, listing: true, manifest: true };
   }
 
   const stateByKey = {};
@@ -264,7 +265,7 @@ export function resolveEvidenceAvailability(raw) {
 
   return {
     code: productive('sast'),
-    malware: productive('virustotal'),
+    network: productive('network'),
     threatIntel: productive('chromestats'),
     listing: hasListing,
     manifest: hasManifest,
@@ -289,7 +290,7 @@ export function resolveScanAvailability(raw) {
   }
   const acquisitionFailed = String(raw.status || '').toLowerCase() === 'failed';
   const ev = resolveEvidenceAvailability(raw);
-  const hasAnyEvidence = ev.code || ev.malware || ev.threatIntel || ev.listing || ev.manifest;
+  const hasAnyEvidence = ev.code || ev.network || ev.threatIntel || ev.listing || ev.manifest;
   const unavailable = acquisitionFailed && !hasAnyEvidence;
   const rawReason = typeof raw.error === 'string' ? raw.error.trim() : '';
   return {
@@ -506,7 +507,19 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';
     case 'score_pass':
-      return 'All checks passed.';
+    case 'table_pass':
+      return 'No blocking issue in the checks performed.';
+    case 'table_violation':
+      if (gate) return `Decided by a finding that blocks on its own (${gate}).`;
+      return rule
+        ? `Decided by a finding that blocks on its own: governance rule ${rule}.`
+        : 'Decided by a finding that blocks on its own.';
+    case 'table_concern':
+      return rule
+        ? `Decided by findings that need review, including governance rule ${rule}.`
+        : 'Decided by a finding that needs review.';
+    case 'table_coverage':
+      return 'Limited by analysis coverage; needs review.';
     default:
       return null;
   }
@@ -525,6 +538,42 @@ export function resolveDecisionAuthorityDisplay(authority, context = {}) {
     authority,
     description,
     fallbackLabel: humanizeAuthorityToken(authority),
-    isPolicyDecision: authority === 'baseline_governance',
+    isPolicyDecision:
+      authority === 'baseline_governance' ||
+      ((authority === 'table_concern' || authority === 'table_violation') &&
+        Boolean(context.ruleId || context.rulepack) && !context.gate),
   };
+}
+
+/** True when the evidence-graded decision table decided the verdict (ADR 0006). */
+export function isTableDecision(authority) {
+  return typeof authority === 'string' && authority.startsWith('table_');
+}
+
+/**
+ * The 0-100 number, once the table decides, is a descriptive index: it
+ * summarizes the scan but no threshold on it sets the verdict.
+ */
+export const SCORE_INDEX_LABEL = 'Risk index';
+export const SCORE_INDEX_NOTE =
+  'The risk index summarizes the scan on a 0 to 100 scale. It does not set the verdict: the findings do.';
+
+/** Label for the overall number: "Risk index" when the table decides, else "Score". */
+export function resolveScoreLabel(authority) {
+  return isTableDecision(authority) ? SCORE_INDEX_LABEL : 'Score';
+}
+
+/**
+ * The governance rule among the table's deciding findings, as "PACK::Rn", or
+ * null. Used to name the rule and tag a table review as a policy decision.
+ */
+export function tableDecidingRule(rawDecisionTable) {
+  const assessments = Array.isArray(rawDecisionTable?.assessments) ? rawDecisionTable.assessments : [];
+  for (const a of assessments) {
+    for (const id of Array.isArray(a?.deciding) ? a.deciding : []) {
+      const m = /^rulepack\.(?:review|block):([^#]+)/.exec(String(id));
+      if (m) return m[1];
+    }
+  }
+  return null;
 }

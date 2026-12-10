@@ -4,9 +4,10 @@ from extension_shield.governance.signal_pack import (
     NetworkSignalPack,
     PermissionsSignalPack,
     SastFindingNormalized,
+    NetworkSignalPack,
     SastSignalPack,
     SignalPack,
-    VirusTotalSignalPack,
+
 )
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
@@ -139,34 +140,65 @@ def test_benign_high_findings_do_not_block_without_corroboration():
     assert result.decision != "BLOCK"
 
 
-def test_critical_high_sast_pattern_triggers_block():
-    """HIGH/ERROR SAST finding matching a critical pattern should BLOCK even if count < threshold."""
+def _high_gate(check_id, message="", snippet=""):
     finding = SastFindingNormalized(
-        check_id="EVAL_USAGE",
+        check_id=check_id,
         file_path="src/content.js",
         line_number=42,
-        severity="HIGH",
-        message="Use of eval('...') for dynamic code execution",
+        severity="ERROR",
+        message=message,
+        code_snippet=snippet,
     )
-
     sast_pack = SastSignalPack(
         raw_findings={"src/content.js": 1},
         deduped_findings=[finding],
-        counts_by_severity={"CRITICAL": 0, "ERROR": 0, "WARNING": 0, "INFO": 0},
+        counts_by_severity={"CRITICAL": 0, "ERROR": 1, "WARNING": 0, "INFO": 0},
         confidence=0.9,
         files_scanned=1,
         files_with_findings=1,
     )
+    return HardGates().evaluate_critical_sast(sast_pack)
 
-    gates = HardGates()
-    result = gates.evaluate_critical_sast(sast_pack)
 
-    assert result.gate_id == "CRITICAL_SAST"
+@pytest.mark.parametrize(
+    "check_id",
+    [
+        "src.extension_shield.config.banking.form_hijack.submit_intercept",
+        "src.extension_shield.config.banking.cred_sniff.password_input_hooks",
+    ],
+)
+def test_high_finding_from_a_blocking_rule_blocks(check_id):
+    result = _high_gate(check_id)
     assert result.triggered is True
     assert result.decision == "BLOCK"
-    assert any(
-        "Dangerous code pattern found" in reason for reason in result.reasons
+    assert any("Dangerous code pattern found" in reason for reason in result.reasons)
+
+
+def test_a_clipboard_read_alone_does_not_block():
+    """Password managers and paste buttons read the clipboard."""
+    result = _high_gate("src.extension_shield.config.credential.theft.clipboard_hijack")
+    assert result.triggered is False
+    assert result.decision == "ALLOW"
+
+
+def test_words_in_the_scanned_code_do_not_block():
+    """A fetch next to a variable called `token` is not credential theft."""
+    result = _high_gate(
+        "src.extension_shield.config.banking.third_party.external_api_calls",
+        message="Third-party API call detected",
+        snippet='revoke: token => fetch("https://api.example.com/auth/token/revoke", {session, login})',
     )
+    assert result.triggered is False
+    assert result.decision != "BLOCK"
+
+
+def test_plain_eval_or_new_function_does_not_block():
+    result = _high_gate(
+        "src.extension_shield.config.banking.obfuscation.eval_newfunc",
+        message="Dynamic code execution (eval/new Function) with possible decoding",
+        snippet='this || new Function("return this")()',
+    )
+    assert result.triggered is False
 
 
 def test_sast_missing_coverage_caps_score_and_sets_review():
@@ -176,11 +208,7 @@ def test_sast_missing_coverage_caps_score_and_sets_review():
     # Ensure SAST coverage is missing: default SastSignalPack has files_scanned == 0
     assert signal_pack.sast.files_scanned == 0
     assert signal_pack.sast.deduped_findings == []
-    # Provide VirusTotal coverage so this exercises the SAST-only cap (80), not the
-    # broader insufficient-data path (which applies only when SAST+VT+network are all absent).
-    signal_pack.virustotal = VirusTotalSignalPack(
-        enabled=True, malicious_count=0, total_engines=70
-    )
+    signal_pack.network = NetworkSignalPack(enabled=True, confidence=0.7)
 
     engine = ScoringEngine()
     result = engine.calculate_scores(signal_pack, manifest={})

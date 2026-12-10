@@ -1,11 +1,11 @@
 /**
  * normalizeScanResult Tests & Runtime Assertions
- * 
+ *
  * This module provides:
  * 1. Jest-compatible test suites (when Jest/Vitest is configured)
  * 2. Runtime assertions that can be called directly
  * 3. Test fixtures for manual validation
- * 
+ *
  * To run runtime assertions in browser console:
  *   window.__runNormalizerAssertions()
  */
@@ -20,14 +20,15 @@ import {
   extractFindingsByLayer,
   toRelativeEvidencePath,
 } from './normalizeScanResult';
+import coverageReports from './__fixtures__/coverageReports.json';
 import type { RawScanResult, ReportViewModel } from './reportTypes';
 
 // Polyfill for environments without Jest
-const describe = typeof global !== 'undefined' && (global as Record<string, unknown>).describe 
+const describe = typeof global !== 'undefined' && (global as Record<string, unknown>).describe
   ? (global as Record<string, unknown>).describe as (name: string, fn: () => void) => void
   : (name: string, fn: () => void) => { /* no-op in non-test environments */ };
 const it = typeof global !== 'undefined' && (global as Record<string, unknown>).it
-  ? (global as Record<string, unknown>).it as (name: string, fn: () => void) => void  
+  ? (global as Record<string, unknown>).it as (name: string, fn: () => void) => void
   : (name: string, fn: () => void) => { /* no-op in non-test environments */ };
 const expect = typeof global !== 'undefined' && (global as Record<string, unknown>).expect
   ? (global as Record<string, unknown>).expect as (value: unknown) => {
@@ -59,6 +60,24 @@ const expect = typeof global !== 'undefined' && (global as Record<string, unknow
 const minimalRawResult: RawScanResult = {
   extension_id: 'test123',
 };
+
+describe('incomplete replay', () => {
+  it('keeps the decision and ignores stale score and confidence aliases', () => {
+    const report = normalizeScanResult({
+      ...minimalRawResult,
+      overall_security_score: 98,
+      overall_confidence: 0.9,
+      scoring_v2: { overall_score: null },
+      governance_bundle: {
+        decision: { final_verdict: 'NEEDS_REVIEW', replay_status: 'incomplete' },
+      },
+    });
+    expect(report.scores.overall.score).toBeNull();
+    expect(report.scores.overall.confidence).toBeNull();
+    expect(report.scores.security.score).toBeNull();
+    expect(report.scores.decision).toBe('WARN');
+  });
+});
 
 /**
  * Complete raw result with scoring_v2
@@ -216,8 +235,8 @@ const blockedRawResult: RawScanResult = {
     overall_score: 21,
     overall_confidence: 0.95,
     decision: 'BLOCK',
-    decision_reasons: ['VirusTotal: 8 malware detections'],
-    hard_gates_triggered: ['VT_MALWARE'],
+    decision_reasons: ['Dangerous code pattern found'],
+    hard_gates_triggered: ['CRITICAL_SAST'],
     risk_level: 'critical',
   },
 };
@@ -237,14 +256,14 @@ describe('normalizeScanResult', () => {
 
     it('should normalize a complete raw result with scoring_v2', () => {
       const result = normalizeScanResult(completeRawResult);
-      
+
       // Meta
       expect(result.meta.extensionId).toBe('beepaenfejnphdgnkmccjcfiieihhogl');
       expect(result.meta.name).toBe('Check US Visa Slots - USVisaScheduling');
       expect(result.meta.version).toBe('4.6.6');
       expect(result.meta.users).toBe(70000);
       expect(result.meta.rating).toBe(4.6);
-      
+
       // Scores
       expect(result.scores.security.score).toBe(75);
       expect(result.scores.privacy.score).toBe(70);
@@ -254,16 +273,16 @@ describe('normalizeScanResult', () => {
       expect(result.scores.decision).toBe('ALLOW');
       // Score 74 in 50-74, so band is WARN (score-based, not decision-based)
       expect(result.scores.overall.band).toBe('WARN');
-      
+
       // Factors
       expect(result.factorsByLayer.security.length).toBeGreaterThan(0);
       expect(result.factorsByLayer.privacy.length).toBeGreaterThan(0);
-      
+
       // Evidence
       expect(Object.keys(result.evidenceIndex).length).toBe(2);
       expect(result.evidenceIndex['ev_001']).toBeDefined();
       expect(result.evidenceIndex['ev_001'].filePath).toBe('js/content.js');
-      
+
       // Permissions
       expect(result.permissions.apiPermissions).toContain('storage');
       expect(result.permissions.unreasonablePermissions).toContain('scripting');
@@ -333,23 +352,23 @@ describe('normalizeScanResult', () => {
 
     it('should handle legacy raw result without scoring_v2', () => {
       const result = normalizeScanResult(legacyRawResult);
-      
+
       expect(result.meta.extensionId).toBe('legacy123');
       expect(result.scores.overall.score).toBe(65);
       expect(result.scores.security.score).toBe(65); // Falls back to overall
       expect(result.scores.privacy.score).toBeNull();
       expect(result.scores.decision).toBeNull();
-      
+
       // Should pick up legacy key_findings
       expect(result.keyFindings.length).toBeGreaterThan(0);
     });
 
     it('should handle blocked extension with hard gates', () => {
       const result = normalizeScanResult(blockedRawResult);
-      
+
       expect(result.scores.decision).toBe('BLOCK');
       expect(result.scores.overall.band).toBe('BAD');
-      expect(result.keyFindings.some(f => f.title === 'Flagged by antivirus engines')).toBe(true);
+      expect(result.keyFindings.some(f => f.title === 'Dangerous code pattern detected')).toBe(true);
       expect(result.keyFindings[0].severity).toBe('high');
     });
 
@@ -419,7 +438,7 @@ describe('normalizeScanResult', () => {
           // Empty analysis
         },
       };
-      
+
       const result = normalizeScanResult(sparse);
       expect(result.meta.extensionId).toBe('sparse123');
       expect(result.evidenceIndex).toEqual({});
@@ -486,7 +505,7 @@ describe('normalizeScanResult', () => {
     it('hasScoring should detect presence of scores', () => {
       const withScore = normalizeScanResult(completeRawResult);
       const withoutScore = createEmptyReportViewModel();
-      
+
       expect(hasScoring(withScore)).toBe(true);
       expect(hasScoring(withoutScore)).toBe(false);
     });
@@ -494,7 +513,7 @@ describe('normalizeScanResult', () => {
     it('hasScoringV2 should detect v2 scoring data', () => {
       const v2Result = normalizeScanResult(completeRawResult);
       const legacyResult = normalizeScanResult(legacyRawResult);
-      
+
       expect(hasScoringV2(v2Result)).toBe(true);
       expect(hasScoringV2(legacyResult)).toBe(false);
     });
@@ -503,7 +522,7 @@ describe('normalizeScanResult', () => {
   describe('key findings extraction', () => {
     it('should prioritize hard gates as high severity', () => {
       const result = normalizeScanResult(blockedRawResult);
-      const hardGateFinding = result.keyFindings.find(f => f.title === 'Flagged by antivirus engines');
+      const hardGateFinding = result.keyFindings.find(f => f.title === 'Dangerous code pattern detected');
 
       expect(hardGateFinding).toBeDefined();
       expect(hardGateFinding?.severity).toBe('high');
@@ -527,7 +546,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       // High severity factor should be in findings
       expect(result.keyFindings.some(f => f.title === 'High')).toBe(true);
       // Low severity factor should not be (severity < 0.4)
@@ -545,7 +564,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       const sensitiveExfilFinding = result.keyFindings.find(f => f.title === 'Requests permissions that could send data externally');
       expect(sensitiveExfilFinding).toBeDefined();
       expect(sensitiveExfilFinding?.layer).toBe('privacy');
@@ -577,7 +596,7 @@ describe('normalizeScanResult', () => {
           ],
         },
       });
-      
+
       // Security tile should be BAD (from gate) even though score is 75 (GOOD)
       expect(result.scores.security.score).toBe(75); // Numeric score unchanged
       expect(result.scores.security.band).toBe('BAD'); // Band overridden by gate
@@ -594,7 +613,7 @@ describe('normalizeScanResult', () => {
           governance_layer: { factors: [] },
         },
       });
-      
+
       expect(result.keyFindings.length).toBeGreaterThan(0);
       expect(result.keyFindings[0].title).toBe('Extension passes all checks');
       expect(result.keyFindings[0].severity).toBe('low');
@@ -609,7 +628,7 @@ describe('normalizeScanResult', () => {
           permissions: ['storage', 'tabs', 'webRequest', 'clipboardRead'],
         },
       });
-      
+
       expect(result.permissions.highRiskPermissions).toContain('webRequest');
       expect(result.permissions.highRiskPermissions).toContain('clipboardRead');
       expect(result.permissions.highRiskPermissions).not.toContain('storage');
@@ -625,7 +644,7 @@ describe('normalizeScanResult', () => {
           },
         },
       });
-      
+
       expect(result.permissions.unreasonablePermissions).toContain('scripting');
     });
 
@@ -636,7 +655,7 @@ describe('normalizeScanResult', () => {
           host_permissions: ['<all_urls>', 'https://specific.com/*'],
         },
       });
-      
+
       expect(result.permissions.broadHostPatterns).toContain('<all_urls>');
       expect(result.permissions.broadHostPatterns?.length).toBe(1);
     });
@@ -645,7 +664,7 @@ describe('normalizeScanResult', () => {
   describe('evidence index building', () => {
     it('should extract evidence from governance_bundle.evidence_index', () => {
       const result = normalizeScanResult(completeRawResult);
-      
+
       expect(result.evidenceIndex['ev_001']).toBeDefined();
       expect(result.evidenceIndex['ev_001'].filePath).toBe('js/content.js');
       expect(result.evidenceIndex['ev_001'].lineStart).toBe(1);
@@ -657,7 +676,7 @@ describe('normalizeScanResult', () => {
         extension_id: 'test',
         governance_bundle: {},
       });
-      
+
       expect(result.evidenceIndex).toEqual({});
     });
   });
@@ -713,6 +732,7 @@ describe('normalizeScanResult - decision authority consistency', () => {
       extension_id: 'lowcov',
       insufficient_data: true,
       governance_verdict: 'NEEDS_REVIEW',
+      final_authority: 'insufficient_data',
       scoring_v2: {
         overall_score: 65,
         overall_confidence: 0.46,
@@ -821,7 +841,7 @@ describe('normalizeScanResult - layer band issue consistency', () => {
  */
 export function runRuntimeAssertions(): void {
   console.log('[normalizeScanResult] Running runtime assertions...');
-  
+
   // 1. Minimal input should not throw
   try {
     normalizeScanResult(minimalRawResult);
@@ -829,7 +849,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Minimal input failed:', e);
   }
-  
+
   // 2. Complete input should produce valid output
   try {
     const result = normalizeScanResult(completeRawResult);
@@ -839,7 +859,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Complete input failed:', e);
   }
-  
+
   // 3. Legacy input should work
   try {
     const result = normalizeScanResult(legacyRawResult);
@@ -848,7 +868,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Legacy input failed:', e);
   }
-  
+
   // 4. Safe variant should not throw
   try {
     normalizeScanResultSafe(null as unknown as RawScanResult);
@@ -857,7 +877,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Safe variant failed:', e);
   }
-  
+
   // 5. Empty model should be valid
   try {
     const empty = createEmptyReportViewModel('test');
@@ -866,7 +886,7 @@ export function runRuntimeAssertions(): void {
   } catch (e) {
     console.error('✗ Empty model failed:', e);
   }
-  
+
   console.log('[normalizeScanResult] Runtime assertions complete');
 }
 
@@ -959,31 +979,45 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     expect(maint!.severity).toBe('medium');
   });
 
-  it('VirusTotal unavailable surfaces "Limited malware reputation coverage", not malware', () => {
-    const raw: RawScanResult = {
-      extension_id: 'vtunknown1234567890abcdefghijklmn',
-      scoring_v2: {
-        overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium',
-        coverage_cap_applied: true,
-        hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 84, risk: 0.16, confidence: 0.9, factors: [] },
-        privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-      sast_results: { scan_error: false, files_scanned: 8, sast_findings: { 'a.js': [{}] } },
-      virustotal_analysis: { enabled: true, files_found_in_vt: 0 },
-    } as unknown as RawScanResult;
-
-    const vm = normalizeScanResult(raw);
-    const cov = vm.keyFindings.find((f) => f.title === 'Limited malware reputation coverage');
-    expect(cov).toBeDefined();
-    expect(/malware reputation could not be confirmed/i.test(cov!.summary)).toBe(true);
-    // Never presented as a confirmed malware finding.
-    expect(vm.keyFindings.some((f) => /flagged by antivirus/i.test(f.title))).toBe(false);
+  it('names missing network assessment in coverage findings', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      governance_bundle: { signal_pack: { sast: { files_scanned: 5 } } },
+    } as RawScanResult);
+    expect(vm.keyFindings.some((item) => item.title === 'Network behavior not assessed')).toBe(true);
   });
-});
 
-describe('Microsoft Defender-style regression: coverage cap, not Update Freshness', () => {
+  it('names partial code coverage in coverage findings', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      governance_bundle: { signal_pack: { sast: {
+        files_scanned: 5, coverage_state: 'partial', code_files: 8, unanalyzed_files: 3,
+      } } },
+    } as RawScanResult);
+    const finding = vm.keyFindings.find((item) => item.title === 'Partial code coverage');
+    expect(finding?.summary).toMatch(/3 of 8 code units were not analyzed/);
+  });
+
+  it('asks for a rescan when complete coverage came from an older code inventory', () => {
+    const vm = normalizeScanResult({
+      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      code_coverage: { status: 'outdated', current: false },
+      governance_bundle: { signal_pack: { sast: {
+        files_scanned: 5, coverage_state: 'complete', code_files: 5, unanalyzed_files: 0,
+      } } },
+    } as RawScanResult);
+    expect(vm.keyFindings.some((item) => item.title === 'Rescan needed')).toBe(true);
+  });
+
+  it('reads the rescan and partial findings from API-shaped reports', () => {
+    const titles = (report: unknown) =>
+      normalizeScanResult(report as RawScanResult).keyFindings.map((item) => item.title);
+    expect(titles(coverageReports.fresh_allow)).not.toContain('Rescan needed');
+    expect(titles(coverageReports.saved_previous_inventory_allow)).toContain('Rescan needed');
+    expect(titles(coverageReports.partial)).toContain('Partial code coverage');
+    expect(titles(coverageReports.partial)).not.toContain('Rescan needed');
+  });
+
   it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {
     const raw: RawScanResult = {
       extension_id: 'defenderlike1234567890abcdefghij',
@@ -1296,25 +1330,6 @@ describe('Key Findings evidence links', () => {
     expect(policy).toBeDefined();
     expect(policy!.summary).toMatch(/Potential policy issue/i);
     expect(policy!.summary).not.toMatch(/Chrome Web Store policy violation/i);
-  });
-
-  it('VirusTotal finding includes hash and result counts when present', () => {
-    const raw = {
-      extension_id: 'vtev123456789012abcdefghijklmnop',
-      final_verdict: 'ALLOW',
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 5, total_malicious: 3, total_suspicious: 1, summary: { threat_level: 'malicious' }, file_results: [{ hashes: { sha256: 'abc123def456' } }] },
-      scoring_v2: {
-        overall_score: 40, decision: 'ALLOW', risk_level: 'medium', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 40, risk: 0.6, confidence: 0.9,
-          factors: [{ name: 'VirusTotal', severity: 0.8, confidence: 1.0, weight: 0.3, contribution: 0.24, evidence_ids: [] }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const f = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'virustotal' && k.evidence.available);
-    expect(f).toBeDefined();
-    expect(f!.evidence!.hash).toBe('abc123def456');
-    expect(f!.evidence!.malicious).toBe(3);
-    expect(f!.evidence!.coverageState).toBe('malicious');
   });
 
   it('coverage-cap finding includes analyzer and coverage reason', () => {

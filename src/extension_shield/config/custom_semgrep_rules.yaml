@@ -1,17 +1,5 @@
 rules:
   ##########################################################################
-  # TEST RULE - Detect importScripts usage
-  ##########################################################################
-  - id: test.import_scripts
-    message: "[TEST] importScripts() detected - used to load additional JS files"
-    severity: INFO
-    languages: [javascript, typescript]
-    metadata:
-      category: test
-      description: Detects importScripts() calls to verify custom rules work
-    pattern: importScripts(...)
-
-  ##########################################################################
   # 1) Fake UI overlay / fake login button
   ##########################################################################
   - id: banking.fake_overlay.zindex
@@ -417,11 +405,24 @@ rules:
       mitre: [T1071, T1041, T1102]
       cwe: [CWE-940]
       description: Detects periodic network communication patterns typical of C2
-    pattern-either:
-      - pattern: |
-          setInterval(function() { ... }, $INTERVAL)
-      - pattern: |
-          setInterval(() => { ... }, $INTERVAL)
+    # A timer alone is not a beacon: the callback has to make a network call.
+    patterns:
+      - pattern-either:
+          - pattern: fetch(...)
+          - pattern: navigator.sendBeacon(...)
+          - pattern: $XHR.send(...)
+          - pattern: new WebSocket(...)
+          - pattern: $.ajax(...)
+          - pattern: $.post(...)
+      - pattern-either:
+          - pattern-inside: |
+              setInterval(function(...) { ... }, ...)
+          - pattern-inside: |
+              setInterval((...) => { ... }, ...)
+          - pattern-inside: |
+              setInterval(async function(...) { ... }, ...)
+          - pattern-inside: |
+              setInterval(async (...) => { ... }, ...)
 
   ##########################################################################
   # 19) C2 Communication - Base64 Encoded Exfiltration
@@ -628,22 +629,66 @@ rules:
       cwe: [CWE-494, CWE-829]
       description: Detects dynamic loading of scripts from external sources
     pattern-either:
-      # Require a remote src on the created script element. The bare
-      # `document.createElement('script')` also matched inline injection
-      # (createElement('script'); el.textContent = ...), a benign page-context
-      # bridge pattern, firing a fear-based CRITICAL "remote code execution"
-      # BLOCK. Real remote loading assigns .src to an external URL.
+      # The script element must be given a src that is visibly a remote URL.
+      # A bare `document.createElement('script')` also matches inline injection,
+      # and `$S.src = <anything>` also matches the standard page bridge
+      # `s.src = chrome.runtime.getURL('inject.js')`, which loads a file shipped
+      # in the package. Neither is remote code.
+      # eval / new Function are not script loading; banking.obfuscation.eval_newfunc
+      # reports them.
       - patterns:
           - pattern-inside: |
               $S = document.createElement('script');
               ...
           - pattern: $S.src = $URL
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^["'`](https?:)?//
       - pattern: |
           document.write('<script src="' + $URL + '"></script>')
       - pattern: |
           $ELEM.innerHTML = '<script src="' + $URL + '"></script>'
-      - pattern: eval($CODE)
-      - pattern: new Function($CODE)
+
+  # Decode-then-run: the code that executes is not readable in the package.
+  - id: c2.exfiltration.decoded_code_execution
+    message: Text is decoded and then executed as code—the code that runs is hidden from review.
+    severity: CRITICAL
+    languages: [javascript, typescript]
+    metadata:
+      category: obfuscation
+      mitre: [T1027, T1059.007]
+      cwe: [CWE-94, CWE-506]
+      description: eval or new Function applied directly to decoded text
+    pattern-either:
+      - pattern: eval(atob(...))
+      - pattern: eval(unescape(...))
+      - pattern: eval(String.fromCharCode(...))
+      - pattern: eval(decodeURIComponent(escape(atob(...))))
+      - pattern: new Function(atob(...))
+      - pattern: new Function(unescape(...))
+      - pattern: new Function(String.fromCharCode(...))
+
+  # A script element whose src is not visibly remote and not a packaged file.
+  # The destination is unknown from the code alone, so this is a review signal.
+  - id: c2.exfiltration.script_src_unresolved
+    message: Script element src is set from a value that is not a packaged file—destination not visible in the code.
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata:
+      category: c2-communication
+      cwe: [CWE-829]
+      description: Script src assigned from a variable or expression
+    patterns:
+      - pattern-inside: |
+          $S = document.createElement('script');
+          ...
+      - pattern: $S.src = $URL
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^(?!["'`])
+      - pattern-not: $S.src = $X.runtime.getURL(...)
+      - pattern-not: $S.src = $X.extension.getURL(...)
+      - pattern-not: $S.src = $X.getExtensionURL(...)
 
   ##########################################################################
   # 29) C2 Communication - Hardcoded C2 Server List
@@ -657,20 +702,12 @@ rules:
       mitre: [T1071, T1583.001]
       cwe: [CWE-506, CWE-940]
       description: Detects arrays of suspicious domains used for C2 communication
+    # A text pattern: an array literal assigned to a variable that holds two
+    # such URLs. The structural form `[..., $URL1, ..., $URL2, ...]` tries every
+    # pair of elements and times out on long arrays.
     patterns:
-      - pattern-either:
-          - pattern: |
-              const $VAR = [ ..., $URL1, ..., $URL2, ... ];
-          - pattern: |
-              let $VAR = [ ..., $URL1, ..., $URL2, ... ];
-          - pattern: |
-              var $VAR = [ ..., $URL1, ..., $URL2, ... ];
-      - metavariable-regex:
-          metavariable: $URL1
-          regex: "https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
-      - metavariable-regex:
-          metavariable: $URL2
-          regex: "https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
+      - pattern-regex: "(const|let|var)\\s+[\\w$]+\\s*=\\s*\\[[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
+      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"
 
   ##########################################################################
   # 30) URL Hijacking - webNavigation Redirect
@@ -783,14 +820,14 @@ rules:
       mitre: [T1583.001]
       cwe: [CWE-506]
       description: Detects domains with random character patterns typical of malware
-    pattern-either:
-      - patterns:
-          - pattern: $URL
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://[a-z0-9]{25,}\\.[a-z]{5,25}\\.[a-z]{2,10}/"
-      - patterns:
-          - pattern: $URL
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}.*\\.[a-z]{2,10}/"
+    # Text patterns, not `pattern: $URL` with a metavariable regex. That form
+    # tests the regex against every expression in the file and times out on
+    # bundles. The host part stops at a quote, slash or space, so the match
+    # stays inside one URL.
+    # `<extension id>.chromiumapp.org` is the chrome.identity redirect address
+    # of the extension itself, not a remote server.
+    patterns:
+      - pattern-either:
+          - pattern-regex: "https?://[a-z0-9]{25,}\\.[a-z]{5,25}\\.[a-z]{2,10}/"
+          - pattern-regex: "https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}[^\\s\"'`/]*\\.[a-z]{2,10}/"
+      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"

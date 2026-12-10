@@ -31,7 +31,7 @@
     "test:visual:update": "playwright test --config=playwright.config.cjs --update-snapshots",
     "ci:check": "npm run build && npm run audit:ci && npm run seo:test:ci",
     "audit:ci": "npm audit --audit-level=high",
-    "seo:test:ci": "SEO_SKIP_ROBOTS_TXT=1 TEST_PAGES='/,/scan,/enterprise,/research/methodology,/research/case-studies' node scripts/seo_smoke_test.mjs --prod"
+    "seo:test:ci": "SEO_SKIP_ROBOTS_TXT=1 TEST_PAGES='/,/scan,/scan/upload,/research/methodology,/research/case-studies' node scripts/seo_smoke_test.mjs --prod"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
@@ -40,14 +40,15 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@supabase/supabase-js": "^2.94.1",
-    "axios": "^1.12.2",
+    "axios": "^1.20.0",
+    "dompurify": "3.5.0",
     "framer-motion": "^12.34.0",
     "jszip": "^3.10.1",
     "monaco-editor": "^0.56.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-helmet-async": "^2.0.5",
-    "react-router-dom": "^7.9.4",
+    "react-router-dom": "^7.18.5",
     "recharts": "^3.7.0"
   },
   "devDependencies": {
@@ -73,12 +74,12 @@
     "postcss": "^8.5.6",
     "prettier": "^3.4.2",
     "sass": "^1.97.2",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.18",
     "tailwindcss-animate": "^1.0.7",
-    "vite": "7.3.2",
-    "vitest": "^3.2.4"
+    "vite": "7.3.8",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "flat-cache": {
@@ -88,13 +89,22 @@
       "picomatch": "2.3.2"
     },
     "minimatch": {
-      "brace-expansion": "1.1.13"
+      "brace-expansion": "1.1.21"
     },
     "tinyglobby": {
       "picomatch": "4.0.4"
     },
     "vite": {
       "picomatch": "4.0.4"
+    },
+    "sass": {
+      "immutable": "5.1.8"
+    },
+    "eslint": {
+      "@humanfs/node": "0.16.8"
+    },
+    "monaco-editor": {
+      "dompurify": "$dompurify"
     }
   }
 }

@@ -313,7 +313,7 @@ export default {
             ],
             [
               "scripting",
-              "50.9%"
+              "49.1%"
             ],
             [
               "tabs",
@@ -325,7 +325,7 @@ export default {
             ],
             [
               "alarms",
-              "28.1%"
+              "26.3%"
             ],
             [
               "unlimitedStorage",
@@ -416,7 +416,7 @@ export default {
           "type": "callout",
           "variant": "note",
           "title": "Where this fits in ExtensionShield",
-          "text": "ExtensionShield scores extensions across Security, Privacy and Governance layers weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install review; /scan/upload takes a private CRX or ZIP for a pre-release audit. The scoring methodology is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
+          "text": "ExtensionShield scores extensions across Security, Privacy and Governance layers weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
         }
       ]
     }
@@ -559,7 +559,7 @@ export default {
       "to": "/chrome-extension-permissions"
     },
     {
-      "label": "Private CRX/ZIP audit",
+      "label": "Inspect a CRX or ZIP",
       "to": "/scan/upload"
     },
     {

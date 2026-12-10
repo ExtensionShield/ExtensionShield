@@ -1,3 +1,5 @@
+import { readScanDecision, readScanLimitations } from '../../utils/scanDecision';
+import { SCORE_INDEX_LABEL, SCORE_INDEX_NOTE } from '../../utils/reportDisplay';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -20,14 +22,13 @@ const TABS = [
   { key: 'manifest', label: 'Manifest', Icon: FileJson2 },
   { key: 'code', label: 'Code/SAST', Icon: Code2 },
   { key: 'network', label: 'Network', Icon: Network },
-  { key: 'virustotal', label: 'VirusTotal', Icon: Globe2 },
   { key: 'governance', label: 'Governance', Icon: ScrollText },
   { key: 'coverage', label: 'Coverage', Icon: SlidersHorizontal },
 ];
 
 const ANALYZER_ICON = {
   sast: Code2,
-  virustotal: ShieldCheck,
+  network: Network,
   listing: Store,
   chromestats: BarChart3,
 };
@@ -256,42 +257,8 @@ function extractNetworkRows(raw, viewModel) {
   return rows;
 }
 
-function extractVirusTotalRows(raw) {
-  const vt = raw?.virustotal_analysis || {};
-  const fileRows = asArray(vt.file_results).map((file, index) => {
-    const stats = file?.virustotal?.detection_stats || {};
-    const malicious = stats.malicious ?? 0;
-    const suspicious = stats.suspicious ?? 0;
-    const total = stats.total_engines ?? (
-      typeof stats.harmless === 'number' || typeof stats.undetected === 'number'
-        ? (stats.harmless || 0) + (stats.undetected || 0) + malicious + suspicious
-        : null
-    );
-    return {
-      id: `vt:${index}`,
-      file: cleanPath(file.file_path || file.file_name) || 'File not provided',
-      hash: cleanText(file.hashes?.sha256 || file.virustotal?.sha256 || file.hash || ''),
-      status: file.virustotal?.found === false ? 'Not in VirusTotal' : (malicious > 0 ? 'Detected' : 'No detections'),
-      malicious,
-      suspicious,
-      total,
-    };
-  });
-  return {
-    summary: {
-      enabled: vt.enabled,
-      filesAnalyzed: vt.files_analyzed,
-      filesFound: vt.files_found_in_vt,
-      filesWithDetections: vt.files_with_detections,
-      malicious: vt.total_malicious,
-      suspicious: vt.total_suspicious,
-      threat: vt.summary?.threat_level,
-    },
-    rows: fileRows,
-  };
-}
-
 function extractGovernanceRows(raw) {
+  if (readScanLimitations(raw).scoped) return [];
   const bundle = raw?.governance_bundle || {};
   const ruleResults = [
     ...asArray(bundle.rule_results?.rule_results),
@@ -310,15 +277,15 @@ function extractGovernanceRows(raw) {
       action: cleanText(rule.recommended_action || rule.action_required || ''),
     }));
 
-  const decision = bundle.decision || bundle.report?.decision || raw?.decision;
+  const decision = readScanDecision(raw);
   if (!rows.length && decision) {
     rows.push({
       id: 'gov:decision',
-      rulepack: cleanText(decision.final_authority || 'Decision'),
-      ruleId: cleanText(decision.final_verdict || decision.verdict || 'Final verdict'),
-      verdict: cleanText(decision.final_verdict || decision.verdict || 'Review'),
-      reason: cleanText(asArray(decision.final_reasons)[0] || decision.rationale || ''),
-      action: cleanText(decision.action_required || ''),
+      rulepack: cleanText(decision.authority || 'Decision'),
+      ruleId: 'Final verdict',
+      verdict: decision.verdict,
+      reason: cleanText(decision.reasons.join(' · ')),
+      action: '',
     });
   }
   return rows;
@@ -330,13 +297,12 @@ function buildCounts(data) {
     manifest: data.manifest.filter((row) => row.value && row.value !== 'Not declared').length,
     code: data.code.length,
     network: data.network.length,
-    virustotal: data.virustotal.rows.length || (data.virustotal.summary.enabled !== undefined ? 1 : 0),
     governance: data.governance.length,
     coverage: data.coverage.length,
   };
 }
 
-function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
+function EvidenceTechnicalDetails({ rawScanResult, viewModel, riskIndex = null, riskIndexFromOlderScan = false }) {
   const [activeTab, setActiveTab] = useState('permissions');
   const data = useMemo(() => {
     const raw = rawScanResult || {};
@@ -348,7 +314,6 @@ function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
       code: extractSastRows(raw, vm),
       codeStatus: coverage.find((row) => row.key === 'sast') || null,
       network: extractNetworkRows(raw, vm),
-      virustotal: extractVirusTotalRows(raw),
       governance: extractGovernanceRows(raw),
       coverage,
     };
@@ -361,6 +326,12 @@ function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
         <div>
           <h2 id="evidence-technical-details-heading" className="etd-title">Evidence &amp; Technical Details</h2>
           <p className="etd-sub">Scan inputs and analyzer outputs used to support the report.</p>
+          {Number.isFinite(riskIndex) && (
+            <p className="etd-risk-index">
+              <span className="etd-strong">{SCORE_INDEX_LABEL} {Math.round(riskIndex)} of 100</span>
+              {riskIndexFromOlderScan ? ' (from an older scan)' : ''}. {SCORE_INDEX_NOTE}
+            </p>
+          )}
         </div>
       </div>
 
@@ -388,7 +359,6 @@ function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
         {activeTab === 'manifest' && <ManifestPanel rows={data.manifest} />}
         {activeTab === 'code' && <CodePanel rows={data.code} status={data.codeStatus} />}
         {activeTab === 'network' && <NetworkPanel rows={data.network} />}
-        {activeTab === 'virustotal' && <VirusTotalPanel summary={data.virustotal.summary} rows={data.virustotal.rows} />}
         {activeTab === 'governance' && <GovernancePanel rows={data.governance} />}
         {activeTab === 'coverage' && <CoveragePanel rows={data.coverage} />}
       </div>
@@ -478,39 +448,6 @@ function NetworkPanel({ rows }) {
           <span role="cell"><Pill tone={row.status === 'Observed' ? 'warn' : 'neutral'}>{row.status}</Pill></span>
           <span role="cell" className="etd-muted">{row.evidence || 'No detail provided'}</span>
         </div>
-      ))}
-    </div>
-  );
-}
-
-function VirusTotalPanel({ summary, rows }) {
-  const hasSummary = Object.values(summary || {}).some((value) => value !== undefined && value !== null && value !== '');
-  if (!hasSummary && !rows.length) return <EmptyState>No VirusTotal result data was included in the scan payload.</EmptyState>;
-  return (
-    <div className="etd-list">
-      {hasSummary && (
-        <div className="etd-summary-grid">
-          <div><span className="etd-key">Coverage</span><span>{summary.enabled === false ? 'Not run' : 'Available'}</span></div>
-          <div><span className="etd-key">Files analyzed</span><span>{summary.filesAnalyzed ?? '—'}</span></div>
-          <div><span className="etd-key">Found in VT</span><span>{summary.filesFound ?? '—'}</span></div>
-          <div><span className="etd-key">Malicious</span><span>{summary.malicious ?? 0}</span></div>
-          <div><span className="etd-key">Suspicious</span><span>{summary.suspicious ?? 0}</span></div>
-          <div><span className="etd-key">Threat level</span><span>{summary.threat || 'Not reported'}</span></div>
-        </div>
-      )}
-      {rows.map((row) => (
-        <article className="etd-code-item" key={row.id}>
-          <div className="etd-item-head">
-            <span className="etd-strong">{row.file}</span>
-            <Pill tone={row.malicious > 0 || row.suspicious > 0 ? 'bad' : 'good'}>{row.status}</Pill>
-          </div>
-          <div className="etd-meta-line">
-            <span>{row.malicious} malicious</span>
-            <span>{row.suspicious} suspicious</span>
-            {row.total && <span>{row.total} engines</span>}
-            {row.hash && <span>SHA-256 {row.hash}</span>}
-          </div>
-        </article>
       ))}
     </div>
   );

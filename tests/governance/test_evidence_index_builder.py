@@ -10,7 +10,6 @@ from extension_shield.governance.schemas import (
     ManifestFacts,
     SecurityFindings,
     SastFinding,
-    VirusTotalFileFinding,
     EntropyFileFinding,
     PermissionAnalysisFinding,
     FileInventoryItem,
@@ -120,58 +119,6 @@ class TestEvidenceIndexBuilderSast:
             if ev.provenance.startswith(EvidenceSource.SAST)
         ]
         assert len(sast_evidence) == 2
-
-
-class TestEvidenceIndexBuilderVirusTotal:
-    """Tests for VirusTotal evidence extraction."""
-    
-    def test_extracts_malicious_vt_evidence(self, base_facts):
-        """Should extract evidence from malicious VirusTotal findings."""
-        base_facts.security_findings.virustotal_findings = [
-            VirusTotalFileFinding(
-                file_name="malware.js",
-                file_path="src/malware.js",
-                sha256="deadbeef123",
-                detection_stats={"malicious": 5, "suspicious": 2, "total": 70},
-                threat_level="malicious",
-                malware_families=["Trojan.Generic", "Adware.X"],
-            )
-        ]
-        
-        builder = EvidenceIndexBuilder()
-        evidence_index = builder.build(base_facts)
-        
-        vt_evidence = [
-            ev for ev in evidence_index.evidence.values()
-            if ev.provenance.startswith(EvidenceSource.VIRUSTOTAL)
-        ]
-        assert len(vt_evidence) == 1
-        
-        ev = vt_evidence[0]
-        assert ev.file_path == "src/malware.js"
-        assert "sha256:deadbeef123" in ev.file_hash
-        assert "5/70 malicious" in ev.provenance
-        assert "Trojan.Generic" in ev.provenance
-    
-    def test_ignores_clean_vt_findings(self, base_facts):
-        """Should not extract evidence from clean VirusTotal findings."""
-        base_facts.security_findings.virustotal_findings = [
-            VirusTotalFileFinding(
-                file_name="clean.js",
-                file_path="src/clean.js",
-                sha256="cleanfile",
-                threat_level="clean",
-            )
-        ]
-        
-        builder = EvidenceIndexBuilder()
-        evidence_index = builder.build(base_facts)
-        
-        vt_evidence = [
-            ev for ev in evidence_index.evidence.values()
-            if ev.provenance.startswith(EvidenceSource.VIRUSTOTAL)
-        ]
-        assert len(vt_evidence) == 0
 
 
 class TestEvidenceIndexBuilderEntropy:

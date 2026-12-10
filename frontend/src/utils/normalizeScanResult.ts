@@ -1,8 +1,9 @@
+import { decisionText, readCoverageStatus, readScanDecision, readScanLimitations } from './scanDecision';
 /**
  * normalizeScanResult - Data Mapping Layer
- * 
+ *
  * Transforms RawScanResult API payload into ReportViewModel for UI consumption.
- * 
+ *
  * MAPPING RULES:
  * A) Primary source: raw.scoring_v2 (or governance_bundle.scoring_v2)
  *    - Scores from scoring_v2.overall_score/security_score/privacy_score/governance_score
@@ -54,7 +55,7 @@ export interface NormalizedHighlights {
 
 /**
  * normalizeHighlights - Extracts one-liner, key points, and what-to-watch with proper priority
- * 
+ *
  * Priority for Key Points:
  * 1. report_view_model.highlights.why_this_score (non-empty)
  * 2. report_view_model.highlights.key_points if present
@@ -71,21 +72,21 @@ export function normalizeHighlights(raw: RawScanResult | null | undefined): Norm
     whatToWatch: []
   };
 
-  if (!raw) return result;
+  if (!raw || readScanLimitations(raw).scoped) return result;
 
   const reportViewModel = raw.report_view_model;
   const llmSummary = raw.summary || reportViewModel?.summary;
 
   // 1. One-liner
-  result.oneLiner = reportViewModel?.scorecard?.one_liner 
-    || llmSummary?.one_liner 
+  result.oneLiner = reportViewModel?.scorecard?.one_liner
+    || llmSummary?.one_liner
     || llmSummary?.summary
     || '';
 
   // 2. Key Points (why_this_score)
   const llmWhy = reportViewModel?.highlights?.why_this_score || llmSummary?.why_this_score || llmSummary?.key_findings;
   const llmKeyPoints = reportViewModel?.highlights?.key_points;
-  
+
   if (Array.isArray(llmWhy) && llmWhy.length > 0) {
     result.keyPoints = llmWhy.filter(p => p && typeof p === 'string' && p.trim() !== '');
   } else if (Array.isArray(llmKeyPoints) && llmKeyPoints.length > 0) {
@@ -100,9 +101,9 @@ export function normalizeHighlights(raw: RawScanResult | null | undefined): Norm
 
   // If oneLiner is empty, use a placeholder based on decision
   if (!result.oneLiner) {
-    const decision = resolveFinalVerdict(raw);
+    const decision = readScanDecision(raw)?.verdict;
     if (decision === 'BLOCK') result.oneLiner = 'This extension was blocked by automated security checks.';
-    else if (decision === 'WARN' || decision === 'NEEDS_REVIEW') result.oneLiner = 'This extension requires manual review before use.';
+    else if (decision === 'NEEDS_REVIEW') result.oneLiner = 'This extension requires manual review before use.';
     else result.oneLiner = 'This extension has been analyzed for security, privacy, and compliance risks.';
   }
 
@@ -120,98 +121,23 @@ function safeGet<T>(value: T | undefined | null, defaultValue: T): T {
   return value !== undefined && value !== null ? value : defaultValue;
 }
 
-/**
- * Resolve the final cross-system verdict.
- *
- * Precedence follows the single Decision Authority (ADR 0001): prefer
- * governance_verdict / final_verdict, and treat scoring_v2.decision /
- * decision_v2 as scoring-layer detail only. Never let the scoring-layer
- * decision override the governance authority.
- */
-function resolveFinalVerdict(
-  raw: RawScanResult,
-  scoringV2?: RawScoringV2 | null
-): string | undefined {
-  const sv2 = scoringV2 ?? raw.scoring_v2;
-  return (
-    raw.final_verdict ||
-    raw.governance_verdict ||
-    raw.governance_bundle?.decision?.final_verdict ||
-    sv2?.decision ||
-    raw.decision_v2 ||
-    undefined
-  );
-}
-
-/**
- * Resolve whether this scan had insufficient analysis coverage. A low-coverage
- * scan must not be shown as confidently safe.
- */
-function resolveInsufficientData(
-  raw: RawScanResult,
-  scoringV2?: RawScoringV2 | null
-): boolean {
-  const sv2 = scoringV2 ?? raw.scoring_v2;
-  return Boolean(
-    raw.insufficient_data ||
-    sv2?.insufficient_data ||
-    raw.governance_bundle?.decision?.insufficient_data
-  );
-}
-
-/**
- * Resolve analysis coverage for display.
- *
- * A scan whose primary code analyzer (SAST) did not run must NEVER be shown as
- * "Full coverage" — that would make a "code was not analyzed" result look
- * confidently complete. Precedence:
- *   - limited: no substantive analyzer ran at all (insufficient_data)
- *   - partial: a coverage cap fired, OR SAST cannot be confirmed to have run
- *   - full:    SAST is positively confirmed to have run and no cap fired
- *
- * When SAST coverage cannot be positively confirmed we return `partial` rather
- * than over-claiming `full`. This is intentionally conservative: under-claiming
- * coverage is safe; over-claiming it is a trust failure.
- */
+/** Summarize coverage using the recorded limitations and positive SAST evidence. */
 export function resolveCoverage(
   raw: RawScanResult | null | undefined
 ): { level: 'full' | 'partial' | 'limited'; label: string; tone: 'good' | 'warn' } {
-  if (!raw) return { level: 'partial', label: 'Partial coverage', tone: 'warn' };
-
-  const sv2 = getScoringV2(raw);
-
-  if (resolveInsufficientData(raw, sv2)) {
+  const limitations = readScanLimitations(raw);
+  if (limitations.insufficient) {
     return { level: 'limited', label: 'Limited coverage', tone: 'warn' };
   }
-
-  const capApplied = Boolean(
-    (raw as { scoring_v2?: { coverage_cap_applied?: boolean } }).scoring_v2?.coverage_cap_applied ||
-    sv2?.coverage_cap_applied ||
-    raw.governance_bundle?.scoring_v2?.coverage_cap_applied
-  );
-
-  // Positive evidence that SAST (the primary code analyzer) actually ran.
-  const sast = (raw.sast_results || {}) as {
-    files_scanned?: number;
-    filesScanned?: number;
-    sast_findings?: Record<string, unknown>;
-    sastFindings?: Record<string, unknown>;
-  };
-  const filesScanned = Number(sast.files_scanned ?? sast.filesScanned ?? 0);
-  const findings = sast.sast_findings || sast.sastFindings;
-  const findingsCount = findings && typeof findings === 'object' ? Object.keys(findings).length : 0;
-  const sastRan = filesScanned > 0 || findingsCount > 0;
-
-  if (capApplied || !sastRan) {
+  if (limitations.incomplete || limitations.capped || limitations.reasons.length || !limitations.sastRan) {
     return { level: 'partial', label: 'Partial coverage', tone: 'warn' };
   }
-  return { level: 'full', label: 'Full coverage', tone: 'good' };
+  return { level: 'full', label: 'Code analysis ran', tone: 'good' };
 }
 
 /**
  * Explicit per-analyzer status for the coverage/evidence UI. Never infers "clean"
- * from a missing analyzer: SAST that did not run is "not run", VirusTotal with no
- * hash hit is "unknown", not "clean". Reads the persisted signal pack
+ * from an analyzer that did not run. Reads the persisted signal pack
  * (governance_bundle.signal_pack) which records what each analyzer actually did.
  */
 export function resolveAnalyzerStatus(
@@ -220,7 +146,6 @@ export function resolveAnalyzerStatus(
   const anyRaw = (raw || {}) as {
     governance_bundle?: { signal_pack?: Record<string, unknown> };
     sast_results?: { files_scanned?: number; scan_error?: boolean };
-    virustotal_analysis?: { enabled?: boolean };
   };
   const sp = (anyRaw.governance_bundle?.signal_pack || {}) as Record<string, any>;
   const out: Array<{ key: string; label: string; status: string; ok: boolean }> = [];
@@ -234,21 +159,6 @@ export function resolveAnalyzerStatus(
     out.push({ key: 'sast', label: 'Code analysis (SAST)', status: `ran on ${sastFiles} file${sastFiles === 1 ? '' : 's'}`, ok: true });
   } else {
     out.push({ key: 'sast', label: 'Code analysis (SAST)', status: 'did not run — code not analyzed', ok: false });
-  }
-
-  // VirusTotal
-  const vt = sp.virustotal || {};
-  const vtEnabled = vt.enabled ?? anyRaw.virustotal_analysis?.enabled;
-  const vtEngines = Number(vt.total_engines ?? 0);
-  const vtMal = Number(vt.malicious_count ?? 0);
-  if (vtEnabled === false) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: 'disabled / no API key', ok: false });
-  } else if (vtEngines > 0 && vtMal > 0) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: `${vtMal} engine(s) flagged malicious`, ok: false });
-  } else if (vtEngines > 0) {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: `checked (${vtEngines} engines, no detections)`, ok: true });
-  } else {
-    out.push({ key: 'vt', label: 'Malware scan (VirusTotal)', status: 'unknown — hash not in database', ok: false });
   }
 
   // Network
@@ -437,7 +347,6 @@ const GATE_HUMAN_TITLE: Record<string, string> = {
   CRITICAL_SAST: 'Dangerous code pattern detected',
   SENSITIVE_EXFIL: 'Requests permissions that could send data externally',
   PURPOSE_MISMATCH: "Behavior doesn't match stated purpose",
-  VT_MALWARE: 'Flagged by antivirus engines',
   TOS_VIOLATION: 'Potential Chrome Web Store policy issue',
   MANIFEST_POSTURE: 'Suspicious extension configuration',
   CAPTURE_SIGNALS: 'May capture your screen or input',
@@ -448,7 +357,6 @@ const GATE_HUMAN_TITLE: Record<string, string> = {
 // in Key Findings and in the layer modal.
 const FACTOR_HUMAN_TITLE: Record<string, string> = {
   SAST: 'Code Safety',
-  VirusTotal: 'Malware Scan',
   Obfuscation: 'Hidden Code',
   Manifest: 'Extension Config',
   ChromeStats: 'Threat Intel',
@@ -557,7 +465,6 @@ function humanizeRiskToken(token: unknown): string {
     .replace(/broad_host_access/g, 'broad host access')
     .replace(/travel_docs_tos_automation_risk/g, 'travel-docs automation policy risk')
     .replace(/travel_docs_third_party_processor_risk/g, 'travel-docs third-party processor policy risk')
-    .replace(/broad_access_with_vt_detection/g, 'broad access with malware reputation detection')
     .replace(/\+/g, ' + ')
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ')
@@ -633,7 +540,7 @@ function humanizeFactorSummary(factor: RawFactorScore, layer: string): string {
 export function gateIdToLayer(gateId: string): 'security' | 'privacy' | 'governance' {
   const upper = gateId.toUpperCase();
   // Security gates
-  if (upper === 'CRITICAL_SAST' || upper === 'VT_MALWARE') {
+  if (upper === 'CRITICAL_SAST') {
     return 'security';
   }
   // Privacy gates
@@ -925,7 +832,7 @@ function factorIssueBand(layer: RawLayerScore | null | undefined): ScoreBand | n
 function computeEffectiveBand(scoreBand: ScoreBand, gateBand: ScoreBand | null): ScoreBand {
   if (!gateBand || gateBand === 'NA') return scoreBand;
   if (scoreBand === 'NA') return gateBand;
-  
+
   // Order: GOOD < WARN < BAD
   const severity: Record<ScoreBand, number> = {
     'GOOD': 1,
@@ -933,7 +840,7 @@ function computeEffectiveBand(scoreBand: ScoreBand, gateBand: ScoreBand | null):
     'BAD': 3,
     'NA': 0,
   };
-  
+
   return severity[gateBand] > severity[scoreBand] ? gateBand : scoreBand;
 }
 
@@ -981,8 +888,8 @@ function getScoringV2(raw: RawScanResult): RawScoringV2 | null {
 /**
  * Select the real top contributing factors for a layer tile.
  *
- * Factors are stored in a fixed order (SAST, VirusTotal, ...), so slicing the
- * first N surfaces default labels ("SAST"/"VirusTotal") even when they scored
+ * Factors are stored in a fixed order, so slicing the
+ * first N surfaces default labels even when they scored
  * zero and did not contribute. This keeps only factors that actually added risk
  * (severity or contribution > 0), ranked by contribution. Returns [] when the
  * layer is clean — the tile then shows just its score, no misleading chips.
@@ -1003,7 +910,7 @@ export function topContributingFactors(
  */
 function getLayerFactors(layer?: RawLayerScore | null): FactorVM[] {
   if (!layer?.factors) return [];
-  
+
   return layer.factors.map((f: RawFactorScore): FactorVM => ({
     name: safeGet(f.name, 'Unknown'),
     severity: safeGet(f.severity, 0),
@@ -1027,12 +934,12 @@ function toEvidenceItemVM(
   id?: string
 ): EvidenceItemVM | null {
   if (!ev || typeof ev !== 'object') return null;
-  
+
   try {
     // Handle both ToolEvidence (array format) and EvidenceItem (dict format)
     const toolEvidence = ev as RawToolEvidence;
     const evidenceItem = ev as RawEvidenceItem;
-    
+
     return {
       toolName: toolEvidence.tool_name || evidenceItem.provenance?.split(':')[0] || undefined,
       filePath: ev.file_path ?? undefined,
@@ -1050,21 +957,21 @@ function toEvidenceItemVM(
 
 /**
  * Extract evidence items from raw scan result
- * 
+ *
  * SOURCE ORDER (no guessing):
  * 1. raw.governance_bundle?.signal_pack?.evidence (SignalPack - List<ToolEvidence>)
  * 2. raw.signal_pack?.evidence (if API returns it directly at top level)
  * 3. raw.governance_bundle?.evidence_index?.evidence (legacy - dict keyed by evidence_id)
- * 
+ *
  * @returns Array of evidence items with their IDs, or empty array if no evidence
  */
 export function extractEvidenceItems(
   raw: RawScanResult | null | undefined
 ): Array<{ id: string; evidence: EvidenceItemVM }> {
   const result: Array<{ id: string; evidence: EvidenceItemVM }> = [];
-  
+
   if (!raw) return result;
-  
+
   try {
     // Source 1: governance_bundle.signal_pack.evidence (LIST - primary source)
     const signalPackEvidence = raw.governance_bundle?.signal_pack?.evidence;
@@ -1079,7 +986,7 @@ export function extractEvidenceItems(
       // If we found evidence in SignalPack, use it as primary source
       if (result.length > 0) return result;
     }
-    
+
     // Source 2: top-level signal_pack.evidence (if API returns it directly)
     const topLevelSignalPack = raw.signal_pack?.evidence;
     if (Array.isArray(topLevelSignalPack) && topLevelSignalPack.length > 0) {
@@ -1093,7 +1000,7 @@ export function extractEvidenceItems(
       // If we found evidence here, return it
       if (result.length > 0) return result;
     }
-    
+
     // Source 3: governance_bundle.evidence_index.evidence (DICT - legacy fallback)
     const evidenceIndexEvidence = raw.governance_bundle?.evidence_index?.evidence;
     if (evidenceIndexEvidence && typeof evidenceIndexEvidence === 'object' && !Array.isArray(evidenceIndexEvidence)) {
@@ -1106,19 +1013,19 @@ export function extractEvidenceItems(
     // console.warn('[extractEvidenceItems] Error extracting evidence:', error); // prod: no console
     // Return whatever we have so far (empty is fine)
   }
-  
+
   return result;
 }
 
 /**
  * Build evidence index from raw scan result
- * 
+ *
  * Always returns a stable object (defaults to {})
  * Uses extractEvidenceItems for proper source order
  */
 function buildEvidenceIndex(raw: RawScanResult): Record<string, EvidenceItemVM> {
   const evidenceIndex: Record<string, EvidenceItemVM> = {};
-  
+
   try {
     const items = extractEvidenceItems(raw);
     items.forEach(({ id, evidence }) => {
@@ -1128,14 +1035,14 @@ function buildEvidenceIndex(raw: RawScanResult): Record<string, EvidenceItemVM> 
     // console.warn('[buildEvidenceIndex] Error building evidence index:', error); // prod: no console
     // Return empty object - never throw
   }
-  
+
   return evidenceIndex;
 }
 
 /**
  * Build "limited coverage" key findings from the coverage-cap / insufficient-data
  * state. When an analyzer could not clear the extension (SAST failed, no
- * analyzable code was scanned, or VirusTotal reputation was unavailable), THAT —
+ * analyzable code was scanned, or network analysis was unavailable), THAT —
  * not an ordinary factor like publisher update age — is the real reason the
  * extension needs review. These are surfaced ahead of factor findings so the
  * headline reason matches the score driver. They are coverage limitations, not
@@ -1242,7 +1149,6 @@ function resolveFactorEvidence(
   const name = factor.name;
   const ids = Array.isArray(factor.evidenceIds) ? factor.evidenceIds : [];
   const anyRaw = raw as unknown as {
-    virustotal_analysis?: any;
     manifest?: { permissions?: unknown; host_permissions?: unknown };
     metadata?: { last_updated?: unknown };
   };
@@ -1264,24 +1170,6 @@ function resolveFactorEvidence(
       };
     }
     return { kind: 'sast', available: false, evidenceIds: ids };
-  }
-
-  // VirusTotal / threat intel — reputation counts + first file hash.
-  if (name === 'VirusTotal' || name === 'ChromeStats') {
-    const vt = anyRaw.virustotal_analysis || {};
-    const fileResults = Array.isArray(vt.file_results) ? vt.file_results : [];
-    const hash = fileResults[0]?.hashes?.sha256 || fileResults[0]?.hashes?.sha1;
-    const threat = vt.summary?.threat_level;
-    const available = vt.enabled !== false && (Number(vt.files_found_in_vt ?? 0) > 0 || Number(vt.files_analyzed ?? 0) > 0);
-    if (available) {
-      return {
-        kind: 'virustotal', available: true, hash,
-        malicious: Number(vt.total_malicious ?? 0), suspicious: Number(vt.total_suspicious ?? 0),
-        coverageState: threat,
-        label: threat ? `VirusTotal: ${threat}` : `VirusTotal: ${Number(vt.total_malicious ?? 0)} malicious`,
-      };
-    }
-    return { kind: 'virustotal', available: false };
   }
 
   // Manifest / permission factors — surface the SPECIFIC permission or manifest
@@ -1372,7 +1260,6 @@ function buildCoverageKeyFindings(
     scoring_v2?: { coverage_cap_applied?: boolean };
     governance_bundle?: { scoring_v2?: { coverage_cap_applied?: boolean; coverage_cap_reason?: string }; signal_pack?: Record<string, any> };
     sast_results?: { scan_error?: boolean; files_scanned?: number; filesScanned?: number; sast_findings?: Record<string, unknown>; sastFindings?: Record<string, unknown> };
-    virustotal_analysis?: { enabled?: boolean; files_found_in_vt?: number };
   };
 
   const capApplied = Boolean(
@@ -1380,7 +1267,7 @@ function buildCoverageKeyFindings(
     anyRaw.scoring_v2?.coverage_cap_applied ||
     anyRaw.governance_bundle?.scoring_v2?.coverage_cap_applied
   );
-  const insufficient = resolveInsufficientData(raw, scoringV2);
+  const insufficient = readScanLimitations(raw).insufficient;
   if (!capApplied && !insufficient) return [];
 
   const findings: KeyFindingVM[] = [];
@@ -1392,6 +1279,7 @@ function buildCoverageKeyFindings(
   const sast = (sp.sast || anyRaw.sast_results || {}) as {
     scan_error?: boolean; files_scanned?: number; filesScanned?: number;
     sast_findings?: Record<string, unknown>; sastFindings?: Record<string, unknown>;
+    coverage_state?: string | null; coverage_version?: number | null; code_files?: number | null; unanalyzed_files?: number;
   };
   const sastFiles = Number(sast.files_scanned ?? sast.filesScanned ?? 0);
   const sastFindings = sast.sast_findings || sast.sastFindings;
@@ -1408,16 +1296,23 @@ function buildCoverageKeyFindings(
       { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'No analyzable code was scanned', coverageState: 'no_code_scanned', label: 'Coverage: no code scanned' }));
   }
 
-  const vt = (sp.virustotal || {}) as { enabled?: boolean; total_engines?: number; files_found_in_vt?: number };
-  const vtSummary = anyRaw.virustotal_analysis || {};
-  const vtEnabled = vt.enabled ?? vtSummary.enabled;
-  const vtEngines = Number(vt.total_engines ?? 0);
-  const vtFound = Number(vtSummary.files_found_in_vt ?? vt.files_found_in_vt ?? 0);
-  const vtAvailable = vtEnabled !== false && (vtEngines > 0 || vtFound > 0);
-  if (!vtAvailable) {
-    findings.push(mk('Limited malware reputation coverage',
-      'The extension’s files were not found in VirusTotal (or the malware scan was unavailable), so malware reputation could not be confirmed.',
-      { kind: 'coverage', available: true, analyzer: 'VirusTotal', reason: 'Files not found in VirusTotal, or the malware scan was unavailable', coverageState: 'unavailable', label: 'Coverage: VirusTotal unavailable' }));
+  const coverageStatus = readCoverageStatus(raw, sast);
+  if (!sast.scan_error && coverageStatus === 'partial') {
+    const total = Number(sast.code_files) || 0;
+    const missed = Number(sast.unanalyzed_files) || 0;
+    findings.push(mk('Partial code coverage',
+      `${missed} of ${total} code units were not analyzed, so the code cannot be cleared. This is why it needs review — not a confirmed threat.`,
+      { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'Code analysis (SAST) did not cover every code unit', coverageState: 'partial', label: 'Coverage: SAST partial' }));
+  } else if (!sast.scan_error && coverageStatus === 'outdated') {
+    findings.push(mk('Rescan needed',
+      'Code coverage was recorded by an older code inventory, so the code cannot be cleared until the extension is rescanned. This is not a confirmed threat.',
+      { kind: 'coverage', available: true, analyzer: 'SAST', reason: 'Code coverage was recorded by an older code inventory', coverageState: 'outdated', label: 'Coverage: rescan needed' }));
+  }
+
+  if (sp.network?.enabled !== true) {
+    findings.push(mk('Network behavior not assessed',
+      'This scan does not analyze network behavior.',
+      { kind: 'coverage', available: true, analyzer: 'Network / exfiltration', reason: 'Network behavior was not assessed', coverageState: 'not_run', label: 'Coverage: network behavior not assessed' }));
   }
 
   if (findings.length === 0) {
@@ -1448,22 +1343,14 @@ function buildGovernanceReasonKeyFindings(
   const hardGates = scoringV2?.hard_gates_triggered || [];
   if (hardGates.length > 0) return [];
 
-  const verdict = (resolveFinalVerdict(raw, scoringV2) || '').toUpperCase();
-  if (verdict !== 'NEEDS_REVIEW' && verdict !== 'WARN' && verdict !== 'BLOCK') return [];
+  const decision = readScanDecision(raw);
+  if (!decision || (decision.verdict !== 'NEEDS_REVIEW' && decision.verdict !== 'BLOCK')) return [];
 
-  const decision = (raw.governance_bundle?.decision || {}) as {
-    final_reasons?: unknown; action_required?: unknown; rationale?: unknown;
-  };
-  let reasons = (Array.isArray(decision.final_reasons) ? decision.final_reasons : [])
-    .filter((r): r is string => typeof r === 'string' && r.trim() !== '');
-  if (reasons.length === 0 && typeof decision.action_required === 'string' && decision.action_required.trim()) {
-    reasons = [decision.action_required];
-  }
-  if (reasons.length === 0) return [];
-
-  const severity: FindingSeverity = verdict === 'BLOCK' ? 'high' : 'medium';
-  const { rulepack, ruleId } = parseRulepackRule(decision.rationale);
-  const actionRequired = typeof decision.action_required === 'string' ? decision.action_required : undefined;
+  const coverageReasons = readScanLimitations(raw).reasons;
+  const reasons = decision.reasons.filter((reason) => !coverageReasons.includes(reason));
+  const severity: FindingSeverity = decision.verdict === 'BLOCK' ? 'high' : 'medium';
+  const { rulepack, ruleId } = parseRulepackRule(decision.source.rationale);
+  const actionRequired = decisionText(decision.source.action_required) ?? undefined;
   const label = rulepack && ruleId ? `Rule ${rulepack}::${ruleId}` : 'Governance rule';
   return reasons.slice(0, 3).map((reason) => ({
     title: reason,
@@ -1521,7 +1408,7 @@ function buildKeyFindings(
 
   // 2. Add top 3 factors by riskContribution where severity >= 0.4
   const allFactors: Array<FactorVM & { layer: 'security' | 'privacy' | 'governance' }> = [];
-  
+
   if (scoringV2?.security_layer?.factors) {
     scoringV2.security_layer.factors.forEach((f: RawFactorScore) => {
       const sev = f.severity ?? 0;
@@ -1560,7 +1447,7 @@ function buildKeyFindings(
       }
     });
   }
-  
+
   if (scoringV2?.governance_layer?.factors) {
     scoringV2.governance_layer.factors.forEach((f: RawFactorScore) => {
       if ((f.severity ?? 0) >= 0.4) {
@@ -1577,7 +1464,7 @@ function buildKeyFindings(
       }
     });
   }
-  
+
   // Publisher update age (Maintenance) is an advisory trust signal, not a
   // code-safety finding. It must not be the SOLE high-severity key finding on its
   // own — cap it at "medium" unless corroborated by a triggered gate or another
@@ -1609,7 +1496,7 @@ function buildKeyFindings(
         evidence: resolveFactorEvidence(factor, raw, evLookup),
       });
     });
-  
+
   // 3. If no findings yet, add decision_reasons as low severity
   if (findings.length === 0) {
     const reasons = scoringV2?.decision_reasons || scoringV2?.reasons || [];
@@ -1648,31 +1535,31 @@ function buildKeyFindings(
 function buildPermissions(raw: RawScanResult): PermissionsVM {
   const manifest = raw.manifest;
   const permsAnalysis = raw.permissions_analysis;
-  
-  // Support both raw API format (manifest.permissions as string[]) 
+
+  // Support both raw API format (manifest.permissions as string[])
   // and formatted data (permissions as array of {name, description, risk})
-  const formattedPerms = (raw as unknown as { 
-    permissions?: Array<{ name: string; description?: string; risk?: string }> 
+  const formattedPerms = (raw as unknown as {
+    permissions?: Array<{ name: string; description?: string; risk?: string }>
   }).permissions;
-  
+
   let apiPermissions: string[] = manifest?.permissions || [];
   let hostPermissions: string[] = manifest?.host_permissions || [];
-  
+
   // If formatted permissions exist, extract permission names
   if (formattedPerms && Array.isArray(formattedPerms) && formattedPerms.length > 0 && typeof formattedPerms[0] === 'object') {
     apiPermissions = formattedPerms.map(p => p.name || String(p));
   }
-  
+
   // Identify high-risk permissions
   const highRiskPerms = [
     '<all_urls>', 'webRequest', 'webRequestBlocking', 'clipboardRead',
-    'clipboardWrite', 'history', 'management', 'nativeMessaging', 
+    'clipboardWrite', 'history', 'management', 'nativeMessaging',
     'debugger', 'cookies', 'tabs', 'webNavigation',
   ];
   const highRiskPermissions = apiPermissions.filter((p: string) =>
     highRiskPerms.some((hrp) => p.toLowerCase().includes(hrp.toLowerCase()))
   );
-  
+
   // Find unreasonable permissions from analysis or formatted data
   const unreasonablePermissions: string[] = [];
   if (permsAnalysis?.permissions_details) {
@@ -1689,13 +1576,13 @@ function buildPermissions(raw: RawScanResult): PermissionsVM {
       }
     });
   }
-  
+
   // Identify broad host patterns
   const broadPatterns = ['<all_urls>', '*://*/*', 'http://*/*', 'https://*/*'];
   const broadHostPatterns = hostPermissions.filter((p: string) =>
     broadPatterns.some((bp) => p.includes(bp))
   );
-  
+
   return {
     apiPermissions: apiPermissions.length > 0 ? apiPermissions : undefined,
     hostPermissions: hostPermissions.length > 0 ? hostPermissions : undefined,
@@ -1711,7 +1598,7 @@ function buildPermissions(raw: RawScanResult): PermissionsVM {
 
 /**
  * Normalize a raw scan result into a ReportViewModel
- * 
+ *
  * @param raw - The raw API response
  * @returns ReportViewModel - Normalized data for UI consumption
  * @throws Error if critical fields are missing (extensionId)
@@ -1724,10 +1611,10 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     // console.error('[normalizeScanResult] Missing extension_id in raw result'); // prod: no console
     throw new Error('Invalid scan result: missing extension_id');
   }
-  
+
   // Get scoring v2 data (primary source)
   const scoringV2 = getScoringV2(raw);
-  
+
   // Cast to support both raw API fields and formatted camelCase fields
   const formatted = raw as unknown as {
     name?: string;
@@ -1788,7 +1675,7 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const meta: MetaVM = {
     extensionId,
     name: resolvedName || 'Unknown Extension',
-    version: raw.metadata?.version || raw.manifest?.version || formatted.version,
+    version: raw.manifest?.version || raw.metadata?.version || formatted.version,
     updatedAt: raw.metadata?.last_updated,
     users: raw.metadata?.user_count,
     rating: raw.metadata?.rating,
@@ -1796,42 +1683,37 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     storeUrl: raw.url,
     scanTimestamp: raw.timestamp,
   };
-  
-  // Build scores
-  // Final verdict prefers the governance Decision Authority over scoring-layer detail.
-  const decision = normalizeDecision(resolveFinalVerdict(raw, scoringV2));
-  const insufficientData = resolveInsufficientData(raw, scoringV2);
-  const decisionAuthority =
-    raw.decision_authority ||
-    scoringV2?.decision_authority ||
-    raw.governance_bundle?.decision?.final_authority ||
-    null;
-  
+
+  const selectedDecision = readScanDecision(raw);
+  const decision = normalizeDecision(selectedDecision?.verdict);
+  const limitations = readScanLimitations(raw);
+
   // Get scores from scoring_v2 or fallback to legacy (also support formatted camelCase)
-  const securityScore = scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const privacyScore = scoringV2?.privacy_score ?? raw.privacy_score ?? null;
-  const governanceScore = scoringV2?.governance_score ?? raw.governance_score ?? null;
-  const overallScore = scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const overallConfidence = scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
-  
+  const scoreUnavailable = scoringV2?.overall_score === null || (limitations.incomplete && !limitations.scoped);
+  const securityScore = scoreUnavailable ? null : scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const privacyScore = scoreUnavailable ? null : scoringV2?.privacy_score ?? raw.privacy_score ?? null;
+  const governanceScore = scoreUnavailable ? null : scoringV2?.governance_score ?? raw.governance_score ?? null;
+  const overallScore = scoreUnavailable ? null : scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
+  const overallConfidence = scoreUnavailable ? null : scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
+
   // Helper: get band for a layer (prefer risk_level from scoring_v2, fallback to score thresholds)
   const getLayerBand = (layer: RawLayerScore | null | undefined, score: number | null): ScoreBand => {
     const riskLevelBand = bandFromRiskLevel(layer?.risk_level);
     if (riskLevelBand !== null) return riskLevelBand;
     return bandFromScore(score);
   };
-  
+
   // Helper: get overall band (prefer overall risk_level, fallback to score thresholds).
   // The risk_level is floored by the authoritative verdict first, so a BLOCK/
   // NEEDS_REVIEW can never render a "low"/"none" (green) overall band.
   const getOverallBand = (): ScoreBand => {
     const riskLevelBand = bandFromRiskLevel(
-      coherentRiskLevel(resolveFinalVerdict(raw, scoringV2), scoringV2?.risk_level)
+      coherentRiskLevel(selectedDecision?.verdict, scoringV2?.risk_level)
     );
     if (riskLevelBand !== null) return riskLevelBand;
     return bandFromScore(overallScore);
   };
-  
+
   // Compute gate-based bands per layer
   // Gate severity should visually affect the corresponding layer tile (without changing numeric score)
   const gateResults = scoringV2?.gate_results || [];
@@ -1840,15 +1722,15 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     privacy: null,
     governance: null,
   };
-  
+
   // Process gate results: if ANY BLOCK-level gate belongs to a layer -> BAD
   // Else if ANY WARN/NEEDS_REVIEW gate belongs to that layer -> WARN
   for (const gateResult of gateResults) {
     if (!gateResult.gate_id || !gateResult.triggered) continue;
-    
+
     const layer = gateIdToLayer(gateResult.gate_id);
     const gateBand = gateDecisionToBand(gateResult.decision);
-    
+
     if (gateBand) {
       // Use the most severe gate band for this layer
       const current = gateBandsByLayer[layer];
@@ -1868,13 +1750,13 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
       }
     }
   }
-  
+
   // Compute effective bands: max(scoreBand, gateBand) using ordering GOOD < WARN < BAD
   const securityScoreBand = getLayerBand(scoringV2?.security_layer, securityScore);
   const privacyScoreBand = getLayerBand(scoringV2?.privacy_layer, privacyScore);
   const governanceScoreBand = getLayerBand(scoringV2?.governance_layer, governanceScore);
   const overallScoreBand = getOverallBand();
-  
+
   // Effective band = max(scoreBand, gateBand, factorIssueBand). The last term
   // prevents a layer that lists an ISSUE-level row from rendering as "Safe".
   const securityEffectiveBand = computeEffectiveBand(
@@ -1897,22 +1779,22 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   // genuinely-clean extension still uses its score band. (Audit Fix #3.)
   const verdictBand = gateDecisionToBand(decision);
   const overallEffectiveBand = computeEffectiveBand(overallScoreBand, verdictBand);
-  
+
   const scores: ScoresVM = {
     security: {
       score: securityScore,
       band: securityEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.security_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.security_layer?.confidence ?? null,
     },
     privacy: {
       score: privacyScore,
       band: privacyEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.privacy_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.privacy_layer?.confidence ?? null,
     },
     governance: {
       score: governanceScore,
       band: governanceEffectiveBand, // effectiveBand includes gate override
-      confidence: scoringV2?.governance_layer?.confidence ?? null,
+      confidence: scoreUnavailable ? null : scoringV2?.governance_layer?.confidence ?? null,
     },
     overall: {
       score: overallScore,
@@ -1920,31 +1802,31 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
       confidence: overallConfidence,
     },
     decision,
-    reasons: scoringV2?.decision_reasons || scoringV2?.reasons || raw.decision_reasons_v2 || [],
-    insufficientData,
-    decisionAuthority,
+    reasons: selectedDecision?.reasons ?? [],
+    insufficientData: limitations.insufficient,
+    decisionAuthority: selectedDecision?.authority ?? null,
   };
-  
+
   // Build factors by layer
   const factorsByLayer: FactorsByLayerVM = {
     security: getLayerFactors(scoringV2?.security_layer),
     privacy: getLayerFactors(scoringV2?.privacy_layer),
     governance: getLayerFactors(scoringV2?.governance_layer),
   };
-  
+
   // Build key findings
   const keyFindings = buildKeyFindings(scoringV2, raw);
-  
+
   // Build permissions
   const permissions = buildPermissions(raw);
-  
+
   // Build evidence index
   const evidenceIndex = buildEvidenceIndex(raw);
 
   // Map consumer insights (from backend report_view_model or top-level fallback)
   const consumerRaw = raw?.report_view_model?.consumer_insights || raw?.consumer_insights;
   const consumerInsights: ConsumerInsights | undefined = (
-    consumerRaw && typeof consumerRaw === 'object'
+    !limitations.scoped && consumerRaw && typeof consumerRaw === 'object'
   ) ? {
     safety_label: Array.isArray(consumerRaw.safety_label) ? consumerRaw.safety_label : [],
     scenarios: Array.isArray(consumerRaw.scenarios) ? consumerRaw.scenarios : [],
@@ -1988,7 +1870,7 @@ export function normalizeScanResultSafe(raw: RawScanResult | null | undefined): 
     // console.warn('[normalizeScanResultSafe] Received null or undefined raw result'); // prod: no console
     return null;
   }
-  
+
   try {
     return normalizeScanResult(raw);
   } catch (error) {
@@ -2048,18 +1930,18 @@ export function hasScoringV2(vm: ReportViewModel): boolean {
  */
 export function collectReferencedEvidenceIds(vm: ReportViewModel): string[] {
   const ids = new Set<string>();
-  
+
   // From factors
   [...vm.factorsByLayer.security, ...vm.factorsByLayer.privacy, ...vm.factorsByLayer.governance]
     .forEach((factor) => {
       factor.evidenceIds.forEach((id) => ids.add(id));
     });
-  
+
   // From key findings
   vm.keyFindings.forEach((finding) => {
     finding.evidenceIds.forEach((id) => ids.add(id));
   });
-  
+
   return Array.from(ids);
 }
 
@@ -2074,14 +1956,14 @@ export function validateEvidenceIntegrity(vm: ReportViewModel): {
   const warnings: string[] = [];
   const referencedIds = collectReferencedEvidenceIds(vm);
   const indexKeys = Object.keys(vm.evidenceIndex);
-  
+
   // Check if evidence_ids exist but evidenceIndex is empty
   if (referencedIds.length > 0 && indexKeys.length === 0) {
     const warning = `Evidence IDs exist (${referencedIds.length}) but evidenceIndex is empty`;
     // console.warn(`[validateEvidenceIntegrity] ${warning}`); // prod: no console
     warnings.push(warning);
   }
-  
+
   // Check for orphaned evidence IDs (referenced but not in index)
   const orphanedIds = referencedIds.filter((id) => !vm.evidenceIndex[id]);
   if (orphanedIds.length > 0 && indexKeys.length > 0) {
@@ -2089,7 +1971,7 @@ export function validateEvidenceIntegrity(vm: ReportViewModel): {
     // console.warn(`[validateEvidenceIntegrity] ${warning}`); // prod: no console
     warnings.push(warning);
   }
-  
+
   return {
     valid: warnings.length === 0,
     warnings,

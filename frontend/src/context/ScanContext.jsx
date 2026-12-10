@@ -34,7 +34,7 @@ export const ScanProvider = ({ children }) => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-  
+
   // Scan state
   const [url, setUrl] = useState("");
   const [isScanning, setIsScanning] = useState(false);
@@ -42,7 +42,7 @@ export const ScanProvider = ({ children }) => {
   const [scanResults, setScanResults] = useState(null);
   const [error, setError] = useState(null);
   const [currentExtensionId, setCurrentExtensionId] = useState(null);
-  
+
   // Dashboard stats
   const [dashboardStats, setDashboardStats] = useState({
     totalScans: { value: 0, sparkline: [0] },
@@ -86,7 +86,7 @@ export const ScanProvider = ({ children }) => {
   }, []);
 
   // Wait for scan completion by polling status. Uses a long timeout so heavy extensions
-  // (VirusTotal, LLM, etc.) can finish; the progress page shows "Scan in progress" meanwhile.
+  // (code analysis, report generation, etc.) can finish; the progress page shows "Scan in progress" meanwhile.
   const waitForScanCompletion = useCallback(async (extensionId) => {
     const POLL_INTERVAL_MS = 2500;
     const MAX_WAIT_MS = 10 * 60 * 1000; // 10 minutes — backend can take several minutes for large extensions
@@ -157,7 +157,7 @@ export const ScanProvider = ({ children }) => {
   // Start scan from URL
   const startScan = useCallback(async (scanUrl, options = {}) => {
     const urlToScan = scanUrl || url;
-    
+
     if (!urlToScan.trim()) {
       setError("Please enter a Chrome Web Store URL");
       return;
@@ -286,10 +286,10 @@ export const ScanProvider = ({ children }) => {
       // Handle different error types with user-friendly messages
       let errorMessage = err.message || "Failed to scan extension.";
       let shouldPromptLogin = false;
-      
+
       // Check if error response includes requires_login flag (from backend)
       const requiresLogin = err.detail?.requires_login || err.requires_login;
-      
+
       // Rate limit error (429) - daily scan limit reached (use backend message if present)
       if (err.status === 429 || err.message?.includes("Daily scan limit") || err.message?.includes("DAILY_DEEP_SCAN_LIMIT") || err.message?.includes("daily scan limit")) {
         if (!isAuthenticated) {
@@ -299,17 +299,17 @@ export const ScanProvider = ({ children }) => {
           errorMessage = err.detail?.message || "Daily scan limit reached (3 scans per day). Try again tomorrow.";
         }
       } else if (
-        err.message?.includes("API key") || 
-        err.message?.includes("Invalid API key") || 
-        err.message?.includes("Authentication") || 
+        err.message?.includes("API key") ||
+        err.message?.includes("Invalid API key") ||
+        err.message?.includes("Authentication") ||
         err.message?.includes("401") ||
         err.message?.includes("SERVICE_UNAVAILABLE") ||
         err.message?.includes("temporarily unavailable")
       ) {
         errorMessage = SERVICE_UNAVAILABLE_MESSAGE;
       } else if (
-        err.message?.includes("Connection refused") || 
-        err.message?.includes("Errno 61") || 
+        err.message?.includes("Connection refused") ||
+        err.message?.includes("Errno 61") ||
         err.message?.includes("LLM service") ||
         err.message?.includes("connection error") ||
         err.message?.includes("network")
@@ -318,11 +318,11 @@ export const ScanProvider = ({ children }) => {
       } else if (err.message?.includes("quota") || err.message?.includes("token_quota") || err.message?.includes("403")) {
         errorMessage = SERVICE_UNAVAILABLE_MESSAGE;
       }
-      
+
       setError(errorMessage);
       setScanStage(null);
       setIsScanning(false);
-      
+
       // Open sign-in modal if user needs to log in
       if ((shouldPromptLogin || requiresLogin) && !isAuthenticated && openSignInModal) {
         openSignInModal();
@@ -330,117 +330,6 @@ export const ScanProvider = ({ children }) => {
       // Stay on progress page to show error
     }
   }, [url, extractExtensionId, navigate, waitForScanCompletion, loadScanHistory, loadDashboardStats, isAuthenticated, openSignInModal]);
-
-  // Handle file upload
-  // No authentication required - anonymous users can upload with IP-based rate limiting
-  const handleFileUpload = useCallback(async (file) => {
-    const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'development';
-
-    setUrl("");
-    setIsScanning(true);
-    setError(null);
-    setScanResults(null);
-    setCurrentExtensionId(null);
-    setScanStage("extracting");
-
-    try {
-      // Daily scan limit check (uploads are always deep scans) - skip in development
-      if (!isDevelopment) {
-        try {
-          const limit = await realScanService.getDeepScanLimitStatus();
-          if (limit?.remaining <= 0) {
-            // If user is not authenticated, prompt them to sign in
-            if (!isAuthenticated) {
-              setError("You've reached your daily scan limit (1 scan). Sign in to get more scans or try again tomorrow.");
-              setScanStage(null);
-              setIsScanning(false);
-              // Open sign-in modal to prompt user to log in
-              if (openSignInModal) {
-                openSignInModal();
-              }
-              return;
-            }
-            setError("Daily scan limit reached (3 scans per day). Try again tomorrow.");
-            setScanStage(null);
-            setIsScanning(false);
-            return;
-          }
-        } catch (e) {
-          // If the limit check fails, fall back to backend enforcement.
-        }
-      }
-
-      const uploadResult = await realScanService.uploadAndScan(file);
-
-      if (!uploadResult || !uploadResult.extension_id) {
-        throw new Error("Failed to upload file");
-      }
-
-      // Use scan ID: Chrome extension ID (32 a-p) or upload scan ID (UUID)
-      // For uploads, the backend returns a UUID - use it directly
-      const extensionId = uploadResult.extension_id;
-      if (!extensionId) {
-        throw new Error("Invalid extension ID from upload");
-      }
-
-      setCurrentExtensionId(extensionId);
-
-      // Same route as URL scans: /scan/progress/:scanId then /scan/results/:scanId
-      navigate(`/scan/progress/${extensionId}`);
-
-      await waitForScanCompletion(extensionId);
-
-      // Via realScanService.getRealScanResults → GET /api/scan/results/:id
-      const maxAttempts = 10;
-      let results = null;
-      for (let i = 0; i < maxAttempts; i += 1) {
-        results = await realScanService.getRealScanResults(extensionId);
-        if (results) break;
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-      }
-      // Results are already in correct format (no transformation needed)
-      setScanResults(results);
-      setError("");
-      setScanStage(null);
-      setIsScanning(false);
-
-      void Promise.all([loadScanHistory(), loadDashboardStats()]);
-      // Do not auto-navigate; progress page will prompt.
-    } catch (err) {
-      // Handle rate limit error (429) with user-friendly message
-      let errorMessage = err.message || "Failed to upload and scan file.";
-      let shouldPromptLogin = false;
-      
-      // Check if error response includes requires_login flag (from backend)
-      const requiresLogin = err.detail?.requires_login || err.requires_login;
-      
-      if (err.status === 429 || err.message?.includes("Daily scan limit") || err.message?.includes("DAILY_DEEP_SCAN_LIMIT") || err.message?.includes("daily scan limit")) {
-        if (!isAuthenticated) {
-          errorMessage = err.detail?.message || "You've reached your daily scan limit (1 scan). Sign in to get more scans or try again tomorrow.";
-          shouldPromptLogin = true;
-        } else {
-          errorMessage = err.detail?.message || "Daily scan limit reached (3 scans per day). Try again tomorrow.";
-        }
-      } else if (
-        err.message?.includes("API key") || 
-        err.message?.includes("SERVICE_UNAVAILABLE") ||
-        err.message?.includes("temporarily unavailable") ||
-        err.message?.includes("Connection refused") ||
-        err.message?.includes("connection error")
-      ) {
-        errorMessage = SERVICE_UNAVAILABLE_MESSAGE;
-      }
-      
-      setError(errorMessage);
-      setScanStage(null);
-      setIsScanning(false);
-      
-      // Open sign-in modal if user needs to log in
-      if ((shouldPromptLogin || requiresLogin) && !isAuthenticated && openSignInModal) {
-        openSignInModal();
-      }
-    }
-  }, [navigate, waitForScanCompletion, loadScanHistory, loadDashboardStats, isAuthenticated, openSignInModal]);
 
   // Load scan from history (single API: realScanService.getRealScanResults)
   const loadScanFromHistory = useCallback(async (extId, extensionName) => {
@@ -525,10 +414,9 @@ export const ScanProvider = ({ children }) => {
     setCurrentExtensionId,
     dashboardStats,
     scanHistory,
-    
+
     // Actions
     startScan,
-    handleFileUpload,
     loadScanFromHistory,
     loadResultsById,
     loadDashboardStats,
@@ -538,7 +426,7 @@ export const ScanProvider = ({ children }) => {
   }), [
     url, isScanning, scanStage, scanResults, error,
     currentExtensionId, setCurrentExtensionId, dashboardStats, scanHistory,
-    startScan, handleFileUpload, loadScanFromHistory,
+    startScan, loadScanFromHistory,
     loadResultsById, loadDashboardStats, loadScanHistory,
     extractExtensionId, clearScan,
   ]);

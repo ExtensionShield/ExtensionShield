@@ -32,12 +32,12 @@ from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring.decision import resolve, DecisionPolicy
 from extension_shield.scoring.models import Decision
-from extension_shield.scoring.weights import SECURITY_WEIGHTS_V1
+from extension_shield.scoring.weights import SECURITY_WEIGHTS
 from extension_shield.governance.signal_pack import (
     WebstoreStatsSignalPack,
     PermissionsSignalPack,
     SastSignalPack,
-    VirusTotalSignalPack,
+
     NetworkSignalPack,
 )
 from tests.scoring.utils import make_min_signal_pack, make_sast_finding
@@ -160,7 +160,7 @@ def test_broad_host_scored_only_by_permission_combos():
 
 
 def test_broad_host_compound_uses_unchanged():
-    """PR-3a leaves the four COMPOUND (AND-conditioned) broad-host uses intact —
+    """PR-3a leaves the COMPOUND (AND-conditioned) broad-host uses intact —
     these are distinct behaviors, not duplicates of the bare-capability signal.
     """
     from extension_shield.scoring.normalizers import (
@@ -168,15 +168,6 @@ def test_broad_host_compound_uses_unchanged():
         normalize_network_exfil,
     )
     from extension_shield.governance.signal_pack import NetworkSignalPack
-
-    # (1) ToSViolations: broad-host + VirusTotal malicious detection (engine).
-    tos_pack = make_min_signal_pack()
-    tos_pack.permissions = _broad_host_perms()
-    tos_pack.virustotal = VirusTotalSignalPack(enabled=True, total_engines=70, malicious_count=3)
-    gov = _factors_by_name(
-        ScoringEngine().calculate_scores(tos_pack, manifest=MV3_MANIFEST).governance_layer
-    )
-    assert "broad_access_with_vt_detection" in gov["ToSViolations"].flags
 
     # (2) CaptureSignals: capture permission + broad-host (normalizer). The
     #     compound signal is recorded in details["capture_signals"].
@@ -281,22 +272,7 @@ def test_tos_gate_still_blocks_aggravated_prohibited_permission():
     assert gate.decision == "BLOCK"
 
 
-def test_tos_broad_host_vt_and_travel_docs_heuristics_unchanged_by_pr_3c():
-    """PR-3c touches ONLY the bare prohibited-permission severity contribution.
-    The two OTHER ToSViolations severity sources — broad-host + VT malicious,
-    and the travel-docs/visa-portal heuristic — are untouched and still score.
-    """
-    # (1) broad-host + VT malicious detection (engine.py, unchanged compound use).
-    tos_pack = make_min_signal_pack()
-    tos_pack.permissions = _broad_host_perms()
-    tos_pack.virustotal = VirusTotalSignalPack(enabled=True, total_engines=70, malicious_count=3)
-    gov = _factors_by_name(
-        ScoringEngine().calculate_scores(tos_pack, manifest=MV3_MANIFEST).governance_layer
-    )
-    assert "broad_access_with_vt_detection" in gov["ToSViolations"].flags
-    assert gov["ToSViolations"].severity > 0
-
-    # (2) travel-docs / visa-portal automation heuristic (engine.py, unchanged).
+def test_tos_travel_docs_heuristic_still_scores():
     # Domain must be a real entry in config/protected_services.yaml
     # (protected_service_domains) for the heuristic to fire.
     travel_pack = make_min_signal_pack()
@@ -465,7 +441,7 @@ def test_sensitive_exfil_gate_is_structurally_warn_only():
 
 def test_no_reputation_hard_gate_exists():
     assert set(HardGates.GATES) == {
-        "VT_MALWARE", "CRITICAL_SAST", "TOS_VIOLATION", "PURPOSE_MISMATCH", "SENSITIVE_EXFIL",
+        "CRITICAL_SAST", "TOS_VIOLATION", "PURPOSE_MISMATCH", "SENSITIVE_EXFIL",
     }
     for rep in REPUTATION_FACTORS:
         assert rep not in HardGates.GATES
@@ -475,7 +451,7 @@ def test_reputation_factor_weights_are_capped_low():
     # Small weights => reputation alone cannot drive the overall score below the
     # BLOCK threshold. This is the numeric half of "reputation never BLOCKs".
     for rep in REPUTATION_FACTORS:
-        assert SECURITY_WEIGHTS_V1[rep] <= 0.10
+        assert SECURITY_WEIGHTS[rep] <= 0.10 / 0.85 + 1e-12
 
 
 def test_resolve_never_blocks_from_a_reputation_driven_score():
@@ -503,9 +479,7 @@ def test_reputation_only_bad_extension_never_blocks_end_to_end():
     # privacy policy exists and there are no permission/code/malware issues.
     pack = make_min_signal_pack()
     pack.sast = SastSignalPack(files_scanned=5)
-    pack.virustotal = VirusTotalSignalPack(
-        enabled=True, total_engines=70, malicious_count=0, suspicious_count=0
-    )
+    pack.network = NetworkSignalPack(enabled=True, confidence=0.7)
     pack.webstore_stats = WebstoreStatsSignalPack(
         has_privacy_policy=True, rating_avg=1.0, installs=10, last_updated="January 1, 2020"
     )

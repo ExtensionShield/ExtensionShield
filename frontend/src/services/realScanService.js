@@ -133,26 +133,6 @@ class RealScanService {
     throw buildFetchError(response, body, "Failed to trigger scan");
   }
 
-  // Upload and scan a CRX/ZIP file
-  async uploadAndScan(file) {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const { response, body } = await fetchJson(`${this.baseURL}/api/scan/upload`, {
-      method: "POST",
-      headers: {
-        ...this.getRequestHeaders(),
-      },
-      body: formData,
-    });
-
-    if (response.ok) {
-      return body;
-    }
-
-    throw buildFetchError(response, body, "Failed to upload file");
-  }
-
   // Get real scan results from CLI analysis.
   // Single API: GET /api/scan/results/{extensionId} (URL from constants).
   // Returns payload as-is from backend (no legacy transformation).
@@ -293,17 +273,15 @@ class RealScanService {
         }
       }
 
+      const securityScore = cliResults.overall_security_score === undefined
+        ? (sastResults.overall_security_score ?? null)
+        : cliResults.overall_security_score;
       return {
         // Map CLI fields to frontend fields
-        securityScore:
-          cliResults.overall_security_score ||
-          sastResults.overall_security_score ||
-          0,
-        riskLevel: this.determineRiskLevel(
-          cliResults.overall_security_score ||
-          sastResults.overall_security_score ||
-          0,
-        ),
+        securityScore,
+        riskLevel: securityScore === null
+          ? (cliResults.overall_risk || cliResults.risk_level || "UNKNOWN")
+          : this.determineRiskLevel(securityScore),
         totalFiles: cliResults.extracted_files?.length || 0,
         totalFindings:
           cliResults.total_findings || sastFindings.length || 0,
@@ -345,12 +323,10 @@ class RealScanService {
         totalRiskScore:
           cliResults.total_risk_score || sastResults.total_risk_score || 0,
 
-        // VirusTotal threat intelligence
-        virustotalAnalysis: cliResults.virustotal_analysis || null,
 
         // Entropy/Obfuscation analysis
         entropyAnalysis: cliResults.entropy_analysis || null,
-        
+
         // V2 Scoring - preserve raw fields for normalizer
         security_score: cliResults.security_score,
         privacy_score: cliResults.privacy_score,
@@ -366,19 +342,19 @@ class RealScanService {
         governance_bundle: cliResults.governance_bundle,
         // Authoritative final verdict (single Decision Authority)
         governance_verdict: cliResults.governance_verdict,
-        
+
         // Preserve raw manifest and metadata for permissions
         manifest: cliResults.manifest,
         metadata: cliResults.metadata,
         permissions_analysis: cliResults.permissions_analysis,
-        
+
         // Timestamp
         timestamp: cliResults.timestamp,
       };
     } catch (error) {
       // console.error("Error formatting CLI results:", error); // prod: no console
       return {
-        securityScore: 0,
+        securityScore: null,
         riskLevel: "UNKNOWN",
         totalFiles: 0,
         totalFindings: 0,
@@ -629,7 +605,7 @@ class RealScanService {
           citations: bundle.report?.citations || {},
         };
       }
-      
+
       // Fallback to old structure (backwards compatibility)
       return {
         scan_id: reportData.scan_id || reportData.extension_id,

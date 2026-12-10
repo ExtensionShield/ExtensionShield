@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterable, List, Tuple
 
 import yaml
 
@@ -102,9 +102,30 @@ class ProtectedServiceDetection:
         )
 
 
-def _domains_in(text: str, domains: Tuple[str, ...]) -> List[str]:
+@lru_cache(maxsize=256)
+def _domain_pattern(domain: str) -> re.Pattern[str]:
+    # The domain as a host or the end of a subdomain. Not part of a longer name
+    # ("notexample.com"), not followed by more of a host ("example.com.other.org"),
+    # not in a URL path ("other.org/example.com") and not URL userinfo
+    # ("example.com@other.org").
+    return re.compile(
+        r"(?<![a-z0-9_%-])(?<![^/]/)" + re.escape(domain.lower()) + r"(?![a-z0-9_-]|\.[a-z0-9]|@)"
+    )
+
+
+def domains_in(text: Any, domains: Iterable[str]) -> List[str]:
+    """The listed domains that appear in ``text`` as a host, in list order.
+
+    ``text`` may be a host, a match pattern, a URL, or free text containing them.
+    A subdomain counts; a lookalike that merely contains the name does not.
+    """
+    if not isinstance(text, str) or not text:
+        return []
     low = text.lower()
-    return [d for d in domains if d in low]
+    return [d for d in domains if d and d.lower() in low and _domain_pattern(d).search(low)]
+
+
+_domains_in = domains_in
 
 
 def detect(signal_pack: Any, manifest: Dict[str, Any] | None = None) -> ProtectedServiceDetection:

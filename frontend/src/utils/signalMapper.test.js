@@ -8,8 +8,8 @@
 import {
   calculateCodeSignal,
   calculatePermsSignal,
-  calculateIntelSignal,
   calculateAllSignals,
+  calculateGovernanceSignal,
   getRiskLevel,
   getRiskColorClass,
   getSignalColorClass,
@@ -146,46 +146,9 @@ describe('Signal Mapper', () => {
     });
   });
 
-  describe('calculateIntelSignal', () => {
-    it('should return OK with 0 flags for clean VirusTotal', () => {
-      const scanResult = {
-        virustotal_analysis: {
-          total_malicious: 0,
-          total_suspicious: 0
-        }
-      };
-      const signal = calculateIntelSignal(scanResult);
-      expect(signal.level).toBe(SIGNAL_LEVELS.OK);
-      expect(signal.label).toBe('0 flags');
-    });
-
-    it('should return WARN for suspicious detections', () => {
-      const scanResult = {
-        virustotal_analysis: {
-          total_malicious: 0,
-          total_suspicious: 3
-        }
-      };
-      const signal = calculateIntelSignal(scanResult);
-      expect(signal.level).toBe(SIGNAL_LEVELS.WARN);
-    });
-
-    it('should return HIGH for malicious detections', () => {
-      const scanResult = {
-        virustotal_analysis: {
-          total_malicious: 3,
-          total_suspicious: 0
-        }
-      };
-      const signal = calculateIntelSignal(scanResult);
-      expect(signal.level).toBe(SIGNAL_LEVELS.HIGH);
-    });
-
-    it('should handle null/undefined input gracefully', () => {
-      const signal = calculateIntelSignal(null);
-      expect(signal.level).toBe(SIGNAL_LEVELS.OK);
-      expect(signal.label).toBe('0 flags');
-    });
+  it('treats a missing governance score as unavailable even with old provider detections', () => {
+    const scan = { virustotal_analysis: { total_malicious: 8 } };
+    expect(calculateGovernanceSignal(scan)).toEqual({ level: SIGNAL_LEVELS.UNKNOWN, label: 'Not analyzed' });
   });
 
   describe('calculateAllSignals', () => {
@@ -203,7 +166,7 @@ describe('Signal Mapper', () => {
       expect(signals).toHaveProperty('intel_signal');
       expect(signals.code_signal.level).toBe(SIGNAL_LEVELS.OK);
       expect(signals.perms_signal.level).toBe(SIGNAL_LEVELS.OK);
-      expect(signals.intel_signal.level).toBe(SIGNAL_LEVELS.OK);
+      expect(signals.intel_signal.level).toBe(SIGNAL_LEVELS.UNKNOWN);
     });
   });
 

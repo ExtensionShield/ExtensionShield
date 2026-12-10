@@ -12,7 +12,6 @@ Key Design Principles:
 4. Gate results can be combined with layer scores for final decision
 
 Gate Priority Order:
-1. VT_MALWARE      - Any VirusTotal malware detection → BLOCK
 2. CRITICAL_SAST   - High-confidence critical SAST findings → BLOCK
 3. TOS_VIOLATION   - Explicit ToS prohibition + matching behavior → BLOCK
 4. PURPOSE_MISMATCH - Claims one purpose but has credential capture patterns → WARN/BLOCK
@@ -33,10 +32,8 @@ from extension_shield.governance.signal_pack import (
     SastFindingNormalized,
     SastSignalPack,
     SignalPack,
-    VirusTotalSignalPack,
     WebstoreStatsSignalPack,
 )
-from extension_shield.scoring.models import Decision, LayerScore
 
 
 # =============================================================================
@@ -49,6 +46,7 @@ from extension_shield.scoring.models import Decision, LayerScore
 # existing TOS gate keeps working unchanged while detection logic migrates to the
 # PROTECTED_SERVICE_AUTOMATION rulepack. Edit the YAML, not this file, to tune lists.
 from extension_shield.governance.protected_services import (  # noqa: E402
+    domains_in,
     PROTECTED_SERVICE_DOMAINS as TRAVEL_DOCS_PROTECTED_DOMAINS,
     ECOSYSTEM_DOMAINS as VISA_SLOT_ECOSYSTEM_DOMAINS,
 )
@@ -71,6 +69,9 @@ class GateResult:
         reasons: Human-readable reasons for the gate result
         evidence_ids: Evidence supporting this gate result
         details: Additional details for debugging/explainability
+        conditions: For a triggered gate, each condition that contributed, with
+            the items it rests on (rule ids, permissions, domains). Read by the
+            decision-table practice model (ADR 0006); no verdict reads it.
     """
     gate_id: str
     decision: Literal["ALLOW", "WARN", "BLOCK"]
@@ -79,7 +80,8 @@ class GateResult:
     reasons: List[str] = field(default_factory=list)
     evidence_ids: List[str] = field(default_factory=list)
     details: Dict[str, Any] = field(default_factory=dict)
-    
+    conditions: Dict[str, List[str]] = field(default_factory=dict)
+
     @property
     def is_blocking(self) -> bool:
         """Whether this gate triggered a BLOCK decision."""
@@ -99,11 +101,7 @@ class GateResult:
 class GateConfig:
     """Configuration thresholds for hard gates."""
     
-    # VT_MALWARE thresholds
     # Per Phase 1 fixups: >=5 BLOCK, 1-4 WARN, 0 no gate
-    vt_malicious_block_threshold: int = 5      # >=5 malicious detections = BLOCK
-    vt_malicious_warn_threshold: int = 1       # 1-4 malicious detections = WARN
-    vt_confidence_threshold: float = 0.95      # High confidence for VT
     
     # CRITICAL_SAST thresholds
     sast_critical_block_count: int = 1         # >=1 critical finding = BLOCK
@@ -170,25 +168,31 @@ DEFAULT_GATE_CONFIG = GateConfig()
 
 
 # ============================================================================
-# CRITICAL HIGH SAST PATTERNS
+# HIGH/ERROR SAST BEHAVIORS THAT BLOCK ON THEIR OWN
 # ============================================================================
 #
-# Some HIGH/ERROR SAST findings are dangerous enough to BLOCK even if the
-# total high-count is below the usual threshold. We match a small, pragmatic
-# allowlist of patterns in check_id/message/category/code_snippet and, when
-# seen in a HIGH/ERROR finding with sufficient confidence, we treat them as
-# critical-high signals.
-CRITICAL_HIGH_SAST_PATTERNS: Tuple[re.Pattern[str], ...] = tuple(
-    re.compile(p, re.IGNORECASE)
-    for p in (
-        r"eval\(|new\s+Function",  # dynamic code execution
-        r"keylog|keylogger|credential|password|login|form\s*(capture|intercept)",  # credential / keylogger
-        r"cookie|token|session",  # cookie/token/session exfil
-        r"remote\s*(script|code)|load\s*(remote|external)",  # remote code/script load
-        r"webrequestblocking|modify\s*(headers|request|response)",  # request/response interception
-        r"externally_connectable|message\s*relay|postMessage",  # broad relay / message relay
-    )
-)
+# A HIGH/ERROR finding blocks only when the RULE that produced it detects one of
+# these behaviors. The rule is identified by the last segment of its id.
+#
+# This used to be a keyword search over the finding's id, message, category and
+# code snippet. The snippet is the scanned extension's own code, so any finding
+# sitting next to a variable called `token`, `session` or `login`, or next to a
+# `postMessage` call, blocked. Plain eval / new Function is not listed: bundlers
+# emit `new Function("return this")` in most packaged extensions, and eval of
+# decoded text is a CRITICAL rule of its own.
+HIGH_BLOCKING_SAST_BEHAVIORS = frozenset({
+    "submit_intercept",      # hooks form submit and reads the fields
+    "password_input_hooks",  # listens on password inputs
+})
+# `clipboard_hijack` is not listed. The rule matches any clipboard read
+# (`navigator.clipboard.readText()`), which password managers and paste buttons
+# use. PURPOSE_MISMATCH still blocks it when the evidence is readable or
+# corroborated; a bare read lowers the score and is reviewed.
+
+
+def is_high_blocking_sast_behavior(check_id: str) -> bool:
+    """Whether a HIGH/ERROR finding's rule is one that blocks on its own."""
+    return (check_id or "").strip().lower().split(".")[-1] in HIGH_BLOCKING_SAST_BEHAVIORS
 
 
 # ============================================================================
@@ -268,10 +272,32 @@ _PM_EXFIL = frozenset({
     "periodic_beacon", "image_steganography", "base64_encoded_data",
     "dns_tunneling", "url_and_userid", "override_fetch_xhr",
 })
-# Remote executable code loading — concrete dangerous on its own.
-_PM_REMOTE_CODE = frozenset({
-    "dynamic_script_loading", "server_list", "fallback_loop", "import_scripts",
+# Encoders and canvas reads. They prepare data but send nothing, so they
+# cannot be the "send" half of a read-and-send block.
+_PM_NOT_A_SEND = frozenset({
+    "base64_encoded_data",   # btoa / atob
+    "image_steganography",   # canvas getImageData / toDataURL / toBlob
 })
+# Remote executable code loading — concrete dangerous on its own.
+# `import_scripts` is not here: the only rule with that suffix was the retired
+# `test.import_scripts`, which matched importScripts() of packaged files too.
+_PM_REMOTE_CODE = frozenset({
+    "dynamic_script_loading", "server_list", "fallback_loop",
+})
+# The reason the remote-code class produces, and the retired rule that used to
+# reach it. Replay uses both to recognise a saved block that no longer stands.
+# Decode-then-run: eval / new Function applied directly to decoded text. The
+# code that executes cannot be read in the package, so it is concrete on its own.
+_PM_DECODED_CODE = frozenset({"decoded_code_execution"})
+PM_DECODED_CODE_REASON = "Decodes hidden text and runs it as code"
+PM_REMOTE_CODE_REASON = "Loads and runs code from a remote/external source"
+RETIRED_REMOTE_CODE_RULE = "test.import_scripts"
+
+
+def is_retired_remote_code_rule(check_id: str) -> bool:
+    """Whether a finding came from the retired test rule (ids may be path-prefixed)."""
+    rule = (check_id or "").strip().lower()
+    return rule == RETIRED_REMOTE_CODE_RULE or rule.endswith("." + RETIRED_REMOTE_CODE_RULE)
 # Standalone high-confidence malicious behaviors — concrete on their own.
 _PM_STANDALONE_DANGEROUS = frozenset({
     "clipboard_hijack",    # crypto-clipper: read clipboard + replace address
@@ -327,6 +353,56 @@ def _pm_standalone_high_quality(finding: "SastFindingNormalized", corroborated: 
     )
 
 
+def _pm_finding_file(finding: "SastFindingNormalized") -> str:
+    return (getattr(finding, "file_path", None) or "").strip()
+
+
+# How far apart, in characters, a read and a send may be and still count as one
+# piece of code. A listener and the request that ships what it captured sit in
+# the same function or next to it. A bundle packs a whole extension into one
+# file, where a keyboard shortcut and an unrelated request are megabytes apart.
+PM_PAIR_WINDOW = 2000
+
+
+def _pm_spans(finding: "SastFindingNormalized") -> list:
+    spans = getattr(finding, "spans", None) or []
+    return [s for s in spans if isinstance(s, (list, tuple)) and len(s) == 2]
+
+
+def _pm_pairing(reads: list, sends: list) -> Optional[str]:
+    """How some read and some send were found close together, if they were.
+
+    They must be in the same file, and within PM_PAIR_WINDOW characters of each
+    other: "located". A finding with no file or no position recorded cannot be
+    placed, so it counts as possibly connected: "unplaced". None when no read
+    and send pair up.
+    """
+    unplaced = False
+    for read in reads:
+        for send in sends:
+            read_file, send_file = _pm_finding_file(read), _pm_finding_file(send)
+            if read_file and send_file and read_file != send_file:
+                continue
+            read_spans, send_spans = _pm_spans(read), _pm_spans(send)
+            if not read_spans or not send_spans:
+                unplaced = True
+                continue
+            for r_start, r_end in read_spans:
+                for s_start, s_end in send_spans:
+                    gap = max(r_start, s_start) - min(r_end, s_end)
+                    if gap <= PM_PAIR_WINDOW:
+                        if read_file and send_file:
+                            return "located"
+                        # Close together, but in a file that was not recorded.
+                        unplaced = True
+    return "unplaced" if unplaced else None
+
+
+def _pm_connected(reads: list, sends: list) -> bool:
+    """Whether some read and some send were found close together (see _pm_pairing)."""
+    return _pm_pairing(reads, sends) is not None
+
+
 # =============================================================================
 # HARD GATES CLASS
 # =============================================================================
@@ -339,7 +415,6 @@ class HardGates:
     short-circuits further evaluation and produces an immediate BLOCK decision.
     
     Gates:
-    1. VT_MALWARE      - VirusTotal malware detection → BLOCK
     2. CRITICAL_SAST   - Critical SAST findings → BLOCK
     3. TOS_VIOLATION   - Terms of Service violations → BLOCK
     4. PURPOSE_MISMATCH - Claimed purpose vs actual behavior → WARN/BLOCK
@@ -348,7 +423,6 @@ class HardGates:
     
     # Gate IDs in priority order
     GATES = [
-        "VT_MALWARE",
         "CRITICAL_SAST",
         "TOS_VIOLATION",
         "PURPOSE_MISMATCH",
@@ -371,113 +445,6 @@ class HardGates:
             re.compile(p, re.IGNORECASE)
             for p in self.config.tracking_patterns
         ]
-    
-    # =========================================================================
-    # GATE 1: VT_MALWARE
-    # =========================================================================
-    
-    def evaluate_vt_malware(self, vt: VirusTotalSignalPack) -> GateResult:
-        """
-        Evaluate VirusTotal malware gate.
-        
-        Thresholds (per Phase 1 fixups):
-        - >=5 malicious detections: BLOCK
-        - 1-4 malicious detections: WARN
-        - 0 malicious: no gate triggered
-        - VT missing/rate-limited: no gate (low confidence)
-        
-        Args:
-            vt: VirusTotal signal pack
-            
-        Returns:
-            GateResult with BLOCK/WARN/ALLOW based on detection count
-        """
-        gate_id = "VT_MALWARE"
-        
-        # Check if VT was enabled/available
-        if not vt.enabled:
-            return GateResult(
-                gate_id=gate_id,
-                decision="ALLOW",
-                triggered=False,
-                confidence=0.4,
-                reasons=["VirusTotal not enabled - cannot evaluate"],
-                details={"vt_enabled": False},
-            )
-        
-        # Rate-limited or no engine data = no gate
-        if vt.total_engines == 0:
-            return GateResult(
-                gate_id=gate_id,
-                decision="ALLOW",
-                triggered=False,
-                confidence=0.3,
-                reasons=["VirusTotal rate-limited or no engine data"],
-                details={"vt_enabled": True, "total_engines": 0},
-            )
-        
-        malicious_count = vt.malicious_count
-        
-        # Calculate confidence based on engine count
-        if vt.total_engines >= 50:
-            confidence = 0.98
-        elif vt.total_engines >= 30:
-            confidence = 0.95
-        else:
-            confidence = 0.85
-        
-        # >=5 malicious detections: BLOCK
-        if malicious_count >= self.config.vt_malicious_block_threshold:
-            return GateResult(
-                gate_id=gate_id,
-                decision="BLOCK",
-                triggered=True,
-                confidence=confidence,
-                reasons=[
-                    f"Antivirus scan flagged this extension as malware ({malicious_count} of {vt.total_engines} engines)",
-                    f"Threat level: {vt.threat_level}",
-                ],
-                evidence_ids=[f"vt:malicious:{malicious_count}"],
-                details={
-                    "malicious_count": malicious_count,
-                    "suspicious_count": vt.suspicious_count,
-                    "total_engines": vt.total_engines,
-                    "malware_families": vt.malware_families[:5],
-                },
-            )
-        
-        # 1-4 malicious detections: WARN
-        if malicious_count >= self.config.vt_malicious_warn_threshold:
-            return GateResult(
-                gate_id=gate_id,
-                decision="WARN",
-                triggered=True,
-                confidence=confidence * 0.8,  # Lower confidence for warn
-                reasons=[
-                    f"Antivirus scan flagged by {malicious_count} engine(s) — may be a false positive",
-                    "Review before installing",
-                ],
-                evidence_ids=[f"vt:suspicious:{malicious_count}"],
-                details={
-                    "malicious_count": malicious_count,
-                    "suspicious_count": vt.suspicious_count,
-                    "total_engines": vt.total_engines,
-                    "malware_families": vt.malware_families[:5],
-                },
-            )
-        
-        # 0 malicious: no gate
-        return GateResult(
-            gate_id=gate_id,
-            decision="ALLOW",
-            triggered=False,
-            confidence=self.config.vt_confidence_threshold,
-            reasons=["No malware detected by VirusTotal"],
-            details={
-                "malicious_count": 0,
-                "total_engines": vt.total_engines,
-            },
-        )
     
     # =========================================================================
     # GATE 2: CRITICAL_SAST
@@ -525,28 +492,17 @@ class HardGates:
                 high_count += 1
                 high_findings.append(finding)
                 
-                # Check for critical-high patterns in HIGH/ERROR findings
-                text_parts = [
-                    finding.check_id,
-                    getattr(finding, "message", "") or "",
-                    getattr(finding, "category", "") or "",
-                    getattr(finding, "code_snippet", "") or "",
-                ]
-                combined_text = " ".join(t for t in text_parts if t)
-                for pattern in CRITICAL_HIGH_SAST_PATTERNS:
-                    if pattern.search(combined_text):
-                        critical_high_hits += 1
-                        critical_high_example_ids.append(finding.check_id)
-                        break
-        
+                if is_high_blocking_sast_behavior(finding.check_id):
+                    critical_high_hits += 1
+                    critical_high_example_ids.append(finding.check_id)
+
         # Check BLOCK thresholds.
         # A pile of HIGH/ERROR findings does NOT hard-BLOCK on raw count alone —
         # that false-BLOCKs benign extensions that legitimately accumulate several
         # capability-level findings (e.g. internal messaging + IndexedDB + a fetch).
-        # HIGH/ERROR findings escalate to BLOCK only when at least one matches a
-        # genuinely-dangerous pattern (critical_high_hits, e.g. eval / keylogger /
-        # remote-code / credential exfil); otherwise they lower the security score
-        # toward NEEDS_REVIEW instead of hard-blocking.
+        # HIGH/ERROR findings escalate to BLOCK only when at least one comes from
+        # a rule in HIGH_BLOCKING_SAST_BEHAVIORS; otherwise they lower the
+        # security score toward NEEDS_REVIEW instead of hard-blocking.
         should_block = (
             critical_count >= self.config.sast_critical_block_count or
             critical_high_hits >= 1
@@ -585,6 +541,14 @@ class HardGates:
                     "critical_findings": [f.check_id for f in critical_findings[:5]],
                     "high_findings": [f.check_id for f in high_findings[:5]],
                     "critical_high_example_ids": critical_high_example_ids[:5],
+                },
+                conditions={
+                    code: sorted(set(ids))
+                    for code, ids in (
+                        ("critical_match", [f.check_id for f in critical_findings]),
+                        ("high_blocking_behavior", critical_high_example_ids),
+                    )
+                    if ids
                 },
             )
         
@@ -670,19 +634,21 @@ class HardGates:
             )
 
         high_finding_texts = [
-            _finding_text(f)
+            (getattr(f, "check_id", "") or "", _finding_text(f))
             for f in (getattr(sast, "deduped_findings", None) or [])
             if (getattr(f, "severity", "") or "").upper() in ("CRITICAL", "HIGH", "ERROR")
         ]
         capability_evidence: Dict[str, int] = {}
+        capability_rule_ids: List[str] = []
         for perm in prohibited_present:
             patterns = RESTRICTED_PERM_EVIDENCE_PATTERNS.get(perm, ())
-            hits = sum(
-                1 for text in high_finding_texts
+            hit_ids = [
+                check_id for check_id, text in high_finding_texts
                 if any(p.search(text) for p in patterns)
-            )
-            if hits:
-                capability_evidence[perm] = hits
+            ]
+            if hit_ids:
+                capability_evidence[perm] = len(hit_ids)
+                capability_rule_ids.extend(hit_ids)
         restricted_perm_aggravated = ext_conn_wildcard or bool(capability_evidence)
 
         # ---------------------------------------------------------------------
@@ -700,10 +666,7 @@ class HardGates:
             for p in patterns:
                 if not isinstance(p, str):
                     continue
-                low = p.lower()
-                for d in domains:
-                    if d and d in low:
-                        hits.append(d)
+                hits.extend(domains_in(p, domains))
             return list(dict.fromkeys(hits))
 
         # Evidence anchor 1: protected portal host permissions / content_script matches
@@ -740,12 +703,13 @@ class HardGates:
             logger.debug("Failed to extract network domains for TOS gate", exc_info=True)
             network_domains = []
 
-        visa_ecosystem_hits = list(
-            dict.fromkeys(
-                _matches_any_domain(network_domains, self.config.visa_slot_ecosystem_domains)
-                + _matches_any_domain(ext_conn_matches, self.config.visa_slot_ecosystem_domains)
-            )
+        network_ecosystem_hits = _matches_any_domain(
+            network_domains, self.config.visa_slot_ecosystem_domains
         )
+        declared_ecosystem_hits = _matches_any_domain(
+            ext_conn_matches, self.config.visa_slot_ecosystem_domains
+        )
+        visa_ecosystem_hits = list(dict.fromkeys(network_ecosystem_hits + declared_ecosystem_hits))
 
         # Evidence anchor 3: code patterns in SAST findings (best-effort)
         tos_patterns = [
@@ -769,20 +733,23 @@ class HardGates:
                 pattern_hits.append(rx.pattern)
         pattern_hits = list(dict.fromkeys(pattern_hits))
 
-        domain_string_hits: List[str] = []
-        for d in self.config.visa_slot_ecosystem_domains:
-            if d in joined:
-                domain_string_hits.append(d)
+        domain_string_hits: List[str] = domains_in(
+            joined, self.config.visa_slot_ecosystem_domains
+        )
         domain_string_hits = list(dict.fromkeys(domain_string_hits))
 
         # Capability inference: automation or capture capability
-        has_injection_capability = any(
-            p in (perms.api_permissions or [])
-            for p in ["scripting", "webRequest", "webRequestBlocking", "declarativeNetRequest"]
-        ) or bool(manifest.get("content_scripts"))
-        has_capture_capability = any(
-            p in (perms.api_permissions or []) for p in ["tabCapture", "desktopCapture"]
-        ) or any("html2canvas" in ph.lower() for ph in pattern_hits)
+        injection_declared = [
+            p for p in ["scripting", "webRequest", "webRequestBlocking", "declarativeNetRequest"]
+            if p in (perms.api_permissions or [])
+        ] + (["content_scripts"] if manifest.get("content_scripts") else [])
+        capture_declared = [
+            p for p in ["tabCapture", "desktopCapture"] if p in (perms.api_permissions or [])
+        ]
+        has_injection_capability = bool(injection_declared)
+        has_capture_capability = bool(capture_declared) or any(
+            "html2canvas" in ph.lower() for ph in pattern_hits
+        )
 
         if protected_domain_hits and (
             has_injection_capability
@@ -853,6 +820,26 @@ class HardGates:
         if travel_docs_block:
             decision = "BLOCK"
 
+        conditions: Dict[str, List[str]] = {}
+        if prohibited_present:
+            conditions["restricted_permission"] = list(prohibited_present)
+            if ext_conn_wildcard:
+                conditions["privileged_bridge"] = list(prohibited_present)
+            if capability_evidence:
+                conditions["restricted_capability_code"] = sorted(set(capability_rule_ids))
+                conditions["restricted_capability_in_use"] = sorted(capability_evidence)
+        if ext_conn_wildcard:
+            conditions["open_external_connect"] = ["externally_connectable"]
+        if travel_docs_block:
+            conditions["protected_service_access"] = list(protected_domain_hits)
+            conditions["protected_service_automation"] = list(protected_domain_hits)
+            declared = injection_declared + capture_declared + declared_ecosystem_hits
+            if declared:
+                conditions["protected_service_capability"] = list(dict.fromkeys(declared))
+            in_code = pattern_hits + network_ecosystem_hits + domain_string_hits
+            if in_code:
+                conditions["protected_service_code"] = list(dict.fromkeys(in_code))
+
         if decision == "ALLOW":
             return GateResult(
                 gate_id=gate_id,
@@ -886,6 +873,7 @@ class HardGates:
                     "externally_connectable_matches": ext_conn_matches[:20],
                 },
             },
+            conditions=conditions,
         )
     
     # =========================================================================
@@ -941,6 +929,7 @@ class HardGates:
         key_capture: List[str] = []
         exfil: List[str] = []
         remote_code: List[str] = []
+        decoded_code: List[str] = []
         # Standalone-dangerous findings are collected with their finding object so
         # their evidence quality can be checked before they are allowed to BLOCK.
         standalone_findings: List[tuple] = []
@@ -949,6 +938,14 @@ class HardGates:
         benign_compat: List[str] = []
         credentialed_send: List[str] = []
         suspicious_external: List[str] = []
+        # The findings behind each behavior, to tell a read that feeds a send
+        # from two unrelated findings in different parts of the extension.
+        secret_found: list = []
+        key_found: list = []
+        exfil_found: list = []
+        fallback_send_found: list = []
+        # Rule ids behind each behavior, for the decision-table practice model.
+        rule_ids: Dict[str, List[str]] = {}
 
         for finding in sast.deduped_findings:
             suffix = _pm_behavior_suffix(finding.check_id)
@@ -956,21 +953,32 @@ class HardGates:
                 continue
             if suffix in _PM_BENIGN_COMPATIBLE:
                 benign_compat.append(suffix)
+                rule_ids.setdefault("common_capability", []).append(finding.check_id)
                 if suffix in _PM_CREDENTIALED_SEND:
                     credentialed_send.append(suffix)
+                    fallback_send_found.append(finding)
                 continue
             if suffix in _PM_SUSPICIOUS_EXTERNAL:
                 suspicious_external.append(suffix)
+                fallback_send_found.append(finding)
+                rule_ids.setdefault("unusual_domain", []).append(finding.check_id)
             if suffix in _PM_STANDALONE_DANGEROUS:
                 standalone_findings.append((suffix, finding))
+            if suffix in (_PM_REMOTE_CODE | _PM_DECODED_CODE):
+                rule_ids.setdefault("external_code", []).append(finding.check_id)
             if suffix in _PM_REMOTE_CODE:
                 remote_code.append(suffix)
+            elif suffix in _PM_DECODED_CODE:
+                decoded_code.append(suffix)
             elif suffix in _PM_SECRET_READ:
                 secret_read.append(suffix)
+                secret_found.append(finding)
             elif suffix in _PM_KEY_CAPTURE:
                 key_capture.append(suffix)
+                key_found.append(finding)
             elif suffix in _PM_EXFIL:
                 exfil.append(suffix)
+                exfil_found.append(finding)
 
         # First-party/disclosed credentialed fetch (or a generic API/websocket
         # send) is benign ALONE — REVIEW, not BLOCK. But when the extension ALSO
@@ -978,18 +986,35 @@ class HardGates:
         # vector, so it corroborates a credential-theft pattern. A hardcoded
         # suspicious/DGA-looking destination corroborates the same way. We stay
         # conservative: ambiguous cases become REVIEW, never SAFE.
-        if (secret_read or key_capture) and not exfil and (credentialed_send or suspicious_external):
+        sends_found = [
+            f for f in exfil_found if _pm_behavior_suffix(f.check_id) not in _PM_NOT_A_SEND
+        ]
+        send_rule_ids = [f.check_id for f in exfil_found]
+        if (secret_read or key_capture) and not sends_found and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
+            sends_found.extend(fallback_send_found)
+            send_rule_ids.extend(f.check_id for f in fallback_send_found)
+
+        # A read and a send pair up only when found close together in one file,
+        # and only when the send is a network call, not an encoder or a canvas read.
+        secret_pairing = (
+            _pm_pairing(secret_found, sends_found) if secret_read and sends_found else None
+        )
+        keys_pairing = _pm_pairing(key_found, sends_found) if key_capture and sends_found else None
+        secret_sent = secret_pairing is not None
+        keys_sent = keys_pairing is not None
 
         # Evidence-quality guard: a standalone-dangerous behavior may hard-BLOCK
         # only with high-quality evidence — a corroborating concrete signal, or a
         # real file/line match (line > 1, non-placeholder snippet). A line-1
         # minified match with a weak/placeholder snippet and no corroboration is
         # downgraded to WARN so the final result is NEEDS_REVIEW, not BLOCK.
-        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(secret_read and exfil)
+        corroborated_concrete = bool(suspicious_external) or bool(remote_code) or bool(decoded_code) or secret_sent
         for suffix, finding in standalone_findings:
+            rule_ids.setdefault("malicious_pattern", []).append(finding.check_id)
             if _pm_standalone_high_quality(finding, corroborated_concrete):
                 standalone_dangerous.append(suffix)
+                rule_ids.setdefault("malicious_confirmed", []).append(finding.check_id)
             else:
                 standalone_weak.append(suffix)
 
@@ -1004,12 +1029,14 @@ class HardGates:
         # ------------------------------------------------------------------
         block_reasons: List[str] = []
         if remote_code:
-            block_reasons.append("Loads and runs code from a remote/external source")
-        if secret_read and exfil:
+            block_reasons.append(PM_REMOTE_CODE_REASON)
+        if decoded_code:
+            block_reasons.append(PM_DECODED_CODE_REASON)
+        if secret_sent:
             block_reasons.append(
                 "Reads secret or credential values and sends data to external servers"
             )
-        if key_capture and exfil:
+        if keys_sent:
             block_reasons.append("Captures keystrokes and transmits them externally")
         if standalone_dangerous:
             block_reasons.append(
@@ -1029,6 +1056,16 @@ class HardGates:
                 + ", ".join(sorted(set(standalone_weak)))
                 + " pattern in minified/bundled code (weak match) — review; not a "
                 "confirmed behavior without file/line or destination evidence"
+            )
+        if secret_read and exfil and not secret_sent:
+            review_reasons.append(
+                "Reads form/credential values and sends data externally, but not in "
+                "the same part of the code — review whether the two are connected"
+            )
+        if key_capture and exfil and not keys_sent:
+            review_reasons.append(
+                "Listens for key presses and sends data externally, but not in the "
+                "same part of the code — review whether the two are connected"
             )
         if secret_read and not exfil:
             review_reasons.append(
@@ -1073,8 +1110,27 @@ class HardGates:
             )
 
         reasons = block_reasons if decision == "BLOCK" else review_reasons
+        rule_ids["secret_read"] = [f.check_id for f in secret_found]
+        rule_ids["key_capture"] = [f.check_id for f in key_found]
+        rule_ids["network_send"] = send_rule_ids if exfil else []
+        for code, pairing, reads in (
+            ("secret_sent", secret_pairing, secret_found),
+            ("keys_sent", keys_pairing, key_found),
+        ):
+            if pairing is not None:
+                name = code if pairing == "located" else f"{code}_unplaced"
+                rule_ids[name] = [f.check_id for f in reads + sends_found]
+        purpose = []
+        if is_benign_claimed and has_network and has_clipboard:
+            purpose.append("clipboardRead with network access")
+        if is_benign_claimed and has_capture:
+            purpose.append("screen capture")
+        if purpose:
+            rule_ids["purpose_exceeded"] = purpose
+        conditions = {code: sorted(set(ids)) for code, ids in rule_ids.items() if ids}
         evidence_ids = (
             [f"mismatch:remote_code:{s}" for s in sorted(set(remote_code))]
+            + [f"mismatch:decoded_code:{s}" for s in sorted(set(decoded_code))]
             + [f"mismatch:secret_read:{s}" for s in sorted(set(secret_read))]
             + [f"mismatch:key_capture:{s}" for s in sorted(set(key_capture))]
             + [f"mismatch:exfil:{s}" for s in sorted(set(exfil))]
@@ -1096,6 +1152,7 @@ class HardGates:
                 "key_capture": sorted(set(key_capture)),
                 "exfil": sorted(set(exfil)),
                 "remote_code": sorted(set(remote_code)),
+                "decoded_code": sorted(set(decoded_code)),
                 "standalone_dangerous": sorted(set(standalone_dangerous)),
                 "benign_compatible": sorted(set(benign_compat)),
                 "credentialed_send": sorted(set(credentialed_send)),
@@ -1104,6 +1161,7 @@ class HardGates:
                 "has_clipboard": has_clipboard,
                 "has_capture": has_capture,
             },
+            conditions=conditions,
         )
     
     # =========================================================================
@@ -1163,6 +1221,7 @@ class HardGates:
                     network_findings.append(finding.check_id)
                     break
         
+        network_rule_ids = sorted(set(network_findings))
         network_findings = list(set(network_findings))[:5]
         has_network_patterns = len(network_findings) > 0
         
@@ -1187,7 +1246,7 @@ class HardGates:
             if has_network_patterns:
                 reasons.append("Code contains patterns that could send data externally")
         
-        if not has_privacy_policy:
+        if has_privacy_policy is False:
             risk_factors += 1
             reasons.append("No privacy policy provided")
         
@@ -1217,6 +1276,17 @@ class HardGates:
                     "network_findings": network_findings,
                     "has_privacy_policy": has_privacy_policy,
                     "risk_factors": risk_factors,
+                },
+                conditions={
+                    code: items
+                    for code, items in (
+                        ("sensitive_permission", list(sensitive_found)),
+                        ("network_permission", (["webRequest"] if "webRequest" in all_permissions else []) + (["broad host access"] if perms.has_broad_host_access else [])),
+                        ("network_code", network_rule_ids),
+                        ("no_privacy_policy", ["privacy policy"] if has_privacy_policy is False else []),
+                        ("exposure", [f"{risk_factors} of 3"]),
+                    )
+                    if items
                 },
             )
         
@@ -1256,8 +1326,7 @@ class HardGates:
         """
         manifest = manifest or {}
         
-        results = [
-            self.evaluate_vt_malware(signal_pack.virustotal),
+        return [
             self.evaluate_critical_sast(signal_pack.sast),
             self.evaluate_tos_violation(signal_pack.permissions, signal_pack.sast, signal_pack.network, manifest),
             self.evaluate_purpose_mismatch(manifest, signal_pack.sast, signal_pack.permissions),
@@ -1267,8 +1336,6 @@ class HardGates:
                 signal_pack.webstore_stats,
             ),
         ]
-        
-        return results
     
     def get_triggered_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
         """Get only the triggered gates from results."""
@@ -1281,73 +1348,11 @@ class HardGates:
     def get_warning_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
         """Get gates that triggered WARN decision."""
         return [g for g in gate_results if g.is_warning]
-    
-    def get_final_decision(
-        self,
-        gate_results: List[GateResult],
-        layer_scores: Optional[Dict[str, LayerScore]] = None,
-    ) -> Tuple[Decision, List[str], List[str]]:
-        """
-        Compute final governance decision from gates and layer scores.
-
-        This delegates to the single Decision Authority (``scoring.decision.resolve``)
-        so gate-only decisions use the exact same precedence chain and thresholds
-        (``DecisionPolicy``) as the scoring engine. Do not reintroduce separate
-        thresholds here.
-
-        Args:
-            gate_results: Results from evaluate_all()
-            layer_scores: Optional dict of layer scores (security, privacy, governance)
-
-        Returns:
-            Tuple of (Decision, reasons list, triggered gate IDs)
-        """
-        from extension_shield.scoring.decision import resolve as resolve_decision
-
-        blocking_gates = self.get_blocking_gates(gate_results)
-        warning_gates = self.get_warning_gates(gate_results)
-        triggered_ids = [g.gate_id for g in blocking_gates + warning_gates]
-
-        def _score(name: str, default: int) -> int:
-            layer = (layer_scores or {}).get(name)
-            return layer.score if layer is not None else default
-
-        final = resolve_decision(
-            overall_score=_score("overall", _score("security", 100)),
-            security_score=_score("security", 100),
-            privacy_score=_score("privacy", 100),
-            governance_score=_score("governance", 100),
-            blocking_gates=blocking_gates,
-            warning_gates=warning_gates,
-        )
-        return final.verdict, final.reasons, triggered_ids
 
 
 # =============================================================================
 # CONVENIENCE FUNCTIONS
 # =============================================================================
-
-def evaluate_hard_gates(
-    signal_pack: SignalPack,
-    manifest: Optional[Dict[str, Any]] = None,
-    config: Optional[GateConfig] = None,
-) -> Tuple[List[GateResult], Decision, List[str]]:
-    """
-    Convenience function to evaluate all hard gates and get decision.
-    
-    Args:
-        signal_pack: Layer 0 SignalPack
-        manifest: Optional manifest data
-        config: Optional gate configuration
-        
-    Returns:
-        Tuple of (all gate results, final decision, reasons)
-    """
-    gates = HardGates(config)
-    results = gates.evaluate_all(signal_pack, manifest)
-    decision, reasons, _ = gates.get_final_decision(results)
-    return results, decision, reasons
-
 
 def get_hard_gate_summary(gate_results: List[GateResult]) -> Dict[str, Any]:
     """

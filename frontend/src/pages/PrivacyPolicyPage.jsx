@@ -183,7 +183,7 @@ const PrivacyPolicyPage = () => {
                     We do not intentionally collect personal data from an extension's end users.
                   </p>
                   <p className="section-text">
-                    If you use an Enterprise feature that involves uploading extension packages or files (if applicable), we process those files only to provide the requested analysis and protect the Service.
+                    The browser archive inspector processes files on your device. If you submit an extension archive through the scan API, we process it to provide the requested analysis and protect the Service.
                   </p>
                 </div>
               </div>

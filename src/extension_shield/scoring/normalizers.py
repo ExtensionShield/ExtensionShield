@@ -15,7 +15,7 @@ import logging
 import math
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -26,12 +26,11 @@ from extension_shield.governance.signal_pack import (
     PermissionsSignalPack,
     SastFindingNormalized,
     SastSignalPack,
-    VirusTotalSignalPack,
     WebstoreStatsSignalPack,
 )
 from extension_shield.scoring.models import FactorScore
 from extension_shield.scoring.weights import (
-    SECURITY_WEIGHTS_V1,
+    SECURITY_WEIGHTS,
     PRIVACY_WEIGHTS_V1,
     SecurityFactors,
     PrivacyFactors,
@@ -112,6 +111,13 @@ SUSPICIOUS_NETWORK_PATTERNS = [
 # =============================================================================
 # HELPER FUNCTIONS
 # =============================================================================
+
+# A factor carrying this flag had nothing to measure (no listing, no network
+# analysis, no files analyzed). It is reported, but it is left out of the layer
+# score: a signal that is missing must not count as a clean result and dilute
+# the findings of the factors that did run.
+SIGNAL_UNAVAILABLE = "signal_unavailable"
+
 
 def _saturating_severity(x: float, k: float = 0.08) -> float:
     """
@@ -199,7 +205,7 @@ def normalize_sast(
         - Exclude test files
         - Deduplicate by (rule_id, file_path, line)
         - Weight: CRITICAL/HIGH=4, MEDIUM/ERROR=2, WARNING=0.5, INFO=0.1
-        - x = sum(weights) after dedup
+        - x = sum(weights), each rule counted once
         - severity = 1 - exp(-0.08 * x)
         - confidence = 1.0 if findings exist, 0.6 if analyzer missing, 0.8 if partial
     
@@ -223,11 +229,16 @@ def normalize_sast(
     x = 0.0
     severity_breakdown: Dict[str, int] = {}
     
+    # Each rule counts once. How often a pattern repeats follows the amount of
+    # code in the package, not how risky the pattern is.
+    counted_rules = set()
     for finding in deduped:
         severity_upper = finding.severity.upper()
-        weight = SAST_SEVERITY_WEIGHTS.get(severity_upper, 0.1)
-        x += weight
         severity_breakdown[severity_upper] = severity_breakdown.get(severity_upper, 0) + 1
+        if finding.check_id in counted_rules:
+            continue
+        counted_rules.add(finding.check_id)
+        x += SAST_SEVERITY_WEIGHTS.get(severity_upper, 0.1)
     
     # Compute severity using saturating formula
     # Use more aggressive saturation for critical security findings
@@ -248,98 +259,18 @@ def normalize_sast(
         name=SecurityFactors.SAST,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.SAST],
+        weight=SECURITY_WEIGHTS[SecurityFactors.SAST],
         evidence_ids=evidence_ids,
         details={
             "raw_findings": len(sast_pack.deduped_findings),
             "filtered_findings": len(filtered_findings),
             "deduped_findings": len(deduped),
             "weighted_sum": round(x, 2),
+            "rules_counted": len(counted_rules),
             "severity_breakdown": severity_breakdown,
             "files_scanned": sast_pack.files_scanned,
         },
         flags=["sast_issues_found"] if severity > 0.3 else [],
-    )
-
-
-def normalize_virustotal(vt_pack: VirusTotalSignalPack) -> FactorScore:
-    """
-    Normalize VirusTotal results to severity and confidence.
-    
-    Formula:
-        - Malicious count mapping: 0→0, 1→0.3, 2-4→0.6, 5-9→0.8, >=10→1.0
-        - Add suspicious: +0.05 each up to +0.2
-        - confidence = 1.0 if VT present, 0.4 if missing, 0.7 if rate-limited
-    
-    Args:
-        vt_pack: VirusTotal signal pack
-        
-    Returns:
-        FactorScore with normalized severity and confidence
-    """
-    # When VT is unavailable, exclude it from the weighted formula entirely
-    # by setting confidence=0.0. This prevents missing data from artificially
-    # inflating scores (severity=0 + confidence>0 adds to the denominator
-    # without adding risk, which makes the extension look safer than warranted).
-    if not vt_pack.enabled:
-        return FactorScore(
-            name=SecurityFactors.VIRUSTOTAL,
-            severity=0.0,
-            confidence=0.0,
-            weight=SECURITY_WEIGHTS_V1[SecurityFactors.VIRUSTOTAL],
-            evidence_ids=[],
-            details={"message": "VirusTotal not enabled or unavailable"},
-            flags=["signal_unavailable"],
-        )
-    
-    # Map malicious count to severity
-    mal_count = vt_pack.malicious_count
-    if mal_count >= 10:
-        base_severity = 1.0
-    elif mal_count >= 5:
-        base_severity = 0.8
-    elif mal_count >= 2:
-        base_severity = 0.6
-    elif mal_count >= 1:
-        base_severity = 0.3
-    else:
-        base_severity = 0.0
-    
-    # Add suspicious contribution (+0.05 each, up to +0.2)
-    suspicious_add = min(0.2, vt_pack.suspicious_count * 0.05)
-    severity = min(1.0, base_severity + suspicious_add)
-    
-    # Determine confidence
-    if vt_pack.total_engines == 0:
-        confidence = 0.0  # No engine data (rate-limited) — exclude from formula
-    elif vt_pack.total_engines < 30:
-        confidence = 0.7  # Partial scan (rate-limited or timeout)
-    else:
-        confidence = 1.0  # Full scan
-    
-    # Build flags
-    flags = []
-    if mal_count > 0:
-        flags.append("malware_detected")
-    if mal_count >= 5:
-        flags.append("high_detection_consensus")
-    if vt_pack.malware_families:
-        flags.append(f"malware_families:{len(vt_pack.malware_families)}")
-    
-    return FactorScore(
-        name=SecurityFactors.VIRUSTOTAL,
-        severity=round(severity, 4),
-        confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.VIRUSTOTAL],
-        evidence_ids=[f"vt:detection:{vt_pack.malicious_count}"],
-        details={
-            "malicious_count": vt_pack.malicious_count,
-            "suspicious_count": vt_pack.suspicious_count,
-            "total_engines": vt_pack.total_engines,
-            "malware_families": vt_pack.malware_families[:5],
-            "threat_level": vt_pack.threat_level,
-        },
-        flags=flags,
     )
 
 
@@ -353,17 +284,15 @@ def normalize_entropy(
     Formula:
         - x = 2*obfuscated_files + 1*suspicious_files
         - severity = 1 - exp(-0.2 * x)
-        - confidence adjustment for popularity:
-          - users >= 1M: confidence *= 0.6 (popular = likely legitimate minification)
-          - users >= 100K: confidence *= 0.7
-          - else: confidence = 1.0
-    
-    NOTE: Popularity affects CONFIDENCE, not severity. Popular extensions may use
-    legitimate minification tools, so we're less confident obfuscation is malicious.
+        - confidence = 0.9 when files were analyzed, 0.5 when none were
+
+    Install count does not change the result. A large user base says nothing
+    about what a given version's code does, and a popular extension that is sold
+    or compromised is exactly the case obfuscation should still count for.
     
     Args:
         entropy_pack: Entropy signal pack
-        user_count: Optional user count for confidence adjustment
+        user_count: Accepted for callers that pass it; not used
         
     Returns:
         FactorScore with normalized severity and confidence
@@ -383,16 +312,11 @@ def normalize_entropy(
     else:
         confidence = 0.9  # Good analysis
     
-    # Adjust confidence based on popularity
-    # Popular extensions often use legitimate build tools (webpack, etc.)
-    if user_count is not None:
-        if user_count >= 1_000_000:
-            confidence *= 0.6  # Very popular - likely legitimate
-        elif user_count >= 100_000:
-            confidence *= 0.7  # Popular - probably legitimate
-    
     # Build flags
     flags = []
+    if entropy_pack.files_analyzed == 0 and not x:
+        # Nothing was analyzed and nothing was found: not a clean result.
+        flags.append(SIGNAL_UNAVAILABLE)
     if obfuscated > 0:
         flags.append("obfuscation_detected")
     if entropy_pack.high_risk_patterns:
@@ -402,7 +326,7 @@ def normalize_entropy(
         name=SecurityFactors.OBFUSCATION,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.OBFUSCATION],
+        weight=SECURITY_WEIGHTS[SecurityFactors.OBFUSCATION],
         evidence_ids=[f"entropy:file:{f}" for f in entropy_pack.suspected_obfuscation_files[:5]],
         details={
             "obfuscated_count": obfuscated,
@@ -410,7 +334,7 @@ def normalize_entropy(
             "files_analyzed": entropy_pack.files_analyzed,
             "high_risk_patterns": entropy_pack.high_risk_patterns,
             "overall_risk": entropy_pack.overall_risk,
-            "user_count_adjusted": user_count is not None,
+            "user_count_adjusted": False,
         },
         flags=flags,
     )
@@ -424,7 +348,9 @@ def normalize_manifest_posture(
     Normalize manifest security posture to severity and confidence.
     
     Formula:
-        - Missing CSP → +0.3
+        - Missing CSP on MV2 → +0.3. An MV3 manifest without the key gets the
+          browser's default policy (script-src 'self'; object-src 'self'), which
+          MV3 does not let an extension loosen, so it is not a finding.
         - MV2 legacy → +0.2
         - Broad host permissions → manifest context only, no severity (scored by
           Privacy/PermissionCombos; see docs/adr/0002-scoring-layer-ownership.md)
@@ -441,14 +367,23 @@ def normalize_manifest_posture(
     severity = 0.0
     issues: List[str] = []
     
-    # Check Content Security Policy
+    manifest_version = manifest.get("manifest_version", 2)
+    if not isinstance(manifest_version, int) or isinstance(manifest_version, bool):
+        manifest_version = 2
+
+    # Check Content Security Policy. MV3 applies its default policy when the key
+    # is absent, so only MV2 is penalised for leaving it out.
     csp = manifest.get("content_security_policy")
-    if not csp:
+    if csp:
+        csp_source = "manifest"
+    elif manifest_version >= 3:
+        csp_source = "mv3_default"
+    else:
+        csp_source = "missing"
         severity += 0.3
         issues.append("missing_csp")
     
     # Check manifest version (MV2 is deprecated)
-    manifest_version = manifest.get("manifest_version", 2)
     if manifest_version < 3:
         severity += 0.2
         issues.append("mv2_legacy")
@@ -459,7 +394,7 @@ def normalize_manifest_posture(
     # manifest context/evidence only; it no longer contributes to the
     # Security/Manifest severity (previously an unconditional double-count with
     # PermissionCombos). Compound/conditional broad-host uses elsewhere
-    # (ToSViolations+VT, CaptureSignals+capture, NetworkExfil, DisclosureAlignment)
+    # (CaptureSignals+capture, NetworkExfil, DisclosureAlignment)
     # are distinct AND-conditions and remain unchanged.
     if perms.has_broad_host_access:
         issues.append("broad_host_access")
@@ -474,10 +409,11 @@ def normalize_manifest_posture(
         name=SecurityFactors.MANIFEST,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.MANIFEST],
+        weight=SECURITY_WEIGHTS[SecurityFactors.MANIFEST],
         evidence_ids=[f"manifest:issue:{issue}" for issue in issues],
         details={
             "has_csp": bool(csp),
+            "csp_source": csp_source,
             "manifest_version": manifest_version,
             "has_broad_host_access": perms.has_broad_host_access,
             "broad_host_patterns": perms.broad_host_patterns,
@@ -492,6 +428,10 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
     Normalize ChromeStats behavioral data to severity and confidence.
     
     Uses the pre-calculated risk score from ChromeStats and normalizes it.
+
+    The provider assesses the version it last saw. Confidence is 0.8 when that is
+    the version that was scanned, 0.6 when either version is unknown, and 0.4
+    when they differ.
     
     Args:
         chromestats: ChromeStats signal pack
@@ -504,10 +444,10 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
             name=SecurityFactors.CHROMESTATS,
             severity=0.0,
             confidence=0.0,
-            weight=SECURITY_WEIGHTS_V1[SecurityFactors.CHROMESTATS],
+            weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
             evidence_ids=[],
             details={"message": "ChromeStats not enabled"},
-            flags=["signal_unavailable"],
+            flags=[SIGNAL_UNAVAILABLE],
         )
     
     # Normalize the risk score (original max was ~28)
@@ -518,17 +458,27 @@ def normalize_chromestats(chromestats: ChromeStatsSignalPack) -> FactorScore:
     flags = []
     if chromestats.overall_risk_level in ("high", "critical"):
         flags.append(f"chromestats_{chromestats.overall_risk_level}")
+    if chromestats.version_match is True:
+        confidence = 0.8
+    elif chromestats.version_match is False:
+        confidence = 0.4
+        flags.append("chromestats_other_version")
+    else:
+        confidence = 0.6
     
     return FactorScore(
         name=SecurityFactors.CHROMESTATS,
         severity=round(severity, 4),
-        confidence=0.8,  # ChromeStats is generally reliable
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.CHROMESTATS],
+        confidence=confidence,
+        weight=SECURITY_WEIGHTS[SecurityFactors.CHROMESTATS],
         evidence_ids=[f"chromestats:{ind}" for ind in chromestats.risk_indicators[:5]],
         details={
             "total_risk_score": raw_score,
             "overall_risk_level": chromestats.overall_risk_level,
             "risk_indicators": chromestats.risk_indicators[:10],
+            "provider_version": chromestats.provider_version,
+            "scanned_version": chromestats.scanned_version,
+            "version_match": chromestats.version_match,
         },
         flags=flags,
     )
@@ -598,7 +548,7 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     # as of scoring_version 2.1.1 — see docs/adr/0002-scoring-layer-ownership.md.
     # Webstore keeps it as listing context/evidence only; it no longer contributes
     # to the Security/Webstore severity (previously a double-count).
-    if not stats.has_privacy_policy:
+    if stats.has_privacy_policy is False:
         issues.append("no_privacy_policy")
 
     # Cap at 1.0
@@ -617,13 +567,18 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     elif has_rating or has_users:
         confidence = 0.6
     else:
-        confidence = 0.3  # No data, low confidence
+        # No listing data at all (an upload, or a listing that could not be
+        # read). The factor says nothing: no penalty, and no clean result either.
+        severity = 0.0
+        confidence = 0.3
+        issues = [issue for issue in issues if issue not in ("no_rating", "unknown_users")]
+        issues.append(SIGNAL_UNAVAILABLE)
 
     return FactorScore(
         name=SecurityFactors.WEBSTORE,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.WEBSTORE],
+        weight=SECURITY_WEIGHTS[SecurityFactors.WEBSTORE],
         evidence_ids=[f"webstore:issue:{issue}" for issue in issues],
         details={
             "rating_avg": stats.rating_avg,
@@ -637,7 +592,9 @@ def normalize_webstore_trust(stats: WebstoreStatsSignalPack) -> FactorScore:
     )
 
 
-def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
+def normalize_maintenance_health(
+    stats: WebstoreStatsSignalPack, *, as_of: Optional[datetime] = None
+) -> FactorScore:
     """
     Normalize maintenance health (staleness) to severity and confidence.
     
@@ -646,7 +603,7 @@ def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
         - >365 days → 0.8 severity
         - 180-365 days → 0.6 severity
         - 90-180 days → 0.4 severity
-        - <90 days → 0.1 severity
+        - <90 days → 0 severity
         - confidence = low if date missing
     
     Args:
@@ -665,7 +622,8 @@ def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
             for fmt in ["%Y-%m-%d", "%B %d, %Y", "%d %B %Y", "%m/%d/%Y"]:
                 try:
                     last_update = datetime.strptime(stats.last_updated, fmt)
-                    days_since_update = (datetime.now(timezone.utc) - last_update.replace(tzinfo=timezone.utc)).days
+                    reference_time = as_of if as_of is not None else datetime.now(timezone.utc)
+                    days_since_update = (reference_time - last_update.replace(tzinfo=timezone.utc)).days
                     break
                 except ValueError:
                     continue
@@ -681,18 +639,21 @@ def normalize_maintenance_health(stats: WebstoreStatsSignalPack) -> FactorScore:
                     severity = 0.4
                     flags.append("needs_update")
                 else:
-                    severity = 0.1  # Recently maintained
+                    severity = 0.0  # Recently maintained
         except Exception:
             logger.debug("Failed to parse last_updated date: %s", stats.last_updated)
     
     # Confidence based on data availability
+    # An unknown update date says nothing; it must not count as a clean result.
     confidence = 0.9 if days_since_update is not None else 0.3
+    if days_since_update is None:
+        flags.append(SIGNAL_UNAVAILABLE)
     
     return FactorScore(
         name=SecurityFactors.MAINTENANCE,
         severity=round(severity, 4),
         confidence=round(confidence, 2),
-        weight=SECURITY_WEIGHTS_V1[SecurityFactors.MAINTENANCE],
+        weight=SECURITY_WEIGHTS[SecurityFactors.MAINTENANCE],
         evidence_ids=[f"maintenance:days:{days_since_update}"] if days_since_update else [],
         details={
             "last_updated": stats.last_updated,
@@ -835,6 +796,28 @@ def normalize_permission_combos(perms: PermissionsSignalPack) -> FactorScore:
     )
 
 
+def _host_of(value: Any) -> str:
+    """Lower-case host from a domain, host:port or URL; empty when there is none."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip().lower()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    elif text.startswith("//"):
+        text = text[2:]
+    for separator in ("/", "?", "#"):
+        text = text.split(separator, 1)[0]
+    text = text.rsplit("@", 1)[-1]
+    if text.startswith("["):
+        return text.split("]", 1)[0].lstrip("[")
+    return text.split(":", 1)[0].strip(".")
+
+
+def _host_in(host: str, domains: Iterable[str]) -> bool:
+    """True when host is one of the domains or a subdomain of one."""
+    return bool(host) and any(host == d or host.endswith("." + d) for d in domains)
+
+
 def normalize_network_exfil(
     network: NetworkSignalPack,
     perms: PermissionsSignalPack,
@@ -874,7 +857,7 @@ def normalize_network_exfil(
                 "has_network_permissions": has_network_perms,
                 "message": "Network analysis not enabled - severity set to 0",
             },
-            flags=[],
+            flags=[SIGNAL_UNAVAILABLE],
         )
     
     d = 0.0
@@ -895,11 +878,13 @@ def normalize_network_exfil(
                          "amplitude.com", "segment.io", "hotjar.com"}
     
     for domain in network.domains:
-        domain_lower = domain.lower()
-        if any(known in domain_lower for known in known_good_domains):
+        # Match the host itself or a subdomain of it. A substring test would put
+        # "cdn.jsdelivr.net.example.org" on the known-good list.
+        host = _host_of(domain)
+        if _host_in(host, known_good_domains):
             d += 0.1
             patterns_found.append(f"domain:known_cdn:{domain}")
-        elif any(analytics in domain_lower for analytics in analytics_domains):
+        elif _host_in(host, analytics_domains):
             d += 0.6
             patterns_found.append(f"domain:analytics:{domain}")
         else:
@@ -938,7 +923,7 @@ def normalize_network_exfil(
         patterns_found.append(f"sending:{pattern}")
     
     # Dedupe patterns
-    patterns_found = list(set(patterns_found))[:10]
+    patterns_found = list(dict.fromkeys(patterns_found))[:10]
     
     # Compute severity
     severity = _saturating_severity(d, k=0.25)
@@ -973,7 +958,7 @@ def normalize_capture_signals(
     
     Formula:
         - Check for screenshot_capture_analysis detected
-        - Check for captureVisibleTab, canvas.toDataURL, getUserMedia permissions
+        - Check for the tabCapture and desktopCapture permissions (not activeTab)
         - Context-aware: disclosed screenshot tool → low severity, covert → high severity
     
     Args:
@@ -987,12 +972,14 @@ def normalize_capture_signals(
     severity = 0.0
     capture_signals: List[str] = []
     
-    # Check for capture-related permissions
-    capture_permissions = {"tabCapture", "desktopCapture", "activeTab"}
+    # Check for capture-related permissions. activeTab is not one: it grants
+    # temporary access to the tab the user just clicked on and cannot capture
+    # anything by itself. Screenshot code is counted from the analyzer below.
+    capture_permissions = {"tabCapture", "desktopCapture"}
     found_capture_perms = capture_permissions.intersection(set(perms.api_permissions))
     
     if found_capture_perms:
-        capture_signals.extend(found_capture_perms)
+        capture_signals.extend(sorted(found_capture_perms))
         severity += 0.2 * len(found_capture_perms)
     
     # Check screenshot analysis from permissions analyzer
@@ -1050,20 +1037,20 @@ def normalize_capture_signals(
 
 def normalize_security_factors(
     sast: SastSignalPack,
-    vt: VirusTotalSignalPack,
     entropy: EntropySignalPack,
     manifest: Dict[str, Any],
     perms: PermissionsSignalPack,
     chromestats: ChromeStatsSignalPack,
     webstore_stats: WebstoreStatsSignalPack,
     user_count: Optional[int] = None,
+    *,
+    as_of: Optional[datetime] = None,
 ) -> List[FactorScore]:
     """
     Normalize all security layer factors.
     
     Args:
         sast: SAST signal pack
-        vt: VirusTotal signal pack
         entropy: Entropy signal pack
         manifest: Raw manifest data
         perms: Permissions signal pack
@@ -1076,12 +1063,11 @@ def normalize_security_factors(
     """
     return [
         normalize_sast(sast, user_count),
-        normalize_virustotal(vt),
         normalize_entropy(entropy, user_count),
         normalize_manifest_posture(manifest, perms),
         normalize_chromestats(chromestats),
         normalize_webstore_trust(webstore_stats),
-        normalize_maintenance_health(webstore_stats),
+        normalize_maintenance_health(webstore_stats, as_of=as_of),
     ]
 
 

@@ -52,6 +52,7 @@ def test_r3_verdict_is_review_in_rulepack():
 
 
 def test_benign_first_party_dataflow_is_review_not_block():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     # storage-backed dataflow to own backend, undeclared categories, no third
     # party, clean high V2 score -> REVIEW (disclosure gap), never a hard BLOCK.
     out = recompute_final_decision(
@@ -64,6 +65,7 @@ def test_benign_first_party_dataflow_is_review_not_block():
 
 
 def test_r3_does_not_block_even_with_endpoint_and_broad_host():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     # Add ENDPOINT_FOUND + broad host (advisory) — still must not hard-BLOCK.
     out = recompute_final_decision(
         _bundle(
@@ -77,6 +79,7 @@ def test_r3_does_not_block_even_with_endpoint_and_broad_host():
 
 
 def test_declared_categories_suppress_r3_but_still_review_on_endpoint():
+    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
     # When the developer DID declare categories, R3 does not fire; an undisclosed
     # endpoint (R6) still yields REVIEW, never BLOCK.
     out = recompute_final_decision(

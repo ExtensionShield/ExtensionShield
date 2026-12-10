@@ -9,7 +9,6 @@ Usage:
         make_min_signal_pack,
         add_sast_findings,
         make_risky_signal_pack,
-        make_malware_signal_pack,
     )
     
     # Minimal valid signal pack
@@ -29,7 +28,8 @@ from extension_shield.governance.signal_pack import (
     SignalPack,
     SastSignalPack,
     SastFindingNormalized,
-    VirusTotalSignalPack,
+    CODE_INVENTORY_VERSION,
+
     EntropySignalPack,
     WebstoreStatsSignalPack,
     WebstoreReviewsSignalPack,
@@ -62,7 +62,6 @@ def make_min_signal_pack(
         scan_id=scan_id,
         extension_id=extension_id,
         sast=SastSignalPack(),
-        virustotal=VirusTotalSignalPack(),
         entropy=EntropySignalPack(),
         webstore_stats=WebstoreStatsSignalPack(),
         webstore_reviews=WebstoreReviewsSignalPack(),
@@ -155,39 +154,6 @@ def add_sast_findings(
         confidence=0.9,
     )
     
-    return pack
-
-
-def add_vt_detections(
-    pack: SignalPack,
-    malicious_count: int = 0,
-    suspicious_count: int = 0,
-    total_engines: int = 70,
-    malware_families: Optional[List[str]] = None,
-) -> SignalPack:
-    """
-    Set VirusTotal detections on a SignalPack.
-    
-    Args:
-        pack: SignalPack to modify
-        malicious_count: Number of malicious detections
-        suspicious_count: Number of suspicious detections
-        total_engines: Total AV engines
-        malware_families: Optional list of malware family names
-        
-    Returns:
-        The modified SignalPack
-    """
-    pack.virustotal = VirusTotalSignalPack(
-        enabled=True,
-        malicious_count=malicious_count,
-        suspicious_count=suspicious_count,
-        total_engines=total_engines,
-        malware_families=malware_families or [],
-        threat_level="malware" if malicious_count >= 5 else (
-            "suspicious" if malicious_count > 0 else "clean"
-        ),
-    )
     return pack
 
 
@@ -297,12 +263,12 @@ def make_clean_signal_pack(
     
     Characteristics:
     - No SAST findings
-    - VT clean
+    - Network analysis available
     - Good webstore stats
     - Minimal permissions
     """
     pack = make_min_signal_pack(scan_id=scan_id)
-    add_vt_detections(pack, malicious_count=0, total_engines=70)
+    add_network_analysis(pack)
     add_permissions(pack, api_permissions=["storage"])
     add_webstore_stats(
         pack,
@@ -322,13 +288,12 @@ def make_risky_signal_pack(
     
     Characteristics:
     - Multiple HIGH severity SAST findings
-    - VT with 1-2 suspicious detections (WARN, not BLOCK)
     - Broad permissions
     - Low webstore stats
     """
     pack = make_min_signal_pack(scan_id=scan_id)
     add_sast_findings(pack, n=3, severity="HIGH")
-    add_vt_detections(pack, malicious_count=2, suspicious_count=1)
+    add_network_analysis(pack)
     add_permissions(
         pack,
         api_permissions=["cookies", "webRequest", "tabs", "storage"],
@@ -340,27 +305,6 @@ def make_risky_signal_pack(
         rating_avg=3.0,
         has_privacy_policy=False,
     )
-    return pack
-
-
-def make_malware_signal_pack(
-    scan_id: str = "malware-test",
-    malicious_count: int = 10,
-) -> SignalPack:
-    """
-    Create a malware extension signal pack (should BLOCK via VT_MALWARE gate).
-    
-    Characteristics:
-    - VT detections >= 5 (triggers BLOCK)
-    - Known malware families
-    """
-    pack = make_min_signal_pack(scan_id=scan_id)
-    add_vt_detections(
-        pack,
-        malicious_count=malicious_count,
-        malware_families=["Trojan.BrowserHijack", "Adware.Generic"],
-    )
-    add_webstore_stats(pack, installs=50)
     return pack
 
 
@@ -386,7 +330,7 @@ def make_critical_sast_signal_pack(
         confidence=0.95,
     )
     
-    add_vt_detections(pack, malicious_count=0)
+    add_network_analysis(pack)
     add_webstore_stats(pack, installs=1000, has_privacy_policy=True)
     
     return pack
@@ -415,3 +359,18 @@ def make_test_manifest(
         "version": "1.0.0",
     }
 
+
+
+def set_code_coverage(
+    pack: SignalPack,
+    state: str = "complete",
+    unanalyzed: int = 0,
+) -> SignalPack:
+    """Record the analyzer's code coverage on a SignalPack (complete by default)."""
+    files = pack.sast.files_scanned or 1
+    pack.sast.files_scanned = files
+    pack.sast.coverage_state = state
+    pack.sast.coverage_version = CODE_INVENTORY_VERSION
+    pack.sast.code_files = files + unanalyzed
+    pack.sast.unanalyzed_files = unanalyzed
+    return pack

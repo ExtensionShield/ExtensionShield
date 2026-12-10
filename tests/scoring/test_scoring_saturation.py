@@ -86,18 +86,40 @@ class TestSastDedupLogic:
             f"100 dupes ({result_dupes.security_score}) vs 1 ({result_single.security_score})"
         )
     
+    def test_same_rule_in_many_places_counts_once(self):
+        """One rule matching in ten files scores like one match: repeats
+        follow the amount of code, not the risk."""
+        engine = ScoringEngine(weights_version="v1")
+        manifest = make_test_manifest()
+        repeats = [
+            SastFindingNormalized(
+                check_id="eval-usage",
+                file_path=f"src/file_{i}.js",
+                line_number=i * 10 + 1,
+                severity="HIGH",
+                message=f"Eval usage in file {i}",
+            )
+            for i in range(10)
+        ]
+        scores = []
+        for scan_id, findings in (("rep-10", repeats), ("rep-1", repeats[:1])):
+            pack = make_min_signal_pack(scan_id=scan_id)
+            pack.sast = SastSignalPack(deduped_findings=findings, files_scanned=10, confidence=1.0)
+            add_webstore_stats(pack, installs=10000)
+            scores.append(engine.calculate_scores(pack, manifest).security_score)
+        assert scores[0] == scores[1]
+
     def test_unique_findings_are_not_deduped(self):
         """
-        Verify that findings with different (check_id, file_path, line_number)
-        are NOT deduplicated.
+        Verify that findings from different rules are NOT merged.
         """
         engine = ScoringEngine(weights_version="v1")
         manifest = make_test_manifest()
         
-        # Create 10 UNIQUE findings (varying file_path and line_number)
+        # Create 10 findings from 10 different rules
         unique_findings = [
             SastFindingNormalized(
-                check_id="eval-usage",
+                check_id=f"rule-{i}",
                 file_path=f"src/file_{i}.js",  # Different file
                 line_number=i * 10 + 1,         # Different line
                 severity="HIGH",
@@ -372,54 +394,6 @@ class TestSastSaturation:
             assert abs(actual - expected) < 0.01, (
                 f"At x={x}, expected ~{expected:.3f}, got {actual:.3f}"
             )
-
-
-class TestVTSaturation:
-    """Test VirusTotal saturation behavior."""
-    
-    @pytest.fixture
-    def engine(self):
-        return ScoringEngine(weights_version="v1")
-    
-    @pytest.fixture
-    def manifest(self):
-        return make_test_manifest()
-    
-    def test_vt_severity_mapping_not_linear(self, engine, manifest):
-        """
-        Test: VT severity uses tiered mapping, not linear.
-        
-        0 → 0
-        1 → 0.3
-        2-4 → 0.6
-        5-9 → 0.8
-        10+ → 1.0
-        """
-        from extension_shield.governance.signal_pack import VirusTotalSignalPack
-        
-        print("\nVT severity mapping:")
-        
-        results = []
-        for mal_count in [0, 1, 2, 5, 10, 20]:
-            pack = make_min_signal_pack(scan_id=f"vt-{mal_count}")
-            pack.virustotal = VirusTotalSignalPack(
-                enabled=True,
-                malicious_count=mal_count,
-                total_engines=70,
-            )
-            add_webstore_stats(pack, installs=10000)
-            
-            result = engine.calculate_scores(pack, manifest)
-            results.append((mal_count, result.security_score))
-            print(f"  {mal_count:2d} malicious: security={result.security_score}")
-        
-        # 10 and 20 should have same or very similar scores (both saturated)
-        score_10 = next(s for m, s in results if m == 10)
-        score_20 = next(s for m, s in results if m == 20)
-        
-        assert abs(score_10 - score_20) <= 3, (
-            f"VT severity should saturate: 10 detections ({score_10}) vs 20 ({score_20})"
-        )
 
 
 if __name__ == "__main__":

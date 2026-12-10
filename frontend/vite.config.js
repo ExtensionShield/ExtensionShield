@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const monacoSanitizerImport = /^\.\/dompurify\/dompurify\.js$/;
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development';
@@ -46,6 +48,22 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
+    // Monaco vendors DOMPurify. Redirect its import in the production build and dev prebundle.
+    resolve: {
+      alias: [{ find: monacoSanitizerImport, replacement: 'dompurify' }],
+    },
+    optimizeDeps: {
+      esbuildOptions: {
+        plugins: [{
+          name: 'monaco-dompurify',
+          setup(build) {
+            build.onResolve({ filter: monacoSanitizerImport }, ({ kind, resolveDir }) =>
+              build.resolve('dompurify', { kind, resolveDir })
+            );
+          },
+        }],
+      },
+    },
     plugins: [
       react(),
       // Plugin to inject CSP meta tag

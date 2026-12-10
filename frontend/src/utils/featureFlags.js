@@ -18,3 +18,7 @@ export const AUTH_ENABLED =
 
 export const HISTORY_ENABLED = AUTH_ENABLED;
 export const CLOUD_MODE = AUTH_ENABLED;
+
+// Shows the evidence-graded decision (ADR 0006) on report pages. Off by default:
+// until the decision table is promoted, its record is not the verdict.
+export const DECISION_TABLE_VIEW = _bool("VITE_DECISION_TABLE_VIEW");

@@ -26,6 +26,14 @@
   color: var(--extensionshield-text-muted);
 }
 
+.etd-risk-index {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: var(--extensionshield-text-muted);
+
+  .etd-strong { color: var(--extensionshield-text, inherit); }
+}
+
 .etd-tabs {
   display: flex;
   align-items: center;

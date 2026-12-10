@@ -4,20 +4,14 @@
  *
  * Public desktop header IA: Scan ▾ · Research ▾ · Open Source · About.
  * - Scan dropdown contains only acting product surfaces (the live scanner and
- *   the auth-gated private build audit). Scan History is intentionally not
+ *   the archive inspector). Scan History is intentionally not
  *   here — it is reachable only from the authenticated UserMenu.
  * - Research dropdown is one flat list (no Resources sub-section).
  * - Open Source and About are direct top-level links.
- *
- * Enterprise top-nav entry is hidden. /enterprise route is still served by a
- * minimal placeholder so existing inbound links and SEO are preserved.
- * ENTERPRISE is kept in the categories enum so referenced data tables (blog
- * posts, etc.) keep typing.
  */
 export const NAV_CATEGORIES = {
   PRODUCT: "Product",
   RESEARCH: "Research",
-  ENTERPRISE: "Enterprise",
   RESOURCES: "Resources",
 };
 
@@ -36,10 +30,9 @@ export const topNavItems = [
       },
       {
         icon: "📦",
-        label: "Private Build Audit",
-        description: "Upload CRX/ZIP for pre-release audit",
+        label: "Inspect a CRX or ZIP",
+        description: "Open a local archive and inspect its files",
         path: "/scan/upload",
-        badge: "PRO",
         requiresAuth: true
       }
     ]
@@ -54,8 +47,7 @@ export const topNavItems = [
     dropdownItems: [
       { icon: "🔬", label: "Findings", description: "Original research from our scan corpus", path: "/research" },
       { icon: "📋", label: "Case Studies", description: "Real-world analysis", path: "/research/case-studies" },
-      { icon: "benchmarks", label: "Benchmarks", description: "Industry trends & scoring", path: "/research/benchmarks" },
-      { icon: "⚙️", label: "How We Score", description: "How we score risk", path: "/research/methodology" },
+      { icon: "⚙️", label: "How We Decide", description: "How a verdict is decided", path: "/research/methodology" },
       { icon: "📰", label: "Guides", description: "Extension security reference", path: "/guides" }
     ]
   },
@@ -92,7 +84,6 @@ export function getMobileNavSections() {
           external: i.external,
           href: i.href,
           requiresAuth: i.requiresAuth,
-          badge: i.badge,
         }))
       );
       sections.push({ category: item.category, label: item.label, links });
@@ -103,7 +94,6 @@ export function getMobileNavSections() {
         external: d.external,
         href: d.href,
         requiresAuth: d.requiresAuth,
-        badge: d.badge,
       }));
       sections.push({ category: item.category, label: item.label, links });
     } else {
@@ -159,7 +149,7 @@ export const footerConfig = {
       heading: "Product",
       links: [
         { label: "Scan an extension", path: "/scan" },
-        { label: "Scan a CRX file", path: "/scan/upload" },
+        { label: "Inspect a CRX or ZIP", path: "/scan/upload" },
         { label: "Is this extension safe?", path: "/is-this-chrome-extension-safe" },
         { label: "Permissions explained", path: "/chrome-extension-permissions" },
         { label: "Risk Score", path: "/extension-risk-score" },
@@ -171,8 +161,7 @@ export const footerConfig = {
       links: [
         { label: "Findings", path: "/research" },
         { label: "Case Studies", path: "/research/case-studies" },
-        { label: "Benchmarks", path: "/research/benchmarks" },
-        { label: "How We Score", path: "/research/methodology" },
+        { label: "How We Decide", path: "/research/methodology" },
         { label: "Guides", path: "/guides" }
       ]
     },

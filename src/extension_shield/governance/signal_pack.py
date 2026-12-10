@@ -138,6 +138,31 @@ class SastFindingNormalized(BaseModel):
     message: str = ""
     category: Optional[str] = None
     code_snippet: Optional[str] = None
+    # Character ranges [start, end] of every match of this rule on this line of
+    # this file. A minified file is one line, so the line number alone cannot
+    # say whether two findings are next to each other or megabytes apart.
+    spans: Optional[List[List[int]]] = None
+
+
+# Fields added in scoring 2.3.0 (coverage_version in 2.3.1). Packs saved before
+# then do not carry them.
+SAST_COVERAGE_FIELDS = (
+    "coverage_state",
+    "coverage_version",
+    "code_files",
+    "unanalyzed_files",
+    "unanalyzed_examples",
+)
+
+# The code inventory that coverage must have been measured with before it can
+# clear a package. This is the floor ALLOW requires; the analyzer stamps
+# code_inventory.INVENTORY_VERSION, the version it implements. Coverage recorded
+# under any other version is not trusted until the package is rescanned.
+#
+# Never lower this to roll back (ADR 0005 §1.4): a lower floor makes withdrawn
+# ALLOWs current again. Roll back the inventory instead and leave this alone;
+# tests/test_coverage_floor.py is the acceptance test for that build.
+CODE_INVENTORY_VERSION = 7
 
 
 class SastSignalPack(BaseModel):
@@ -178,68 +203,52 @@ class SastSignalPack(BaseModel):
             "result, and must not clear an extension as safe."
         ),
     )
-
-
-# =============================================================================
-# VIRUSTOTAL SIGNAL PACK
-# =============================================================================
-
-
-class VendorHit(BaseModel):
-    """Individual vendor detection from VirusTotal."""
-    vendor_name: str
-    result: str
-    category: str = "undetected"
-
-
-class VirusTotalSignalPack(BaseModel):
-    """
-    VirusTotal Signal Pack - normalized VT output.
-    
-    Contains:
-    - malicious_count: Number of malicious detections
-    - suspicious_count: Number of suspicious detections
-    - total_engines: Total engines that analyzed
-    - vendor_hits: List of vendor detections
-    - ratios: Detection ratios
-    - timestamp: When the scan was performed
-    """
-    malicious_count: int = Field(default=0)
-    suspicious_count: int = Field(default=0)
-    harmless_count: int = Field(default=0)
-    undetected_count: int = Field(default=0)
-    total_engines: int = Field(default=0)
-    vendor_hits: List[VendorHit] = Field(
+    coverage_state: Optional[str] = Field(
+        default=None,
+        description=(
+            "How much of the package's code Semgrep analyzed: complete, partial, "
+            "not_analyzed, failed, or no_code. None means the scan predates "
+            "coverage recording, so completeness cannot be confirmed."
+        ),
+    )
+    coverage_version: Optional[int] = Field(
+        default=None,
+        description=(
+            "Version of the code inventory the coverage was measured with. "
+            "None means coverage from before inventory versioning."
+        ),
+    )
+    code_files: Optional[int] = Field(
+        default=None,
+        description=(
+            "Code units found in the package: code files, script files referenced "
+            "from HTML or code, inline HTML scripts, and unresolved or remote references"
+        ),
+    )
+    unanalyzed_files: int = Field(
+        default=0,
+        description="Code units Semgrep did not analyze (skipped, inline, unresolved, or remote)",
+    )
+    unanalyzed_examples: List[str] = Field(
         default_factory=list,
-        description="List of vendor detections"
+        description="Up to 20 package-relative descriptions of code units that were not analyzed",
     )
-    malware_families: List[str] = Field(
-        default_factory=list,
-        description="Detected malware family names"
-    )
-    ratios: Dict[str, float] = Field(
-        default_factory=dict,
-        description="Detection ratios (malicious_ratio, suspicious_ratio)"
-    )
-    files_analyzed: int = Field(default=0)
-    enabled: bool = Field(default=False)
-    timestamp: Optional[datetime] = None
-    
+
     @property
-    def malicious_ratio(self) -> float:
-        """Calculate malicious detection ratio."""
-        if self.total_engines == 0:
-            return 0.0
-        return self.malicious_count / self.total_engines
-    
+    def coverage_outdated(self) -> bool:
+        """True when coverage was recorded by an older code inventory."""
+        return self.coverage_state is not None and self.coverage_version != CODE_INVENTORY_VERSION
+
     @property
-    def threat_level(self) -> str:
-        """Determine threat level from detections."""
-        if self.malicious_count > 0:
-            return "malicious"
-        if self.suspicious_count > 0:
-            return "suspicious"
-        return "clean"
+    def coverage_complete(self) -> bool:
+        """True only when every code unit was analyzed by the current inventory, without a scan error."""
+        return (
+            self.coverage_state == "complete"
+            and self.coverage_version == CODE_INVENTORY_VERSION
+            and not self.scan_error
+            and self.files_scanned > 0
+            and self.unanalyzed_files == 0
+        )
 
 
 # =============================================================================
@@ -329,7 +338,11 @@ class WebstoreStatsSignalPack(BaseModel):
     category: Optional[str] = Field(default=None, description="Extension category")
     is_featured: bool = Field(default=False)
     follows_best_practices: bool = Field(default=False)
-    has_privacy_policy: bool = Field(default=False)
+    has_privacy_policy: Optional[bool] = Field(
+        default=None,
+        description="True: the listing links a policy. False: the listing was read "
+        "and links none. None: not known (no listing, or it could not be read).",
+    )
 
 
 # =============================================================================
@@ -472,9 +485,19 @@ class ChromeStatsSignalPack(BaseModel):
     risk_indicators: List[str] = Field(default_factory=list)
     total_risk_score: int = Field(default=0)
     overall_risk_level: str = Field(default="low")
+    # No longer produced (the provider response never carried them). Kept so
+    # signal packs saved by earlier versions still load.
     install_trends: Dict[str, Any] = Field(default_factory=dict)
     rating_patterns: Dict[str, Any] = Field(default_factory=dict)
     developer_reputation: Dict[str, Any] = Field(default_factory=dict)
+    provider_version: Optional[str] = Field(
+        default=None, description="Version the provider's assessment describes"
+    )
+    scanned_version: Optional[str] = Field(default=None, description="Version that was scanned")
+    version_match: Optional[bool] = Field(
+        default=None,
+        description="True/False when both versions are known; None when either is not",
+    )
 
 
 # =============================================================================
@@ -498,7 +521,6 @@ class SignalPack(BaseModel):
     
     # Tool signal packs
     sast: SastSignalPack = Field(default_factory=SastSignalPack)
-    virustotal: VirusTotalSignalPack = Field(default_factory=VirusTotalSignalPack)
     entropy: EntropySignalPack = Field(default_factory=EntropySignalPack)
     webstore_stats: WebstoreStatsSignalPack = Field(default_factory=WebstoreStatsSignalPack)
     webstore_reviews: WebstoreReviewsSignalPack = Field(default_factory=WebstoreReviewsSignalPack)

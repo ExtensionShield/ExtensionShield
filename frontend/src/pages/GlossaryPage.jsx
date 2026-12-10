@@ -23,8 +23,8 @@ const GlossaryPage = () => {
     },
     {
       term: "Risk Score",
-      definition: "The extension risk score is a numerical rating (typically 0-100) that indicates the overall security risk of a Chrome extension. It's calculated based on multiple factors including code analysis, permission requests, threat intelligence, and compliance signals.",
-      relatedTerms: ["SAST", "Threat Intelligence", "Privacy Signals"]
+      definition: "The extension risk score is a numerical rating (typically 0-100) that reflects the code, permissions, store listing signals, and compliance evidence available for a Chrome extension.",
+      relatedTerms: ["SAST", "Store Listing Signals", "Privacy Signals"]
     },
     {
       term: "Governance",
@@ -34,17 +34,17 @@ const GlossaryPage = () => {
     {
       term: "SAST (Static Application Security Testing)",
       definition: "SAST is a security analysis technique that examines source code or compiled code without executing it. ExtensionShield uses SAST to detect vulnerabilities, suspicious patterns, and potential security issues in extension code.",
-      relatedTerms: ["Risk Score", "Threat Intelligence"]
+      relatedTerms: ["Risk Score", "Store Listing Signals"]
     },
     {
-      term: "Threat Intelligence",
-      definition: "Threat intelligence involves gathering and analyzing information about potential security threats. For extensions, this includes malware detection, known malicious patterns, and reputation data from sources like VirusTotal.",
+      term: "Store Listing Signals",
+      definition: "Publisher information, update history, and store disclosures provide context for reviewing an extension when those records are available.",
       relatedTerms: ["SAST", "Risk Score", "Privacy Signals"]
     },
     {
       term: "Privacy Signals",
-      definition: "Privacy signals are indicators that suggest how an extension handles user privacy. These include data collection practices, tracking behavior, third-party data sharing, and compliance with privacy regulations like GDPR or CCPA.",
-      relatedTerms: ["Compliance Signals", "Risk Score", "Threat Intelligence"]
+      definition: "Privacy signals are indicators that suggest how an extension handles user privacy. These include data collection practices, tracking-related capability, third-party destinations referenced in code, and compliance with privacy regulations like GDPR or CCPA.",
+      relatedTerms: ["Compliance Signals", "Risk Score", "Store Listing Signals"]
     },
     {
       term: "Compliance Signals",
@@ -76,7 +76,7 @@ const GlossaryPage = () => {
     <>
       <SEOHead
         title="Browser Extension Security Glossary"
-        description="Learn extension security terms: permissions, MV3, service workers, risk scores, governance, SAST, threat intelligence, privacy signals, and compliance."
+        description="Learn extension security terms including permissions, MV3, service workers, risk scores, governance, SAST, store listing signals, privacy signals, and compliance."
         pathname="/glossary"
         ogType="website"
         schema={breadcrumbSchema}

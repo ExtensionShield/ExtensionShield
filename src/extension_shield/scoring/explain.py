@@ -130,11 +130,11 @@ class ExplanationPayload:
         },
         "hard_gates": {
             "triggered": false,
-            "gates_checked": ["VT_MALWARE", ...],
+            "gates_checked": ["CRITICAL_SAST", ...],
             "results": [...]
         },
-        "scoring_version": "2.1.3",  # semver, resolves from ScoringEngine.VERSION
-        "weights_version": "v1"
+        "scoring_version": "2.4.20",  # semver, resolves from ScoringEngine.VERSION
+        "weights_version": "v2"
     }
     """
     scan_id: str
@@ -153,7 +153,7 @@ class ExplanationPayload:
     
     # Sourced from ScoringEngine.VERSION so this never drifts behind the engine.
     scoring_version: str = field(default_factory=_current_scoring_version)
-    weights_version: str = "v1"
+    weights_version: str = "v2"
     computed_at: str = ""
     overall_confidence: float = 1.0  # Per Phase 1 fixups: layer-weighted avg of layer confidences
     
@@ -219,7 +219,7 @@ class ExplanationBuilder:
     def __init__(
         self,
         scoring_version: Optional[str] = None,
-        weights_version: str = "v1",
+        weights_version: str = "v2",
     ):
         """
         Initialize ExplanationBuilder.
@@ -430,7 +430,6 @@ class ExplanationBuilder:
     
     FACTOR_PLAIN_NAMES = {
         "SAST": "code security scan",
-        "VirusTotal": "antivirus scan",
         "Entropy": "code obfuscation check",
         "ManifestPosture": "extension configuration",
         "ChromeStats": "Chrome Web Store reputation",
@@ -475,7 +474,6 @@ class ExplanationBuilder:
         "CRITICAL_SAST": "dangerous code patterns",
         "SENSITIVE_EXFIL": "permissions that could send data externally",
         "PURPOSE_MISMATCH": "behavior not matching its stated purpose",
-        "VT_MALWARE": "antivirus flags",
         "TOS_VIOLATION": "policy violations",
         "MANIFEST_POSTURE": "suspicious configuration",
         "CAPTURE_SIGNALS": "screen or input capture",
@@ -749,7 +747,7 @@ def build_explanation(
     result: ScoringResult,
     gate_results: List[GateResult],
     scoring_version: Optional[str] = None,
-    weights_version: str = "v1",
+    weights_version: str = "v2",
 ) -> ExplanationPayload:
     """
     Convenience function to build explanation from ScoringResult.

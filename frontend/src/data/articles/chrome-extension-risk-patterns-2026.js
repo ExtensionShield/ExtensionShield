@@ -154,8 +154,8 @@ export default {
             ],
             [
               "scripting",
-              "50.9%",
-              "29",
+              "49.1%",
+              "28",
               "Access to chrome.scripting: programmatic injection of JavaScript and CSS into pages the extension has host access to."
             ],
             [
@@ -172,8 +172,8 @@ export default {
             ],
             [
               "alarms",
-              "28.1%",
-              "16",
+              "26.3%",
+              "15",
               "Access to chrome.alarms for scheduled wake-ups."
             ],
             [
@@ -501,7 +501,7 @@ export default {
             },
             {
               "title": "Re-scan on update",
-              "text": "Permission sets change between versions. /scan takes a Chrome Web Store URL for a pre-install check; /scan/upload takes a private CRX or ZIP build for a pre-release audit."
+              "text": "Permission sets change between versions. /scan takes a Chrome Web Store URL for a pre-install check; the CLI scans a local CRX or ZIP."
             }
           ]
         }

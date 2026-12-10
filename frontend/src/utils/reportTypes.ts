@@ -1,9 +1,9 @@
 /**
  * Scanner Result Detail - Type Definitions
- * 
+ *
  * RawScanResult: Exact shape of the API payload (only fields that exist)
  * ReportViewModel: Normalized UI model derived from RawScanResult
- * 
+ *
  * Primary source: raw.scoring_v2 (ScoringEngine output)
  * Fallback: legacy fields only if scoring_v2 is missing
  */
@@ -97,52 +97,6 @@ export interface RawSASTFinding {
 export interface RawSASTResults {
   sast_analysis?: string;
   sast_findings?: Record<string, RawSASTFinding[]>;
-}
-
-/** Raw VirusTotal file result */
-export interface RawVTFileResult {
-  file_name?: string;
-  file_path?: string;
-  priority_file?: boolean;
-  hashes?: {
-    sha256?: string;
-    sha1?: string;
-    md5?: string;
-  };
-  virustotal?: {
-    found?: boolean;
-    message?: string;
-    sha256?: string;
-    detection_stats?: {
-      malicious?: number;
-      suspicious?: number;
-      undetected?: number;
-      harmless?: number;
-      total_engines?: number;
-    };
-    reputation?: number;
-    times_submitted?: number;
-    first_submission_date?: string;
-    last_analysis_date?: string;
-    type_description?: string;
-    tags?: string[];
-    malware_families?: string[];
-  };
-}
-
-/** Raw VirusTotal analysis */
-export interface RawVirusTotalAnalysis {
-  enabled?: boolean;
-  files_analyzed?: number;
-  files_with_detections?: number;
-  total_malicious?: number;
-  total_suspicious?: number;
-  file_results?: RawVTFileResult[];
-  summary?: {
-    threat_level?: string;
-    detected_families?: string[];
-    recommendation?: string;
-  };
 }
 
 /** Raw entropy file result */
@@ -242,7 +196,7 @@ export interface RawScoringV2 {
   security_score?: number;
   privacy_score?: number;
   governance_score?: number;
-  overall_score?: number;
+  overall_score?: number | null;
   overall_confidence?: number;
   /** Scoring-layer decision (engine scoring rungs only) — secondary/detail.
    *  The authoritative cross-system verdict is raw.governance_verdict. */
@@ -277,6 +231,7 @@ export interface RawGovernanceDecision {
   final_verdict?: string;
   final_authority?: string;
   final_reasons?: string[];
+  replay_status?: 'incomplete';
   insufficient_data?: boolean;
   /** Legacy rules-engine verdict — secondary/detail only; must NOT override final_verdict. */
   verdict?: string;
@@ -291,6 +246,7 @@ export interface RawGovernanceDecision {
 export interface RawGovernanceBundle {
   signal_pack?: {
     evidence?: Record<string, RawEvidenceItem>;
+    sast?: { files_scanned?: number; scan_error?: boolean };
   };
   scoring_v2?: RawScoringV2;
   security_scorecard?: Record<string, unknown>;
@@ -315,19 +271,6 @@ export interface RawGovernanceBundle {
         code_snippet?: string;
       }>;
       sast_risk_level?: string;
-      virustotal_findings?: Array<{
-        file_name?: string;
-        file_path?: string;
-        sha256?: string;
-        detection_stats?: {
-          malicious?: number;
-          suspicious?: number;
-        };
-        threat_level?: string;
-        malware_families?: string[];
-      }>;
-      virustotal_threat_level?: string;
-      virustotal_malicious_count?: number;
     };
     metadata?: RawMetadata;
   };
@@ -426,7 +369,6 @@ export interface RawScanResult {
   webstore_analysis?: {
     webstore_analysis?: string;
   };
-  virustotal_analysis?: RawVirusTotalAnalysis;
   entropy_analysis?: RawEntropyAnalysis;
   summary?: RawSummary;
 
@@ -435,7 +377,7 @@ export interface RawScanResult {
   extracted_files?: string[];
 
   // Scoring - Legacy (backward compatibility)
-  overall_security_score?: number;
+  overall_security_score?: number | null;
   total_findings?: number;
   risk_distribution?: {
     high?: number;
@@ -446,10 +388,10 @@ export interface RawScanResult {
   total_risk_score?: number;
 
   // Scoring - V2 (primary source)
-  security_score?: number;
-  privacy_score?: number;
-  governance_score?: number;
-  overall_confidence?: number;
+  security_score?: number | null;
+  privacy_score?: number | null;
+  governance_score?: number | null;
+  overall_confidence?: number | null;
   /** Scoring-layer decision — secondary/detail. Authoritative verdict is governance_verdict. */
   decision_v2?: string;
   decision_reasons_v2?: string[];
@@ -504,7 +446,7 @@ export interface ScoresVM {
   privacy: ScoreVM;
   governance: ScoreVM;
   overall: ScoreVM;
-  /** Final cross-system verdict (prefers governance_verdict/final_verdict). */
+  /** Final verdict selected from the API decision record. */
   decision: Decision;
   reasons: string[];
   /** True when analysis coverage was too low to clear the extension as safe. */
@@ -554,7 +496,7 @@ export interface KeyFindingVM {
  * display; the type-specific fields back it.
  */
 export interface KeyFindingEvidence {
-  kind: 'sast' | 'governance' | 'manifest' | 'virustotal' | 'coverage' | 'summary';
+  kind: 'sast' | 'governance' | 'manifest' | 'coverage' | 'summary';
   available: boolean;
   label?: string;
   // SAST / code
@@ -575,12 +517,6 @@ export interface KeyFindingEvidence {
   hostPermission?: string;
   manifestField?: string;
   explanation?: string;
-  // virustotal
-  hash?: string;
-  malicious?: number;
-  suspicious?: number;
-  harmless?: number;
-  undetected?: number;
   coverageState?: string;
   // coverage-cap
   analyzer?: string;
@@ -693,4 +629,3 @@ export interface ReportViewModel {
   consumerInsights?: ConsumerInsights;
   publisherDisclosures?: PublisherDisclosuresVM;
 }
-

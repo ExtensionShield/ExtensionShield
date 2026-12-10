@@ -31,13 +31,13 @@ def _current_scoring_version() -> str:
 
 class RiskLevel(str, Enum):
     """Risk level classification based on score thresholds."""
-    
+
     CRITICAL = "critical"
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
     NONE = "none"
-    
+
     @classmethod
     def from_severity(cls, severity: float) -> "RiskLevel":
         """Convert normalized severity [0,1] to risk level."""
@@ -50,7 +50,7 @@ class RiskLevel(str, Enum):
         elif severity > 0.0:
             return cls.LOW
         return cls.NONE
-    
+
     @classmethod
     def from_score(cls, score: int) -> "RiskLevel":
         """
@@ -78,7 +78,7 @@ class RiskLevel(str, Enum):
 
 class Decision(str, Enum):
     """Governance decision for extension approval."""
-    
+
     ALLOW = "ALLOW"
     BLOCK = "BLOCK"
     NEEDS_REVIEW = "NEEDS_REVIEW"
@@ -87,59 +87,52 @@ class Decision(str, Enum):
 class FactorScore(BaseModel):
     """
     Individual factor score with normalized severity and confidence.
-    
-    Represents a single scoring factor (e.g., SAST findings, VirusTotal detections)
+
+    Represents a single scoring factor (e.g., SAST findings and manifest posture)
     with all information needed for explainability and weighted aggregation.
     """
-    
-    name: str = Field(
-        description="Unique identifier for this factor (e.g., 'SAST', 'VirusTotal')"
-    )
+
+    name: str = Field(description="Unique identifier for this factor (e.g., 'SAST', 'Manifest')")
     severity: float = Field(
         ge=0.0,
         le=1.0,
-        description="Normalized severity score [0,1] where 0 = no risk, 1 = max risk"
+        description="Normalized severity score [0,1] where 0 = no risk, 1 = max risk",
     )
     confidence: float = Field(
-        ge=0.0,
-        le=1.0,
-        description="Confidence in this score [0,1] where 1 = fully confident"
+        ge=0.0, le=1.0, description="Confidence in this score [0,1] where 1 = fully confident"
     )
     weight: float = Field(
-        ge=0.0,
-        le=1.0,
-        description="Weight of this factor in layer aggregation [0,1]"
+        ge=0.0, le=1.0, description="Weight of this factor in layer aggregation [0,1]"
     )
     evidence_ids: List[str] = Field(
-        default_factory=list,
-        description="IDs linking to raw evidence from SignalPack"
+        default_factory=list, description="IDs linking to raw evidence from SignalPack"
     )
     details: Dict[str, Any] = Field(
         default_factory=dict,
-        description="Additional details for explainability (counts, breakdowns, etc.)"
+        description="Additional details for explainability (counts, breakdowns, etc.)",
     )
     flags: List[str] = Field(
         default_factory=list,
-        description="Risk flags detected (e.g., 'obfuscation_detected', 'malware_found')"
+        description="Risk flags detected (e.g., 'obfuscation_detected', 'malware_found')",
     )
-    
+
     @computed_field
     @property
     def contribution(self) -> float:
         """
         Weighted contribution to layer score.
-        
+
         Formula: severity * confidence * weight
         This is the effective risk contribution accounting for uncertainty.
         """
         return self.severity * self.confidence * self.weight
-    
+
     @computed_field
     @property
     def risk_level(self) -> RiskLevel:
         """Risk level based on severity."""
         return RiskLevel.from_severity(self.severity)
-    
+
     def model_dump_for_api(self) -> Dict[str, Any]:
         """Dump model for API response with computed fields."""
         return {
@@ -158,52 +151,43 @@ class FactorScore(BaseModel):
 class LayerScore(BaseModel):
     """
     Aggregated score for a single layer (Security, Privacy, or Governance).
-    
+
     Combines multiple factor scores using confidence-weighted aggregation.
     """
-    
-    layer_name: str = Field(
-        description="Layer identifier: 'security', 'privacy', or 'governance'"
-    )
-    score: int = Field(
-        ge=0,
-        le=100,
-        description="Layer score [0-100] where 100 = safest"
-    )
+
+    layer_name: str = Field(description="Layer identifier: 'security', 'privacy', or 'governance'")
+    score: int = Field(ge=0, le=100, description="Layer score [0-100] where 100 = safest")
     risk: float = Field(
-        ge=0.0,
-        le=1.0,
-        description="Aggregated risk [0,1] from confidence-weighted factors"
+        ge=0.0, le=1.0, description="Aggregated risk [0,1] from confidence-weighted factors"
     )
     factors: List[FactorScore] = Field(
-        default_factory=list,
-        description="All factor scores contributing to this layer"
+        default_factory=list, description="All factor scores contributing to this layer"
     )
-    
+
     @computed_field
     @property
     def risk_level(self) -> RiskLevel:
         """Risk level based on score."""
         return RiskLevel.from_score(self.score)
-    
+
     @computed_field
     @property
     def confidence(self) -> float:
         """
         Overall confidence for this layer.
-        
+
         Weighted average of factor confidences by their weights.
         """
         if not self.factors:
             return 0.0
-        
+
         total_weight = sum(f.weight for f in self.factors)
         if total_weight == 0:
             return 0.0
-        
+
         weighted_confidence = sum(f.confidence * f.weight for f in self.factors)
         return weighted_confidence / total_weight
-    
+
     @classmethod
     def compute(
         cls,
@@ -212,15 +196,15 @@ class LayerScore(BaseModel):
     ) -> "LayerScore":
         """
         Compute layer score from factor scores using confidence-weighted aggregation.
-        
+
         Formula:
             risk = Σ(severity_i * confidence_i * weight_i) / Σ(weight_i)
             score = 100 * (1 - risk)
-        
+
         Args:
             layer_name: Identifier for this layer
             factors: List of factor scores with severities, confidences, and weights
-            
+
         Returns:
             LayerScore with aggregated risk and score
         """
@@ -231,7 +215,7 @@ class LayerScore(BaseModel):
                 risk=0.0,
                 factors=[],
             )
-        
+
         # Confidence-weighted risk aggregation
         total_weight = sum(f.weight for f in factors)
         if total_weight == 0:
@@ -241,23 +225,23 @@ class LayerScore(BaseModel):
                 risk=0.0,
                 factors=factors,
             )
-        
+
         # Sum of contributions normalized by total weight
         weighted_risk = sum(f.contribution for f in factors) / total_weight
-        
+
         # Clamp to [0, 1]
         risk = max(0.0, min(1.0, weighted_risk))
-        
+
         # Convert risk to score (invert: low risk = high score)
         score = int(100 * (1 - risk))
-        
+
         return cls(
             layer_name=layer_name,
             score=score,
             risk=round(risk, 4),
             factors=factors,
         )
-    
+
     def model_dump_for_api(self) -> Dict[str, Any]:
         """Dump model for API response with computed fields."""
         return {
@@ -273,77 +257,48 @@ class LayerScore(BaseModel):
 class ScoringResult(BaseModel):
     """
     Complete scoring result with all three layer scores and final decision.
-    
+
     This is the top-level output from the scoring engine, containing
     all information needed for governance decisions and UI display.
     """
-    
-    scan_id: str = Field(
-        description="Unique identifier for this scan"
-    )
-    extension_id: str = Field(
-        description="Chrome Web Store extension ID"
-    )
-    security_score: int = Field(
-        ge=0,
-        le=100,
-        description="Security layer score [0-100]"
-    )
-    privacy_score: int = Field(
-        ge=0,
-        le=100,
-        description="Privacy layer score [0-100]"
-    )
-    governance_score: int = Field(
-        ge=0,
-        le=100,
-        description="Governance layer score [0-100]"
-    )
-    overall_score: int = Field(
-        ge=0,
-        le=100,
-        description="Weighted overall score [0-100]"
-    )
-    decision: Decision = Field(
-        description="Governance decision: ALLOW, BLOCK, or NEEDS_REVIEW"
-    )
+
+    scan_id: str = Field(description="Unique identifier for this scan")
+    extension_id: str = Field(description="Chrome Web Store extension ID")
+    security_score: int = Field(ge=0, le=100, description="Security layer score [0-100]")
+    privacy_score: int = Field(ge=0, le=100, description="Privacy layer score [0-100]")
+    governance_score: int = Field(ge=0, le=100, description="Governance layer score [0-100]")
+    overall_score: int = Field(ge=0, le=100, description="Weighted overall score [0-100]")
+    decision: Decision = Field(description="Governance decision: ALLOW, BLOCK, or NEEDS_REVIEW")
     reasons: List[str] = Field(
-        default_factory=list,
-        description="Human-readable reasons for the decision"
+        default_factory=list, description="Human-readable reasons for the decision"
     )
-    explanation: str = Field(
-        default="",
-        description="Detailed explanation of the scoring result"
-    )
+    explanation: str = Field(default="", description="Detailed explanation of the scoring result")
     security_layer: Optional[LayerScore] = Field(
-        default=None,
-        description="Detailed security layer breakdown"
+        default=None, description="Detailed security layer breakdown"
     )
     privacy_layer: Optional[LayerScore] = Field(
-        default=None,
-        description="Detailed privacy layer breakdown"
+        default=None, description="Detailed privacy layer breakdown"
     )
     governance_layer: Optional[LayerScore] = Field(
-        default=None,
-        description="Detailed governance layer breakdown"
+        default=None, description="Detailed governance layer breakdown"
     )
     hard_gates_triggered: List[str] = Field(
         default_factory=list,
-        description="Any hard gates that triggered immediate BLOCK (e.g., malware detection)"
+        description="Any hard gates that triggered immediate BLOCK (e.g., malware detection)",
     )
     overall_confidence: float = Field(
         default=1.0,
         ge=0.0,
         le=1.0,
-        description="Overall confidence in scoring result (layer-weighted average of confidences)"
+        description="Overall confidence in scoring result (layer-weighted average of confidences)",
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        description="Timestamp when this result was created"
+        description="Timestamp when this result was created",
     )
     scoring_version: str = Field(
         default_factory=_current_scoring_version,
-        description="Version of the scoring engine used (defaults to ScoringEngine.VERSION)"
+        description="Version of the scoring engine used (defaults to ScoringEngine.VERSION)",
     )
     # Explicit gate/override breakdown for QA and enterprise audits (overall_score = final_overall)
     base_overall: Optional[int] = Field(
@@ -351,36 +306,37 @@ class ScoringResult(BaseModel):
         ge=0,
         le=100,
         description="Weighted layer sum before gate penalties using LAYER_WEIGHTS "
-                    "(sec*0.34 + priv*0.33 + gov*0.33)"
+        "(sec*0.34 + priv*0.33 + gov*0.33)",
     )
     gate_penalty: Optional[int] = Field(
         default=None,
         ge=0,
-        description="Points subtracted from base_overall by hard gate penalties (sum of layer penalties)"
+        description="Points subtracted from base_overall by hard gate penalties (sum of layer penalties)",
     )
     gate_reasons: Optional[List[str]] = Field(
-        default=None,
-        description="Human-readable, auditable reasons for each triggered gate"
+        default=None, description="Human-readable, auditable reasons for each triggered gate"
     )
     coverage_cap_applied: Optional[bool] = Field(
-        default=None,
-        description="True when overall was capped (e.g. SAST missing → cap at 80)"
+        default=None, description="True when overall was capped (e.g. SAST missing → cap at 80)"
     )
     coverage_cap_reason: Optional[str] = Field(
-        default=None,
-        description="Reason for coverage cap when coverage_cap_applied is True"
+        default=None, description="Reason for coverage cap when coverage_cap_applied is True"
+    )
+    coverage_review_reasons: List[str] = Field(
+        default_factory=list,
+        description="Explicit coverage reasons passed to the decision resolver",
     )
     insufficient_data: bool = Field(
         default=False,
-        description="True when analysis coverage is too low to clear the extension as safe"
+        description="True when analysis coverage is too low to clear the extension as safe",
     )
     insufficient_data_reason: Optional[str] = Field(
         default=None,
-        description="Reason coverage was deemed insufficient (e.g. no SAST/VT/network signals)"
+        description="Reason coverage was deemed insufficient (e.g. no SAST or network signals)",
     )
     decision_authority: Optional[str] = Field(
         default=None,
-        description="Which rung of the decision authority produced the verdict (see scoring.decision)"
+        description="Which rung of the decision authority produced the verdict (see scoring.decision)",
     )
 
     @computed_field
@@ -388,19 +344,19 @@ class ScoringResult(BaseModel):
     def risk_level(self) -> RiskLevel:
         """Overall risk level based on overall score."""
         return RiskLevel.from_score(self.overall_score)
-    
+
     @computed_field
     @property
     def is_blocked(self) -> bool:
         """Whether this extension should be blocked."""
         return self.decision == Decision.BLOCK
-    
+
     @computed_field
     @property
     def needs_review(self) -> bool:
         """Whether this extension needs manual review."""
         return self.decision == Decision.NEEDS_REVIEW
-    
+
     @classmethod
     def assemble(
         cls,
@@ -443,15 +399,15 @@ class ScoringResult(BaseModel):
         gov_weight = layer_weights.get("governance", 0.33)
 
         overall_score = int(
-            security_layer.score * sec_weight +
-            privacy_layer.score * priv_weight +
-            governance_layer.score * gov_weight
+            security_layer.score * sec_weight
+            + privacy_layer.score * priv_weight
+            + governance_layer.score * gov_weight
         )
 
         overall_confidence = (
-            security_layer.confidence * sec_weight +
-            privacy_layer.confidence * priv_weight +
-            governance_layer.confidence * gov_weight
+            security_layer.confidence * sec_weight
+            + privacy_layer.confidence * priv_weight
+            + governance_layer.confidence * gov_weight
         )
 
         explanation = cls._build_explanation(
@@ -479,7 +435,7 @@ class ScoringResult(BaseModel):
             hard_gates_triggered=hard_gates,
             overall_confidence=round(overall_confidence, 3),
         )
-    
+
     @staticmethod
     def _build_explanation(
         decision: Decision,
@@ -491,27 +447,24 @@ class ScoringResult(BaseModel):
     ) -> str:
         """Build human-readable explanation of the result."""
         lines = []
-        
+
         if hard_gates:
             lines.append(f"BLOCKED due to: {', '.join(hard_gates)}")
             return " ".join(lines)
-        
+
         lines.append(f"Overall score: {overall_score}/100 ({decision.value})")
-        lines.append(f"Security: {security_layer.score}/100 ({security_layer.risk_level.value} risk)")
-        lines.append(f"Privacy: {privacy_layer.score}/100 ({privacy_layer.risk_level.value} risk)")
-        lines.append(f"Governance: {governance_layer.score}/100 ({governance_layer.risk_level.value} risk)")
-        
-        # Highlight top risk factors
-        all_factors = (
-            security_layer.factors +
-            privacy_layer.factors +
-            governance_layer.factors
+        lines.append(
+            f"Security: {security_layer.score}/100 ({security_layer.risk_level.value} risk)"
         )
-        high_risk_factors = [
-            f for f in all_factors
-            if f.severity >= 0.5 and f.confidence >= 0.6
-        ]
-        
+        lines.append(f"Privacy: {privacy_layer.score}/100 ({privacy_layer.risk_level.value} risk)")
+        lines.append(
+            f"Governance: {governance_layer.score}/100 ({governance_layer.risk_level.value} risk)"
+        )
+
+        # Highlight top risk factors
+        all_factors = security_layer.factors + privacy_layer.factors + governance_layer.factors
+        high_risk_factors = [f for f in all_factors if f.severity >= 0.5 and f.confidence >= 0.6]
+
         if high_risk_factors:
             sorted_factors = sorted(high_risk_factors, key=lambda f: f.contribution, reverse=True)
             top_factors = sorted_factors[:3]
@@ -520,9 +473,9 @@ class ScoringResult(BaseModel):
                 for f in top_factors
             ]
             lines.append(f"Key risk factors: {', '.join(factor_strs)}")
-        
+
         return " | ".join(lines)
-    
+
     def model_dump_for_api(self) -> Dict[str, Any]:
         """Dump model for API response with computed fields."""
         out = {
@@ -541,13 +494,20 @@ class ScoringResult(BaseModel):
             # with freshly-scanned payloads (see ADR 0001).
             "decision_reasons": self.reasons,
             "overall_confidence": self.overall_confidence,
+            "coverage_review_reasons": self.coverage_review_reasons,
             "insufficient_data": self.insufficient_data,
             "decision_authority": self.decision_authority,
             "explanation": self.explanation,
             "hard_gates_triggered": self.hard_gates_triggered,
-            "security_layer": self.security_layer.model_dump_for_api() if self.security_layer else None,
-            "privacy_layer": self.privacy_layer.model_dump_for_api() if self.privacy_layer else None,
-            "governance_layer": self.governance_layer.model_dump_for_api() if self.governance_layer else None,
+            "security_layer": (
+                self.security_layer.model_dump_for_api() if self.security_layer else None
+            ),
+            "privacy_layer": (
+                self.privacy_layer.model_dump_for_api() if self.privacy_layer else None
+            ),
+            "governance_layer": (
+                self.governance_layer.model_dump_for_api() if self.governance_layer else None
+            ),
             "created_at": self.created_at.isoformat(),
             "scoring_version": self.scoring_version,
         }
@@ -564,4 +524,3 @@ class ScoringResult(BaseModel):
         if self.insufficient_data_reason is not None:
             out["insufficient_data_reason"] = self.insufficient_data_reason
         return out
-

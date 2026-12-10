@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import coverageReports from './__fixtures__/coverageReports.json';
 import {
   resolveVerdictDisplay,
   resolveAnalyzerCoverage,
@@ -16,6 +17,11 @@ import {
   resolveStoreStatus,
   GOVERNANCE_SCORE_LABEL,
   POLICY_DECISION_LABEL,
+  isTableDecision,
+  resolveScoreLabel,
+  tableDecidingRule,
+  SCORE_INDEX_LABEL,
+  SCORE_INDEX_NOTE,
 } from './reportDisplay';
 
 const CHROMESTATS_DEFAULT = {
@@ -34,7 +40,8 @@ describe('resolveVerdictDisplay — verdict is the single source of truth', () =
     expect(v.key).toBe('ALLOW');
     expect(v.label).toBe('ALLOW');
     expect(v.tone).toBe('good');
-    expect(v.headline).toMatch(/Allowed based on current evidence/i);
+    expect(v.headline).toMatch(/limited to the checks performed/i);
+    expect(v.body).toMatch(/Network behavior and threat-intelligence reputation were not assessed/);
   });
 
   it('NEEDS_REVIEW (and WARN alias) never says "Safe"', () => {
@@ -57,9 +64,9 @@ describe('resolveVerdictDisplay — verdict is the single source of truth', () =
     expect(`${v.label} ${v.headline} ${v.body}`).not.toMatch(/\bsafe\b/i);
   });
 
-  it('unknown/missing verdict falls back conservatively to NEEDS REVIEW (never ALLOW)', () => {
-    expect(resolveVerdictDisplay(null).key).toBe('NEEDS_REVIEW');
-    expect(resolveVerdictDisplay(undefined).key).toBe('NEEDS_REVIEW');
+  it('unknown/missing verdict stays unavailable', () => {
+    expect(resolveVerdictDisplay(null).key).toBeNull();
+    expect(resolveVerdictDisplay(undefined).headline).toBe('Decision unavailable.');
     expect(normalizeVerdictKey('nonsense')).toBeNull();
   });
 });
@@ -96,49 +103,117 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
     expect(sast.tone).toBe('good');
   });
 
-  it('SAST with a coverage cap is Partial coverage', () => {
+  it('complete package coverage is Full coverage with the file count', () => {
+    const rows = resolveAnalyzerCoverage({
+      code_coverage: { status: 'complete', current: true },
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', coverage_version: 5, code_files: 4, unanalyzed_files: 0,
+      } } },
+    });
+    expect(at(rows, 'sast').state).toBe('full');
+    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 4 of 4 code units');
+  });
+
+  it('partial package coverage says how many code units were not analyzed', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 2, coverage_state: 'partial', code_files: 9, unanalyzed_files: 7,
+      } } },
+    });
+    const sast = at(rows, 'sast');
+    expect(sast.state).toBe('partial');
+    expect(sast.coverageLabel).toBe('Analyzed 2 of 9 code units');
+    expect(sast.statusText).toMatch(/7 code units of 9 were not analyzed/);
+  });
+
+  // Reports as the API serves them (tests/api/test_code_coverage_view.py keeps
+  // the fixture in step with the backend).
+  describe('coverage as stated by the API', () => {
+    it('a fresh ALLOW with complete coverage shows complete coverage', () => {
+      const report = coverageReports.fresh_allow;
+      expect(report.governance_bundle.decision.final_verdict).toBe('ALLOW');
+      const sast = at(resolveAnalyzerCoverage(report), 'sast');
+      expect(sast.state).toBe('full');
+      expect(sast.coverageLabel).toBe('Analyzed 12 of 12 code units');
+    });
+
+    it('an ALLOW saved under the previous inventory is in review and needs a rescan', () => {
+      const report = coverageReports.saved_previous_inventory_allow;
+      expect(report.governance_bundle.decision.final_verdict).toBe('NEEDS_REVIEW');
+      const sast = at(resolveAnalyzerCoverage(report), 'sast');
+      expect(sast.state).not.toBe('full');
+      expect(sast.coverageLabel).toBe('Rescan needed');
+    });
+
+    it('a partial scan shows partial coverage', () => {
+      const sast = at(resolveAnalyzerCoverage(coverageReports.partial), 'sast');
+      expect(sast.state).toBe('partial');
+      expect(sast.coverageLabel).toBe('Analyzed 12 of 15 code units');
+    });
+
+    it('the inventory version in the report does not decide the label', () => {
+      const report = structuredClone(coverageReports.fresh_allow);
+      report.governance_bundle.signal_pack.sast.coverage_version = 99;
+      expect(at(resolveAnalyzerCoverage(report), 'sast').state).toBe('full');
+    });
+
+    it('recorded complete coverage with no statement from the API needs a rescan', () => {
+      const report = structuredClone(coverageReports.fresh_allow);
+      delete report.code_coverage;
+      expect(at(resolveAnalyzerCoverage(report), 'sast').coverageLabel).toBe('Rescan needed');
+    });
+  });
+
+  it('complete coverage from an older code inventory needs a rescan', () => {
+    const rows = resolveAnalyzerCoverage({
+      code_coverage: { status: 'outdated', current: false },
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 4, coverage_state: 'complete', code_files: 4, unanalyzed_files: 0,
+      } } },
+    });
+    const sast = at(rows, 'sast');
+    expect(sast.state).not.toBe('full');
+    expect(sast.coverageLabel).toBe('Rescan needed');
+    expect(sast.statusText).toMatch(/older code inventory/);
+  });
+
+  it('a package without code is not described as unscanned code', () => {
+    const rows = resolveAnalyzerCoverage({
+      governance_bundle: { signal_pack: { sast: {
+        scan_error: false, files_scanned: 0, coverage_state: 'no_code', code_files: 0, unanalyzed_files: 0,
+      } } },
+    });
+    expect(at(rows, 'sast').statusText).toMatch(/No JavaScript or WebAssembly files were found/);
+    expect(at(rows, 'sast').statusText).not.toMatch(/does not mean the code is clean/);
+  });
+
+  it('network is reported as not assessed', () => {
+    const rows = resolveAnalyzerCoverage({ governance_bundle: { signal_pack: {} } });
+    expect(at(rows, 'network').statusText).toMatch(/Not assessed/);
+  });
+
+  it('SAST with a coverage cap still reports the analyzed files', () => {
     const rows = resolveAnalyzerCoverage({
       scoring_v2: { coverage_cap_applied: true },
       governance_bundle: { signal_pack: { sast: { scan_error: false, files_scanned: 2 } } },
     });
-    expect(at(rows, 'sast').state).toBe('partial');
-    expect(at(rows, 'sast').coverageLabel).toBe('Partial coverage');
+    expect(at(rows, 'sast').state).toBe('scanned');
+    expect(at(rows, 'sast').coverageLabel).toBe('Analyzed 2 files');
   });
 
-  it('VirusTotal disabled is Not run (never implied clean)', () => {
+  it('ignores saved provider checks when independent network evidence is missing', () => {
     const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: false },
+      virustotal_analysis: { enabled: true, files_found_in_vt: 5, total_malicious: 8 },
     });
-    expect(at(rows, 'virustotal').state).toBe('not_run');
+    expect(at(rows, 'network').state).toBe('not_run');
+    expect(rows.some((row) => row.key === 'virustotal')).toBe(false);
   });
 
-  it('VirusTotal that analyzed all files with no detections is Full coverage', () => {
+  it('reports network coverage when the scan saved an independent result', () => {
     const rows = resolveAnalyzerCoverage({
-      governance_bundle: { signal_pack: { virustotal: { enabled: true, files_analyzed: 5, malicious_count: 0 } } },
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 5 },
+      governance_bundle: { signal_pack: { network: { enabled: true } } },
     });
-    expect(at(rows, 'virustotal').state).toBe('full');
-    expect(at(rows, 'virustotal').statusText).toMatch(/no detections/i);
-  });
-
-  it('VirusTotal with partial file coverage is Partial', () => {
-    const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 2 },
-    });
-    expect(at(rows, 'virustotal').state).toBe('partial');
-  });
-
-  it('VirusTotal hash-not-found is Limited coverage — never malware, never clean/full', () => {
-    const rows = resolveAnalyzerCoverage({
-      virustotal_analysis: { enabled: true, files_analyzed: 5, files_found_in_vt: 0 },
-    });
-    const vt = at(rows, 'virustotal');
-    expect(vt.state).toBe('limited');
-    expect(vt.statusText).toMatch(/not found in the VirusTotal database/i);
-    // Unknown reputation must not read as a malware detection...
-    expect(vt.statusText).not.toMatch(/flagged|malicious|malware/i);
-    // ...nor as a clean/full pass.
-    expect(vt.state).not.toBe('full');
+    expect(at(rows, 'network').state).toBe('scanned');
   });
 
   it('Chrome Web Store listing with metadata is Full; ChromeStats absent is Not run', () => {
@@ -168,7 +243,7 @@ describe('resolveAnalyzerCoverage — honest coverage states', () => {
 
   it('every row exposes a coverage label and tone, and includes all four analyzers', () => {
     const rows = resolveAnalyzerCoverage({ metadata: {} });
-    expect(rows.map((r) => r.key)).toEqual(['sast', 'virustotal', 'listing', 'chromestats']);
+    expect(rows.map((r) => r.key)).toEqual(['sast', 'network', 'listing', 'chromestats']);
     rows.forEach((r) => {
       expect(typeof r.coverageLabel).toBe('string');
       expect(['good', 'warn', 'bad', 'info', 'neutral']).toContain(r.tone);
@@ -228,8 +303,8 @@ describe('resolveIssueOverview', () => {
 
 describe('resolveFindingEvidenceLabel — Key Findings row evidence label', () => {
   it('shows the structured evidence label when there are no resolvable evidence IDs', () => {
-    const finding = { title: 'Limited malware reputation coverage', evidence: { available: true, label: 'Coverage: VirusTotal unavailable' } };
-    expect(resolveFindingEvidenceLabel(finding, 0)).toBe('Evidence: Coverage: VirusTotal unavailable');
+    const finding = { title: 'Limited network coverage', evidence: { available: true, label: 'Coverage: independent network analysis unavailable' } };
+    expect(resolveFindingEvidenceLabel(finding, 0)).toBe('Evidence: Coverage: independent network analysis unavailable');
   });
 
   it('shows a SAST file:line structured label when IDs are empty', () => {
@@ -301,7 +376,7 @@ describe('describeDecisionAuthority — verdict authority explanation', () => {
   });
 
   it('reports a clean pass and organization overrides', () => {
-    expect(describeDecisionAuthority('score_pass')).toBe('All checks passed.');
+    expect(describeDecisionAuthority('score_pass')).toBe('No blocking issue in the checks performed.');
     expect(describeDecisionAuthority('org_block')).toBe('Decided by organization policy (blocklist).');
     expect(describeDecisionAuthority('org_allow_exception')).toBe('Decided by organization policy (allow exception).');
   });
@@ -371,7 +446,7 @@ const FULL_SCAN_PAYLOAD = {
   governance_bundle: {
     signal_pack: {
       sast: { files_scanned: 3 },
-      virustotal: { enabled: true, total_engines: 75, malicious_count: 0 },
+      network: { enabled: true },
       chromestats: {
         enabled: true, risk_indicators: ['x'], total_risk_score: 5,
         install_trends: { m: 1 }, rating_patterns: {}, developer_reputation: {},
@@ -384,7 +459,7 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
   it('reports every evidence source ABSENT for an unavailable extension', () => {
     const ev = resolveEvidenceAvailability(UNAVAILABLE_PAYLOAD);
     expect(ev).toEqual({
-      code: false, malware: false, threatIntel: false, listing: false, manifest: false,
+      code: false, network: false, threatIntel: false, listing: false, manifest: false,
     });
   });
 
@@ -399,7 +474,7 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
   it('reports every evidence source PRESENT for a valid full scan', () => {
     const ev = resolveEvidenceAvailability(FULL_SCAN_PAYLOAD);
     expect(ev).toEqual({
-      code: true, malware: true, threatIntel: true, listing: true, manifest: true,
+      code: true, network: true, threatIntel: true, listing: true, manifest: true,
     });
   });
 
@@ -408,20 +483,20 @@ describe('resolveEvidenceAvailability — coverage-derived evidence presence', (
       ...FULL_SCAN_PAYLOAD,
       governance_bundle: { signal_pack: {
         sast: { files_scanned: 3 },
-        virustotal: { enabled: true, total_engines: 75, malicious_count: 0 },
+        network: { enabled: true },
       } },
     };
     const ev = resolveEvidenceAvailability(noCs);
     expect(ev.threatIntel).toBe(false); // ChromeStats did not run
     expect(ev.code).toBe(true);
-    expect(ev.malware).toBe(true);
+    expect(ev.network).toBe(true);
     expect(ev.listing).toBe(true);
     expect(ev.manifest).toBe(true);
   });
 
   it('defaults to "all present" for a null/garbage payload (never mass-marks Not analyzed)', () => {
     expect(resolveEvidenceAvailability(null)).toEqual({
-      code: true, malware: true, threatIntel: true, listing: true, manifest: true,
+      code: true, network: true, threatIntel: true, listing: true, manifest: true,
     });
   });
 });
@@ -487,5 +562,88 @@ describe('resolveStoreStatus — Chrome Web Store liveness (Part 4)', () => {
     expect(resolveStoreStatus(null).unavailable).toBe(false);
     expect(resolveStoreStatus(undefined).status).toBe('unknown');
     expect(resolveStoreStatus({ store_status: 'nope' }).unavailable).toBe(false);
+  });
+});
+
+// The decision table's authorities replace the weighted-score chain's after the
+// switch. Each says at least what the authority it replaces said: a table
+// violation names the gate, a table decision names the governance rule, and a
+// rule-decided table verdict carries the Policy decision tag.
+describe('decision table authorities beside the authorities they replace', () => {
+  const gateContext = { gate: 'SENSITIVE_EXFIL' };
+  const ruleContext = { rulepack: 'CWS_LIMITED_USE', ruleId: 'R2' };
+
+  it('gives every table authority a sentence, never the humanized fallback', () => {
+    for (const authority of ['table_pass', 'table_violation', 'table_concern', 'table_coverage']) {
+      const display = resolveDecisionAuthorityDisplay(authority, { ...gateContext, ...ruleContext });
+      expect(display.description).toEqual(expect.any(String));
+      expect(display.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('reads a table pass exactly as a score pass', () => {
+    expect(describeDecisionAuthority('table_pass')).toBe(describeDecisionAuthority('score_pass'));
+  });
+
+  it('reads a table coverage review exactly as the coverage limitations it replaces', () => {
+    const coverage = describeDecisionAuthority('table_coverage');
+    expect(coverage).toBe('Limited by analysis coverage; needs review.');
+    expect(coverage).toBe(describeDecisionAuthority('low_confidence'));
+    expect(coverage).toBe(describeDecisionAuthority('score_threshold', { coverageCapApplied: true }));
+  });
+
+  it('names the gate on a table violation, as a hard gate does', () => {
+    expect(describeDecisionAuthority('hard_gate', gateContext)).toContain('SENSITIVE_EXFIL');
+    expect(describeDecisionAuthority('table_violation', gateContext)).toBe(
+      'Decided by a finding that blocks on its own (SENSITIVE_EXFIL).'
+    );
+    expect(describeDecisionAuthority('table_violation')).toBe('Decided by a finding that blocks on its own.');
+  });
+
+  it('names the governance rule on a table decision, as baseline governance does', () => {
+    expect(describeDecisionAuthority('baseline_governance', ruleContext)).toContain('CWS_LIMITED_USE::R2');
+    expect(describeDecisionAuthority('table_concern', ruleContext)).toBe(
+      'Decided by findings that need review, including governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_violation', ruleContext)).toBe(
+      'Decided by a finding that blocks on its own: governance rule CWS_LIMITED_USE::R2.'
+    );
+    expect(describeDecisionAuthority('table_concern')).toBe('Decided by a finding that needs review.');
+  });
+
+  it('tags a rule-decided table verdict as a policy decision, and nothing else', () => {
+    expect(resolveDecisionAuthorityDisplay('baseline_governance', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_concern', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', ruleContext).isPolicyDecision).toBe(true);
+    expect(resolveDecisionAuthorityDisplay('table_violation', { ...ruleContext, ...gateContext }).isPolicyDecision).toBe(false);
+    expect(resolveDecisionAuthorityDisplay('table_concern').isPolicyDecision).toBe(false);
+    for (const authority of ['table_pass', 'table_coverage']) {
+      expect(resolveDecisionAuthorityDisplay(authority, ruleContext).isPolicyDecision).toBe(false);
+    }
+  });
+});
+
+describe('the number once the table decides', () => {
+  it('labels it a risk index only when a table authority decided', () => {
+    expect(isTableDecision('table_concern')).toBe(true);
+    expect(isTableDecision('score_threshold')).toBe(false);
+    expect(isTableDecision(null)).toBe(false);
+    expect(resolveScoreLabel('table_pass')).toBe(SCORE_INDEX_LABEL);
+    expect(resolveScoreLabel('score_pass')).toBe('Score');
+    expect(resolveScoreLabel(undefined)).toBe('Score');
+    expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
+  });
+
+  it('reads the governance rule from the table\'s deciding findings', () => {
+    const record = {
+      assessments: [
+        { dimension: 'security', deciding: ['unclassified_code_finding.error#8535978a'] },
+        { dimension: 'governance', deciding: ['key_capture#2d8c2e0e', 'rulepack.review:CWS_LIMITED_USE::R4#aec60542'] },
+      ],
+    };
+    expect(tableDecidingRule(record)).toBe('CWS_LIMITED_USE::R4');
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11#1'] }] })).toBeNull();
+    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.block:ENTERPRISE_GOV_BASELINE::R2#1'] }] })).toBe('ENTERPRISE_GOV_BASELINE::R2');
+    expect(tableDecidingRule(null)).toBeNull();
   });
 });

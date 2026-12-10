@@ -20,7 +20,7 @@ CLI, and report UI do not require Supabase or a cloud account.
 
 It can scan extensions from the **Chrome Web Store** or from local **CRX/ZIP files**.
 Each scan can include manifest/permission review, Semgrep SAST findings,
-entropy/obfuscation checks, optional VirusTotal signals, and a scored report across
+entropy and obfuscation checks, and a scored report across
 Security, Privacy, and Governance.
 
 
@@ -33,7 +33,7 @@ Install the **ExtensionShield Chrome extension** to review installed extensions 
 open ExtensionShield scan reports from the browser.
 
 - Manifest source: [`packages/extension/src/manifest.json`](packages/extension/src/manifest.json)
-- Popup labels are derived from scan scores/verdicts in [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
+- Popup labels reflect scan scores and verdicts. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
 - The extension requests `storage` and optional `management` permission
 - The web scanner and report UI live in [`frontend/`](frontend/)
 
@@ -83,7 +83,7 @@ history, telemetry dashboards, and community review queue are part of
 |------|---------------------|---------------|
 | **Local run** | `make api`, `make frontend`, `make analyze`, and `make analyze-file` default to SQLite (`ExtensionShield.db`) | [`Makefile`](Makefile) |
 | **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
-| **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, network/privacy signals, and optional VirusTotal data | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
+| **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
 | **Scoring** | 0-100 Security, Privacy, and Governance layer scores with hard gates for high-confidence threats | [`src/extension_shield/scoring/engine.py`](src/extension_shield/scoring/engine.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
 | **Reports** | Frontend report views for scan results, evidence, summaries, and layer details | [`frontend/src/pages/scanner/ScanResultsPageV2.jsx`](frontend/src/pages/scanner/ScanResultsPageV2.jsx), [`frontend/src/components/report/`](frontend/src/components/report/) |
 | **Open-core boundary** | OSS mode runs scanner, CLI, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |
@@ -112,16 +112,18 @@ features, and community/enterprise workflows.
 
 ## **License & attribution**
 
-- **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>. The core is derived from ThreatXtension (MIT as declared in its README — see <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for the license basis).  
+- **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
 - **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>  
 
-**Acknowledgments & attribution**: ExtensionShield began as a derivative of
-<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>,
-whose README states MIT licensing. ExtensionShield retains derived scanner
-components and adds original work including the V2 scoring engine, governance
-layer, browser extension, cloud features, and redesigned frontend. See
-<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for attribution and
-file-level provenance.
+**Acknowledgments & attribution**
+
+ExtensionShield was originally inspired by
+<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>.
+It retains scanner code and data from ThreatXtension, whose README declares MIT
+licensing. ExtensionShield adds its own three-layer scoring engine, governance
+checks, Cloud features, Chrome extension, and redesigned frontend. See
+<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for file-level provenance
+and licensing details.
 
 ---
 

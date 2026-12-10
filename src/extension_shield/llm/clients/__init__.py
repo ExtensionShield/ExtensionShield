@@ -10,7 +10,7 @@ load_dotenv()
 
 def _get_current_provider() -> LLMProviderType:
     """Get the current LLM provider from environment, dynamically reading each time.
-    
+
     Priority:
     1. LLM_PROVIDER environment variable
     2. First provider in LLM_FALLBACK_CHAIN if set
@@ -23,7 +23,7 @@ def _get_current_provider() -> LLMProviderType:
             return LLMProviderType(provider_str.lower())
         except ValueError:
             pass  # Fall through to fallback chain
-    
+
     # Check LLM_FALLBACK_CHAIN for first provider
     fallback_chain = os.getenv("LLM_FALLBACK_CHAIN")
     if fallback_chain:
@@ -32,7 +32,7 @@ def _get_current_provider() -> LLMProviderType:
             return LLMProviderType(first_provider)
         except ValueError:
             pass  # Fall through to default
-    
+
     # Default to WatsonX
     return LLMProviderType.WATSONX
 
@@ -128,8 +128,8 @@ def _get_base_llm_settings(
         # OpenAI now uses both 'sk-' (legacy) and 'sk-proj-' (project-based keys) formats
         if not (api_key.startswith("sk-") or api_key.startswith("sk-proj-")):
             raise ValueError(
-                f"Invalid OpenAI API key format. OpenAI API keys should start with 'sk-' or 'sk-proj-', "
-                f"but got '{api_key[:10]}...'. "
+                "Invalid OpenAI API key format. OpenAI API keys should start with 'sk-' "
+                "or 'sk-proj-'. "
                 "Please check your API key at https://platform.openai.com/api-keys"
             )
         # Note: Both 'sk-' and 'sk-proj-' formats are now valid OpenAI API keys
@@ -176,7 +176,9 @@ def get_chat_llm_client(
         The LLM client instance.
     """
     # Always dynamically read the provider to pick up env changes
-    current_provider = provider_override if provider_override is not None else _get_current_provider()
+    current_provider = (
+        provider_override if provider_override is not None else _get_current_provider()
+    )
 
     if current_provider == LLMProviderType.OLLAMA:
         from langchain_ollama import (

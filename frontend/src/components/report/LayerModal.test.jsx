@@ -100,10 +100,7 @@ describe('LayerModal status mapping', () => {
     // Network/exfil analyzer coverage flag.
     expect(isNotAnalyzed({ details: { network_analysis_enabled: false } })).toBe(true);
     expect(isNotAnalyzed({ details: { network_analysis_enabled: true } })).toBe(false);
-    // VirusTotal with zero engines = no coverage (hash not in DB / rate-limited).
-    expect(isNotAnalyzed({ name: 'VirusTotal', details: { total_engines: 0 } })).toBe(true);
     // A real clean VT scan reports dozens of engines -> genuinely "Clear".
-    expect(isNotAnalyzed({ name: 'VirusTotal', details: { total_engines: 75 } })).toBe(false);
     // SAST that scanned no code (minified-only / download failed).
     expect(isNotAnalyzed({ name: 'SAST', details: { files_scanned: 0, deduped_findings: 0 } })).toBe(true);
     // SAST that actually scanned files with no findings -> genuinely "Clear".
@@ -245,12 +242,10 @@ describe('LayerModal rendering', () => {
       open
       onClose={vi.fn()}
       layer="security"
-      score={90}
-      band="WARN"
+      assessment={{ level: 'concern', levelLabel: 'Concern', tone: 'concern', coverageLabel: 'Fully analyzed' }}
       factors={[
         { name: 'Manifest', severity: 0.6, details: { description: 'missing CSP in manifest', manifest_field: 'content_security_policy' } },
         { name: 'SAST', severity: 0.1 },
-        { name: 'VirusTotal', severity: 0.1 },
         { name: 'NetworkExfil', severity: 0, details: { network_analysis_enabled: false, reason: 'Rate limited' } },
       ]}
       keyFindings={[
@@ -271,7 +266,10 @@ describe('LayerModal rendering', () => {
     renderModal();
 
     expect(screen.getByText('Security')).toBeInTheDocument();
-    expect(screen.getByText('90')).toBeInTheDocument();
+    // The section status is its assessment, never a score.
+    expect(screen.getByText('Concern')).toBeInTheDocument();
+    expect(screen.getByText('Fully analyzed')).toBeInTheDocument();
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Open Issues/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Cleared/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Not Analyzed/i })).toBeInTheDocument();
@@ -279,7 +277,6 @@ describe('LayerModal rendering', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Cleared/i }));
     expect(screen.getByText('Code Safety')).toBeInTheDocument();
-    expect(screen.getByText('Malware Scan')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /Not Analyzed/i }));
     expect(screen.getByText('Data Sharing')).toBeInTheDocument();
@@ -288,7 +285,6 @@ describe('LayerModal rendering', () => {
   it('opens Privacy and Governance modals with the same section structure', () => {
     renderModal({
       layer: 'privacy',
-      score: 58,
       factors: [
         { name: 'PermissionsBaseline', severity: 0.8, details: { permission: 'tabs' } },
         { name: 'NetworkExfil', severity: 0, details: { network_analysis_enabled: false } },
@@ -302,8 +298,6 @@ describe('LayerModal rendering', () => {
 
     renderModal({
       layer: 'governance',
-      score: 100,
-      band: 'GOOD',
       factors: [
         { name: 'ToSViolations', severity: 0.1 },
         { name: 'DisclosureAlignment', severity: 0.1 },
@@ -314,6 +308,12 @@ describe('LayerModal rendering', () => {
     expect(screen.getAllByRole('tab', { name: /Open Issues/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('tab', { name: /Cleared/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('tab', { name: /Not Analyzed/i }).length).toBeGreaterThan(0);
+  });
+
+  it('says the assessment is unavailable for an older report, with no score', () => {
+    renderModal({ assessment: null });
+    expect(screen.getAllByText('Assessments unavailable').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
   });
 
   it('renders expandable evidence detail when data exists', () => {
@@ -379,7 +379,6 @@ describe('LayerModal rendering', () => {
   });
 
   it('does not show the reputation context note when no reputation factor is present', () => {
-    // Default fixture: Manifest / SAST / VirusTotal / NetworkExfil — no reputation.
     renderModal();
     expect(screen.queryByText(/Context signal — informs confidence/)).toBeNull();
   });
@@ -387,15 +386,11 @@ describe('LayerModal rendering', () => {
 
 describe('coverage-driven "Cleared" vs "Not analyzed"', () => {
   // Every evidence source present — a valid full scan.
-  const ALL_PRESENT = { code: true, malware: true, threatIntel: true, listing: true, manifest: true };
+  const ALL_PRESENT = { code: true, threatIntel: true, listing: true, manifest: true };
   // Every evidence source absent — an unavailable extension.
-  const NONE_PRESENT = { code: false, malware: false, threatIntel: false, listing: false, manifest: false };
+  const NONE_PRESENT = { code: false, threatIntel: false, listing: false, manifest: false };
 
   it('a factor whose analyzer coverage is absent reads "Not analyzed", not "Clear"', () => {
-    // VirusTotal ran cleanly by severity alone, but malware coverage was absent.
-    const vt = humanizeFactor({ name: 'VirusTotal', severity: 0, confidence: 0.9 }, { ...ALL_PRESENT, malware: false });
-    expect(vt.status).toBe('Not analyzed');
-    expect(vt.statusType).toBe('unknown');
   });
 
   it('missing package/manifest coverage makes permission factors "Not analyzed"', () => {
@@ -413,9 +408,6 @@ describe('coverage-driven "Cleared" vs "Not analyzed"', () => {
   });
 
   it('a completed analyzer with no finding AND evidence present reads "Clear"', () => {
-    const vt = humanizeFactor({ name: 'VirusTotal', severity: 0, confidence: 0.9, details: { total_engines: 75 } }, ALL_PRESENT);
-    expect(vt.status).toBe('Clear');
-    expect(vt.statusType).toBe('clear');
     const obf = humanizeFactor({ name: 'Obfuscation', severity: 0, confidence: 0.9 }, ALL_PRESENT);
     expect(obf.statusType).toBe('clear');
   });
@@ -427,15 +419,14 @@ describe('coverage-driven "Cleared" vs "Not analyzed"', () => {
     expect(manifest.status).toBe('Issue');
   });
 
-  it('the VirusTotal/ChromeStats confidence-0 sentinel fires even without an evidence map', () => {
-    expect(humanizeFactor({ name: 'VirusTotal', severity: 0, confidence: 0 }).statusType).toBe('unknown');
+  it('the ChromeStats confidence-0 sentinel fires even without an evidence map', () => {
     expect(humanizeFactor({ name: 'ChromeStats', severity: 0, confidence: 0 }).statusType).toBe('unknown');
   });
 
   it('empty / null / default factor values never become "Clear" when evidence is absent', () => {
     // Zero severity + zero/absent details would fall through to "Clear" under the
     // old logic; with evidence absent they must read "Not analyzed".
-    ['SAST', 'Obfuscation', 'VirusTotal', 'ChromeStats', 'Webstore', 'Maintenance',
+    ['SAST', 'Obfuscation', 'ChromeStats', 'Webstore', 'Maintenance',
      'Manifest', 'PermissionsBaseline', 'PermissionCombos', 'CaptureSignals',
      'ToSViolations', 'Consistency', 'DisclosureAlignment'].forEach((name) => {
       const f = humanizeFactor({ name, severity: 0, confidence: 0 }, NONE_PRESENT);
@@ -446,23 +437,21 @@ describe('coverage-driven "Cleared" vs "Not analyzed"', () => {
   it('a valid full scan (all evidence present) leaves clean factors "Clear" — unchanged', () => {
     const factors = [
       { name: 'SAST', severity: 0, confidence: 0.8, details: { files_scanned: 8, deduped_findings: 0 } },
-      { name: 'VirusTotal', severity: 0, confidence: 1.0, details: { total_engines: 75 } },
       { name: 'Webstore', severity: 0.1, confidence: 0.9 },
     ];
     const { cleared, notAnalyzed } = triageFactors(factors, ALL_PRESENT);
-    expect(cleared.map((c) => c.label).sort()).toEqual(['Code Safety', 'Malware Scan', 'Store Reputation']);
     expect(notAnalyzed).toEqual([]);
+    expect(cleared.map((item) => item.label).sort()).toEqual(["Code Safety", "Store Reputation"]);
   });
 
   it('buildLayerModalModel threads the evidence map into the cleared/not-analyzed split', () => {
     const factors = [
-      { name: 'VirusTotal', severity: 0, confidence: 0.9, details: { total_engines: 75 } }, // malware coverage absent -> not analyzed
+      { name: 'ChromeStats', severity: 0, confidence: 0.9 },
       { name: 'Manifest', severity: 0.5, confidence: 0.9 },                                  // real finding -> issue
     ];
-    const model = buildLayerModalModel({ factors, evidence: { ...ALL_PRESENT, malware: false } });
-    expect(model.notAnalyzed.map((r) => r.title)).toContain('Malware Scan');
-    expect(model.cleared.some((c) => c.label === 'Malware Scan')).toBe(false);
+    const model = buildLayerModalModel({ factors, evidence: { ...ALL_PRESENT, threatIntel: false } });
     expect(model.issues.map((r) => r.title)).toContain('Extension Config');
+    expect(model.notAnalyzed.map((r) => r.title)).toContain('Threat Intel');
   });
 
   it('without an evidence map, triage is unchanged (backward compatible)', () => {

@@ -3,7 +3,7 @@
  *
  * Covers:
  *  - the recent-scans badge is driven by the authoritative verdict, not the score band
- *  - "Safe" is NEVER rendered when decision != ALLOW
+ *  - "Allowed" (and never "Safe") is rendered only when decision == ALLOW
  *  - missing SAST / partial coverage never resolves to "Full coverage"
  */
 import { describe, it, expect } from 'vitest';
@@ -89,9 +89,9 @@ describe('resolveScanVerdict', () => {
 });
 
 describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
-  it('ALLOW -> Safe (green)', () => {
+  it('ALLOW -> Allowed (green)', () => {
     const b = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 });
-    expect(b.label).toBe('Safe');
+    expect(b.label).toBe('Allowed');
     expect(b.colorClass).toBe('risk-low');
   });
 
@@ -100,7 +100,7 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     const b = resolveVerdictBadge({ decision: 'NEEDS_REVIEW', level: 'low', score: 80 });
     expect(b.label).toBe('Review');
     expect(b.colorClass).toBe('risk-medium');
-    expect(b.label).not.toBe('Safe');
+    expect(b.label).not.toBe('Allowed');
   });
 
   it('WARN alias -> Review', () => {
@@ -113,18 +113,22 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     expect(b.colorClass).toBe('risk-high');
   });
 
-  it('no verdict + LOW band -> never "Safe" (neutral Unrated)', () => {
-    const b = resolveVerdictBadge({ decision: null, level: 'low', score: 80 });
-    expect(b.label).not.toBe('Safe');
+  it('no verdict -> neutral Unrated, never "Safe"', () => {
+    const b = resolveVerdictBadge({ decision: null });
+    expect(b.label).not.toBe('Allowed');
     expect(b.label).toBe('Unrated');
+    expect(b.colorClass).toBe('risk-unknown');
   });
 
-  it('no verdict falls back to the band for non-safe levels', () => {
-    expect(resolveVerdictBadge({ decision: null, level: 'high', score: 40 }).label).toBe('Not safe');
-    expect(resolveVerdictBadge({ decision: null, level: 'medium', score: 60 }).label).toBe('Review');
+  it('never reads the score or a risk level derived from it', () => {
+    // Phase 6: the number is a descriptive index. Extra fields are ignored.
+    for (const extra of [{ level: 'high', score: 10 }, { level: 'medium', score: 60 }, { level: 'low', score: 95 }]) {
+      expect(resolveVerdictBadge({ decision: null, ...extra })).toEqual(resolveVerdictBadge({ decision: null }));
+      expect(resolveVerdictBadge({ decision: 'NEEDS_REVIEW', ...extra })).toEqual(resolveVerdictBadge({ decision: 'NEEDS_REVIEW' }));
+    }
   });
 
-  it('INVARIANT: "Safe" is only ever produced by an ALLOW verdict', () => {
+  it('INVARIANT: "Allowed" is only ever produced by an ALLOW verdict', () => {
     const cases = [
       { decision: 'NEEDS_REVIEW', level: 'low', score: 80 },
       { decision: 'BLOCK', level: 'low', score: 95 },
@@ -134,9 +138,9 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
       { decision: 'garbage', level: 'low', score: 90 },
     ];
     for (const c of cases) {
-      expect(resolveVerdictBadge(c).label).not.toBe('Safe');
+      expect(resolveVerdictBadge(c).label).not.toBe('Allowed');
     }
-    expect(resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 }).label).toBe('Safe');
+    expect(resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 80 }).label).toBe('Allowed');
   });
 });
 
@@ -169,13 +173,13 @@ describe('resolveCoverage — missing SAST never shows Full coverage', () => {
     expect(c.label).not.toBe('Full coverage');
   });
 
-  it('SAST confirmed ran (files_scanned > 0) + no cap -> Full coverage', () => {
+  it('credits confirmed code analysis without claiming full coverage', () => {
     const c = resolveCoverage({
       scoring_v2: { overall_score: 92, coverage_cap_applied: false, insufficient_data: false },
       sast_results: { files_scanned: 12, sast_findings: {} },
     });
     expect(c.level).toBe('full');
-    expect(c.label).toBe('Full coverage');
+    expect(c.label).toBe('Code analysis ran');
   });
 
   it('null raw -> Partial (never over-claims coverage)', () => {
@@ -414,16 +418,16 @@ describe('resolveRowProvenance — row payload provenance, no over-inference', (
 });
 
 describe('verdict badge and provenance are separate concerns', () => {
-  it('an ALLOW stays visibly "Safe" regardless of listing trust', () => {
+  it('an ALLOW stays visibly "Allowed" regardless of listing trust', () => {
     // Provenance must never replace or recolor the verdict badge.
     const b = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 90 });
-    expect(b.label).toBe('Safe');
+    expect(b.label).toBe('Allowed');
     expect(b.colorClass).toBe('risk-low');
   });
 
   it('resolveVerdictBadge has no provenance input — verdict only', () => {
     const withFlag = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 90, provenanceUnverified: true });
-    expect(withFlag.label).toBe('Safe'); // extraneous key is ignored
+    expect(withFlag.label).toBe('Allowed'); // extraneous key is ignored
   });
 });
 
@@ -463,8 +467,8 @@ describe('topContributingFactors — hide zero-contribution factors', () => {
 });
 
 describe('resolveAnalyzerStatus — never treats a missing analyzer as clean', () => {
-  const gb = (sast, vt, network) => ({
-    governance_bundle: { signal_pack: { sast, virustotal: vt, network } },
+  const gb = (sast, network) => ({
+    governance_bundle: { signal_pack: { sast, network } },
   });
 
   it('SAST that did not run reads "did not run", not clean', () => {
@@ -479,21 +483,7 @@ describe('resolveAnalyzerStatus — never treats a missing analyzer as clean', (
     expect(st.find((a) => a.key === 'sast').status).toMatch(/failed/i);
   });
 
-  it('VirusTotal with engines and no detections reads "checked", not "clean/unknown"', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: true, total_engines: 75, malicious_count: 0 }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/checked \(75 engines/i);
-  });
 
-  it('VirusTotal with no engine coverage reads "unknown", never clean', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: true, total_engines: 0 }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/unknown/i);
-    expect(st.find((a) => a.key === 'vt').ok).toBe(false);
-  });
-
-  it('VirusTotal disabled reads "disabled / no API key"', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 3 }, { enabled: false }, {}));
-    expect(st.find((a) => a.key === 'vt').status).toMatch(/disabled|no api key/i);
-  });
 });
 
 describe('recent row verdict equals detail payload verdict', () => {

@@ -1,8 +1,11 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+import ReportDecisionDetails from "../../components/report/ReportDecisionDetails";
+import ReportLead from "../../components/report/ReportLead";
+import { buildReportLead } from "../../utils/reportLead";
+import ReportHeroVerdict from "../../components/report/ReportHeroVerdict";
 import { Button } from "../../components/ui/button";
 import {
-  DonutScore,
   EvidenceDrawer,
   LayerModal,
   ResultFeedback,
@@ -10,9 +13,6 @@ import {
   SimilarExtensions,
 } from "../../components/report";
 import {
-  Shield,
-  Lock,
-  Landmark,
   ChevronRight,
   ChevronDown,
   ExternalLink,
@@ -98,7 +98,7 @@ function getDisplayDescription(scanResults) {
     scanResults?.report_view_model?.scorecard?.one_liner,
     scanResults?.summary?.one_liner,
   ];
-  
+
   for (const raw of candidates) {
     if (
       raw &&
@@ -113,36 +113,6 @@ function getDisplayDescription(scanResults) {
   return null;
 }
 
-export const LayerCards = ({ layerCards, onOpenLayer }) => (
-  <section className="report-layers" id="layers" aria-label="Security, privacy, and governance breakdown">
-    {layerCards.map(({ key, label, Icon, score, band, count, explain }) => (
-      <button
-        type="button"
-        key={key}
-        className={`layer-card band-${String(band).toLowerCase()}`}
-        onClick={() => onOpenLayer(key)}
-        aria-label={`${label} details: ${count > 0 ? `${count} ${count === 1 ? "issue" : "issues"}` : "no issues"}`}
-      >
-        <div className="layer-card-head">
-          <span className="layer-card-name"><Icon size={16} aria-hidden="true" /> {label}</span>
-          <span className="layer-card-score">
-            {score ?? "—"}<span className="layer-card-score-max">/100</span>
-          </span>
-        </div>
-        {count > 0 ? (
-          <span className="layer-card-issues">{count} {count === 1 ? "issue" : "issues"}</span>
-        ) : (
-          <span className="layer-card-issues layer-card-issues--none">No issues</span>
-        )}
-        <div className="layer-card-bar" aria-hidden="true">
-          <span className="layer-card-bar-fill" style={{ width: `${Math.max(0, Math.min(100, score ?? 0))}%` }} />
-        </div>
-        <p className="layer-card-explain">{explain}</p>
-        <span className="layer-card-link">View details <ChevronRight size={14} aria-hidden="true" /></span>
-      </button>
-    ))}
-  </section>
-);
 
 /**
  * ScanResultsPageV2 - Redesigned results dashboard
@@ -175,7 +145,7 @@ const ScanResultsPageV2 = () => {
     isOpen: false,
     file: null,
   });
-  
+
   // Evidence drawer state
   const [evidenceDrawer, setEvidenceDrawer] = useState({
     open: false,
@@ -192,8 +162,6 @@ const ScanResultsPageV2 = () => {
   const loadedScanIdRef = useRef(null);
   const isLoadingRef = useRef(false);
 
-  // Responsive donut size for small screens
-  const [donutSize, setDonutSize] = useState(300);
   const [publisherDetailsOpen, setPublisherDetailsOpen] = useState(false);
   // Sidebar cards are open on desktop and collapsed by default on mobile (≤768px).
   const [issueOverviewOpen, setIssueOverviewOpen] = useState(
@@ -212,13 +180,6 @@ const ScanResultsPageV2 = () => {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [publisherDetailsOpen]);
-
-  useEffect(() => {
-    const updateSize = () => setDonutSize(window.innerWidth <= 480 ? 220 : window.innerWidth <= 768 ? 260 : 300);
-    updateSize();
-    window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
-  }, []);
 
   // Clear stale local state when scanId changes. If we already have this scan's
   // results in context (e.g. just completed scan), use them immediately so we don't show loading.
@@ -292,7 +253,7 @@ const ScanResultsPageV2 = () => {
       setRawData(scanResults);
       const vm = normalizeScanResultSafe(scanResults);
       setViewModel(vm);
-      
+
       if (!vm) {
         setNormalizationError("Failed to normalize scan result data");
       } else {
@@ -493,7 +454,7 @@ const ScanResultsPageV2 = () => {
 
   // Extract all findings by layer from raw scan results (includes SAST, factors, gates, etc.)
   const findingsByLayer = extractFindingsByLayer(scanResults);
-  
+
   // Combine keyFindings with extracted findings, deduplicating by title
   const allSecurityFindings = [
     ...(keyFindings?.filter(f => f.layer === 'security') || []),
@@ -575,14 +536,14 @@ const ScanResultsPageV2 = () => {
     );
   }
 
-  const overallBand = scores?.overall?.band || scores?.security?.band || 'NA';
-  const overallScore = scores?.overall?.score ?? scores?.security?.score ?? 0;
+  const overallScore = scores?.overall?.score ?? null;
+  const reportLead = buildReportLead(scanResults);
 
   const extensionName = meta?.name || null;
   const extensionSchema =
     !isPrivateScan &&
     extensionName &&
-    typeof overallScore === "number"
+    reportLead.verdict
       ? {
           "@context": "https://schema.org",
           "@type": "SoftwareApplication",
@@ -599,12 +560,12 @@ const ScanResultsPageV2 = () => {
     <SEOHead
       title={
         extensionName
-          ? `${extensionName} — Risk Score ${overallScore} Security Report | ExtensionShield`
+          ? `${extensionName} — Security Report | ExtensionShield`
           : "Scan results"
       }
       description={
         extensionName
-          ? `Risk score, permissions, network indicators, and Security/Privacy/Governance findings for ${extensionName}.`
+          ? `Verdict, permissions, network indicators, and Security/Privacy/Governance assessments for ${extensionName}.`
           : "Extension scan results."
       }
       pathname={location.pathname}
@@ -614,8 +575,11 @@ const ScanResultsPageV2 = () => {
 
   // --- Redesign display model (verdict-first, evidence-backed) -------------
   // The verdict (ALLOW / NEEDS_REVIEW / BLOCK) is the single source of truth for
-  // the hero badge, headline, and body. Never "Safe" once review/block.
-  const verdict = resolveVerdictDisplay(scores?.decision);
+  // the hero badge, headline, and body. Never "Safe" once review/block. It is the
+  // public verdict the report lead reads (readScanDecision), so the hero's tone,
+  // mark and headline all agree.
+  const verdict = resolveVerdictDisplay(reportLead.verdict);
+  const scannedVersion = scanResults?.manifest?.version;
 
   // Only count evidence the EvidenceDrawer can actually open — i.e. IDs present in
   // the evidence index. IDs that cannot be resolved are never counted or shown.
@@ -648,24 +612,6 @@ const ScanResultsPageV2 = () => {
   const topFindings = keyFindingsList.slice(0, 5);
   const issueOverview = resolveIssueOverview(keyFindingsList);
 
-  // One consistent issue-count source: the same deduped findings rendered on the
-  // page. Layer-card counts and the Issue Overview both derive from keyFindingsList,
-  // so per-layer counts always sum to the overview total.
-  const layerFindingCount = (key) => keyFindingsList.filter((f) => f.layer === key).length;
-
-  // Per-layer short explanation: backend layer one-liner if present, else a calm
-  // band-based fallback (never fabricated prose).
-  const layerDetails = scanResults?.report_view_model?.layer_details || {};
-  const bandExplain = (band) =>
-    band === "GOOD" ? "No significant issues in this area."
-    : band === "WARN" ? "Some patterns in this area need review."
-    : band === "BAD" ? "High-severity issues found in this area."
-    : "Limited data for this area.";
-  const layerCards = [
-    { key: "security", label: "Security", Icon: Shield, score: scores?.security?.score, band: scores?.security?.band || "NA", count: layerFindingCount("security"), explain: layerDetails?.security?.one_liner || bandExplain(scores?.security?.band) },
-    { key: "privacy", label: "Privacy", Icon: Lock, score: scores?.privacy?.score, band: scores?.privacy?.band || "NA", count: layerFindingCount("privacy"), explain: layerDetails?.privacy?.one_liner || bandExplain(scores?.privacy?.band) },
-    { key: "governance", label: "Governance", Icon: Landmark, score: scores?.governance?.score, band: scores?.governance?.band || "NA", count: layerFindingCount("governance"), explain: layerDetails?.governance?.one_liner || bandExplain(scores?.governance?.band) },
-  ];
   // Similar extensions are OPTIONAL context and never influence the verdict.
   // Only rendered if the payload actually carries them.
   const similarItems = Array.isArray(scanResults?.similar_extensions)
@@ -862,7 +808,7 @@ const ScanResultsPageV2 = () => {
                   {meta?.version && (
                     <span className="ext-detail ext-detail-muted">
                       <span className="ext-detail-icon">🏷️</span>
-                      Version {meta.version}
+                      {scannedVersion ? 'Scanned version' : 'Listed version'} {meta.version}
                     </span>
                   )}
                   {meta?.scanTimestamp && (
@@ -1016,24 +962,15 @@ const ScanResultsPageV2 = () => {
                 })()}
               </div>
 
-              <div className="report-hero-verdict">
-                <DonutScore
-                  score={overallScore}
-                  band={overallBand}
-                  size={donutSize}
-                />
-              </div>
-
-              <div className="report-hero-copy">
-                <h2 className="report-hero-headline">{verdict.headline}</h2>
-                <p className="report-hero-body">{verdict.body}</p>
-              </div>
+              <ReportHeroVerdict raw={scanResults}>
+                <ReportDecisionDetails scores={scores} raw={scanResults} showCoverage={false} />
+              </ReportHeroVerdict>
             </div>
           </section>
 
           <div className="report-main">
-            {/* Layer cards: Security / Privacy / Governance */}
-            <LayerCards layerCards={layerCards} onOpenLayer={openLayerModal} />
+            {/* Verdict-led assessments: Security / Privacy / Governance */}
+            <ReportLead raw={scanResults} onOpenLayer={openLayerModal} showVerdict={false} />
 
             {/* Key Findings */}
             <section className="report-findings" id="key-findings">
@@ -1079,7 +1016,6 @@ const ScanResultsPageV2 = () => {
                                 {(ev.rulepack || ev.ruleId) && (<div className="fed-row"><span className="fed-key">Rule</span><span className="fed-val">{ev.rulepack ? `${ev.rulepack}${ev.ruleId ? `::${ev.ruleId}` : ""}` : ev.ruleId}</span></div>)}
                                 {ev.finalReason && (<div className="fed-row"><span className="fed-key">Reason</span><span className="fed-val">{ev.finalReason}</span></div>)}
                                 {ev.actionRequired && ev.actionRequired !== ev.finalReason && (<div className="fed-row"><span className="fed-key">Action</span><span className="fed-val">{ev.actionRequired}</span></div>)}
-                                {typeof ev.malicious === "number" && (<div className="fed-row"><span className="fed-key">VirusTotal</span><span className="fed-val">{ev.malicious} malicious · {ev.suspicious || 0} suspicious{ev.hash ? ` · ${String(ev.hash).slice(0, 12)}…` : ""}</span></div>)}
                                 {ev.analyzer && (<div className="fed-row"><span className="fed-key">Coverage</span><span className="fed-val">{ev.analyzer}{ev.reason ? ` — ${ev.reason}` : ""}</span></div>)}
                               </div>
                             )}
@@ -1119,7 +1055,12 @@ const ScanResultsPageV2 = () => {
               )}
             </section>
 
-            <EvidenceTechnicalDetails rawScanResult={scanResults} viewModel={viewModel} />
+            <EvidenceTechnicalDetails
+              rawScanResult={scanResults}
+              viewModel={viewModel}
+              riskIndex={overallScore}
+              riskIndexFromOlderScan={reportLead.state === "assessments_unavailable"}
+            />
           </div>
 
           {/* Right sidebar: Issue Overview, Quick Navigation, Similar Extensions */}
@@ -1177,7 +1118,7 @@ const ScanResultsPageV2 = () => {
       </main>
 
       {/* Evidence Drawer - Global, mounted once */}
-      <EvidenceDrawer 
+      <EvidenceDrawer
         open={evidenceDrawer.open}
         evidenceIds={evidenceDrawer.evidenceIds}
         evidenceIndex={evidenceIndex || {}}
@@ -1199,8 +1140,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="security"
-          score={scores?.security?.score}
-          band={scores?.security?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'security')}
           factors={factorsByLayer?.security || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allSecurityFindings)}
@@ -1216,8 +1156,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="privacy"
-          score={scores?.privacy?.score}
-          band={scores?.privacy?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'privacy')}
           factors={factorsByLayer?.privacy || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allPrivacyFindings)}
@@ -1233,8 +1172,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="governance"
-          score={scores?.governance?.score}
-          band={scores?.governance?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'governance')}
           factors={factorsByLayer?.governance || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allGovernanceFindings)}

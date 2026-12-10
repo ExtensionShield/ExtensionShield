@@ -11,6 +11,7 @@ import re
 import logging
 import hashlib
 import struct
+import shutil
 from typing import Optional
 
 from extension_shield.core.config import get_settings
@@ -24,7 +25,9 @@ CRX_MAGIC = b"Cr24"
 CHROME_EXTENSION_ID_PATTERN = re.compile(r"^[a-z]{32}$")
 
 
-def _check_zip_bomb_limits(zip_ref: zipfile.ZipFile, max_files: int, max_uncompressed_bytes: int) -> None:
+def _check_zip_bomb_limits(
+    zip_ref: zipfile.ZipFile, max_files: int, max_uncompressed_bytes: int
+) -> None:
     """
     Reject archive before extraction if it exceeds zip-bomb limits.
     Raises ValueError if file count or total uncompressed size is over limit.
@@ -72,7 +75,9 @@ def extract_extension_id_by_url(url):
         if candidate and CHROME_EXTENSION_ID_PATTERN.match(candidate):
             return candidate
         if candidate:
-            logger.warning("Extracted ID from URL did not match Chrome ID format [a-z]{32}: %s", candidate[:50])
+            logger.warning(
+                "Extracted ID from URL did not match Chrome ID format [a-z]{32}: %s", candidate[:50]
+            )
         else:
             logger.warning("Could not extract extension ID from URL")
         return None
@@ -140,7 +145,7 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
     a single top-level folder (e.g. when zipping from Chrome's Extensions folder).
 
     Search is under extension_storage: extract_dir is always
-    <EXTENSION_STORAGE_PATH>/extracted_<basename>_<pid>.
+    a scan-specific directory under EXTENSION_STORAGE_PATH.
 
     - If manifest.json is in extract_dir, returns extract_dir.
     - If manifest.json (any case) is in one or more subdirs, returns the shallowest one.
@@ -171,6 +176,7 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
         except OSError:
             pass
         return None
+
     # Prefer the shallowest path (closest to extract_dir) so we get the real extension root
     def depth_from_extract(p: str) -> int:
         try:
@@ -180,6 +186,7 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
             return len(rel.split(os.sep))
         except ValueError:
             return 999
+
     candidates.sort(key=lambda p: (depth_from_extract(p), p))
     chosen = candidates[0]
     if len(candidates) > 1:
@@ -195,91 +202,86 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
     return chosen
 
 
+# Entry names an archive made ambiguous, by extraction directory. The extracted
+# files cannot show them: the last duplicate wins, and names that differ only by
+# case collapse on a case-insensitive filesystem.
+_ARCHIVE_ANOMALIES: dict = {}
+_ARCHIVE_ANOMALY_LIMIT = 20
+
+
+def _find_archive_anomalies(archive: zipfile.ZipFile) -> list:
+    seen: dict = {}
+    found = []
+    for member in archive.infolist():
+        name = member.filename
+        if name.endswith("/"):
+            continue
+        key = name.lower()
+        if key not in seen:
+            seen[key] = name
+            continue
+        kind = "duplicate" if seen[key] == name else "case-colliding"
+        found.append(f"{name[:200]}: {kind} archive entry")
+    return sorted(set(found))[:_ARCHIVE_ANOMALY_LIMIT]
+
+
+def archive_anomalies(extension_dir: Optional[str]) -> list:
+    """Ambiguous entry names recorded when ``extension_dir`` was extracted in this process."""
+    if not extension_dir:
+        return []
+    path = os.path.realpath(extension_dir)
+    for extract_dir, found in _ARCHIVE_ANOMALIES.items():
+        if path == extract_dir or path.startswith(extract_dir + os.sep):
+            return list(found)
+    return []
+
+
 def extract_extension_crx(file_path: str) -> Optional[str]:
-    """Extract .crx or .zip file to a persistent directory for file viewing.
-
-    Extraction always happens under the configured EXTENSION_STORAGE_PATH, resolved
-    to an absolute path so the extract dir is exact (e.g. /app/extensions_storage/extracted_...).
-    """
+    """Extract a CRX or ZIP into a fresh directory under extension storage."""
+    extract_dir = None
+    successful = False
     try:
-        # Resolve to absolute path so extraction uses exact configured location (local or /app/...)
-        storage_path = get_settings().extension_storage_path
-        storage_path_abs = os.path.abspath(os.path.normpath(storage_path))
-        os.makedirs(storage_path_abs, exist_ok=True)
-
-        base_name = os.path.basename(file_path)
-        extract_dir_name = f"extracted_{base_name}_{os.getpid()}"
-        extract_dir = os.path.join(storage_path_abs, extract_dir_name)
-        os.makedirs(extract_dir, exist_ok=True)
-
-        logger.info("Extracting to extension_storage (exact path): %s", extract_dir)
-
         if file_path.lower().endswith(".crx"):
-            # CRX files have a header (v2 or v3) before the ZIP payload
-            zip_offset = _crx_zip_offset(file_path)
-            if zip_offset is None:
-                logger.error("Invalid or unsupported CRX format: %s", file_path)
+            if _crx_zip_offset(file_path) is None:
+                logger.error("Invalid or unsupported CRX format")
                 return None
-            with open(file_path, "rb") as f:
-                f.seek(zip_offset)
-                zip_data = f.read()
-
-            temp_zip = os.path.join(extract_dir, "temp.zip")
-            with open(temp_zip, "wb") as f:
-                f.write(zip_data)
-
-            with zipfile.ZipFile(temp_zip, "r") as zip_ref:
-                settings = get_settings()
-                _check_zip_bomb_limits(
-                    zip_ref,
-                    settings.zip_extract_max_files,
-                    settings.zip_extract_max_uncompressed_bytes,
-                )
-                # Safe extraction with zip-slip protection
-                for member in zip_ref.infolist():
-                    # Normalize path and check for zip-slip
-                    target_path = os.path.join(extract_dir, member.filename)
-                    abs_target = os.path.abspath(target_path)
-                    abs_extract = os.path.abspath(extract_dir)
-                    if not abs_target.startswith(abs_extract):
-                        raise ValueError(f"Zip-slip attempt detected: {member.filename}")
-                    zip_ref.extract(member, extract_dir)
-
-            os.remove(temp_zip)
-
-        elif file_path.lower().endswith(".zip"):
-            # Direct ZIP extraction with zip-slip protection
-            with zipfile.ZipFile(file_path, "r") as zip_ref:
-                settings = get_settings()
-                _check_zip_bomb_limits(
-                    zip_ref,
-                    settings.zip_extract_max_files,
-                    settings.zip_extract_max_uncompressed_bytes,
-                )
-                # Safe extraction with zip-slip protection
-                for member in zip_ref.infolist():
-                    # Normalize path and check for zip-slip
-                    target_path = os.path.join(extract_dir, member.filename)
-                    abs_target = os.path.abspath(target_path)
-                    abs_extract = os.path.abspath(extract_dir)
-                    if not abs_target.startswith(abs_extract):
-                        raise ValueError(f"Zip-slip attempt detected: {member.filename}")
-                    zip_ref.extract(member, extract_dir)
-
-        else:
-            logger.error("Unsupported file format for extraction: %s", file_path)
+        elif not file_path.lower().endswith(".zip"):
+            logger.error("Unsupported file format for extraction")
             return None
 
-        # If the zip had a single top-level folder (e.g. Chrome's version folder),
-        # manifest.json lives inside it; resolve to that directory so the rest of
-        # the pipeline finds manifest.json at the extension root.
-        return resolve_extension_root(extract_dir) or extract_dir
+        settings = get_settings()
+        storage = os.path.realpath(settings.extension_storage_path)
+        os.makedirs(storage, exist_ok=True)
+
+        # ZipFile supports archives with leading data, including the CRX header.
+        # A separate directory prevents concurrent scans from sharing extracted files.
+        with zipfile.ZipFile(file_path) as archive:
+            _check_zip_bomb_limits(
+                archive, settings.zip_extract_max_files, settings.zip_extract_max_uncompressed_bytes
+            )
+            prefix = f"extracted_{os.path.basename(file_path)[:120]}_"
+            extract_dir = tempfile.mkdtemp(prefix=prefix, dir=storage)
+            for member in archive.infolist():
+                target = os.path.abspath(os.path.join(extract_dir, member.filename))
+                if os.path.commonpath((extract_dir, target)) != extract_dir:
+                    raise ValueError("Archive member is outside the extraction directory")
+            anomalies = _find_archive_anomalies(archive)
+            archive.extractall(extract_dir)
+            if anomalies:
+                _ARCHIVE_ANOMALIES[os.path.realpath(extract_dir)] = anomalies
+
+        root = resolve_extension_root(extract_dir) or extract_dir
+        successful = True
+        return root
     except ValueError:
-        # Zip-bomb and zip-slip rejections: propagate to caller
+        # Zip-bomb and invalid member rejections propagate to the caller.
         raise
-    except Exception as exc:
-        logger.error("Error extracting .crx file: %s", exc)
+    except (OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError) as exc:
+        logger.error("Could not extract extension archive: %s", exc)
         return None
+    finally:
+        if extract_dir is not None and not successful:
+            shutil.rmtree(extract_dir, ignore_errors=True)
 
 
 def cleanup_downloaded_crx(crx_file_path: str):
@@ -302,11 +304,10 @@ def cleanup_downloaded_crx(crx_file_path: str):
             return
 
         # Safety: Only delete files within storage directory
-        abs_crx_path = os.path.abspath(crx_file_path)
-        storage_path = get_settings().extension_storage_path
-        abs_storage_path = os.path.abspath(storage_path)
+        abs_crx_path = os.path.realpath(crx_file_path)
+        abs_storage_path = os.path.realpath(get_settings().extension_storage_path)
 
-        if not abs_crx_path.startswith(abs_storage_path):
+        if os.path.commonpath((abs_storage_path, abs_crx_path)) != abs_storage_path:
             logger.warning(
                 "Refusing to delete CRX file outside storage directory: %s",
                 abs_crx_path,

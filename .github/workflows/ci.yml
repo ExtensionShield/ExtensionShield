@@ -32,7 +32,9 @@ jobs:
         run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: |
+          uv sync --frozen
+          uv run --frozen python scripts/install_semgrep.py
 
       - name: Lint (pylint)
         run: uv run pylint src/extension_shield --exit-zero
@@ -62,7 +64,11 @@ jobs:
           sudo mv gitleaks /usr/local/bin/
 
       - name: Run gitleaks
-        run: gitleaks detect --no-git --source . --verbose
+        run: |
+          if ! gitleaks detect --no-git --source . --redact > "$RUNNER_TEMP/gitleaks-tree.log" 2>&1; then
+            echo "::error::Secret scan failed. Reproduce the scan privately for details."
+            exit 1
+          fi
 
       - name: Check .env.example has no real keys
         run: |
@@ -84,11 +90,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm ci --no-audit
 
       - name: Copy env example
         working-directory: frontend
@@ -101,6 +107,9 @@ jobs:
       - name: Test frontend
         working-directory: frontend
         run: npm test -- --run
+
+      - name: Test Chrome extension
+        run: node --test tests/extension/test_extension_verdict_risk.js
 
       - name: Build frontend (OSS mode)
         working-directory: frontend

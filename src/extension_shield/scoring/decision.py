@@ -17,6 +17,14 @@ Precedence chain (highest authority first):
                               downgrades an otherwise-ALLOW to review    -> NEEDS_REVIEW
     7. score_pass           - everything cleared                         -> ALLOW
 
+Table mode (ADR 0006 §7): given ``assessments``, the chain is the decision table
+instead. Rows R1-R2 are the same organization overrides; then R3 a violation in
+any dimension -> BLOCK, R4 a concern -> NEEDS_REVIEW, R5 incomplete required
+coverage -> NEEDS_REVIEW, R6 -> ALLOW. No score, threshold or confidence is read.
+The table is the verdict while ``TABLE_DECIDES`` is True; the weighted-score
+chain then runs beside it in practice mode (scoring/shadow.py), and the reverse
+when it is False.
+
 Notes:
 - Rungs 1-2 are organization overrides. An explicit org ALLOW exception wins over
   every automated signal below it (that is the point of an exception); an explicit
@@ -28,9 +36,16 @@ Notes:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, List, Optional, Sequence, Set
+from typing import Any, Iterable, List, Optional, Sequence, Set, Tuple
 
 from extension_shield.scoring.models import Decision
+
+
+# Which chain produces the verdict of a scan and of a replayed stored scan.
+# True: the decision table (ADR 0006). False: the weighted-score chain, kept for
+# rollback until legacy cleanup. Changing it is a decision change: bump
+# DECISION_VERSION (governance/decision_refresh.py) in the same commit.
+TABLE_DECIDES = True
 
 
 # =============================================================================
@@ -85,6 +100,11 @@ class FinalDecision:
     authority: str
     reasons: List[str] = field(default_factory=list)
     insufficient_data: bool = False
+    # Table mode only (ADR 0006 §3): the row that decided, the policy it was
+    # decided under, and the three assessments it read.
+    deciding_row: str = ""
+    policy_version: str = ""
+    assessments: Tuple[Any, ...] = ()
 
 
 def _gate_reasons(gates: Iterable[Any], limit: int = 2) -> List[str]:
@@ -96,17 +116,59 @@ def _gate_reasons(gates: Iterable[Any], limit: int = 2) -> List[str]:
     return out
 
 
+# An automated ALLOW covers only the checks the scanner ran (ADR 0002, 2026-12 exception).
+ALLOW_SCOPE_NOTE = (
+    "Limited to the checks performed: static analysis of every code file, plus the manifest, "
+    "permissions and available store listing data. Network behavior and threat-intelligence "
+    "reputation were not assessed."
+)
+
+
 # =============================================================================
 # THE ONE PRECEDENCE CHAIN
 # =============================================================================
 
+def _table_rows(assessments: Sequence[Any], policy_version: str) -> FinalDecision:
+    """ADR 0006 rows R3 to R6. Coverage is checked after levels, so it never hides a violation."""
+    assessments = tuple(assessments)
+    if sorted(a.dimension for a in assessments) != ["governance", "privacy", "security"]:
+        raise ValueError("table mode needs exactly one assessment per dimension")
+
+    def decided(verdict: Decision, authority: str, row: str, reasons: List[str],
+                insufficient: bool = False) -> FinalDecision:
+        return FinalDecision(verdict, authority, reasons, insufficient, row, policy_version,
+                             assessments)
+
+    for level, verdict, authority, row in (
+        ("violation", Decision.BLOCK, "table_violation", "R3"),
+        ("concern", Decision.NEEDS_REVIEW, "table_concern", "R4"),
+    ):
+        hit = [a for a in assessments if a.level == level]
+        if hit:
+            reasons = [
+                f"{a.dimension}: {level} ({', '.join(a.deciding_finding_ids[:3])})" for a in hit
+            ]
+            return decided(verdict, authority, row, reasons)
+    gaps = [a for a in assessments if a.coverage != "complete"]
+    if gaps:
+        missing = list(dict.fromkeys(m for a in gaps for m in a.missing))
+        reasons = [f"Required coverage is {gaps[0].coverage}"] + missing[:3]
+        return decided(Decision.NEEDS_REVIEW, "table_coverage", "R5", reasons, True)
+    return decided(
+        Decision.ALLOW,
+        "table_pass",
+        "R6",
+        ["No finding above a note in the checks performed", ALLOW_SCOPE_NOTE],
+    )
+
+
 def resolve(
     *,
     extension_id: str = "",
-    overall_score: int,
-    security_score: int,
-    privacy_score: int = 100,
-    governance_score: int = 100,
+    overall_score: Optional[int] = None,
+    security_score: Optional[int] = None,
+    privacy_score: Optional[int] = None,
+    governance_score: Optional[int] = None,
     blocking_gates: Sequence[Any] = (),
     warning_gates: Sequence[Any] = (),
     overall_confidence: float = 1.0,
@@ -116,6 +178,8 @@ def resolve(
     baseline_review_reasons: Optional[Sequence[str]] = None,
     org_policy: Optional[OrgPolicy] = None,
     policy: type[DecisionPolicy] = DecisionPolicy,
+    assessments: Optional[Sequence[Any]] = None,
+    policy_version: str = "",
 ) -> FinalDecision:
     """Resolve the final verdict from all signals using one precedence chain.
 
@@ -128,25 +192,49 @@ def resolve(
         extra_review_reasons: coverage-driven review reasons (e.g. SAST cap).
         baseline_block_reasons / baseline_review_reasons: governance rulepack verdicts.
         org_policy: optional organization overrides.
+        assessments: table mode (ADR 0006). The three dimension assessments; every
+            score, gate, rule, coverage and confidence input must then be left out,
+            because the assessments already carry them.
+        policy_version: table mode; recorded on the decision.
 
     Returns:
         FinalDecision with verdict, deciding authority, and reasons.
     """
-    # Rung 1: explicit org BLOCK
+    table = assessments is not None
+    if table and (
+        any(v is not None for v in (overall_score, security_score, privacy_score, governance_score))
+        or blocking_gates or warning_gates or extra_review_reasons
+        or baseline_block_reasons or baseline_review_reasons
+        or insufficient_data or overall_confidence != 1.0
+    ):
+        raise ValueError("table mode reads assessments only; scores and gates are not inputs")
+    if not table and (overall_score is None or security_score is None):
+        raise TypeError("resolve() needs overall_score and security_score, or assessments")
+
+    # Rung 1 / R1: explicit org BLOCK
     if org_policy is not None and org_policy.is_blocked(extension_id):
         return FinalDecision(
             verdict=Decision.BLOCK,
             authority="org_block",
             reasons=["Organization policy blocks this extension"],
+            deciding_row="R1" if table else "",
+            policy_version=policy_version,
+            assessments=tuple(assessments or ()),
         )
 
-    # Rung 2: explicit org ALLOW exception (overrides every automated rung below)
+    # Rung 2 / R2: explicit org ALLOW exception (overrides every automated rung below)
     if org_policy is not None and org_policy.is_allowed(extension_id):
         return FinalDecision(
             verdict=Decision.ALLOW,
             authority="org_allow_exception",
             reasons=["Organization policy explicitly allows this extension (exception)"],
+            deciding_row="R2" if table else "",
+            policy_version=policy_version,
+            assessments=tuple(assessments or ()),
         )
+
+    if table:
+        return _table_rows(assessments, policy_version)
 
     # Rung 3: baseline governance BLOCK (rulepacks)
     if baseline_block_reasons:
@@ -218,5 +306,8 @@ def resolve(
     return FinalDecision(
         verdict=Decision.ALLOW,
         authority="score_pass",
-        reasons=[f"All checks passed. Overall score: {overall_score}/100"],
+        reasons=[
+            f"No blocking issue in the checks performed. Overall score: {overall_score}/100",
+            ALLOW_SCOPE_NOTE,
+        ],
     )

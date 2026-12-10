@@ -7,14 +7,17 @@
  * - Governance: Governance layer score (policy compliance, behavioral consistency)
  * 
  * Uses scoring_v2 layer scores as the primary source of truth.
- * Falls back to legacy CODE/PERMS/INTEL calculation if scoring_v2 is unavailable.
+ * Falls back to code and permission evidence when layer scores are unavailable.
  */
+
+import { assessmentSignals, readServedAssessments } from './assessmentSignals';
 
 // Signal levels
 export const SIGNAL_LEVELS = {
   OK: 'ok',
   WARN: 'warn',
-  HIGH: 'high'
+  HIGH: 'high',
+  UNKNOWN: 'unknown'
 };
 
 // Score thresholds for Security and Privacy layers (0-100 scale)
@@ -44,10 +47,6 @@ const THRESHOLDS = {
   ENTROPY: {
     OBFUSCATED_WARN: 1,
     OBFUSCATED_HIGH: 3
-  },
-  VIRUSTOTAL: {
-    MALICIOUS_WARN: 1,
-    MALICIOUS_HIGH: 3
   }
 };
 
@@ -115,7 +114,7 @@ export function calculatePrivacySignal(scanResult) {
 
 /**
  * Calculate Governance signal from scoring_v2.governance_score
- * Falls back to legacy INTEL signal calculation if scoring_v2 is unavailable
+ * Missing governance scores are shown as unavailable.
  */
 export function calculateGovernanceSignal(scanResult) {
   const scoringV2 = scanResult?.scoring_v2 || {};
@@ -140,13 +139,12 @@ export function calculateGovernanceSignal(scanResult) {
     return { level, label, score: governanceScore };
   }
   
-  // Fallback to legacy INTEL signal calculation
-  return calculateIntelSignal(scanResult);
+  return { level: SIGNAL_LEVELS.UNKNOWN, label: 'Not analyzed' };
 }
 
 /**
  * Calculate all signals for a scan result
- * Uses Security/Privacy/Governance from scoring_v2, falls back to legacy CODE/PERMS/INTEL
+ * Uses Security/Privacy/Governance from scoring_v2 with code and permission fallbacks.
  */
 export function calculateAllSignals(scanResult) {
   return {
@@ -156,7 +154,7 @@ export function calculateAllSignals(scanResult) {
     // Keep legacy signals for backward compatibility
     code_signal: calculateCodeSignal(scanResult),
     perms_signal: calculatePermsSignal(scanResult),
-    intel_signal: calculateIntelSignal(scanResult)
+    intel_signal: calculateGovernanceSignal(scanResult)
   };
 }
 
@@ -285,37 +283,6 @@ export function calculatePermsSignal(scanResult) {
   } else if (highRiskCount > 0) {
     level = SIGNAL_LEVELS.WARN;
     label = `${highRiskCount} sensitive`;
-  }
-  
-  return { level, label };
-}
-
-/**
- * Intel signal from VirusTotal and threat intelligence.
- */
-export function calculateIntelSignal(scanResult) {
-  const vtAnalysis = scanResult?.virustotal_analysis || scanResult?.virustotalAnalysis || {};
-  
-  const maliciousCount = vtAnalysis?.total_malicious || vtAnalysis?.malicious || 0;
-  const suspiciousCount = vtAnalysis?.total_suspicious || vtAnalysis?.suspicious || 0;
-  
-  // Determine signal level
-  let level = SIGNAL_LEVELS.OK;
-  let label = '0 flags';
-  
-  if (maliciousCount >= THRESHOLDS.VIRUSTOTAL.MALICIOUS_HIGH) {
-    level = SIGNAL_LEVELS.HIGH;
-    label = `${maliciousCount} malicious`;
-  } else if (maliciousCount >= THRESHOLDS.VIRUSTOTAL.MALICIOUS_WARN) {
-    level = SIGNAL_LEVELS.HIGH;
-    label = `${maliciousCount} flagged`;
-  } else if (suspiciousCount > 2) {
-    level = SIGNAL_LEVELS.WARN;
-    label = `${suspiciousCount} suspicious`;
-  } else if (maliciousCount > 0 || suspiciousCount > 0) {
-    level = SIGNAL_LEVELS.WARN;
-    const total = maliciousCount + suspiciousCount;
-    label = `${total} flag${total !== 1 ? 's' : ''}`;
   }
   
   return { level, label };
@@ -494,12 +461,13 @@ export function resolveScanVerdict(scan) {
  * score band. The verdict wins over the number: a NEEDS_REVIEW/BLOCK scan must
  * never render "Safe" just because its (possibly SAST-capped) score is high.
  *
- *   ALLOW        -> Safe    (green)
+ *   ALLOW        -> Allowed (green)
  *   NEEDS_REVIEW -> Review  (amber)
  *   BLOCK        -> Blocked (red)
  *
- * When no authoritative verdict exists we fall back to the score band, but we
- * still NEVER upgrade to "Safe" (an unrated scan is shown as neutral "Unrated").
+ * Without a verdict the badge reads a neutral "Unrated". It never falls back to
+ * the numeric score or a risk level derived from it: the findings decide, and
+ * the number is a descriptive index only.
  *
  * The badge reflects ONLY the verdict. Listing trust/provenance is a separate
  * concern — render it as its own small chip next to the badge, never by
@@ -507,10 +475,11 @@ export function resolveScanVerdict(scan) {
  *
  * @returns {{label: string, colorClass: string, hex: string, tone: string}}
  */
-export function resolveVerdictBadge({ decision, level, score } = {}) {
+export function resolveVerdictBadge({ decision } = {}) {
   const verdict = normalizeVerdict(decision);
   if (verdict === 'ALLOW') {
-    return { label: 'Safe', colorClass: 'risk-low', hex: '#10B981', tone: 'good' };
+    // ALLOW covers only the checks performed, so the badge never says "Safe".
+    return { label: 'Allowed', colorClass: 'risk-low', hex: '#10B981', tone: 'good' };
   }
   if (verdict === 'BLOCK') {
     return { label: 'Blocked', colorClass: 'risk-high', hex: '#EF4444', tone: 'bad' };
@@ -518,17 +487,7 @@ export function resolveVerdictBadge({ decision, level, score } = {}) {
   if (verdict === 'NEEDS_REVIEW') {
     return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
   }
-  // No authoritative verdict: fall back to the score band, but never claim Safe.
-  const band = (level != null && String(level).trim())
-    ? String(level).toUpperCase()
-    : (typeof score === 'number' ? getRiskLevel(score) : '');
-  if (band === 'HIGH' || band === 'CRITICAL') {
-    return { label: 'Not safe', colorClass: 'risk-high', hex: '#EF4444', tone: 'bad' };
-  }
-  if (band === 'MED' || band === 'MEDIUM' || band === 'MODERATE') {
-    return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
-  }
-  // LOW / NONE / unknown with no verdict -> do NOT reassure with "Safe".
+  // No verdict: neutral, never read from the score.
   return { label: 'Unrated', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
 }
 
@@ -538,6 +497,7 @@ export function resolveVerdictBadge({ decision, level, score } = {}) {
  */
 export function getSignalDisplayLabel(signal) {
   if (!signal) return '—';
+  if (signal.source === 'assessment') return signal.label;
   const level = signal.level;
   if (level === SIGNAL_LEVELS.OK) return 'Safe';
   if (level === SIGNAL_LEVELS.WARN) return 'Review';
@@ -627,75 +587,35 @@ function normalizeRiskLevel(riskLevel) {
 export function enrichScanWithSignals(scan, fullResult) {
   // Prefer risk_and_signals mapping from API if available (new format)
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
-  const apiSignals = riskAndSignals.signals || {};
-  const apiSecurityScore = Number(apiSignals.security);
-  const apiPrivacyScore = Number(apiSignals.privacy);
-  const apiGovernanceScore = Number(apiSignals.gov);
   
   // Use risk score from API mapping if available
-  const apiRiskScore = Number.isFinite(Number(riskAndSignals.risk))
-    ? Number(riskAndSignals.risk)
-    : null;
+  const apiRiskScore = Number(riskAndSignals.risk ?? NaN);
+  const scoring = fullResult?.scoring_v2;
+  const projectedScore = Number.isFinite(apiRiskScore) ? apiRiskScore : scoring?.overall_score;
+  const legacyScore = fullResult?.overall_security_score ?? fullResult?.security_score ?? scan?.security_score;
+  // A projected null is authoritative. Legacy fields can fill an omitted score.
+  const score = riskAndSignals.risk === null
+    ? null
+    : projectedScore === undefined ? legacyScore ?? null : projectedScore;
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)
     : null;
-  const hasAllApiLayerScores =
-    Number.isFinite(apiSecurityScore) &&
-    Number.isFinite(apiPrivacyScore) &&
-    Number.isFinite(apiGovernanceScore);
   
-  // Prefer risk level from scoring_v2 if available (most up-to-date)
-  let riskLevel = null;
-  if (fullResult?.scoring_v2?.risk_level) {
-    // scoring_v2 uses lowercase: "critical", "high", "medium", "low", "none"
-    riskLevel = normalizeRiskLevel(fullResult.scoring_v2.risk_level);
-  } else if (apiRiskScore !== null) {
-    // Calculate risk from API risk score
-    riskLevel = getRiskLevel(apiRiskScore);
-  } else if (fullResult?.scoring_v2?.overall_score !== undefined) {
-    // Calculate risk from scoring_v2 overall_score if risk_level not available
-    riskLevel = getRiskLevel(fullResult.scoring_v2.overall_score);
-  } else {
-    // Fallback to legacy fields
-    const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
-    riskLevel = legacyRisk ? normalizeRiskLevel(legacyRisk) : null;
-  }
-  
-  // Calculate score - prefer API risk score, then scoring_v2 overall_score
-  const score = apiRiskScore !== null
-    ? apiRiskScore
-    : (fullResult?.scoring_v2?.overall_score !== undefined 
-      ? fullResult.scoring_v2.overall_score
-      : (fullResult?.overall_security_score || fullResult?.security_score || scan?.security_score || 0));
-  
-  // If we still don't have a risk level, calculate it from score
-  if (!riskLevel) {
-    riskLevel = getRiskLevel(score);
-  }
+  const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
+  const explicitRisk = scoring?.risk_level
+    || (score === null || projectedScore === undefined ? legacyRisk : null);
+  const riskLevel = explicitRisk
+    ? normalizeRiskLevel(explicitRisk)
+    : score === null ? 'UNKNOWN' : getRiskLevel(score);
   
   // Use API total findings if available, otherwise calculate
   const findingsCount = apiTotalFindings !== null
     ? apiTotalFindings
     : (fullResult?.total_findings || countFindings(fullResult) || 0);
   
-  // Calculate signals - prefer API signals if available, otherwise calculate from fullResult
-  let signals;
-  if (hasAllApiLayerScores) {
-    // Use API signals and calculate signal levels from scores
-    signals = {
-      security_signal: calculateSecuritySignal({ scoring_v2: { security_score: apiSecurityScore } }),
-      privacy_signal: calculatePrivacySignal({ scoring_v2: { privacy_score: apiPrivacyScore } }),
-      governance_signal: calculateGovernanceSignal({ scoring_v2: { governance_score: apiGovernanceScore } }),
-      // Legacy signals for backward compatibility
-      code_signal: calculateSecuritySignal({ scoring_v2: { security_score: apiSecurityScore } }),
-      perms_signal: calculatePrivacySignal({ scoring_v2: { privacy_score: apiPrivacyScore } }),
-      intel_signal: calculateGovernanceSignal({ scoring_v2: { governance_score: apiGovernanceScore } }),
-    };
-  } else {
-    // Fallback to calculating from fullResult
-    signals = calculateAllSignals(fullResult);
-  }
-  
+  // Per-dimension chips come from the served assessments, never a score (D5).
+  const signals = assessmentSignals(readServedAssessments(scan) ? scan : fullResult);
+
   return {
     ...scan,
     score,

@@ -1,6 +1,6 @@
 """
 Regression tests for D3: PDF SAST section read the wrong keys and always
-rendered "No security findings detected", silently dropping CRITICAL findings.
+rendered "No security findings were recorded", silently dropping CRITICAL findings.
 
 The analyzer emits findings under "sast_findings" as {file_path: [finding, ...]}
 where each finding uses Semgrep's shape (check_id / start.line / extra.severity).
@@ -34,7 +34,7 @@ def _table_text(elements):
 def _has_no_findings_paragraph(elements):
     for el in elements:
         text = getattr(el, "text", "") or ""
-        if "No security findings detected" in text:
+        if "No security findings were recorded" in text:
             return True
     return False
 
@@ -64,15 +64,32 @@ def test_sast_section_renders_findings_from_sast_findings_dict():
     assert "12" in text  # line number surfaced
 
 
-def test_sast_section_truly_empty_says_no_findings():
-    """A genuinely empty scan still renders the 'no findings' message."""
-    elements = ReportGenerator()._create_sast_section({"sast_findings": {}})
-    assert _has_no_findings_paragraph(elements)
+def test_sast_section_distinguishes_missing_coverage_from_no_findings():
+    report = ReportGenerator()
+    missing = report._create_sast_section({"sast_findings": {}})
+    assert any("No code analysis coverage was recorded" in getattr(item, "text", "") for item in missing)
+    assert not _has_no_findings_paragraph(missing)
+    covered = report._create_sast_section({"sast_findings": {}, "files_scanned": 2})
+    assert _has_no_findings_paragraph(covered)
 
 
 def test_sast_section_ignores_empty_file_lists():
     """Files scanned with empty finding lists are not findings."""
     elements = ReportGenerator()._create_sast_section(
-        {"sast_findings": {"a.js": [], "b.js": []}}
+        {"sast_findings": {"a.js": [], "b.js": []}, "files_scanned": 2}
     )
     assert _has_no_findings_paragraph(elements)
+
+
+def test_pdf_uses_saved_independent_code_findings_when_raw_findings_are_unavailable():
+    sections = ReportGenerator()._create_sast_section(
+        {},
+        {
+            "files_scanned": 1,
+            "deduped_findings": [
+                {"file_path": "fixture.js", "line_number": 5, "severity": "CRITICAL", "check_id": "fixture-rule"},
+            ],
+        },
+    )
+    rendered_rows = [element._cellvalues for element in sections if isinstance(element, Table)]
+    assert rendered_rows[0][1] == ["fixture.js", "5", "CRITICAL", "fixture-rule"]

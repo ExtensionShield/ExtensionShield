@@ -14,7 +14,7 @@ on:
 jobs:
   seo-test:
     name: SEO Smoke Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
@@ -44,7 +44,7 @@ jobs:
           # Skip canonical robots.txt check if production serves a different file; remove when prod has Allow: /
           SEO_SKIP_ROBOTS_TXT: "1"
           # Exclude /glossary until prod page hydrates within timeout (re-enable when fixed)
-          TEST_PAGES: "/,/scan,/enterprise,/research/methodology,/research/case-studies"
+          TEST_PAGES: "/,/scan,/scan/upload,/research/methodology,/research/case-studies"
         continue-on-error: false
 
       - name: Comment PR on failure
@@ -53,9 +53,9 @@ jobs:
         with:
           script: |
             const body = `## ❌ SEO Smoke Test Failed
-            
+
             The SEO smoke test detected critical SEO issues that must be fixed before merging.
-            
+
             Please review the test output above and ensure:
             - All pages have valid title, description, and canonical tags
             - OG and Twitter tags are present on key pages
@@ -63,9 +63,9 @@ jobs:
             - Domain redirects work correctly (301)
             - robots.txt is configured correctly
             - sitemap.xml only contains canonical domain URLs
-            
+
             Review the failing checks in the workflow logs above.`;
-            
+
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,

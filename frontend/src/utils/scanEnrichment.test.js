@@ -63,6 +63,18 @@ describe('scanEnrichment report finding count', () => {
     expect(enriched.findings_count).toBe(8);
   });
 
+  it('preserves an unavailable score and the review risk in recent scans', async () => {
+    const row = {
+      ...makeRawScan(),
+      scoring_v2: { overall_score: null },
+      risk_and_signals: { risk: null, signals: {} },
+      risk_level: 'medium',
+    };
+    const enriched = await enrichScan(row, { skipFullFetch: true });
+    expect(enriched.score).toBeNull();
+    expect(enriched.risk_level).toBe('MEDIUM');
+  });
+
   it('uses the full report count when recent row data is stale', async () => {
     const recentRow = makeRawScan();
     recentRow.scoring_v2.security_layer.factors.push({

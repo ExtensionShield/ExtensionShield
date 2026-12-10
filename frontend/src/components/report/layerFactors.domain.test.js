@@ -17,7 +17,7 @@ import {
 
 describe('domainForFactor', () => {
   it('maps technical-security factors (code/malware/manifest) to Technical Security', () => {
-    ['SAST', 'VirusTotal', 'Obfuscation', 'Manifest'].forEach((name) => {
+    ['SAST', 'Obfuscation', 'Manifest'].forEach((name) => {
       expect(domainForFactor(name).id).toBe(REPORT_DOMAIN.TECHNICAL_SECURITY);
     });
   });
@@ -41,9 +41,6 @@ describe('domainForFactor', () => {
   });
 
   it('overrides category for ChromeStats: threat-intel is reputation CONTEXT, not Technical Security', () => {
-    // VirusTotal and ChromeStats share the FACTOR_HUMAN category 'threat', but
-    // only VirusTotal is technical malware evidence.
-    expect(domainForFactor('VirusTotal').id).toBe(REPORT_DOMAIN.TECHNICAL_SECURITY);
     expect(domainForFactor('ChromeStats').id).toBe(REPORT_DOMAIN.REPUTATION_MAINTENANCE);
   });
 
@@ -72,7 +69,6 @@ describe('groupFactorsByDomain', () => {
     // The real Security scoring layer: technical checks + reputation/maintenance.
     const securityFactors = [
       { name: 'SAST', severity: 0.1 },
-      { name: 'VirusTotal', severity: 0 },
       { name: 'Obfuscation', severity: 0.2 },
       { name: 'Manifest', severity: 0.3 },
       { name: 'ChromeStats', severity: 0 },
@@ -82,7 +78,7 @@ describe('groupFactorsByDomain', () => {
     const groups = groupFactorsByDomain(securityFactors);
     const byId = Object.fromEntries(groups.map((g) => [g.domain.id, g.factors.map((f) => f.name)]));
 
-    expect(byId[REPORT_DOMAIN.TECHNICAL_SECURITY]).toEqual(['SAST', 'VirusTotal', 'Obfuscation', 'Manifest']);
+    expect(byId[REPORT_DOMAIN.TECHNICAL_SECURITY]).toEqual(['SAST', 'Obfuscation', 'Manifest']);
     expect(byId[REPORT_DOMAIN.REPUTATION_MAINTENANCE]).toEqual(['ChromeStats', 'Webstore', 'Maintenance']);
   });
 

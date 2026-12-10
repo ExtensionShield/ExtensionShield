@@ -95,11 +95,11 @@ class TestGovernanceNode:
         assert hasattr(result, "goto")
         assert hasattr(result, "update")
     
-    def test_governance_node_routes_to_cleanup(self, minimal_state):
-        """Test that governance_node routes to cleanup node."""
+    def test_governance_node_routes_to_the_summary(self, minimal_state):
+        """The verdict goes to the summary, which is written from it."""
         result = governance_node(minimal_state)
         
-        assert result.goto == "cleanup_node"
+        assert result.goto == "summary_generation_node"
     
     def test_governance_node_produces_bundle(self, minimal_state):
         """Test that governance_node produces a governance bundle."""
@@ -164,7 +164,7 @@ class TestGovernanceNode:
         
         # Should still return a command
         assert hasattr(result, "goto")
-        assert result.goto == "cleanup_node"
+        assert result.goto == "summary_generation_node"
         
         # Should have governance fields in update
         update = result.update
@@ -259,7 +259,7 @@ class TestGovernanceNodeIntegration:
         result = governance_node(full_state)
         
         # Verify successful execution
-        assert result.goto == "cleanup_node"
+        assert result.goto == "summary_generation_node"
         
         bundle = result.update.get("governance_bundle")
         assert bundle is not None
@@ -329,7 +329,7 @@ class TestGovernanceNodeErrorHandling:
         
         # Should still produce a command (error handling)
         assert hasattr(result, "goto")
-        assert result.goto == "cleanup_node"
+        assert result.goto == "summary_generation_node"
     
     def test_none_values_handled(self):
         """Test handling of None values in state."""
@@ -347,5 +347,5 @@ class TestGovernanceNodeErrorHandling:
         
         # Should handle gracefully
         assert hasattr(result, "goto")
-        assert result.goto == "cleanup_node"
+        assert result.goto == "summary_generation_node"
 

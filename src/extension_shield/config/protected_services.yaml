@@ -6,7 +6,7 @@
 #   - governance/protected_services.py (detector + signal extraction)
 #   - scoring/gates.py                 (legacy TOS gate, re-exported for compat)
 #   - governance/rulepacks/PROTECTED_SERVICE_AUTOMATION.yaml (declarative rules)
-version: "1.0.0"
+version: "1.0.1"
 
 # Services whose Terms of Use prohibit automated/bot access and scraping.
 # Automating a user's session on these is a compliance/ToS violation.
@@ -14,7 +14,6 @@ protected_service_domains:
   - usvisascheduling.com
   - ustraveldocs.com
   - cgi-federal.com
-  - b2clogin.com            # Azure B2C auth used by the visa portals
 
 # Known third-party visa-slot / automation ecosystem endpoints. When an
 # extension that touches a protected service also talks to one of these, it is a

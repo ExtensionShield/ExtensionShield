@@ -229,7 +229,7 @@ export default {
             ],
             [
               "scripting",
-              "50.9%",
+              "49.1%",
               "Programmatic content script injection"
             ],
             [
@@ -244,7 +244,7 @@ export default {
             ],
             [
               "alarms",
-              "28.1%",
+              "26.3%",
               "Scheduled wake-ups for a service worker"
             ],
             [
@@ -346,7 +346,7 @@ export default {
               "label": "of corpus extensions request <all_urls> (n=57, convenience sample)"
             },
             {
-              "value": "4.31 / 76.5",
+              "value": "4.31 / 76.6",
               "label": "mean star rating vs. mean security score (n=56 rated listings)"
             }
           ]
@@ -410,7 +410,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "We score extensions across three layers — Security, Privacy, and Governance — weighted near-equally at approximately 34/33/33, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install assessment; /scan/upload takes a private CRX or ZIP for a pre-release audit of a build that is not published yet. The scoring methodology is published at /research/methodology and the core is open source, so you can check the reasoning rather than take the number on faith."
+          "text": "We score extensions across three layers — Security, Privacy, and Governance — weighted near-equally at approximately 34/33/33, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install assessment; the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology and the core is open source, so you can check the reasoning rather than take the number on faith."
         }
       ]
     }

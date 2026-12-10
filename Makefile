@@ -27,7 +27,7 @@ help:
 	@echo "  make analyze-file FILE=... - Analyze local CRX/ZIP file (SQLite local by default)"
 	@echo ""
 	@echo "Development:"
-	@echo "  make install         - Install dependencies with uv"
+	@echo "  make install         - Install Python dependencies and Semgrep"
 	@echo "  make clean           - Remove output files and caches"
 	@echo ""
 
@@ -156,8 +156,9 @@ endif
 
 # Install dependencies
 install:
-	@echo "Installing Python dependencies with uv..."
+	@echo "Installing Python dependencies and Semgrep..."
 	uv sync
+	uv run --frozen python scripts/install_semgrep.py
 
 # Clean output and cache files
 clean:

@@ -8,6 +8,7 @@ import {
   getSignalDisplayLabel,
   resolveScanVerdict,
 } from "../utils/signalMapper";
+import { verdictRank } from "../utils/assessmentSignals";
 import RiskVerdictBadge from "../components/report/RiskVerdictBadge";
 import { enrichScans } from "../utils/scanEnrichment";
 import { EXTENSION_ICON_PLACEHOLDER, getExtensionIconUrl } from "../utils/constants";
@@ -26,7 +27,6 @@ const SignalTooltip = ({ type, children }) => {
     governance: "Governance: Policy compliance, behavioral consistency, and regulatory adherence",
     code: "Code Analysis: SAST scanning, entropy detection, and obfuscation checks",
     perms: "Permissions: Analysis of requested browser permissions and access levels",
-    intel: "Threat Intel: VirusTotal scan results and malware detection flags",
   };
 
   return (
@@ -43,7 +43,6 @@ const SignalChip = ({ type, signal }) => {
     governance: "Gov",
     code: "Code",
     perms: "Perms",
-    intel: "Intel",
   };
 
   const icons = {
@@ -76,13 +75,6 @@ const SignalChip = ({ type, signal }) => {
     perms: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      </svg>
-    ),
-    intel: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="8" x2="12" y2="12" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
       </svg>
     ),
   };
@@ -252,7 +244,7 @@ const ScanHistoryPage = () => {
 
   // Issue 2: kick off bounded rescans for orphaned/failed history rows so they
   // resolve to real reports instead of a stale/missing verdict. Capped and
-  // de-duped per session; the backend adds its own concurrency + VirusTotal-quota
+  // de-duped per session; the backend applies its own concurrency
   // guards, so this cannot become a rescan storm.
   useEffect(() => {
     const MAX_PER_LOAD = 8;
@@ -358,6 +350,12 @@ const ScanHistoryPage = () => {
           bVal = b.timestamp ?? b.scanned_at ?? b.created_at ?? b.updated_at;
         }
 
+        if (sortConfig.key === "verdict") {
+          // The Risk column sorts by verdict, never by the score.
+          aVal = verdictRank(resolveScanVerdict(a));
+          bVal = verdictRank(resolveScanVerdict(b));
+        }
+
         if (aVal == null) return 1;
         if (bVal == null) return -1;
 
@@ -367,7 +365,7 @@ const ScanHistoryPage = () => {
         } else if (sortConfig.key === "timestamp" || sortConfig.key === "scanned_at") {
           aVal = new Date(aVal).getTime();
           bVal = new Date(bVal).getTime();
-        } else if (sortConfig.key === "score" || sortConfig.key === "findings_count") {
+        } else if (sortConfig.key === "verdict" || sortConfig.key === "findings_count") {
           aVal = Number(aVal) || 0;
           bVal = Number(bVal) || 0;
         } else if (typeof aVal === "string") {
@@ -515,13 +513,13 @@ const ScanHistoryPage = () => {
                               )}
                             </div>
                           </th>
-                          <th className="sortable" onClick={() => handleSort("score")}>
+                          <th className="sortable" onClick={() => handleSort("verdict")}>
                             <div className="th-content">
                               <svg className="th-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                               </svg>
                               Risk
-                              {sortConfig.key === "score" && (
+                              {sortConfig.key === "verdict" && (
                                 <span className="sort-arrow">{sortConfig.direction === "asc" ? "↑" : "↓"}</span>
                               )}
                             </div>
@@ -609,7 +607,7 @@ const ScanHistoryPage = () => {
                               ) : scan.unavailable ? (
                                 <UnavailablePill />
                               ) : (
-                                <RiskVerdictBadge level={scan.risk_level} score={scan.score} decision={resolveScanVerdict(scan)} />
+                                <RiskVerdictBadge decision={resolveScanVerdict(scan)} />
                               )}
                             </td>
                             <td className="signals-cell">

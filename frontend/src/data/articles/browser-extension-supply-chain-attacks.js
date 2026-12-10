@@ -241,7 +241,7 @@ export default {
             ],
             [
               "scripting",
-              "50.9%",
+              "49.1%",
               "Injects code into page contexts at runtime"
             ],
             [
@@ -256,7 +256,7 @@ export default {
             ],
             [
               "alarms",
-              "28.1%",
+              "26.3%",
               "Schedules recurring background wake-ups, including polling"
             ],
             [
@@ -415,7 +415,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For a pre-release audit of your own build before it reaches the store, /scan/upload accepts a private CRX or ZIP. Published case studies covering Honey and fake ad blockers are at /research/case-studies."
+          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For a pre-release audit of your own build before it reaches the store, the CLI scans a local CRX or ZIP. Published case studies covering Honey and fake ad blockers are at /research/case-studies."
         },
         {
           "type": "p",

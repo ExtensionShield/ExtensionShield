@@ -4,7 +4,7 @@
 # =============================================================================
 # Stage 1: Build React Frontend
 # =============================================================================
-FROM node:20-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 # Accept build arguments for Vite environment variables
 ARG VITE_SUPABASE_URL
@@ -22,8 +22,8 @@ COPY frontend/package*.json ./
 
 # Install dependencies with increased memory for production builds
 ENV NODE_OPTIONS="--max-old-space-size=4096"
-# Try npm ci first (faster, more reliable), fallback to npm install if lock file is out of sync
-RUN npm ci || (echo "npm ci failed, regenerating lock file..." && npm install --package-lock-only && npm ci)
+# Fail the build if the frozen install cannot be reproduced.
+RUN npm ci
 
 # Copy frontend source
 COPY frontend/ ./
@@ -77,7 +77,7 @@ COPY scripts/ ./scripts/
 RUN mkdir -p docs
 
 # Install Python dependencies and build the project
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev && .venv/bin/python scripts/install_semgrep.py
 
 # Prefer running the installed venv entrypoints directly (faster startup than `uv run`)
 ENV PATH="/app/.venv/bin:$PATH"

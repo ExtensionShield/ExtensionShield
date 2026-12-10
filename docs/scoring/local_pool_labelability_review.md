@@ -77,8 +77,8 @@ authoritative rubric. Do not re-derive it here.
   capability.
 - **`low_confidence`** — an explicit coverage/analyzer gap (e.g. SAST not run,
   analyzer disabled).
-- **`malicious`** — the **strongest external evidence** only (e.g. VirusTotal
-  detections, critical SAST / remote-code / credential-exfil), with rationale.
+- **`malicious`** — the **strongest external evidence**, such as a cited disclosure
+  or confirmed remote-code or credential-exfiltration finding, with rationale.
 - **Engine output is never ground truth.** `governance_verdict` / `overall_*`
   and this doc's triage buckets are inputs to review, not labels. Every label
   cites specific signal values and its external evidence.
@@ -100,12 +100,12 @@ and are **not** populated with pool items. One row per candidate under review.
 ### Column definitions (required evidence fields)
 
 - **Anonymized signal summary** — the brand-redacted signal profile in prose
-  (permission posture, SAST severity counts, VT enablement/hits, entropy, network
+  (permission posture, SAST severity counts, entropy, network
   flags). No raw host patterns, no signal-pack JSON, no identifiers.
-- **Coverage status** — which analyzers actually ran (SAST files scanned, VT
-  enabled, network enabled) and any gaps. Drives eligibility for `low_confidence`.
+- **Coverage status** — which analyzers actually ran, including SAST files scanned,
+  network results available, and any gaps. Drives eligibility for `low_confidence`.
 - **External evidence source** — the off-engine basis for the label (store
-  listing behavior, published CVE/advisory, VT vendor consensus, code review of a
+  listing behavior, published CVE or advisory, code review of a
   specific behavior). Required for any label other than `unknown`; **mandatory and
   strongest** for `malicious`.
 - **Reviewer rationale** — why the evidence supports the proposed label, citing

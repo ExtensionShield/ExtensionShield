@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
+
 from .schemas import (
     Facts,
     ManifestFacts,
@@ -30,7 +31,6 @@ from .schemas import (
     SecurityFindings,
     PermissionAnalysisFinding,
     SastFinding,
-    VirusTotalFileFinding,
     EntropyFileFinding,
     ExtensionMetadata,
 )
@@ -81,6 +81,7 @@ class FactsBuilder:
         extension_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
         artifact_path: Optional[str] = None,
+        artifact_hash: Optional[str] = None,
     ) -> Facts:
         """
         Build the Facts object from security scan outputs.
@@ -91,7 +92,9 @@ class FactsBuilder:
             extracted_files: List of file paths in the extension
             extension_id: Chrome extension ID
             metadata: Extension metadata from Chrome Web Store
-            artifact_path: Path to the original artifact (for hashing)
+            artifact_path: Path to the original artifact file (for hashing)
+            artifact_hash: Hash already computed for the artifact file; wins over
+                artifact_path
             
         Returns:
             Facts: The canonical facts object
@@ -99,8 +102,7 @@ class FactsBuilder:
         logger.info("Building facts for scan_id=%s", self.scan_id)
         
         # Compute artifact hash if path provided
-        artifact_hash = None
-        if artifact_path:
+        if not artifact_hash and artifact_path:
             artifact_hash = self._compute_artifact_hash(artifact_path)
         
         # Build manifest facts
@@ -157,7 +159,6 @@ class FactsBuilder:
             analysis_results={
                 "permissions_analysis": results.get("permissions_analysis"),
                 "sast_results": results.get("sast_results"),
-                "virustotal_analysis": results.get("virustotal_analysis"),
                 "entropy_analysis": results.get("entropy_analysis"),
                 "webstore_analysis": results.get("webstore_analysis"),
                 "summary": results.get("summary"),
@@ -171,7 +172,7 @@ class FactsBuilder:
         """Compute SHA256 hash of the artifact file."""
         try:
             path = Path(artifact_path)
-            if path.exists():
+            if path.is_file():
                 sha256_hash = hashlib.sha256()
                 with open(path, "rb") as f:
                     for chunk in iter(lambda: f.read(8192), b""):
@@ -436,31 +437,6 @@ class FactsBuilder:
                         findings.sast_risk_level = "low"
                     else:
                         findings.sast_risk_level = "low"
-        
-        # VirusTotal results
-        vt_analysis = analysis_results.get("virustotal_analysis", {})
-        if vt_analysis:
-            findings.virustotal_malicious_count = vt_analysis.get("total_malicious", 0)
-            # Default to "unknown" (not "clean"): absent VT intelligence must not
-            # be conflated with a clean result.
-            findings.virustotal_threat_level = vt_analysis.get("summary", {}).get("threat_level", "unknown")
-            
-            for file_result in vt_analysis.get("file_results", []):
-                vt_data = file_result.get("virustotal", {})
-                if vt_data.get("found"):
-                    detection_stats = vt_data.get("detection_stats", {})
-                    # Improved: Check if file was found in VT and has actual malicious detections
-                    malicious_count = detection_stats.get("malicious", 0)
-                    threat_level = "malicious" if malicious_count > 0 else "suspicious" if detection_stats.get("suspicious", 0) > 0 else "clean"
-                    
-                    findings.virustotal_findings.append(VirusTotalFileFinding(
-                        file_name=file_result.get("file_name", ""),
-                        file_path=file_result.get("file_path", ""),
-                        sha256=vt_data.get("sha256", ""),
-                        detection_stats=detection_stats,
-                        threat_level=threat_level,
-                        malware_families=vt_data.get("malware_families", []),
-                    ))
         
         # Entropy analysis
         entropy_analysis = analysis_results.get("entropy_analysis", {})

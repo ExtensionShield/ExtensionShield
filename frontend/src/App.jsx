@@ -130,10 +130,10 @@ function UserMenu() {
           <div className="menu-header">
             <div className="menu-user-info">
               {user.avatar && !avatarError ? (
-                <img 
-                  src={user.avatar} 
-                  alt={user.name} 
-                  className="menu-avatar" 
+                <img
+                  src={user.avatar}
+                  alt={user.name}
+                  className="menu-avatar"
                   onError={handleAvatarError}
                 />
               ) : (
@@ -222,14 +222,6 @@ function NavItemDropdown({ item, location }) {
         </svg>
       );
     }
-    if (icon === "benchmarks") {
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 17l6-6 4 4 8-10" />
-          <path d="M21 7v6h-6" />
-        </svg>
-      );
-    }
     if (icon === "compare") {
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -314,7 +306,7 @@ function NavItemDropdown({ item, location }) {
             <>
               {item.dropdownItems.map((dropdownItem, idx) => {
                 const Element = dropdownItem.external ? "a" : NavLink;
-                const linkProps = dropdownItem.external 
+                const linkProps = dropdownItem.external
                   ? { href: dropdownItem.href, target: "_blank", rel: "noopener noreferrer" }
                   : { to: dropdownItem.path };
 
@@ -330,9 +322,6 @@ function NavItemDropdown({ item, location }) {
                     <div className="nav-dropdown-content">
                       <div className="nav-dropdown-label-row">
                         <div className="nav-dropdown-label">{dropdownItem.label}</div>
-                        {dropdownItem.badge && (
-                          <span className="nav-dropdown-badge" aria-hidden="true">{dropdownItem.badge}</span>
-                        )}
                         {showSignInHint && (
                           <span className="nav-dropdown-hint" aria-label="Sign in required">Sign in</span>
                         )}
@@ -492,9 +481,6 @@ function AppHeader() {
                           onClick={() => setMobileMenuOpen(false)}
                         >
                           {link.label}
-                          {link.badge && (
-                            <span className="mobile-menu-badge" aria-hidden="true">{link.badge}</span>
-                          )}
                         </a>
                       );
                     }
@@ -506,9 +492,6 @@ function AppHeader() {
                         onClick={() => setMobileMenuOpen(false)}
                       >
                         {link.label}
-                        {link.badge && (
-                          <span className="mobile-menu-badge" aria-hidden="true">{link.badge}</span>
-                        )}
                         {showSignInHint && (
                           <span className="mobile-menu-hint" aria-label="Sign in required">Sign in</span>
                         )}
@@ -586,7 +569,7 @@ function AppContent() {
           </Routes>
         </Suspense>
       </main>
-      
+
       <Footer />
     </div>
   );

@@ -6,6 +6,7 @@ This module contains the node functions for the extension analysis workflow.
 
 import logging
 from datetime import datetime
+from typing import Optional
 from langgraph.graph import END
 from langgraph.types import Command
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
@@ -13,7 +14,11 @@ from extension_shield.core.extension_metadata import ExtensionMetadata
 from extension_shield.core.extension_downloader import ExtensionDownloader
 from extension_shield.core.manifest_parser import ManifestParser
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
-from extension_shield.core.summary_generator import SummaryGenerator
+from extension_shield.core.summary_generator import (
+    SummaryGenerator,
+    decision_context,
+    legacy_score,
+)
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.utils.extension import (
@@ -30,7 +35,6 @@ from extension_shield.workflow.node_types import (
     EXTENSION_DOWNLOADER_NODE,
     MANIFEST_PARSER_NODE,
     EXTENSION_ANALYZER_NODE,
-    SUMMARY_GENERATION_NODE,
     IMPACT_ANALYSIS_NODE,
     PRIVACY_COMPLIANCE_NODE,
     GOVERNANCE_NODE,
@@ -186,6 +190,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
         update={
             "extension_dir": extension_dir,
             "downloaded_crx_path": downloaded_crx_path,
+            "artifact_identity": _artifact_identity(downloaded_crx_path),
             "extension_metadata": metadata,
         },
     )
@@ -211,6 +216,20 @@ def _try_chromestats_fallback(extension_id: str):
     except Exception as fallback_exc:
         logger.warning("Fallback download failed: %s", fallback_exc)
         return None, None
+
+
+def _artifact_identity(path: Optional[str]) -> Optional[dict]:
+    """Hash the package file while it is still on disk. Never fails a scan."""
+    if not path:
+        return None
+    try:
+        from extension_shield.utils.artifact_identity import identify_artifact
+
+        identity = identify_artifact(path)
+        return identity.to_dict() if identity else None
+    except Exception:
+        logger.warning("Artifact identity unavailable for %s", path, exc_info=True)
+        return None
 
 
 def extension_downloader_node(state: WorkflowState) -> Command:
@@ -293,6 +312,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
     update = {
         "extension_dir": extension_dir,
         "downloaded_crx_path": downloaded_crx_path,
+        "artifact_identity": _artifact_identity(downloaded_crx_path or chrome_extension_path),
     }
     update.update(metadata_update)
 
@@ -402,14 +422,18 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
             )
 
     return Command(
-        goto=SUMMARY_GENERATION_NODE,
+        goto=IMPACT_ANALYSIS_NODE,
         update={"analysis_results": analysis_results},
     )
 
 
 def summary_generation_node(state: WorkflowState) -> Command:
     """
-    Node that generates executive summary from all analysis results.
+    Node that writes the executive summary for the served verdict.
+
+    Runs after the governance node, so the summary is written from the verdict,
+    its reasons and the decision table's assessments and findings. The score only
+    fills the summary's deprecated fields and is never shown to the model.
 
     Args:
         state (WorkflowState): The current state of the workflow.
@@ -422,23 +446,23 @@ def summary_generation_node(state: WorkflowState) -> Command:
     metadata = state.get("extension_metadata")
     scan_id = state.get("workflow_id")
     extension_id = state.get("extension_id") or scan_id
+    governance_bundle = state.get("governance_bundle")
+    decision = decision_context(governance_bundle, state.get("governance_verdict"))
 
-    if not analysis_results:
-        logger.warning("No analysis results available for summary generation")
-        return Command(
-            goto=GOVERNANCE_NODE,
-            update={"executive_summary": None},
-        )
+    if not analysis_results or decision is None:
+        logger.info("No analysis results or served verdict; skipping the executive summary")
+        return Command(goto=CLEANUP_NODE, update={"executive_summary": None})
 
     try:
         logger.info("Generating executive summary")
-        generator = SummaryGenerator()
-        executive_summary = generator.generate(
+        executive_summary = SummaryGenerator().generate(
             analysis_results=analysis_results,
             manifest=manifest,
             metadata=metadata,
             scan_id=scan_id,
             extension_id=extension_id,
+            decision=decision,
+            legacy_score=legacy_score(governance_bundle),
         )
     except Exception as exc:
         # LLM failures are non-fatal - generators return None and callers use fallbacks
@@ -451,7 +475,7 @@ def summary_generation_node(state: WorkflowState) -> Command:
         executive_summary = None
 
     return Command(
-        goto=IMPACT_ANALYSIS_NODE,
+        goto=CLEANUP_NODE,
         update={"executive_summary": executive_summary},
     )
 

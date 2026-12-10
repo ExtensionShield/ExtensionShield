@@ -1,9 +1,12 @@
 """
 Chrome Stats Analyzer
 
-This module provides behavioral threat intelligence by analyzing Chrome Web Store
-statistics including install trends, rating patterns, developer reputation, and
-geographic distribution.
+Reads the provider's own risk assessment of a store extension (``risk`` in the
+detail response) and records which version that assessment describes.
+
+Only fields the detail response is known to carry are read. Earlier versions also
+scored install trends, rating history, developer history, install geography and
+similar extensions from fields the response does not contain; those are removed.
 """
 
 # Provenance: derived from ThreatXtension (https://github.com/barvhaim/ThreatXtension),
@@ -13,8 +16,8 @@ geographic distribution.
 import os
 import logging
 import requests
-from typing import Dict, Optional, List, Any
-from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 from extension_shield.core.analyzers import BaseAnalyzer
@@ -24,24 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 class ChromeStatsAnalyzer(BaseAnalyzer):
-    """
-    Analyzes Chrome extension behavioral patterns using Chrome Stats API.
-    
-    Detects:
-    - Suspicious install/uninstall patterns
-    - Rating manipulation
-    - Developer reputation issues
-    - Geographic anomalies
-    - Similar malicious extensions
-    """
-
-    # Risk thresholds
-    NORMAL_UNINSTALL_RATE = 0.10  # 10%
-    HIGH_UNINSTALL_RATE = 0.30    # 30%
-    SUSPICIOUS_GROWTH_RATE = 5.0   # 500% increase
-    MIN_RATING_DROP = 1.0          # 1 star drop
-    NEW_DEVELOPER_DAYS = 90        # 3 months
-    HIGH_RISK_REGIONS = {'RU', 'CN', 'Unknown'}  # ISO country codes
+    """Scores the risk assessment chrome-stats.com publishes for an extension."""
 
     def __init__(self):
         """Initialize the ChromeStatsAnalyzer."""
@@ -92,237 +78,6 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         except Exception as e:
             logger.error("Error making Chrome Stats request: %s", e)
             return None
-
-    def _analyze_install_trends(self, stats_data: Dict) -> Dict[str, Any]:
-        """
-        Analyze install/uninstall patterns for suspicious behavior.
-        
-        Args:
-            stats_data: Stats data from API
-            
-        Returns:
-            Analysis results with risk indicators
-        """
-        trends = stats_data.get('install_trends', {})
-        current_installs = trends.get('daily_installs', 0)
-        previous_installs = trends.get('previous_daily_installs', 0)
-        uninstall_rate = trends.get('uninstall_rate', 0)
-        net_growth = trends.get('net_growth', 0)
-        
-        risk_indicators = []
-        risk_score = 0
-        
-        # Check for suspicious growth
-        if previous_installs > 0:
-            growth_rate = (current_installs - previous_installs) / previous_installs
-            if growth_rate > self.SUSPICIOUS_GROWTH_RATE:
-                risk_indicators.append(f"Suspicious install spike: {growth_rate*100:.0f}% increase")
-                risk_score += 5
-        
-        # Check uninstall rate
-        if uninstall_rate > self.HIGH_UNINSTALL_RATE:
-            risk_indicators.append(f"High uninstall rate: {uninstall_rate*100:.0f}% (normal: <10%)")
-            risk_score += 3
-        elif uninstall_rate > self.NORMAL_UNINSTALL_RATE:
-            risk_indicators.append(f"Elevated uninstall rate: {uninstall_rate*100:.0f}%")
-            risk_score += 1
-        
-        # Check for declining user base
-        if net_growth < 0:
-            risk_indicators.append(f"Declining user base: {net_growth} users")
-            risk_score += 2
-        
-        return {
-            'daily_installs': current_installs,
-            'previous_daily_installs': previous_installs,
-            'uninstall_rate': uninstall_rate,
-            'net_growth': net_growth,
-            'risk_indicators': risk_indicators,
-            'risk_score': min(5, risk_score),
-            'risk_level': 'high' if risk_score >= 5 else 'medium' if risk_score >= 3 else 'low'
-        }
-
-    def _analyze_rating_patterns(self, rating_data: Dict) -> Dict[str, Any]:
-        """
-        Analyze rating changes for manipulation or quality issues.
-        
-        Args:
-            rating_data: Rating history from API
-            
-        Returns:
-            Analysis results with anomalies
-        """
-        current_rating = rating_data.get('current_rating', 0)
-        previous_rating = rating_data.get('rating_30_days_ago', 0)
-        recent_reviews = rating_data.get('recent_reviews', [])
-        fake_review_probability = rating_data.get('fake_review_probability', 0)
-        
-        risk_indicators = []
-        risk_score = 0
-        
-        # Check for rating drop
-        if previous_rating > 0:
-            rating_drop = previous_rating - current_rating
-            if rating_drop >= self.MIN_RATING_DROP:
-                risk_indicators.append(f"Major rating drop: {previous_rating:.1f} → {current_rating:.1f}")
-                risk_score += 3
-        
-        # Check for low rating
-        if current_rating < 3.0:
-            risk_indicators.append(f"Low rating: {current_rating:.1f}/5.0")
-            risk_score += 2
-        
-        # Check for fake reviews
-        if fake_review_probability > 0.5:
-            risk_indicators.append(f"High fake review probability: {fake_review_probability*100:.0f}%")
-            risk_score += 2
-        
-        # Analyze recent review sentiment
-        negative_count = sum(1 for r in recent_reviews if r.get('rating', 5) <= 2)
-        if recent_reviews and negative_count / len(recent_reviews) > 0.7:
-            risk_indicators.append(f"Mostly negative recent reviews: {negative_count}/{len(recent_reviews)}")
-            risk_score += 2
-        
-        return {
-            'current_rating': current_rating,
-            'previous_rating': previous_rating,
-            'rating_change': previous_rating - current_rating if previous_rating > 0 else 0,
-            'fake_review_probability': fake_review_probability,
-            'recent_negative_percentage': negative_count / len(recent_reviews) if recent_reviews else 0,
-            'risk_indicators': risk_indicators,
-            'risk_score': min(8, risk_score),
-            'risk_level': 'high' if risk_score >= 4 else 'medium' if risk_score >= 2 else 'low'
-        }
-
-    def _analyze_developer_reputation(self, developer_data: Dict) -> Dict[str, Any]:
-        """
-        Analyze developer history and reputation.
-        
-        Args:
-            developer_data: Developer information from API
-            
-        Returns:
-            Reputation analysis with trust score
-        """
-        account_age_days = developer_data.get('account_age_days', 0)
-        total_extensions = developer_data.get('total_extensions', 0)
-        removed_extensions = developer_data.get('removed_extensions', 0)
-        policy_violations = developer_data.get('policy_violations', [])
-        
-        risk_indicators = []
-        risk_score = 0
-        
-        # Check account age
-        if account_age_days < self.NEW_DEVELOPER_DAYS:
-            risk_indicators.append(f"New developer account: {account_age_days} days old")
-            risk_score += 2
-        
-        # Check for removed extensions
-        if removed_extensions > 0:
-            risk_indicators.append(f"{removed_extensions} extensions removed for violations")
-            risk_score += 5
-        
-        # Check policy violations
-        if policy_violations:
-            violation_types = [v.get('type', 'Unknown') for v in policy_violations]
-            risk_indicators.append(f"Policy violations: {', '.join(violation_types)}")
-            risk_score += len(policy_violations) * 2
-        
-        # Calculate trust score (0-100, inverted from risk)
-        trust_score = max(0, 100 - (risk_score * 10))
-        
-        return {
-            'account_age_days': account_age_days,
-            'total_extensions': total_extensions,
-            'removed_extensions': removed_extensions,
-            'policy_violations': policy_violations,
-            'trust_score': trust_score,
-            'risk_indicators': risk_indicators,
-            'risk_score': min(10, risk_score),
-            'risk_level': 'high' if risk_score >= 7 else 'medium' if risk_score >= 4 else 'low'
-        }
-
-    def _analyze_geographic_distribution(self, geo_data: Dict) -> Dict[str, Any]:
-        """
-        Analyze geographic distribution for anomalies.
-        
-        Args:
-            geo_data: Geographic distribution data
-            
-        Returns:
-            Geographic analysis with anomalies
-        """
-        country_distribution = geo_data.get('country_distribution', {})
-        
-        risk_indicators = []
-        risk_score = 0
-        
-        # Calculate percentage from high-risk regions
-        total_installs = sum(country_distribution.values())
-        high_risk_installs = sum(
-            count for country, count in country_distribution.items()
-            if country in self.HIGH_RISK_REGIONS
-        )
-        
-        if total_installs > 0:
-            high_risk_percentage = high_risk_installs / total_installs
-            
-            if high_risk_percentage > 0.7:
-                risk_indicators.append(f"{high_risk_percentage*100:.0f}% installs from high-risk regions")
-                risk_score += 3
-            elif high_risk_percentage > 0.5:
-                risk_indicators.append(f"{high_risk_percentage*100:.0f}% installs from high-risk regions")
-                risk_score += 2
-        
-        # Check for unusual concentration
-        if country_distribution:
-            top_country_percentage = max(country_distribution.values()) / total_installs if total_installs > 0 else 0
-            if top_country_percentage > 0.8:
-                risk_indicators.append(f"Unusual geographic concentration: {top_country_percentage*100:.0f}% from one country")
-                risk_score += 1
-        
-        return {
-            'country_distribution': country_distribution,
-            'high_risk_percentage': high_risk_installs / total_installs if total_installs > 0 else 0,
-            'top_countries': sorted(country_distribution.items(), key=lambda x: x[1], reverse=True)[:5],
-            'risk_indicators': risk_indicators,
-            'risk_score': min(3, risk_score),
-            'risk_level': 'high' if risk_score >= 3 else 'medium' if risk_score >= 2 else 'low'
-        }
-
-    def _analyze_similar_extensions(self, similar_data: Dict) -> Dict[str, Any]:
-        """
-        Analyze similar extensions for clone networks or impersonation.
-        
-        Args:
-            similar_data: Similar extensions data
-            
-        Returns:
-            Analysis of similar extensions
-        """
-        similar_extensions = similar_data.get('similar_extensions', [])
-        removed_similar = [ext for ext in similar_extensions if ext.get('removed', False)]
-        same_developer = [ext for ext in similar_extensions if ext.get('same_developer', False)]
-        
-        risk_indicators = []
-        risk_score = 0
-        
-        if removed_similar:
-            risk_indicators.append(f"{len(removed_similar)} similar extensions removed for violations")
-            risk_score += 5
-        
-        if len(same_developer) > 3:
-            risk_indicators.append(f"Developer has {len(same_developer)} similar extensions")
-            risk_score += 2
-        
-        return {
-            'similar_count': len(similar_extensions),
-            'removed_similar': len(removed_similar),
-            'same_developer_count': len(same_developer),
-            'risk_indicators': risk_indicators,
-            'risk_score': min(5, risk_score),
-            'risk_level': 'high' if risk_score >= 5 else 'medium' if risk_score >= 3 else 'low'
-        }
 
     def _analyze_api_risk_data(self, extension_data: Dict) -> Dict[str, Any]:
         """
@@ -436,7 +191,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         if not metadata or 'extension_id' not in metadata:
             logger.warning("Extension ID not provided, cannot perform Chrome Stats analysis")
             return {
-                'enabled': True,
+                'enabled': False,
                 'error': 'Extension ID required for Chrome Stats analysis',
             }
         
@@ -447,43 +202,26 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         # API endpoint: /api/detail?id={extension_id}
         extension_data = self._make_api_request("api/detail", params={'id': extension_id})
         
-        if not extension_data:
+        if not isinstance(extension_data, dict) or not extension_data:
             return {
-                'enabled': True,
+                'enabled': False,
                 'error': 'Failed to fetch Chrome Stats data',
             }
-        
-        # Analyze API-provided risk data (NEW - highest priority)
+
+        risk = extension_data.get('risk')
+        provider_risk_present = isinstance(risk, dict) and (
+            any(type(risk.get(key)) is int for key in ('riskImpact', 'riskLikelihood'))
+            or any(
+                isinstance(risk.get(key), list) and risk[key]
+                for key in ('riskImpactReasons', 'riskLikelihoodReasons')
+            )
+        )
+        if not provider_risk_present:
+            return {'enabled': False, 'error': 'Chrome Stats response contains no risk evidence'}
+
         api_risk_analysis = self._analyze_api_risk_data(extension_data)
-        
-        # Perform behavioral analyses using the single API response
-        install_analysis = self._analyze_install_trends(extension_data)
-        rating_analysis = self._analyze_rating_patterns(extension_data)
-        developer_analysis = self._analyze_developer_reputation(extension_data)
-        geo_analysis = self._analyze_geographic_distribution(extension_data)
-        similar_analysis = self._analyze_similar_extensions(extension_data)
-        
-        # Calculate overall risk (prioritize API risk data)
-        total_risk_score = (
-            api_risk_analysis['risk_score'] +  # NEW: API risk data (max 20 points)
-            install_analysis['risk_score'] +
-            rating_analysis['risk_score'] +
-            developer_analysis['risk_score'] +
-            geo_analysis['risk_score'] +
-            similar_analysis['risk_score']
-        )
-        
-        # Collect all risk indicators (API indicators first)
-        all_risk_indicators = (
-            api_risk_analysis['risk_indicators'] +  # NEW: API risk indicators
-            install_analysis['risk_indicators'] +
-            rating_analysis['risk_indicators'] +
-            developer_analysis['risk_indicators'] +
-            geo_analysis['risk_indicators'] +
-            similar_analysis['risk_indicators']
-        )
-        
-        # Determine overall risk level (consider API risk level)
+        total_risk_score = api_risk_analysis['risk_score']
+
         if total_risk_score >= 20 or api_risk_analysis['risk_level'] == 'critical':
             overall_risk = 'critical'
         elif total_risk_score >= 15:
@@ -492,21 +230,35 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
             overall_risk = 'medium'
         else:
             overall_risk = 'low'
-        
+
+        # The assessment describes the version the provider last saw. Record it
+        # next to the version that was scanned so the two are never assumed equal.
+        provider_version = _version_text(extension_data.get('version'))
+        scanned_version = _version_text((manifest or {}).get('version'))
+        if provider_version and scanned_version:
+            version_match: Optional[bool] = provider_version == scanned_version
+        else:
+            version_match = None
+        as_of = extension_data.get('asOfDate')
+
         return {
             'enabled': True,
             'extension_id': extension_id,
             'overall_risk_level': overall_risk,
             'total_risk_score': total_risk_score,
-            'risk_indicators': all_risk_indicators,
-            'api_risk_analysis': api_risk_analysis,  # NEW: Include API risk data
-            'install_trends': install_analysis,
-            'rating_patterns': rating_analysis,
-            'developer_reputation': developer_analysis,
-            'geographic_distribution': geo_analysis,
-            'similar_extensions': similar_analysis,
+            'risk_indicators': list(api_risk_analysis['risk_indicators']),
+            'api_risk_analysis': api_risk_analysis,
+            'provider_version': provider_version,
+            'scanned_version': scanned_version,
+            'version_match': version_match,
+            'as_of_date': as_of if isinstance(as_of, str) else None,
             'analyzed_at': datetime.now(timezone.utc).isoformat(),
         }
 
-# Made with Bob
 
+def _version_text(value: Any) -> Optional[str]:
+    """A version as a trimmed string, or None when there is none."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    text = str(value).strip()
+    return text or None

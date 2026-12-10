@@ -90,7 +90,7 @@ const IsThisChromeExtensionSafePage = () => {
               <li><strong>Permissions</strong> — What the extension can access (tabs, storage, cookies, etc.) and how risky that is for its stated purpose.</li>
               <li><strong>Network domains</strong> — Which servers the extension can talk to, so you can spot data leaving your browser.</li>
               <li><strong>Code quality</strong> — Static analysis (SAST) to flag suspicious patterns, obfuscation, and known bad behavior.</li>
-              <li><strong>Threat intelligence</strong> — Whether the extension or its versions have been flagged by security tools.</li>
+              <li><strong>Store listing signals</strong> — Publisher, update history, and listing information when available.</li>
               <li><strong>Governance</strong> — Policy alignment, disclosure, and consistency (especially useful for enterprises).</li>
             </ul>
             <p>
@@ -124,7 +124,7 @@ const IsThisChromeExtensionSafePage = () => {
               <li><Link to="/chrome-extension-permissions">Chrome extension permissions explained</Link></li>
               <li><Link to="/research/methodology">How we score extensions</Link></li>
               <li><Link to="/research/case-studies">Case studies: real extension risks</Link></li>
-                            <li><Link to="/enterprise">Enterprise extension security</Link></li>
+                            <li><Link to="/extension-governance">Extension governance</Link></li>
             </ul>
           </div>
         </div>

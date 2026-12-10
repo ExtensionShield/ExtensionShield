@@ -2,6 +2,8 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import { REDIRECTS } from "./redirects";
 import RedirectExtensionToScanResults from "./RedirectExtensionToScanResults";
+import RedirectReportToScanResults from "./RedirectReportToScanResults";
+import RedirectScannerToScan from "./RedirectScannerToScan";
 import GlossaryPage from "../pages/GlossaryPage";
 
 // Lazy load pages for better code splitting
@@ -12,7 +14,6 @@ const ScanProgressPage = React.lazy(() => import("../pages/scanner/ScanProgressP
 const ScanResultsPageV2 = React.lazy(() => import("../pages/scanner/ScanResultsPageV2"));
 const ScanHistoryPage = React.lazy(() => import("../pages/ScanHistoryPage"));
 const NotFoundPage = React.lazy(() => import("../pages/NotFoundPage"));
-const EnterprisePage = React.lazy(() => import("../pages/EnterprisePage"));
 const SettingsPage = React.lazy(() => import("../pages/SettingsPage"));
 const PrivacyPolicyPage = React.lazy(() => import("../pages/PrivacyPolicyPage"));
 const AuthCallbackPage = React.lazy(() => import("../pages/auth/AuthCallbackPage"));
@@ -28,7 +29,6 @@ const MethodologyPage = React.lazy(() => import("../pages/research/MethodologyPa
 const CaseStudiesPage = React.lazy(() => import("../pages/research/CaseStudiesPage"));
 const HoneyCaseStudyPage = React.lazy(() => import("../pages/research/HoneyCaseStudyPage"));
 const FakeAdBlockersCaseStudyPage = React.lazy(() => import("../pages/research/FakeAdBlockersCaseStudyPage"));
-const BenchmarksPage = React.lazy(() => import("../pages/research/BenchmarksPage"));
 
 // GSoC / Open Source Pages
 const GSoCIdeasPage = React.lazy(() => import("../pages/gsoc/GSoCIdeasPage"));
@@ -57,14 +57,13 @@ const CareersPage = React.lazy(() => import("../pages/careers/CareersPage"));
 const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyPage"));
 
 // Report detail (individual report view)
-const ReportDetailPage = React.lazy(() => import("../pages/reports/ReportDetailPage"));
 
 // Dev / Debug (not in nav)
 const ThemeDebugPage = React.lazy(() => import("../pages/debug/ThemeDebugPage"));
 
 /**
  * Route Configuration
- * 
+ *
  * Each route object can have:
  * - path: string (required)
  * - element: React component (required)
@@ -79,7 +78,7 @@ export const routes = [
     element: <HomePage />,
     seo: {
       title: "Free Chrome Extension Scanner — Security, Privacy & Risk Score | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to check permissions, privacy risks, malware signals, and a 0–100 risk score before you install—no signup. Open-source security & governance.",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
       canonical: "/"
     },
     priority: 1.0,
@@ -102,8 +101,8 @@ export const routes = [
     path: "/scan/upload",
     element: <ScanUploadPage />,
     seo: {
-      title: "Scan a CRX File — Pre-release Chrome Extension Security Audit (Pro) | ExtensionShield",
-      description: "Scan a CRX or ZIP file for a pre-release Chrome extension security audit: SAST, permissions, network indicators, and policy checks — with evidence for every finding. Private by default.",
+      title: "Inspect CRX and ZIP Files | ExtensionShield",
+      description: "Open a Chrome extension CRX or ZIP archive and inspect its manifest and source files on your device.",
       canonical: "/scan/upload"
     },
     priority: 0.8,
@@ -146,7 +145,7 @@ export const routes = [
     element: <ResearchPage />,
     seo: {
       title: "Extension Threat Research & Case Studies | ExtensionShield",
-      description: "In-depth security research on Chrome extension threats, malware analysis, and case studies.",
+      description: "Original research from ExtensionShield's own scan corpus, sourced case studies, and the published scoring methodology.",
       canonical: "/research"
     },
     priority: 0.8,
@@ -157,7 +156,7 @@ export const routes = [
     element: <CaseStudiesPage />,
     seo: {
       title: "Extension Security Case Studies | ExtensionShield",
-      description: "Real-world case studies of malicious Chrome extensions.",
+      description: "Sourced write-ups of documented extension conduct, with disputed claims marked as disputed.",
       canonical: "/research/case-studies"
     },
     priority: 0.8,
@@ -168,7 +167,7 @@ export const routes = [
     element: <HoneyCaseStudyPage />,
     seo: {
       title: "Honey Extension Case Study | ExtensionShield",
-      description: "Reported analysis of PayPal's Honey extension: alleged affiliate link hijacking, shopping tracking, and disputed savings claims.",
+      description: "What the December 2024 reporting on PayPal's Honey extension established, what the affiliate industry disputes, and why a high store rating said nothing about either.",
       canonical: "/research/case-studies/honey"
     },
     priority: 0.7,
@@ -180,7 +179,7 @@ export const routes = [
     element: <FakeAdBlockersCaseStudyPage />,
     seo: {
       title: "Fake Ad Blocker Extensions Case Study | ExtensionShield",
-      description: "Chrome extension malware case study: fake ad blockers that inject ads. 20M–80M+ users affected. Extension security research for enterprises.",
+      description: "How ad blocker clones were found injecting ads instead of blocking them: the hidden payload, remote signature list, and anti-debugging. Five extensions, 20M+ combined installs.",
       canonical: "/research/case-studies/fake-ad-blockers"
     },
     priority: 0.7,
@@ -190,24 +189,14 @@ export const routes = [
     path: "/research/methodology",
     element: <MethodologyPage />,
     seo: {
-      title: "Chrome Extension Risk Score & Security Analysis Methodology | ExtensionShield",
-      description: "How we calculate chrome extension risk score: static analysis, threat intelligence, and extension security analysis. Transparent methodology for auditing chrome extension security.",
+      title: "Chrome Extension Security Analysis Methodology | ExtensionShield",
+      description: "How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK for Chrome extensions: findings graded by evidence and a fixed decision table, with a descriptive risk index.",
       canonical: "/research/methodology"
     },
     priority: 0.7,
     changefreq: "monthly"
   },
-  {
-    path: "/research/benchmarks",
-    element: <BenchmarksPage />,
-    seo: {
-      title: "Benchmarks & Industry Trends | ExtensionShield",
-      description: "Transparent metrics: coverage, disagreement, speed, and governance/privacy signals. Open, reproducible comparisons across scanners.",
-      canonical: "/research/benchmarks"
-    },
-    priority: 0.7,
-    changefreq: "monthly"
-  },
+  // /research/benchmarks was retired 2026-08; see routes/redirects.js.
 
   // ============ SEO KEYWORD LANDING PAGES + EDUCATIONAL HUB ============
   {
@@ -215,7 +204,7 @@ export const routes = [
     element: <FreeExtensionScannerPage />,
     seo: {
       title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to check permissions, privacy risks, malware signals, and a 0–100 risk score before you install. No signup. Open-source.",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
       canonical: "/free-extension-scanner"
     },
     priority: 0.95,
@@ -248,7 +237,7 @@ export const routes = [
     element: <ExtensionSecurityPage />,
     seo: {
       title: "Browser Extension Security | Open-Source Extension Governance",
-      description: "Browser extension security platform for pre-install risk assessment, private CRX/ZIP audits, and enterprise extension governance.",
+      description: "Open-source browser extension security scanner for pre-install risk assessment and evidence-based governance.",
       canonical: "/extension-security"
     },
     priority: 0.9,
@@ -300,21 +289,6 @@ export const routes = [
       canonical: "/careers/apply"
     },
     priority: 0.6,
-    changefreq: "monthly"
-  },
-
-  // ============ ENTERPRISE ROUTES ============
-  // Route preserved (200 response, sitemap entry kept) while the section is hidden
-  // from nav/footer/homepage. Content is minimal — see EnterprisePage.jsx.
-  {
-    path: "/enterprise",
-    element: <EnterprisePage />,
-    seo: {
-      title: "Enterprise (planned) | ExtensionShield",
-      description: "ExtensionShield is currently focused on open-source extension analysis. Enterprise capabilities are planned for the future.",
-      canonical: "/enterprise"
-    },
-    priority: 0.3,
     changefreq: "monthly"
   },
 
@@ -422,7 +396,7 @@ export const routes = [
   },
   {
     path: "/reports/:reportId",
-    element: <ReportDetailPage />
+    element: <RedirectReportToScanResults />
   },
 
   // ============ AUTHENTICATION ============
@@ -463,38 +437,27 @@ export const routes = [
     changefreq: "monthly"
   },
 
-  // Old URL redirects
-  {
-    path: "/scanner",
-    element: <Navigate to="/scan" replace />
-  },
+  // Legacy /scanner/* deep links. These keep their own components because the
+  // scan ID has to be carried across; the static legacy paths (/scanner,
+  // /history, /dashboard, /scan-history, /sample-report, /analysis) now live in
+  // routes/redirects.js so they return a real server-side 301 instead of a
+  // client-side hop that passes no link equity.
   {
     path: "/scanner/progress/:scanId",
-    element: <Navigate to="/scan/progress/:scanId" replace />
+    element: <RedirectScannerToScan segment="progress" />
   },
   {
     path: "/scanner/results/:scanId",
-    element: <Navigate to="/scan/results/:scanId" replace />
+    element: <RedirectScannerToScan segment="results" />
   },
+  // In-app only: /scan/history is noindex, so these must not become public 301s.
   {
     path: "/history",
     element: <Navigate to="/scan/history" replace />
   },
   {
-    path: "/dashboard",
-    element: <Navigate to="/scan" replace />
-  },
-  {
     path: "/scan-history",
     element: <Navigate to="/scan/history" replace />
-  },
-  {
-    path: "/sample-report",
-    element: <Navigate to="/research/case-studies/honey" replace />
-  },
-  {
-    path: "/analysis",
-    element: <Navigate to="/scan" replace />
   },
 
   // ============ DEBUG (dev only) ============
@@ -618,9 +581,9 @@ export const routes = [
  * Excludes dynamic routes, redirects, and non-SEO routes
  */
 export const getSitemapRoutes = () => {
-  return routes.filter(route => 
-    route.seo && 
-    !route.path.includes(":") && 
+  return routes.filter(route =>
+    route.seo &&
+    !route.path.includes(":") &&
     !route.path.includes("*")
   );
 };

@@ -19,7 +19,7 @@ from scoring.utils import (
     make_min_signal_pack,
     make_sast_finding,
     add_sast_findings,
-    add_vt_detections,
+
     add_webstore_stats,
     make_test_manifest,
 )
@@ -29,7 +29,7 @@ from extension_shield.governance.signal_pack import (
     SastSignalPack,
     SastFindingNormalized,
     PermissionsSignalPack,
-    VirusTotalSignalPack,
+
 )
 
 
@@ -191,187 +191,6 @@ class TestScoringMonotonicity:
             f"Adding unreasonable permissions should not increase privacy_score: "
             f"{result_unreasonable.privacy_score} > {result_reasonable.privacy_score}"
         )
-
-
-class TestVTGateBehavior:
-    """Test VirusTotal gate behavior at different detection thresholds."""
-    
-    @pytest.fixture
-    def engine(self):
-        """Create a scoring engine instance."""
-        return ScoringEngine(weights_version="v1")
-    
-    @pytest.fixture
-    def manifest(self):
-        """Create a test manifest."""
-        return make_test_manifest()
-    
-    def test_vt_malicious_1_triggers_warn(self, engine, manifest):
-        """
-        Test: malicious_count=1 should trigger WARN (not BLOCK).
-        
-        Per Phase 1 fixups: 1-4 detections = WARN
-        """
-        pack_warn = make_min_signal_pack(scan_id="vt-warn-1")
-        pack_warn.virustotal = VirusTotalSignalPack(
-            enabled=True,
-            malicious_count=1,
-            suspicious_count=0,
-            total_engines=70,
-        )
-        add_webstore_stats(pack_warn, installs=10000)
-        
-        result = engine.calculate_scores(pack_warn, manifest)
-        gate_results = engine.get_gate_results()
-        vt_gate = next((g for g in gate_results if g.gate_id == "VT_MALWARE"), None)
-        
-        print(f"\nVT 1 detection: decision={result.decision.value}")
-        print(f"VT gate: decision={vt_gate.decision if vt_gate else 'N/A'}, "
-              f"triggered={vt_gate.triggered if vt_gate else 'N/A'}")
-        
-        assert vt_gate is not None, "VT_MALWARE gate should exist"
-        assert vt_gate.triggered, "VT_MALWARE gate should trigger at 1 detection"
-        assert vt_gate.decision == "WARN", (
-            f"VT_MALWARE should WARN at 1 detection, got {vt_gate.decision}"
-        )
-    
-    def test_vt_malicious_4_triggers_warn(self, engine, manifest):
-        """
-        Test: malicious_count=4 should still be WARN (not BLOCK).
-        """
-        pack_warn = make_min_signal_pack(scan_id="vt-warn-4")
-        pack_warn.virustotal = VirusTotalSignalPack(
-            enabled=True,
-            malicious_count=4,
-            suspicious_count=0,
-            total_engines=70,
-        )
-        add_webstore_stats(pack_warn, installs=10000)
-        
-        result = engine.calculate_scores(pack_warn, manifest)
-        gate_results = engine.get_gate_results()
-        vt_gate = next((g for g in gate_results if g.gate_id == "VT_MALWARE"), None)
-        
-        print(f"\nVT 4 detections: decision={result.decision.value}")
-        print(f"VT gate: decision={vt_gate.decision if vt_gate else 'N/A'}")
-        
-        assert vt_gate.decision == "WARN", (
-            f"VT_MALWARE should WARN at 4 detections, got {vt_gate.decision}"
-        )
-    
-    def test_vt_malicious_5_triggers_block(self, engine, manifest):
-        """
-        Test: malicious_count=5 should trigger BLOCK.
-        
-        Per Phase 1 fixups: >=5 detections = BLOCK
-        """
-        pack_dirty = make_min_signal_pack(scan_id="vt-block-5")
-        pack_dirty.virustotal = VirusTotalSignalPack(
-            enabled=True,
-            malicious_count=5,
-            suspicious_count=0,
-            total_engines=70,
-        )
-        add_webstore_stats(pack_dirty, installs=10000)
-        
-        result = engine.calculate_scores(pack_dirty, manifest)
-        gate_results = engine.get_gate_results()
-        vt_gate = next((g for g in gate_results if g.gate_id == "VT_MALWARE"), None)
-        
-        print(f"\nVT 5 detections: decision={result.decision.value}")
-        print(f"VT gate: decision={vt_gate.decision if vt_gate else 'N/A'}")
-        print(f"Hard gates triggered: {result.hard_gates_triggered}")
-        
-        assert vt_gate is not None, "VT_MALWARE gate should exist"
-        assert vt_gate.triggered, "VT_MALWARE gate should trigger at 5 detections"
-        assert vt_gate.decision == "BLOCK", (
-            f"VT_MALWARE should BLOCK at 5 detections, got {vt_gate.decision}"
-        )
-        assert result.decision == Decision.BLOCK, (
-            f"Final decision should be BLOCK, got {result.decision.value}"
-        )
-        assert "VT_MALWARE" in result.hard_gates_triggered, (
-            "VT_MALWARE should be in hard_gates_triggered"
-        )
-    
-    def test_vt_malicious_10_triggers_block(self, engine, manifest):
-        """
-        Test: malicious_count=10 should definitely BLOCK.
-        """
-        pack_dirty = make_min_signal_pack(scan_id="vt-block-10")
-        pack_dirty.virustotal = VirusTotalSignalPack(
-            enabled=True,
-            malicious_count=10,
-            suspicious_count=0,
-            total_engines=70,
-            malware_families=["Trojan.Generic", "Adware.BrowserHijack"],
-        )
-        add_webstore_stats(pack_dirty, installs=100)
-        
-        result = engine.calculate_scores(pack_dirty, manifest)
-        
-        print(f"\nVT 10 detections: decision={result.decision.value}")
-        print(f"Hard gates triggered: {result.hard_gates_triggered}")
-        
-        assert result.decision == Decision.BLOCK
-        assert "VT_MALWARE" in result.hard_gates_triggered
-    
-    def test_vt_clean_does_not_trigger_gate(self, engine, manifest):
-        """
-        Test: malicious_count=0 should not trigger VT_MALWARE gate.
-        """
-        pack_clean = make_min_signal_pack(scan_id="vt-clean")
-        pack_clean.virustotal = VirusTotalSignalPack(
-            enabled=True,
-            malicious_count=0,
-            suspicious_count=0,
-            total_engines=70,
-        )
-        add_webstore_stats(pack_clean, installs=10000)
-        
-        result = engine.calculate_scores(pack_clean, manifest)
-        gate_results = engine.get_gate_results()
-        vt_gate = next((g for g in gate_results if g.gate_id == "VT_MALWARE"), None)
-        
-        print(f"\nVT 0 detections: decision={result.decision.value}")
-        print(f"VT gate triggered: {vt_gate.triggered if vt_gate else 'N/A'}")
-        
-        assert vt_gate is not None
-        assert not vt_gate.triggered, "VT_MALWARE should not trigger at 0 detections"
-        assert vt_gate.decision == "ALLOW", "VT_MALWARE should ALLOW at 0 detections"
-    
-    def test_vt_monotonicity(self, engine, manifest):
-        """
-        Test: VT detections should monotonically affect scores.
-        
-        0 >= 1 >= 2 >= 5 >= 10 (in terms of security score)
-        """
-        print("\nVT Monotonicity Test:")
-        
-        scores = []
-        for malicious_count in [0, 1, 2, 5, 10]:
-            pack = make_min_signal_pack(scan_id=f"vt-mono-{malicious_count}")
-            pack.virustotal = VirusTotalSignalPack(
-                enabled=True,
-                malicious_count=malicious_count,
-                total_engines=70,
-            )
-            add_webstore_stats(pack, installs=10000)
-            
-            result = engine.calculate_scores(pack, manifest)
-            scores.append((malicious_count, result.security_score))
-            print(f"  VT {malicious_count}: security={result.security_score}")
-        
-        # Verify monotonicity
-        for i in range(len(scores) - 1):
-            mc1, score1 = scores[i]
-            mc2, score2 = scores[i + 1]
-            assert score2 <= score1, (
-                f"Security score should decrease with more VT detections: "
-                f"{mc1} detections ({score1}) to {mc2} detections ({score2})"
-            )
-        
-        print("  ✓ Monotonically decreasing")
 
 
 if __name__ == "__main__":

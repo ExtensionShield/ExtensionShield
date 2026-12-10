@@ -70,41 +70,39 @@ def _row_with_stale_top_and_good_gb():
     }
 
 
-def test_stale_version_does_not_trigger_degraded_recompute():
+def test_stale_version_and_missing_inputs_produce_review_without_a_score():
     up = upgrade_legacy_payload(copy.deepcopy(_row_with_stale_top_and_good_gb()), "x")
     sv = up["scoring_v2"]
-    # Adopted the authoritative governance-bundle score; NOT degraded to 65/insufficient.
-    assert sv["overall_score"] == 80
+    assert sv["overall_score"] is None
     assert sv["decision"] == "NEEDS_REVIEW"
     assert sv.get("insufficient_data") is not True
-    assert sv["scoring_version"] == ScoringEngine.VERSION
-    # Layer detail is preserved (came from the governance-bundle copy).
-    assert "security_layer" in sv
+    assert "scoring_version" not in sv
+    assert up["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert "security_layer" not in sv
     # Top-level-only fields are carried over.
     assert sv.get("decision_authority") == "score_threshold"
 
 
-def test_recent_and_detail_agree_after_adoption():
-    """The adopted top-level scoring_v2 must match the governance-bundle copy on
-    the fields /api/recent and /api/scan/results both surface."""
+def test_replay_projects_the_same_unavailable_score_in_both_copies():
     row = _row_with_stale_top_and_good_gb()
     gb = row["governance_bundle"]["scoring_v2"]
     up = upgrade_legacy_payload(copy.deepcopy(row), "x")
     sv = up["scoring_v2"]
-    assert sv["overall_score"] == gb["overall_score"]
+    assert sv["overall_score"] is up["governance_bundle"]["scoring_v2"]["overall_score"] is None
     assert sv["decision"] == gb["decision"]
-    assert sv.get("coverage_cap_applied") == gb.get("coverage_cap_applied")
+    assert gb["coverage_cap_reason"] in sv["coverage_review_reasons"]
 
 
 def test_missing_sast_never_reads_as_clean_after_recompute():
-    """A row with NO governance_bundle scoring but VT under summary must recompute
-    without losing VT, and must not claim insufficient_data when VT ran."""
+    """A saved blended score cannot attest to independent coverage."""
     row = _row_with_stale_top_and_good_gb()
     row.pop("governance_bundle")           # force a genuine recompute path
     row["scoring_v2"] = {"scoring_version": "v2", "overall_score": 80}
     up = upgrade_legacy_payload(copy.deepcopy(row), "x")
     sv = up["scoring_v2"]
-    # VT was present under summary -> recompute must see it (not "insufficient data").
+    assert "virustotal_analysis" not in up["summary"]
+    assert up["governance_bundle"]["decision"]["replay_status"] == "incomplete"
     assert sv.get("insufficient_data") is not True
+    assert sv["overall_score"] is None
     # SAST genuinely did not run -> coverage cap / review, never a clean high ALLOW.
     assert sv["decision"] != "ALLOW"
