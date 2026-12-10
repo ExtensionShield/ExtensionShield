@@ -60,9 +60,10 @@ class Coverage:
     insufficient_data: bool
     """Neither static analysis nor network analysis produced anything."""
     sast_missing: bool
-    """Static analysis scanned no file and found nothing, but network analysis ran."""
+    """Static analysis scanned exactly zero files and found nothing, but network analysis ran."""
     partial_reason: Optional[str]
-    """Why static analysis did not cover every code unit, when it ran without error."""
+    """Why static analysis did not cover every code unit, when neither gap above applies
+    and it ran without error."""
     scan_failed: bool
     """Static analysis crashed or timed out (it may still have scanned files)."""
 
@@ -104,19 +105,31 @@ def worded_gaps(coverage: Coverage, engine_reasons: Optional[Sequence[str]]) -> 
 
 
 def evaluate_coverage(signal_pack: SignalPack) -> Coverage:
-    """The coverage of one scan. Reads only the signal pack."""
+    """The coverage of one scan. Reads only the signal pack.
+
+    The three gaps are tested in the engine's order and with its exact tests.
+    "Missing" means exactly zero files scanned; a saved report with another
+    non-positive count (such as -1) falls through to the partial-coverage gap,
+    as it always has.
+    """
     sast = signal_pack.sast
     sast_ran = sast.files_scanned > 0 or bool(sast.deduped_findings)
     insufficient_data = not sast_ran and not signal_pack.network.enabled
+    sast_missing = (
+        not insufficient_data and sast.files_scanned == 0 and not sast.deduped_findings
+    )
     scan_failed = bool(getattr(sast, "scan_error", False))
     partial_reason = (
         partial_code_coverage_reason(sast)
-        if sast_ran and not sast.coverage_complete and not scan_failed
+        if not insufficient_data
+        and not sast_missing
+        and not sast.coverage_complete
+        and not sast.scan_error
         else None
     )
     return Coverage(
         insufficient_data=insufficient_data,
-        sast_missing=not sast_ran and not insufficient_data,
+        sast_missing=sast_missing,
         partial_reason=partial_reason,
         scan_failed=scan_failed,
     )

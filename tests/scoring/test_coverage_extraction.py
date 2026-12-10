@@ -70,7 +70,22 @@ def _partial(state, unanalyzed=0, outdated=False, recorded=True, code_files=None
     return pack
 
 
+def _negative_count(network: bool, failed: bool = False, recorded: bool = False):
+    """A saved report with files_scanned = -1 and no SAST findings."""
+    pack = set_code_coverage(make_min_signal_pack()) if recorded else make_min_signal_pack()
+    if network:
+        add_network_analysis(pack)
+    pack.sast.files_scanned = -1
+    if failed:
+        pack.sast.scan_error = True
+    return pack
+
+
 CASES = {
+    "negative_count_network": lambda: _negative_count(True),
+    "negative_count_no_network": lambda: _negative_count(False),
+    "negative_count_network_failed": lambda: _negative_count(True, failed=True),
+    "negative_count_network_recorded": lambda: _negative_count(True, recorded=True),
     "nothing_ran": lambda: make_min_signal_pack(),
     "sast_missing_score_capped": lambda: _sast_missing(True),
     "sast_missing_below_80": lambda: _sast_missing(False),
@@ -99,6 +114,17 @@ NOT_RECORDED = (
 # change to the shared coverage module cannot move the engine and the table
 # together unnoticed.
 BEFORE = {
+    # files_scanned = -1 is not "zero files scanned": with network analysis it
+    # falls through to the partial-coverage gap, not the missing-analysis one.
+    "negative_count_network": ([NOT_RECORDED], False, 65, "NEEDS_REVIEW"),
+    "negative_count_no_network": ([INSUFFICIENT_DATA_REASON], True, 65, "NEEDS_REVIEW"),
+    "negative_count_network_failed": ([SAST_FAILED_REASON], False, 65, "NEEDS_REVIEW"),
+    "negative_count_network_recorded": (
+        ["SAST coverage was partial: 0 of 1 code units were not analyzed"],
+        False,
+        65,
+        "NEEDS_REVIEW",
+    ),
     "complete": ([], False, 100, "ALLOW"),
     "critical": ([NOT_RECORDED], False, 65, "BLOCK"),
     "failed_after_files": ([SAST_FAILED_REASON], False, 65, "NEEDS_REVIEW"),
@@ -171,6 +197,23 @@ def test_table_receives_what_it_received_from_the_engine(name):
     # Without the engine's wording, only the capped sentence differs.
     plain = [SAST_MISSING_REASON if r == SAST_MISSING_CAPPED_REASON else r for r in reasons]
     assert list(coverage.gaps) == plain
+
+
+def test_negative_file_count_with_network_keeps_master_behavior():
+    """Regression: -1 files, no findings, network analysis ran (master 6f67f38).
+
+    Treating -1 as "no file scanned" would cap at 80 with the missing-analysis
+    reason; master scores 65 with the not-recorded reason.
+    """
+    pack = _negative_count(True)
+    result = ScoringEngine().calculate_scores(pack, make_test_manifest())
+    assert result.overall_score == 65
+    assert result.coverage_review_reasons == [NOT_RECORDED]
+    assert result.coverage_cap_reason == NOT_RECORDED
+    assert result.decision.value == "NEEDS_REVIEW"
+    coverage = evaluate_coverage(pack)
+    assert not coverage.sast_missing and not coverage.insufficient_data
+    assert coverage.gaps == (NOT_RECORDED,)
 
 
 def test_only_the_capped_wording_comes_from_the_engine():

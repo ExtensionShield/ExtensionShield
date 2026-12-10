@@ -123,3 +123,31 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
         assert bundle["decision"]["final_reasons"] == scoring["coverage_review_reasons"]
     else:
         assert bundle["decision"]["final_reasons"] == weighted["final_reasons"]
+
+
+def test_negative_file_count_keeps_the_recorded_coverage_reason(synthetic_workflow, decision_mode):
+    """Regression: a pack with files_scanned = -1, no findings and network analysis.
+
+    Both chains keep master's score, reason and verdict; the table's reasons are
+    the engine's coverage reasons word for word.
+    """
+    pack, state = synthetic_workflow
+    pack.sast.files_scanned = -1
+    bundle = governance_node(state).update["governance_bundle"]
+
+    reason = (
+        "SAST coverage was not recorded for this scan; a rescan is needed to confirm "
+        "every code unit was analyzed"
+    )
+    scoring = bundle["scoring_v2"]
+    assert scoring["overall_score"] == 65
+    assert scoring["coverage_review_reasons"] == [reason]
+    assert scoring["decision"] == "NEEDS_REVIEW"
+    decision = bundle["decision"]
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    if decision_mode:
+        assert decision["final_authority"] == "table_coverage"
+        assert decision["final_reasons"] == [reason]
+    else:
+        assert decision["final_authority"] == "score_threshold"
+        assert decision["final_reasons"] == [reason, "Overall score 65/100 below threshold"]
