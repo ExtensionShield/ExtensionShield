@@ -452,7 +452,9 @@ trusted reviews. Phase 3 shows which rows produce them.
   retiring the hardcoded visa branch when the rulepack reproduces it. A gate
   that stays a finding producer is a legitimate final state, so these never
   hold up phase 7.
-- **Depends on:** phase 5 and a closed first production window.
+- **Depends on:** phase 5 and a closed first production window. The owner
+  expedited phase 6 on 2026-12-10 (§8): scoped releases ship while the first
+  window runs; phase 7 still waits for it.
 - **Acceptance:** no website or extension code reads a numeric score; every
   row of §4.8 marked phase 6 is closed, with frozen-bundle verdicts identical
   before and after; each gate port is identical on the frozen bundles except
@@ -940,3 +942,50 @@ met; item 6 waits for the owner's separate merge approval after CI.
 - **Website copy:** the promotion ships before the wider website rewrite. The
   methodology page and the links to it change in this release; the other pages
   listed for rewrite follow in their own change.
+
+#### Deployed (2026-12-09)
+
+PR #362 merged at 08:35:46 UTC as `6f67f38` (squash of `92b4b00`). Railway
+deployment `8403972120` succeeded at 08:38:56 UTC: `DECISION_VERSION` 2.3.0,
+`TABLE_DECIDES` on, policy `0+3b9d0bd25b09`, allow floor (2.2.0, 7). Item 6 of
+"What phase 5 still needs" is done. The 22 batch reports are served with the
+table verdict, 22 of 22. Ten fresh rescans under 2.3.0 (owner-approved) gave
+the same artifacts, verdicts and rows as the batch, with the weighted result
+saved and equal to the table verdict on all ten.
+
+- **Monitoring window:** 14 days, checkpoint 2026-12-23 08:39 UTC, read-only,
+  extendable by the owner.
+- **Rollback window (D6):** not before 2027-01-08 08:39 UTC, and not before one
+  extension release cycle and the end of the monitoring window.
+
+### Phase 6 (2026-12-10): expedited, three releases
+
+#### Decision (owner, 2026-12-10)
+
+Phase 6 is expedited. Its pieces ship as scoped early releases while the
+monitoring window continues to 2026-12-23. Each release is one change, checked
+locally (tests, frozen evidence in both modes) before the owner approves the
+merge, and verified on the deployed build after it. Phase 7 is unchanged: it
+waits for the rollback window (D6) and every row of §4.8.
+
+#### Releases
+
+| PR | Commit | Deployed (UTC) | Change |
+|---|---|---|---|
+| #363 | `0a0928a` | 2026-12-10 00:59:15, Railway `8427640609` | Gates evaluated once outside the engine; coverage from `scoring/coverage.py` |
+| #364 | `29001b8` | 2026-12-10 01:07:08, Railway `8427777672` | The list verdict badge reads the verdict only |
+| #365 | `5aeca81` | 2026-12-10 01:30:56, Railway `8428182853` | The report leads with the verdict and the assessments; header badge and headline read the same public decision |
+
+On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
+`replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
+modes.
+
+#### §4.8 status
+
+- **Rows 1 and 2:** closed by #363. One coverage sentence still uses the
+  engine's wording (§4.8, below the table).
+- **Row 3:** open. A stored report is served the table verdict only when its
+  numeric replay completes; otherwise it is decided by the gate and rule rungs
+  and sent to review. It closes before phase 7.
+- **Rows 5, 7, 8, 9 and 12:** open, phase 6.
+
