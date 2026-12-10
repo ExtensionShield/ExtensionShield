@@ -5,8 +5,10 @@ import logging
 from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
+    DECISION_VERSION,
     _validated_coverage,
     _validated_gates,
+    _validated_rules,
     evaluate_saved_rules,
     replay_final_decision,
 )
@@ -132,7 +134,15 @@ def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
     return _rescore(pack, manifest)[0]
 
 
-def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str) -> tuple | None:
+def _table_decision(
+    pack: SignalPack,
+    bundle: dict,
+    gates,
+    scan_id: str,
+    *,
+    extension_id: str,
+    coverage_review_reasons=(),
+) -> tuple | None:
     """The decision table's decision and its record, re-derived from the evidence
     the replay just used.
 
@@ -145,12 +155,12 @@ def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str)
             return None
         coverage = evaluate_coverage(pack)
         decision, findings, observations = decision_table.evaluate(
-            extension_id=result.extension_id or "",
+            extension_id=extension_id,
             gate_results=gates,
             rule_results=rules.rule_results,
             sast_findings=pack.sast.deduped_findings,
             subject_id=_dict(bundle.get("facts")).get("artifact_hash"),
-            coverage_gaps=list(worded_gaps(coverage, result.coverage_review_reasons)),
+            coverage_gaps=list(worded_gaps(coverage, list(coverage_review_reasons))),
             analyzed=coverage.analyzed,
         )
         return decision, decision_table.summarize(decision, findings, observations)
@@ -159,9 +169,23 @@ def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str)
         return None
 
 
-def _rescore(pack: SignalPack, manifest: dict) -> tuple:
+def _gate_results(gates) -> list[dict]:
+    return [
+        {
+            "gate_id": gate.gate_id,
+            "decision": gate.decision,
+            "triggered": gate.triggered,
+            "confidence": gate.confidence,
+            "reasons": gate.reasons,
+        }
+        for gate in gates
+    ]
+
+
+def _rescore(pack: SignalPack, manifest: dict, gates=None) -> tuple:
     """The rebuilt scoring block, with the engine result and gate results behind it."""
-    gates = HardGates().evaluate_all(pack, manifest)
+    if gates is None:
+        gates = HardGates().evaluate_all(pack, manifest)
     engine = ScoringEngine()
     result = engine.calculate_scores(
         pack,
@@ -177,18 +201,63 @@ def _rescore(pack: SignalPack, manifest: dict) -> tuple:
         weights_version=engine.weights_version,
         created_at=snapshot_time,
         explanation={**explanation.to_dict(), "computed_at": snapshot_time} if explanation else None,
-        gate_results=[
-            {
-                "gate_id": gate.gate_id,
-                "decision": gate.decision,
-                "triggered": gate.triggered,
-                "confidence": gate.confidence,
-                "reasons": gate.reasons,
-            }
-            for gate in gates
-        ],
+        gate_results=_gate_results(gates),
     )
     return scoring, result, gates
+
+
+def _replay_by_table(
+    pack: SignalPack, manifest: dict, bundle: dict, saved_blocks: set, gate_evidence, scan_id: str, table: bool
+) -> tuple[dict, dict]:
+    """Decide a saved scan with the decision table alone.
+
+    The verdict comes from the saved signal pack, the gates, the saved rule
+    inputs and coverage. The engine still runs, but only to fill the deprecated
+    score fields and one coverage wording; if it fails, the verdict is the same
+    and the score fields are empty. Raises ValueError when the table cannot
+    decide, so the caller sends the scan to manual review.
+    """
+    if not _validated_rules(bundle, scan_id)[2]:
+        # Same rule-input check as the weighted replay: missing inputs or a rule
+        # that failed to evaluate send the scan to manual review.
+        raise ValueError("the saved rule inputs could not be replayed")
+    gates = HardGates().evaluate_all(pack, manifest)
+    gate_results = _gate_results(gates)
+    rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates({"gate_results": gate_results})}
+    missing = saved_blocks - rebuilt_blocks
+    if missing and not _only_retired_rule_blocked(pack, gate_evidence, missing):
+        raise ValueError("a saved block gate is not reproduced by the saved evidence")
+    try:
+        scoring, result, _ = _rescore(pack, manifest, gates)
+        review_reasons = result.coverage_review_reasons
+    except Exception:
+        logger.warning("Could not rebuild the deprecated score fields for a saved scan", exc_info=True)
+        scoring, review_reasons = {"overall_score": None, "gate_results": gate_results}, ()
+    scored = {**bundle, "scoring_v2": scoring}
+    replayed = _table_decision(
+        pack,
+        scored,
+        gates,
+        scan_id,
+        extension_id=pack.extension_id or "",
+        coverage_review_reasons=review_reasons,
+    )
+    if replayed is None:
+        raise ValueError("the decision table could not be replayed")
+    final, summary = replayed
+    reasons = list(dict.fromkeys(final.reasons))
+    decision = {
+        "final_verdict": final.verdict.value,
+        "final_authority": final.authority,
+        "final_reasons": reasons,
+        "insufficient_data": final.insufficient_data,
+        "decision_version": DECISION_VERSION,
+        **decision_table.decision_fields(summary),
+    }
+    scoring.update(decision=final.verdict.value, reasons=reasons, decision_authority=final.authority)
+    if table:
+        scored["decision_table"] = decision_table.stored_record(summary, authoritative=True)
+    return decision, scored
 
 
 def replay_independent_scan(
@@ -219,6 +288,11 @@ def replay_independent_scan(
     if rebuild and not already_incomplete:
         try:
             inputs = _saved_pack(sources, bundles)
+            if inputs and decision_authority.TABLE_DECIDES:
+                pack, manifest = inputs
+                return _replay_by_table(
+                    pack, manifest, bundles[0], saved_blocks, gate_evidence, scan_id, table
+                )
             if inputs:
                 pack, manifest = inputs
                 scoring, result, gates = _rescore(pack, manifest)
@@ -229,34 +303,22 @@ def replay_independent_scan(
                 if "replay_status" not in decision and (
                     not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
                 ):
-                    decides = decision_authority.TABLE_DECIDES
+                    # Rollback mode: the weighted chain decides; the table record is shadow.
                     replayed = (
-                        _table_decision(pack, bundle, result, gates, scan_id)
-                        if table or decides
+                        _table_decision(
+                            pack,
+                            bundle,
+                            gates,
+                            scan_id,
+                            extension_id=result.extension_id or "",
+                            coverage_review_reasons=result.coverage_review_reasons,
+                        )
+                        if table
                         else None
                     )
-                    if decides and replayed is None:
-                        # No table decision, no verdict: fall through to manual review.
-                        raise ValueError("the decision table could not be replayed")
-                    final, summary = replayed or (None, None)
-                    if decides:
-                        reasons = list(dict.fromkeys(final.reasons))
-                        decision = {
-                            **decision,
-                            "final_verdict": final.verdict.value,
-                            "final_authority": final.authority,
-                            "final_reasons": reasons,
-                            "insufficient_data": final.insufficient_data,
-                            **decision_table.decision_fields(summary),
-                        }
-                        scoring.update(
-                            decision=final.verdict.value,
-                            reasons=reasons,
-                            decision_authority=final.authority,
-                        )
-                    if table and summary is not None:
+                    if replayed is not None:
                         bundle["decision_table"] = decision_table.stored_record(
-                            summary, authoritative=decides
+                            replayed[1], authoritative=False
                         )
                     return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):

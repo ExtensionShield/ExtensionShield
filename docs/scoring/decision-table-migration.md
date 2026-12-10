@@ -237,7 +237,7 @@ The matrix above says what replaces each one.
 |---|---|---|---|---|
 | 1 | Gate results are produced inside `calculate_scores`. The gates read only the signal pack and the manifest | `scoring/engine.py` (`self.gates.evaluate_all`) | Table path | Phase 6: closed. Evaluated once by the caller and passed to the engine |
 | 2 | Coverage gaps and "no analysis ran" are computed among the score caps, from the signal pack alone | `scoring/engine.py` (coverage caps block) | Table path | Phase 6: closed in `scoring/coverage.py`, except one wording (below) |
-| 3 | Stored scans are replayed through the full engine; a replay counts as complete only with valid numbers and the current scoring version. The table's served record rides on that replay | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (`_read_evidence`, `_NUMERIC_SCORES`) | Table path | Table replay at phase 5; numeric path kept for rollback, deleted in phase 7 |
+| 3 | Stored scans are replayed through the full engine; a replay counts as complete only with valid numbers and the current scoring version. The table's served record rides on that replay | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (`_read_evidence`, `_NUMERIC_SCORES`) | Table path | Phase 6: closed. While the table decides, a stored report is decided from its saved evidence by the table alone; the engine only fills the deprecated score fields. Numeric path kept for rollback mode, deleted in phase 7 |
 | 4 | The live verdict: thresholds, the low-confidence rung and score caps in `resolve()` | `scoring/decision.py` | Live policy | Switched at phase 5; kept for rollback; deleted in phase 7 |
 | 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6: closed by #368 |
 | 6 | Scan history writes `score` and `scoring_version`. The pointer and the allow floor read neither | `api/scan_history.py` (`decision_fields`, `pointer_mismatches`) | Storage | Stops writing in phase 7; columns stay as history |
@@ -1066,7 +1066,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 
 | §4.8 row | Reader | Next step |
 |---|---|---|
-| 3 | Stored reports are served the table verdict only when the numeric replay completes | Step 8: decouple, with a version bump and census (owner approval) |
+| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format still go to review (366 of the latest 500) | Owner decision: accept those records, or rescan |
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
