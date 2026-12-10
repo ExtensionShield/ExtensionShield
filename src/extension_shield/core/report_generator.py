@@ -302,23 +302,51 @@ class ReportGenerator:
 
         return elements
 
+    _CODE_COVERAGE_TEXT = {
+        "complete": "All code files were analyzed.",
+        "partial": "Some code files were not analyzed.",
+        "not_analyzed": "The code was not analyzed.",
+        "no_code": "The extension has no code files to analyze.",
+        "failed": "The code analysis failed.",
+        "outdated": "The code analysis was recorded by an older scanner version; a rescan is needed.",
+        "not_recorded": "Code analysis coverage was not recorded for this report.",
+    }
+    _DIMENSION_COVERAGE_TEXT = {"partial": "partly analyzed", "none": "not analyzed"}
+
     def _create_coverage_section(self, scan_results: Dict) -> List:
-        """Report independent analyzer availability alongside the final verdict."""
+        """Report analysis coverage from the code coverage view and the assessments.
+
+        Nothing here comes from the score: no score caps, no engine wording.
+        """
         bundle = scan_results.get("governance_bundle") or {}
         pack = bundle.get("signal_pack") or {}
-        scoring = scan_results.get("scoring_v2") or bundle.get("scoring_v2") or {}
         network = pack.get("network") or {}
-        status = (
+        lines = [
             "Network analysis results available."
             if network.get("enabled") is True
             else "Independent network analysis was unavailable for this report."
-        )
-        reasons = scoring.get("coverage_review_reasons")
-        reasons = [reason for reason in reasons if isinstance(reason, str)] if isinstance(reasons, list) else []
+        ]
+        code = scan_results.get("code_coverage")
+        status = code.get("status") if isinstance(code, dict) else None
+        if isinstance(status, str) and status in self._CODE_COVERAGE_TEXT:
+            total, missed = code.get("code_files"), code.get("unanalyzed_files")
+            if (
+                status == "partial"
+                and type(total) is int
+                and type(missed) is int
+                and 0 <= missed <= total
+            ):
+                lines.append(f"{missed} of {total} code files were not analyzed.")
+            else:
+                lines.append(self._CODE_COVERAGE_TEXT[status])
+        for entry in decision_assessments(scan_results) or []:
+            gap = self._DIMENSION_COVERAGE_TEXT.get(entry["coverage"])
+            if gap:
+                lines.append(f"{entry['dimension'].replace('_', ' ').capitalize()}: {gap}.")
         return [
             Paragraph("2. Analysis Coverage", self.styles["SectionHeader"]),
-            Paragraph(status, self.styles["BodyTextCustom"]),
-            *[Paragraph(escape(reason), self.styles["SmallText"]) for reason in reasons],
+            Paragraph(escape(lines[0]), self.styles["BodyTextCustom"]),
+            *[Paragraph(escape(line), self.styles["SmallText"]) for line in lines[1:]],
             Spacer(1, 15),
         ]
 

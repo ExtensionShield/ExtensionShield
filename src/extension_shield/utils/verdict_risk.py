@@ -129,6 +129,14 @@ def decision_assessments(payload: Mapping[str, Any] | None) -> Optional[List[Dic
     """
     payload = _mapping(payload)
     decision = _mapping(_mapping(payload.get("governance_bundle")).get("decision"))
+    summary = _mapping(payload.get("summary"))
+    if any(
+        is_organization_authority(source.get(key))
+        for source in (payload, summary, decision)
+        for key in ("authority", "final_authority", "decision_authority")
+    ):
+        # An organization's own policy decided: its assessments are not public.
+        return None
     if (
         not decision
         or "replay_status" in decision
