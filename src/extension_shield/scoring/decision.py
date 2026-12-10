@@ -110,6 +110,15 @@ def _gate_reasons(gates: Iterable[Any], limit: int = 2) -> List[str]:
 
 
 # An automated ALLOW covers only the checks the scanner ran (ADR 0002, 2026-12 exception).
+# Baseline mode: an older report saved without the evidence the table replays,
+# and without trustworthy scores. resolve() decides it from validated block gates
+# and rules alone; anything else needs review and a rescan. Never ALLOW.
+RESCAN_NEEDED = (
+    "Rescan needed: this report was made before the current checks, "
+    "so its findings could not be re-checked."
+)
+RESCAN_REQUIRED_AUTHORITY = "rescan_required"
+
 ALLOW_SCOPE_NOTE = (
     "Limited to the checks performed: static analysis of every code file, plus the manifest, "
     "permissions and available store listing data. Network behavior and threat-intelligence "
@@ -188,12 +197,20 @@ def resolve(
         assessments: table mode (ADR 0006). The three dimension assessments; every
             score, gate, rule, coverage and confidence input must then be left out,
             because the assessments already carry them.
+        Baseline mode: no assessments and none of the four scores. Only the org,
+            rule-block and gate-block rungs can decide; otherwise NEEDS_REVIEW with
+            authority ``rescan_required`` and RESCAN_NEEDED first. No confidence
+            input is read, and the result is never ALLOW.
         policy_version: table mode; recorded on the decision.
 
     Returns:
         FinalDecision with verdict, deciding authority, and reasons.
     """
     table = assessments is not None
+    scores = (overall_score, security_score, privacy_score, governance_score)
+    baseline = not table and all(v is None for v in scores)
+    if baseline and overall_confidence != 1.0:
+        raise ValueError("baseline mode reads no confidence input")
     if table and (
         any(v is not None for v in (overall_score, security_score, privacy_score, governance_score))
         or blocking_gates or warning_gates or extra_review_reasons
@@ -201,7 +218,7 @@ def resolve(
         or insufficient_data or overall_confidence != 1.0
     ):
         raise ValueError("table mode reads assessments only; scores and gates are not inputs")
-    if not table and (overall_score is None or security_score is None):
+    if not table and not baseline and (overall_score is None or security_score is None):
         raise TypeError("resolve() needs overall_score and security_score, or assessments")
 
     # Rung 1 / R1: explicit org BLOCK
@@ -243,6 +260,18 @@ def resolve(
             verdict=Decision.BLOCK,
             authority="hard_gate",
             reasons=_gate_reasons(blocking_gates) or ["Hard security/privacy gate triggered"],
+        )
+
+    if baseline:
+        return FinalDecision(
+            verdict=Decision.NEEDS_REVIEW,
+            authority=RESCAN_REQUIRED_AUTHORITY,
+            reasons=[
+                RESCAN_NEEDED,
+                *_gate_reasons(warning_gates),
+                *(baseline_review_reasons or ()),
+                *(extra_review_reasons or ()),
+            ],
         )
 
     # Rung 5: scoring thresholds (BLOCK first, then accumulate review reasons)

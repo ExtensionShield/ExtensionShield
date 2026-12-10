@@ -23,7 +23,7 @@ import html as html_module
 import json
 import logging
 import re
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 
@@ -722,19 +722,33 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
-def _report_needs_rescan(cached_payload: Dict[str, Any]) -> bool:
-    """Whether a scan request should rescan a cached report: the decision table
-    did not decide it (see rescan_needed), or it is not served (needs_rescan)."""
+def _rescan_state(cached_payload: Dict[str, Any]) -> Tuple[bool, bool]:
+    """(needs_rescan, held) for a cached report.
+
+    needs_rescan: the report is not served, so a scan request rescans it.
+    held: an older report, served with its baseline verdict and "Rescan needed".
+    Production rescans of older reports are on hold: a held report is never
+    rescanned by a scan request, whatever its age or status. Only the admin force
+    path can rescan one.
+    """
     try:
         scoped = project_scoped_scan_result(cached_payload)
         if scoped is not None:
-            return rescan_needed(scoped, scoped=True) or needs_rescan(scoped, scoped=True)
+            hidden = needs_rescan(scoped, scoped=True)
+            return hidden, not hidden and rescan_needed(scoped, scoped=True)
         projected = dict(cached_payload)
         refresh_governance_decision(projected)
-        return rescan_needed(projected) or needs_rescan(projected)
+        hidden = needs_rescan(projected)
+        return hidden, not hidden and rescan_needed(projected)
     except Exception:
         logger.warning("[FRESHNESS] Could not project the cached report", exc_info=True)
-        return False
+        return False, False
+
+
+def _report_needs_rescan(cached_payload: Dict[str, Any]) -> bool:
+    """Whether a scan request should rescan a cached report: only one that is not
+    served (needs_rescan). See _rescan_state for the hold on older reports."""
+    return _rescan_state(cached_payload)[0]
 
 
 def _get_scan_freshness_cutoff() -> Optional[datetime]:
@@ -2520,11 +2534,13 @@ async def trigger_scan(
         # unfetchable extension on every single lookup.
         failed_stale = str(cached_payload.get("status") or "").lower() in ("failed", "error")
 
-        # A report the decision table did not decide is not served (needs_rescan), so a
-        # scan request rescans it rather than returning it as cached.
-        outdated = _report_needs_rescan(cached_payload)
+        # A report that is not served (needs_rescan) is rescanned rather than returned
+        # as cached. An older report is served with "Rescan needed" and is held: the
+        # hold takes precedence over the freshness cutoff and failed-scan refresh,
+        # so only the admin force path rescans it.
+        outdated, held = _rescan_state(cached_payload)
 
-        stale = cutoff_stale or failed_stale or outdated
+        stale = (cutoff_stale or failed_stale or outdated) and not held
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
@@ -2547,9 +2563,10 @@ async def trigger_scan(
                     pass
             scan_status[extension_id] = "completed"
             logger.info(
-                "[CACHED_PATH] Returning cached results for %s (stale=%s, suppressed_by_cooldown=%s)",
+                "[CACHED_PATH] Returning cached results for %s (stale=%s, held=%s, suppressed_by_cooldown=%s)",
                 extension_id,
                 stale,
+                held,
                 suppressed_by_cooldown,
             )
             return {

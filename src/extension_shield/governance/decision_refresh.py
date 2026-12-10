@@ -312,7 +312,8 @@ def _read_evidence(
         and ("insufficient_data" not in stored or isinstance(recorded_insufficient, bool))
     )
     return _ReplayEvidence(
-        scores={field: score if valid_score(score) else 100 for field, score in scores.items()},
+        # No placeholder: a missing or invalid score stays None (baseline mode).
+        scores={field: score if valid_score(score) else None for field, score in scores.items()},
         confidence=confidence if valid_confidence(confidence) else 0.0,
         blocking=block,
         warnings=warn,
@@ -390,12 +391,25 @@ def replay_final_decision(
     ):
         trusted_policy = org_policy
 
+    # Scores and confidence go to resolve() only when every record has all four
+    # valid scores. Otherwise (an older report) resolve() runs in baseline mode:
+    # no score or confidence input at all.
+    scored = all(
+        all(record.scores[field] is not None for field in _NUMERIC_SCORES) for record in records
+    )
+    score_inputs = (
+        {
+            **{field: min(record.scores[field] for record in records) for field in _NUMERIC_SCORES},
+            "overall_confidence": min(record.confidence for record in records),
+        }
+        if scored
+        else {}
+    )
     inputs = dict(
         extension_id=extension_id,
-        **{field: min(record.scores[field] for record in records) for field in _NUMERIC_SCORES},
+        **score_inputs,
         blocking_gates=[SimpleNamespace(reasons=group) for group in blocking],
         warning_gates=[SimpleNamespace(reasons=group) for group in warnings],
-        overall_confidence=min(record.confidence for record in records),
         insufficient_data=insufficient_data or any(record.insufficient_data for record in records),
         baseline_block_reasons=rule_blocks,
         baseline_review_reasons=_merge_values([record.rule_reviews for record in records]),

@@ -19,6 +19,20 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 
 **`assessments` is on every report row**, list and detail: one entry per dimension with `dimension`, `level` and `coverage`, and no findings. It is present only when the decision table decided the served `final_verdict`; otherwise it is absent, never filled from a score. On a detail read it equals `decision_table.assessments[]` without `deciding` and `missing`.
 
+## Older reports: `final_authority` changes
+
+Reports saved before the current checks carry no assessments, and the decision table cannot decide them. They stay available until they are rescanned. From this release their decision no longer reads a score:
+
+| Older report | `final_verdict` | `final_authority` | `final_reasons` |
+|---|---|---|---|
+| Blocked by a saved gate or rule | `BLOCK`, unchanged | `hard_gate` or `baseline_governance`, unchanged | unchanged |
+| Anything else | `NEEDS_REVIEW`, unchanged | **`rescan_required`** (was `score_threshold`) | `"Rescan needed: …"` first, then the reasons served before |
+
+- `score_threshold` is no longer served for these reports. If you match on it, also accept `rescan_required`.
+- An older report is never `ALLOW`.
+- Report rows (`GET /api/scan/results/{id}`, the list endpoints) also carry `"rescan_needed": true`. The enforcement bundle carries the same `verdict` and `bundle.decision.final_authority`.
+- A scan request does not rescan an older report while production rescans are on hold.
+
 ## What to read instead
 
 ### The verdict and the risk level

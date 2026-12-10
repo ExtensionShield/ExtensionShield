@@ -48,6 +48,9 @@ low_confidence       (insufficient data / low conf.)     -> NEEDS_REVIEW (downgr
 score_pass                                               -> ALLOW
 ```
 
+- Amended 2026-12 (Phase 7): with no scores and no assessments (an older
+  report), `resolve()` runs only the org, governance and gate rungs; anything
+  else is `rescan_required` -> NEEDS_REVIEW, never ALLOW. No placeholder score.
 - `ScoringEngine` uses `resolve()` for its decision (scoring rungs only).
 - `governance_node` calls the **same** `resolve()` with the full input set
   (rulepack baseline verdicts + optional `OrgPolicy`) and surfaces that as the

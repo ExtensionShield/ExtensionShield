@@ -129,10 +129,26 @@ def _seed_cached(timestamp, scoring_version):
     }
 
 
+def _not_held():
+    """A pre-cutoff report that is not an older report on hold (for example one the
+    decision table decides). Older reports on hold: test_older_report_rescan_hold."""
+    return patch.object(main, "_rescan_state", return_value=(False, False))
+
+
+def test_a_precutoff_row_is_an_older_report_on_hold(client):
+    _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
+    assert main._rescan_state(main.scan_results[EXT_ID]) == (False, True)
+    with patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
+        r = client.post("/api/scan/trigger", json={"url": STORE_URL})
+    assert r.json()["already_scanned"] is True
+    rw.assert_not_called()
+
+
 def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     consume = MagicMock()
     with (
+        _not_held(),
         patch.object(main, "run_analysis_workflow", AsyncMock()),
         patch.object(main, "_consume_deep_scan", consume),
     ):
@@ -149,6 +165,7 @@ def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
 def test_trigger_rescans_none_version_precutoff_row(client):
     _seed_cached(PRE_CUTOFF, None)
     with (
+        _not_held(),
         patch.object(main, "run_analysis_workflow", AsyncMock()),
         patch.object(main, "_consume_deep_scan", MagicMock()),
     ):
@@ -182,8 +199,8 @@ def test_persist_scan_failure_records_cooldown_when_preserving():
     assert main._in_failed_refresh_cooldown(EXT_ID) is True
 
 
-def test_trigger_rescans_a_postcutoff_row_saved_without_its_pack(client):
-    """A report the table cannot replay is refreshed like a stale one, without a credit."""
+def test_trigger_serves_a_postcutoff_row_saved_without_its_pack(client):
+    """An older report is served from cache; its rescan is on hold."""
     _seed_cached(POST_CUTOFF, ScoringEngine.VERSION)
     consume = MagicMock()
     with (
@@ -193,8 +210,8 @@ def test_trigger_rescans_a_postcutoff_row_saved_without_its_pack(client):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
     assert r.status_code == 200
     body = r.json()
-    assert body["already_scanned"] is False
-    assert body["scan_type"] == "deep_scan"
+    assert body["already_scanned"] is True
+    assert body["scan_type"] == "lookup"
     consume.assert_not_called()
 
 

@@ -18,6 +18,7 @@ from extension_shield.governance.retired_evidence import (
 )
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring import decision_table
+from extension_shield.scoring.decision import RESCAN_NEEDED  # noqa: F401  (re-exported)
 from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import (
@@ -29,10 +30,6 @@ from extension_shield.scoring.gates import (
 logger = logging.getLogger(__name__)
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
-RESCAN_NEEDED = (
-    "Rescan needed: this report was made before the current checks, "
-    "so its findings could not be re-checked."
-)
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
 
 
@@ -303,9 +300,9 @@ def replay_independent_scan(
             pass
 
     # The decision table cannot decide this scan from what was saved (an older
-    # report). It keeps the baseline verdict it is served today: a block only
-    # from validated saved block gates or rules, with their reasons; otherwise
-    # review, marked as needing a rescan. Never an allow. A scan request rescans it.
+    # report). resolve() decides it in baseline mode, with no score or confidence
+    # input: a block only from validated saved block gates or rules, with their
+    # reasons; otherwise review led by "Rescan needed". Never an allow.
     coverage = list(dict.fromkeys(
         reason for scores in saved_scores
         for reason in _validated_coverage(scores, {})[0]
@@ -322,14 +319,6 @@ def replay_independent_scan(
         manual_review_reasons=tuple(coverage),
         scan_id=scan_id,
     )
-    if decision["final_verdict"] != "BLOCK":
-        decision.update(
-            final_verdict="NEEDS_REVIEW",
-            final_authority="rescan_required",
-            final_reasons=[RESCAN_NEEDED, *decision["final_reasons"]],
-        )
-    decision["replay_status"] = "incomplete"
-    decision.pop("decision_version", None)
     gates = []
     for entry in gate_evidence:
         for gate in entry["gate_results"]:
