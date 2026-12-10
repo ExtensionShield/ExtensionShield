@@ -7,7 +7,7 @@ import json
 import logging
 import math
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from extension_shield.api.commercial_replay import (
     INDEPENDENT_REVIEW,
@@ -360,6 +360,37 @@ def code_coverage_view(bundle: Any) -> Dict[str, Any]:
     }
 
 
+_ASSESSMENT_FIELDS = ("dimension", "level", "coverage")
+
+
+def served_assessments(payload: Dict[str, Any]) -> Optional[List[Dict[str, str]]]:
+    """The assessments behind the served verdict, for list and batch rows.
+
+    Only when the decision table decided the verdict being served: the row,
+    the policy and the assessments come with that decision, and an incomplete
+    replay or the rollback chain has none. Level and coverage only; the
+    findings stay on detail reads.
+    """
+    bundle = payload.get("governance_bundle")
+    decision = bundle.get("decision") if isinstance(bundle, dict) else None
+    if (
+        not isinstance(decision, dict)
+        or "replay_status" in decision
+        or not decision.get("deciding_row")
+        or decision.get("final_verdict") != payload.get("final_verdict")
+        or not isinstance(decision.get("assessments"), list)
+    ):
+        return None
+    rows = []
+    for entry in decision["assessments"]:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(field), str) for field in _ASSESSMENT_FIELDS
+        ):
+            return None
+        rows.append({field: entry[field] for field in _ASSESSMENT_FIELDS})
+    return rows or None
+
+
 def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     previous = resolve_authoritative_decision(payload, include_scoring=False)
     decision, bundle = replay_scan_decision(payload, table=detail)
@@ -393,7 +424,7 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     report["highlights"]["why_this_score"] = decision["final_reasons"]
     reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
     for field in (
-        "decision_table", "risk_and_signals", "gate_results",
+        "decision_table", "assessments", "risk_and_signals", "gate_results",
         "hard_gates_triggered", "gate_reasons", "gate_penalty",
         "overall_score", "overallSecurityScore", "securityScore",
     ):
@@ -429,6 +460,9 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     payload.update(clean)
     sync_governance_decision_fields(payload)
     payload["code_coverage"] = code_coverage_view(payload.get("governance_bundle"))
+    assessments = served_assessments(payload)
+    if assessments is not None:
+        payload["assessments"] = assessments
     return previous is None or previous.verdict != decision["final_verdict"]
 
 
@@ -467,6 +501,7 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]], *, detail: bo
         if isinstance(payload.get("summary"), str) and (summary := _summary_dict(payload)):
             payload["summary"] = summary
         payload.pop("decision_table", None)
+        payload.pop("assessments", None)
         clean = strip_retired_provider(payload)
         payload.clear()
         payload.update(clean)

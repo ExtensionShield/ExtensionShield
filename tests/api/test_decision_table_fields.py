@@ -53,11 +53,20 @@ def _row(state=REVIEW_STATE):
 
 
 def _request(route, row, cached=None):
-    with patch.object(main, "db") as db, patch.dict(main.scan_results, cached or {}, clear=True):
+    with (
+        patch.object(main, "db") as db,
+        patch.dict(main.scan_results, cached or {}, clear=True),
+        patch.object(main, "_get_current_user_id", return_value="test-history-user"),
+        patch("extension_shield.utils.mode.get_feature_flags") as flags,
+    ):
+        flags.return_value.history_enabled = True
         db.get_scan_result.side_effect = lambda _: deepcopy(row)
         db.get_recent_scans.return_value = [deepcopy(row)]
+        db.get_user_scan_history.side_effect = lambda **_: [deepcopy(row)]
         client = TestClient(main.app, raise_server_exceptions=False)
-        if route == "batch":
+        if route in ("history", "history/private"):
+            response = client.get(f"/api/{route}", headers={"Authorization": "Bearer synthetic"})
+        elif route == "batch":
             response = client.post(
                 "/api/scan/batch-results", json={"extension_ids": [EXTENSION_ID]}
             )
@@ -261,3 +270,104 @@ def test_the_detail_response_keeps_every_field_it_had():
     assert {k: served[k] for k in VERDICT_FIELDS} == {k: before[k] for k in VERDICT_FIELDS}
     assert served["governance_bundle"]["decision"] == before["governance_bundle"]["decision"]
     assert served["scoring_v2"] == json.loads(json.dumps(before["scoring_v2"]))
+
+
+# --- assessments on every row ----------------------------------------------------
+
+LIST_ROUTES = ["recent", "history", "history/private", "batch"]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """These tests call the batch endpoint often; leave its limit as they found it."""
+    if main.limiter is not None:
+        main.limiter.reset()
+    yield
+    if main.limiter is not None:
+        main.limiter.reset()
+
+
+def _served_rows(route, response):
+    body = response.json()
+    if route == "recent":
+        return body["recent"]
+    if route == "batch":
+        return [body[EXTENSION_ID]]
+    return body["history"]
+
+
+def _slim(record):
+    return [
+        {"dimension": a["dimension"], "level": a["level"], "coverage": a["coverage"]}
+        for a in record["assessments"]
+    ]
+
+
+@pytest.mark.parametrize("route", LIST_ROUTES)
+@pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
+def test_list_rows_carry_the_assessments_behind_the_served_verdict(route, state, decision_mode):
+    row = _row(state)
+    stored = row["governance_bundle"]["decision_table"]
+    response, _ = _request(route, row)
+    (served,) = _served_rows(route, response)
+    if decision_mode:
+        # The table decided this verdict: its level and coverage, and nothing else.
+        assert served["final_verdict"] == stored["verdict"]
+        assert served["assessments"] == _slim(stored)
+        assert {d["dimension"] for d in served["assessments"]} == {"security", "privacy", "governance"}
+    else:
+        # On rollback the weighted chain decides; there are no assessments for its verdict.
+        assert "assessments" not in served
+    assert "decision_table" not in response.text
+    assert '"examples"' not in response.text
+
+
+@pytest.mark.parametrize("route", LIST_ROUTES)
+def test_a_row_that_does_not_replay_gets_no_assessments(route):
+    row = _row()
+    row["governance_bundle"]["signal_pack"]["unexpected"] = 1
+    response, _ = _request(route, row)
+    (served,) = _served_rows(route, response)
+    assert served["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert "assessments" not in served
+
+
+def test_assessments_change_no_verdict_field_and_follow_the_detail_record():
+    listed = _row(BLOCK_STATE)
+    detailed = deepcopy(listed)
+    refresh_governance_decision(listed)
+    refresh_governance_decision(detailed, detail=True)
+    assert listed.get("assessments") == (
+        _slim(detailed["decision_table"]) if detailed["decision_table"]["authoritative"] else None
+    )
+    detailed.pop("decision_table")
+    assert detailed == listed
+
+
+def test_a_list_read_drops_assessments_it_cannot_vouch_for():
+    payload = _row()
+    refresh_governance_decision(payload)
+    payload["governance_bundle"]["signal_pack"]["unexpected"] = 1
+    payload["summary"]["governance_bundle"]["signal_pack"]["unexpected"] = 1
+    refresh_governance_decision(payload)
+    assert "assessments" not in payload
+    for detail in (False, True):
+        running = {"extension_id": EXTENSION_ID, "status": "running", "assessments": [{"level": "none"}]}
+        refresh_governance_decision(running, detail=detail)
+        assert "assessments" not in running
+
+
+def test_recent_response_size_before_and_after(decision_mode):
+    """The assessments add a small, fixed amount per row, and only when the table decided."""
+    from extension_shield.api import payload_helpers
+
+    row = _row()
+    with_rows, _ = _request("recent", row)
+    with patch.object(payload_helpers, "served_assessments", return_value=None):
+        without_rows, _ = _request("recent", row)
+    assert "assessments" not in without_rows.json()["recent"][0]
+    added = len(with_rows.content) - len(without_rows.content)
+    if decision_mode:
+        assert 0 < added <= 300, added
+    else:
+        assert added == 0

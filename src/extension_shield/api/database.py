@@ -50,6 +50,7 @@ _INDEPENDENT_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "
 
 def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
     distribution = {"high": 0, "medium": 0, "low": 0}
+    verdict_counts = {Decision.ALLOW.value: 0, Decision.NEEDS_REVIEW.value: 0, Decision.BLOCK.value: 0}
     scans = files = findings = score_total = scored = 0
     for row in rows:
         scans += 1
@@ -57,6 +58,15 @@ def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
         findings += row.get("total_findings") or 0
         score = row.get("overall_score")
         verdict = row.get("final_verdict")
+        # A stored decision of the current version is the verdict a read serves:
+        # replay is deterministic within a decision version. Older reports are
+        # re-decided on read, so they are counted once rescanned.
+        if (
+            row.get("decision_version") == DECISION_VERSION
+            and verdict in verdict_counts
+            and not is_organization_authority(row.get("final_authority"))
+        ):
+            verdict_counts[verdict] += 1
         if (
             not has_current_scoring_version(row)
             or row.get("decision_version") not in _INDEPENDENT_DECISION_VERSIONS
@@ -81,6 +91,7 @@ def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
         "total_vulnerabilities": findings,
         "avg_security_score": score_total // scored if scored else None,
         "risk_distribution": distribution,
+        "verdict_counts": verdict_counts,
     }
 
 
