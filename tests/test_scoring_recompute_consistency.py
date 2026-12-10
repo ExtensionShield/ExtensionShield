@@ -79,8 +79,8 @@ def test_stale_version_and_missing_inputs_produce_review_without_a_score():
     assert "scoring_version" not in sv
     assert up["governance_bundle"]["decision"]["replay_status"] == "incomplete"
     assert "security_layer" not in sv
-    # Top-level-only fields are carried over.
-    assert sv.get("decision_authority") == "score_threshold"
+    # No verdict comes from the saved copies; the report needs a rescan.
+    assert sv.get("decision_authority") == "rescan_required"
 
 
 def test_replay_projects_the_same_unavailable_score_in_both_copies():
@@ -89,8 +89,8 @@ def test_replay_projects_the_same_unavailable_score_in_both_copies():
     up = upgrade_legacy_payload(copy.deepcopy(row), "x")
     sv = up["scoring_v2"]
     assert sv["overall_score"] is up["governance_bundle"]["scoring_v2"]["overall_score"] is None
-    assert sv["decision"] == gb["decision"]
-    assert gb["coverage_cap_reason"] in sv["coverage_review_reasons"]
+    assert sv["decision"] == gb["decision"] == "NEEDS_REVIEW"
+    assert gb["coverage_cap_reason"] not in sv["coverage_review_reasons"]
 
 
 def test_missing_sast_never_reads_as_clean_after_recompute():

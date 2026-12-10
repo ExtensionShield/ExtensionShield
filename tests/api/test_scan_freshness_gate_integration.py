@@ -89,7 +89,9 @@ def _dataflow_bundle(stale_final="BLOCK", decision_version=None):
 # --------------------------------------------------------------------------- #
 # GET /api/recent self-heal
 # --------------------------------------------------------------------------- #
-def test_recent_endpoint_selfheals_stale_verdict(client):
+
+
+def test_recent_endpoint_hides_a_stale_verdict_it_cannot_replay(client):
     bundle = _dataflow_bundle(stale_final="BLOCK")  # no decision_version -> stale
     row = {
         "extension_id": EXT_ID,
@@ -101,16 +103,16 @@ def test_recent_endpoint_selfheals_stale_verdict(client):
     with patch.object(main.db, "get_recent_scans", return_value=[copy.deepcopy(row)]):
         r = client.get("/api/recent?limit=5")
     assert r.status_code == 200
-    emitted = r.json()["recent"][0]
-    # The endpoint must serve the RECOMPUTED verdict, not the stale stored BLOCK.
-    assert emitted["final_verdict"] == "NEEDS_REVIEW"
-    assert emitted["governance_verdict"] == "NEEDS_REVIEW"
-    assert emitted["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
+    # Saved without its signal pack: neither the stale BLOCK nor any verdict derived
+    # from saved scores is listed. The report waits for a rescan.
+    assert r.json()["recent"] == []
 
 
 # --------------------------------------------------------------------------- #
 # POST /api/scan/trigger freshness gate
 # --------------------------------------------------------------------------- #
+
+
 def _seed_cached(timestamp, scoring_version):
     sv2 = {"scoring_version": scoring_version} if scoring_version is not None else {}
     main.scan_results[EXT_ID] = {
@@ -176,10 +178,35 @@ def test_persist_scan_failure_records_cooldown_when_preserving():
     assert main._in_failed_refresh_cooldown(EXT_ID) is True
 
 
+def test_trigger_rescans_a_postcutoff_row_saved_without_its_pack(client):
+    """A report the table cannot replay is refreshed like a stale one, without a credit."""
+    _seed_cached(POST_CUTOFF, ScoringEngine.VERSION)
+    consume = MagicMock()
+    with (
+        patch.object(main, "run_analysis_workflow", AsyncMock()),
+        patch.object(main, "_consume_deep_scan", consume),
+    ):
+        r = client.post("/api/scan/trigger", json={"url": STORE_URL})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["already_scanned"] is False
+    assert body["scan_type"] == "deep_scan"
+    consume.assert_not_called()
+
+
 @pytest.mark.parametrize("version", [ScoringEngine.VERSION, "2.1.3", None])
 @pytest.mark.parametrize("cache", ["memory", "file"])
 def test_trigger_serves_postcutoff_cached_row_instantly(client, version, cache, monkeypatch, tmp_path):
-    _seed_cached(POST_CUTOFF, version)
+    from tests.api.stored_scan import stored_scan
+    from tests.scoring.test_shadow_models import _pack
+
+    row = stored_scan(monkeypatch, _pack(), extension_id=EXT_ID)
+    row.update(url=STORE_URL, timestamp=POST_CUTOFF)
+    if version is None:
+        row["scoring_v2"].pop("scoring_version", None)
+    else:
+        row["scoring_v2"]["scoring_version"] = version
+    main.scan_results[EXT_ID] = row
     monkeypatch.setenv("CHROMESTATS_API_KEY", "synthetic-offline-key")
     if cache == "file":
         payload = main.scan_results.pop(EXT_ID)
@@ -203,6 +230,8 @@ def test_trigger_serves_postcutoff_cached_row_instantly(client, version, cache, 
 # --------------------------------------------------------------------------- #
 # Non-destructive failure guard
 # --------------------------------------------------------------------------- #
+
+
 def test_persist_scan_failure_preserves_prior_good_result():
     failed = {"extension_id": EXT_ID, "status": "failed", "overall_security_score": 0}
     good_row = {"extension_id": EXT_ID, "status": "completed", "security_score": 80}

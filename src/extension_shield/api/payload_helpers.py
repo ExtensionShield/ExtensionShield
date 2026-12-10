@@ -496,6 +496,38 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]], *, detail: bo
     return _project_independent_replay(payload, detail)
 
 
+def needs_rescan(payload: Optional[Dict[str, Any]], *, scoped: bool = False) -> bool:
+    """True for a projected report that the decision table did not decide.
+
+    These are reports saved without the evidence the table reads; no verdict is
+    derived for them from saved scores. They are not served: reads treat them
+    as not scanned, and a scan request rescans them. Call it after
+    `refresh_governance_decision`, or with `scoped` on the public view that
+    `project_scoped_scan_result` returns. An organization's own decision is
+    never flagged; nor is a row without saved analysis (failed or pending scans
+    have their own handling).
+    """
+    if not isinstance(payload, dict):
+        return False
+    bundle = payload.get("governance_bundle")
+    decision = bundle.get("decision") if isinstance(bundle, dict) else None
+    decision = decision if isinstance(decision, dict) else {}
+    if decision.get("replay_status") == "incomplete":
+        return True
+    if scoped:
+        return False
+    if not any(_has_saved_analysis(source) for source in (payload, _summary_dict(payload))):
+        return False
+    summary = _summary_dict(payload)
+    if any(
+        is_organization_authority(source.get(key))
+        for source in (payload, summary, decision)
+        for key in ("authority", "final_authority", "decision_authority")
+    ):
+        return False
+    return served_assessments(payload) is None
+
+
 def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
     bundle = payload.get("governance_bundle")
     decision = bundle.get("decision") if isinstance(bundle, dict) else None

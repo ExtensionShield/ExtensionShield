@@ -22,6 +22,7 @@ if (_PROJECT_ROOT / ".env").exists():
 import html as html_module
 import json
 import logging
+import re
 from typing import Optional, Dict, Any, List
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
@@ -83,6 +84,7 @@ from extension_shield.api.payload_helpers import (
     ensure_description_in_meta,
     ensure_name_in_payload,
     log_scan_results_return_shape,
+    needs_rescan,
     refresh_governance_decision,
     project_scoped_scan_result,
     sync_governance_decision_fields,
@@ -717,6 +719,20 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def _report_needs_rescan(cached_payload: Dict[str, Any]) -> bool:
+    """Whether a cached report would be served as not scanned (see needs_rescan)."""
+    try:
+        scoped = project_scoped_scan_result(cached_payload)
+        if scoped is not None:
+            return needs_rescan(scoped, scoped=True)
+        projected = dict(cached_payload)
+        refresh_governance_decision(projected)
+        return needs_rescan(projected)
+    except Exception:
+        logger.warning("[FRESHNESS] Could not project the cached report", exc_info=True)
+        return False
 
 
 def _get_scan_freshness_cutoff() -> Optional[datetime]:
@@ -2502,7 +2518,11 @@ async def trigger_scan(
         # unfetchable extension on every single lookup.
         failed_stale = str(cached_payload.get("status") or "").lower() in ("failed", "error")
 
-        stale = cutoff_stale or failed_stale
+        # A report the decision table did not decide is not served (needs_rescan), so a
+        # scan request rescans it rather than returning it as cached.
+        outdated = _report_needs_rescan(cached_payload)
+
+        stale = cutoff_stale or failed_stale or outdated
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
@@ -2884,9 +2904,15 @@ async def get_scan_results(identifier: str, http_request: Request):
                     raise HTTPException(status_code=404, detail="Scan results not found")
             public_view = project_scoped_scan_result(payload)
             if public_view is not None:
+                if needs_rescan(public_view, scoped=True):
+                    del scan_results[extension_id]
+                    return _rescan_needed_response(http_request)
                 return public_view
             # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
             payload = upgrade_legacy_payload(dict(payload), extension_id)
+            if needs_rescan(payload):
+                del scan_results[extension_id]
+                return _rescan_needed_response(http_request)
             payload = ensure_consumer_insights(payload)
             ensure_description_in_meta(payload)
             ensure_name_in_payload(payload)
@@ -2916,9 +2942,13 @@ async def get_scan_results(identifier: str, http_request: Request):
 
         public_view = project_scoped_scan_result(results)
         if public_view is not None:
+            if needs_rescan(public_view, scoped=True):
+                return _rescan_needed_response(http_request)
             return public_view
         # Upgrade legacy payload and ensure consumer_insights (no blocking store refresh)
         payload = upgrade_legacy_payload(formatted_results, extension_id)
+        if needs_rescan(payload):
+            return _rescan_needed_response(http_request)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
@@ -2953,9 +2983,13 @@ async def get_scan_results(identifier: str, http_request: Request):
                 raise HTTPException(status_code=404, detail="Scan results not found")
         public_view = project_scoped_scan_result(payload)
         if public_view is not None:
+            if needs_rescan(public_view, scoped=True):
+                return _rescan_needed_response(http_request)
             return public_view
         # Upgrade legacy payload and ensure consumer_insights
         payload = upgrade_legacy_payload(dict(payload), extension_id)
+        if needs_rescan(payload):
+            return _rescan_needed_response(http_request)
         payload = ensure_consumer_insights(payload)
         ensure_description_in_meta(payload)
         ensure_name_in_payload(payload)
@@ -2979,6 +3013,16 @@ async def get_scan_results(identifier: str, http_request: Request):
     if http_request.headers.get("X-Prefer-Soft-NotFound", "").lower() in ("1", "true", "yes"):
         return JSONResponse(
             status_code=200, content={"_st": "not_found", "message": "Scan results not found"}
+        )
+    raise HTTPException(status_code=404, detail="Scan results not found")
+
+
+def _rescan_needed_response(http_request: Request):
+    """A saved report the decision table did not decide is served as not scanned."""
+    if http_request.headers.get("X-Prefer-Soft-NotFound", "").lower() in ("1", "true", "yes"):
+        return JSONResponse(
+            status_code=200,
+            content={"_st": "not_found", "message": "Scan results not found", "rescan_needed": True},
         )
     raise HTTPException(status_code=404, detail="Scan results not found")
 
@@ -3016,10 +3060,13 @@ def _lookup_scan_result(
         return None
     public_view = project_scoped_scan_result(result)
     if public_view is not None:
-        return public_view
+        return None if needs_rescan(public_view, scoped=True) else public_view
 
     payload = _hydrate_db_scan_result(result, extension_id) if from_database else dict(result)
     refresh_governance_decision(payload)
+    if needs_rescan(payload):
+        scan_results.pop(extension_id, None)
+        return None
     ensure_name_in_payload(payload)
     _apply_coherent_overall_risk(payload)
     payload["risk_and_signals"] = _extract_risk_and_signals(payload)
@@ -3163,10 +3210,14 @@ async def get_enforcement_bundle(extension_id: str, http_request: Request):
 
     public_view = project_scoped_scan_result(results)
     if public_view is not None:
+        if needs_rescan(public_view, scoped=True):
+            raise HTTPException(status_code=404, detail="Scan results not found")
         results = public_view
     else:
         results = dict(results)
         refresh_governance_decision(results, detail=True)
+        if needs_rescan(results):
+            raise HTTPException(status_code=404, detail="Scan results not found")
     governance_bundle = results["governance_bundle"]
 
     # Return the enforcement bundle with additional metadata
@@ -3216,10 +3267,14 @@ async def generate_pdf_report(extension_id: str, http_request: Request) -> Respo
     try:
         public_view = project_scoped_scan_result(results)
         if public_view is not None:
+            if needs_rescan(public_view, scoped=True):
+                raise HTTPException(status_code=404, detail="Scan results not found")
             results = public_view
         else:
             results = dict(results)
             refresh_governance_decision(results)
+            if needs_rescan(results):
+                raise HTTPException(status_code=404, detail="Scan results not found")
         report_generator = ReportGenerator()
         if not report_generator.enabled:
             raise HTTPException(
@@ -3454,14 +3509,32 @@ async def telemetry_summary(request: Request, days: int = 14):
         }
 
 
+def _rescan_history_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """A history row whose report must be rescanned, in the not-scanned shape."""
+    keep = ("id", "extension_id", "extension_name", "created_at", "scanned_at", "timestamp", "slug")
+    out = {key: row[key] for key in keep if key in row}
+    if re.fullmatch(r"[a-p]{32}", str(row.get("extension_id") or "")):
+        out.update(needs_rescan=True, rescan_reason="not_scanned")
+    else:
+        out.update(unavailable=True, rescan_reason="not_scanned")
+    return out
+
+
 def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Project completed history rows before serving persisted decisions."""
     rows = []
     for row in history:
         projected = project_scoped_scan_result(row) if isinstance(row, dict) else None
+        if projected is not None and needs_rescan(projected, scoped=True):
+            rows.append(_rescan_history_row(row))
+            continue
         if projected is None and isinstance(row, dict) and row.get("status") == "completed":
             projected = dict(row)
             refresh_governance_decision(projected)
+            if needs_rescan(projected):
+                # Saved before the decision table's evidence: shown as not scanned.
+                rows.append(_rescan_history_row(row))
+                continue
             projected["risk_and_signals"] = _extract_risk_and_signals(projected)
         if projected is not None:
             projected["security_score"] = projected["overall_security_score"]
@@ -3612,6 +3685,9 @@ async def get_recent_scans(limit: int = 10, search: str = None):
             try:
                 public_view = project_scoped_scan_result(scan)
                 if public_view is not None:
+                    if needs_rescan(public_view, scoped=True):
+                        recent[index] = None
+                        continue
                     public_view["risk_level"] = public_view["overall_risk"]
                     recent[index] = public_view
                     continue
@@ -3623,6 +3699,9 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         scan = dict(full_scan)
                         recent[index] = scan
                 refresh_governance_decision(scan)
+                if needs_rescan(scan):
+                    recent[index] = None
+                    continue
                 scan["risk_and_signals"] = _extract_risk_and_signals(scan)
             except Exception as e:
                 logger.error(
@@ -3638,6 +3717,9 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                     "risk_level": "medium",
                     "risk_and_signals": {"risk": None, "signals": {}},
                 }
+
+        # Reports the decision table did not decide are not listed until rescanned.
+        recent = [scan for scan in recent if scan is not None]
 
         # Slim the list payload before returning. The scan-list view derives its badges
         # and findings from the top-level scoring_v2 / report_view_model / governance_bundle

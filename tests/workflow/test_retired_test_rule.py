@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
 from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import SastFindingNormalized, SignalPack
@@ -66,7 +66,7 @@ def test_purpose_mismatch_ignores_the_retired_rule(monkeypatch, mode, check_id, 
     assert (PM_REMOTE_CODE_REASON in gate.reasons) is blocks
 
 
-def test_saved_block_from_the_retired_rule_is_withdrawn_on_replay(monkeypatch, mode, decision_mode):
+def test_saved_block_from_the_retired_rule_is_withdrawn_on_replay(monkeypatch, mode):
     control = saved_report(monkeypatch, mode, complete_coverage=True)
     pack = SignalPack.model_validate(control["governance_bundle"]["signal_pack"])
     pack.sast.deduped_findings = [_finding(RETIRED)]
@@ -83,8 +83,8 @@ def test_saved_block_from_the_retired_rule_is_withdrawn_on_replay(monkeypatch, m
 
 
 @pytest.mark.parametrize("case", ["valid remote-code finding", "another saved reason", "no saved findings"])
-def test_saved_block_stays_when_the_retired_rule_does_not_explain_it(
-    monkeypatch, mode, case, decision_mode
+def test_saved_block_is_never_withdrawn_when_the_retired_rule_does_not_explain_it(
+    monkeypatch, mode, case
 ):
     if case == "valid remote-code finding":
         report = _report_with(monkeypatch, mode, [RETIRED, REMOTE])
@@ -99,8 +99,14 @@ def test_saved_block_stays_when_the_retired_rule_does_not_explain_it(
     for _ in range(2):
         refresh_governance_decision(report)
         result = decision(report)
-        assert result["final_verdict"] == "BLOCK"
-        # Only a complete replay (the valid finding) is decided by the table.
-        table_decided = decision_mode and case == "valid remote-code finding"
-        assert result["final_authority"] == ("table_violation" if table_decided else "hard_gate")
-        assert PM_REMOTE_CODE_REASON in result["final_reasons"]
+        if case == "valid remote-code finding":
+            # A complete replay: the table blocks it again.
+            assert result["final_verdict"] == "BLOCK"
+            assert result["final_authority"] == "table_violation"
+            assert PM_REMOTE_CODE_REASON in result["final_reasons"]
+        else:
+            # The saved evidence does not reproduce the saved block. It is not
+            # withdrawn to ALLOW: the report is not served and is rescanned.
+            assert result["final_verdict"] == "NEEDS_REVIEW"
+            assert result["final_authority"] == "rescan_required"
+            assert needs_rescan(report)

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
-from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
 from extension_shield.api.scoring_legacy import calculate_security_score
 from extension_shield.core import extension_analyzer
 from extension_shield.governance import tool_adapters
@@ -258,8 +258,8 @@ def test_weights_and_independent_coverage_controls(monkeypatch, mode):
 
 
 @pytest.mark.parametrize("missing_pack, retired_reason", [(False, False), (True, False), (True, True)])
-def test_independent_hard_block_survives_even_with_unverified_inputs(
-    monkeypatch, mode, missing_pack, retired_reason, decision_mode
+def test_independent_hard_block_is_never_cleared_by_unverified_inputs(
+    monkeypatch, mode, missing_pack, retired_reason
 ):
     report = saved_report(monkeypatch, mode, stats={"malicious": 5, "undetected": 45})
     bundle = report["governance_bundle"]
@@ -292,21 +292,23 @@ def test_independent_hard_block_survives_even_with_unverified_inputs(
     for _ in range(2):
         refresh_governance_decision(report)
         result = decision(report)
-        assert result["final_verdict"] == "BLOCK"
-        # A complete replay is decided by the table while it decides; an incomplete
-        # one, and every replay on rollback, by the stored gate.
-        table_decided = decision_mode and not missing_pack
-        assert result["final_authority"] == ("table_violation" if table_decided else "hard_gate")
-        assert expected_reason in result["final_reasons"]
         assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
         if missing_pack:
+            # No verdict from the saved gate: never ALLOW, not served, rescanned.
+            assert result["final_verdict"] == "NEEDS_REVIEW"
+            assert result["final_authority"] == "rescan_required"
+            assert needs_rescan(report)
             assert report["scoring_v2"]["overall_score"] is None
+        else:
+            assert result["final_verdict"] == "BLOCK"
+            assert result["final_authority"] == "table_violation"
+            assert expected_reason in result["final_reasons"]
 
 
 @pytest.mark.parametrize("independent_block", [False, True])
 def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay(
-    monkeypatch, mode, independent_block, decision_mode
+    monkeypatch, mode, independent_block
 ):
     report = saved_report(monkeypatch, mode, complete_coverage=True)
     bundle = report["governance_bundle"]
@@ -332,7 +334,7 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
     assert "replay_status" not in result
     if independent_block:
         assert result["final_authority"] == (
-            "table_violation" if decision_mode else "baseline_governance"
+            "table_violation"
         )
         assert any(
             "captures government-portal credentials" in reason for reason in result["final_reasons"]
@@ -370,6 +372,16 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     monkeypatch.setattr(api, "scan_results", {})
     monkeypatch.setattr(api, "_attach_store_status", lambda _: None)
     client = TestClient(api.app)
+
+    if ambiguous:
+        # Saved without its signal pack: no route serves it, and nothing is written.
+        for path in ("results", "enforcement_bundle", "report"):
+            assert client.get(f"/api/scan/{path}/{extension_id}").status_code == 404
+        assert client.get("/api/recent?limit=1").json()["recent"] == []
+        batch = client.post("/api/scan/batch-results", json={"extension_ids": [extension_id]})
+        assert batch.json()[extension_id] == {"_st": "not_found"}
+        assert db.get_scan_result(extension_id) == original
+        return
 
     def read(path):
         response = client.get(path)

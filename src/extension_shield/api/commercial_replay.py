@@ -6,15 +6,12 @@ from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
     DECISION_VERSION,
-    _validated_coverage,
     _validated_gates,
     _validated_rules,
     evaluate_saved_rules,
-    replay_final_decision,
 )
-from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
+from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
-from extension_shield.scoring import decision as decision_authority
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
@@ -288,62 +285,24 @@ def replay_independent_scan(
     if rebuild and not already_incomplete:
         try:
             inputs = _saved_pack(sources, bundles)
-            if inputs and decision_authority.TABLE_DECIDES:
+            if inputs:
                 pack, manifest = inputs
                 return _replay_by_table(
                     pack, manifest, bundles[0], saved_blocks, gate_evidence, scan_id, table
                 )
-            if inputs:
-                pack, manifest = inputs
-                scoring, result, gates = _rescore(pack, manifest)
-                bundle = {**bundles[0], "scoring_v2": scoring}
-                decision = replay_final_decision((bundle,), scan_id=scan_id)
-                rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates(scoring)}
-                missing = saved_blocks - rebuilt_blocks
-                if "replay_status" not in decision and (
-                    not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
-                ):
-                    # Rollback mode: the weighted chain decides; the table record is shadow.
-                    replayed = (
-                        _table_decision(
-                            pack,
-                            bundle,
-                            gates,
-                            scan_id,
-                            extension_id=result.extension_id or "",
-                            coverage_review_reasons=result.coverage_review_reasons,
-                        )
-                        if table
-                        else None
-                    )
-                    if replayed is not None:
-                        bundle["decision_table"] = decision_table.stored_record(
-                            replayed[1], authoritative=False
-                        )
-                    return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass
 
-    # Historical coverage gaps remain useful context even when scores cannot
-    # be reconstructed. Retain only reasons that describe independent evidence.
-    coverage = list(dict.fromkeys(
-        reason for scores in saved_scores
-        for reason in _validated_coverage(scores, {})[0]
-        if not mentions_retired_provider(reason)
-        and reason.startswith((
-            "SAST ", "Limited threat coverage: independent network", "Analysis coverage was limited",
-        ))
-    ))
-    # Without sufficient inputs, historic numeric scores cannot substantiate an
-    # independent block. Keep only affirmative, validated independent evidence.
-    decision = replay_final_decision(
-        tuple(bundles),
-        legacy_scoring=gate_evidence,
-        qualified=True,
-        provider_review_reason=INDEPENDENT_REVIEW,
-        manual_review_reasons=tuple(coverage),
-        scan_id=scan_id,
-    )
+    # The decision table cannot decide this scan from what was saved. It is not
+    # served (payload_helpers.needs_rescan) and a scan request rescans it; no
+    # verdict is derived from saved scores.
+    decision = {
+        "final_verdict": "NEEDS_REVIEW",
+        "final_authority": "rescan_required",
+        "final_reasons": [INDEPENDENT_REVIEW],
+        "insufficient_data": True,
+        "replay_status": "incomplete",
+    }
     gates = []
     for entry in gate_evidence:
         for gate in entry["gate_results"]:
@@ -354,7 +313,7 @@ def replay_independent_scan(
         "decision": decision["final_verdict"],
         "reasons": decision["final_reasons"],
         "decision_authority": decision["final_authority"],
-        "coverage_review_reasons": [*coverage, INDEPENDENT_REVIEW],
+        "coverage_review_reasons": [INDEPENDENT_REVIEW],
         "gate_results": gates,
     }
     return decision, {**(bundles[0] if bundles else {}), "scoring_v2": scoring}

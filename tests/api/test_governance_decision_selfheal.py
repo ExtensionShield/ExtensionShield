@@ -12,7 +12,8 @@ import copy
 
 import pytest
 
-from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
+from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
 from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, OrgPolicy
 from extension_shield.scoring.engine import ScoringEngine
@@ -64,11 +65,11 @@ def _payload(bundle):
     }
 
 
-def _stored(monkeypatch, pack, table_decides):
-    """A stored report with its saved signal pack, as the given decision mode wrote it."""
-    from tests.api.test_switched_data_on_rollback import _write
+def _stored(monkeypatch, pack):
+    """A stored report with its saved signal pack, as a scan writes it."""
+    from tests.api.stored_scan import stored_scan
 
-    return _write(monkeypatch, pack, table_decides=table_decides)
+    return stored_scan(monkeypatch, pack)
 
 
 def _served(row):
@@ -154,7 +155,7 @@ def test_summary_bundle_replay_updates_all_final_aliases():
 
     assert refresh_governance_decision(scan) is True
     assert scan["final_verdict"] == scan["governance_verdict"] == "NEEDS_REVIEW"
-    assert scan["final_authority"] == scan["decision_authority"] == "score_threshold"
+    assert scan["final_authority"] == scan["decision_authority"] == "rescan_required"
     assert scan["final_reasons"] == scan["governance_bundle"]["decision"]["final_reasons"]
     assert scan["summary"]["governance_verdict"] == "NEEDS_REVIEW"
     assert scan["governance_bundle"]["decision"]["replay_status"] == "incomplete"
@@ -176,8 +177,10 @@ def test_legacy_coverage_cap_at_80_survives_cached_decision_refresh():
 
     refresh_governance_decision(payload)
 
+    # Saved without its pack: not decided from the saved scores or caps, and not served.
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
-    assert reason in payload["final_reasons"]
+    assert payload["final_reasons"] == [INDEPENDENT_REVIEW]
+    assert needs_rescan(payload)
 
 
 @pytest.mark.parametrize("legacy_source", ["nested", "top"])
@@ -191,8 +194,8 @@ def test_legacy_coverage_flag_without_text_still_requires_review(legacy_source):
 
     assert refresh_governance_decision(payload) is True
     assert payload["governance_verdict"] == "NEEDS_REVIEW"
-    assert "Analysis coverage was limited; manual review required" in payload["final_reasons"]
     assert "decision_version" not in payload["governance_bundle"]["decision"]
+    assert needs_rescan(payload)
 
 
 def test_current_nested_coverage_takes_precedence_over_stale_top_level_cap():
@@ -221,7 +224,8 @@ def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
     assert refresh_governance_decision(payload) is True
     assert bundle["decision"] == before
     assert payload["final_verdict"] == payload["governance_verdict"] == "NEEDS_REVIEW"
-    assert payload["decision_authority"] == "score_threshold"
+    assert payload["decision_authority"] == "rescan_required"
+    assert needs_rescan(payload)
 
 
 @pytest.mark.parametrize(
@@ -288,16 +292,16 @@ def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict)
 @pytest.mark.parametrize("score", [0, 29, 30, 74, 75])
 @pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
 def test_served_replay_rescores_the_saved_pack_not_the_saved_scores(
-    monkeypatch, decision_mode, evidence, verdict, score_field, score
+    monkeypatch, evidence, verdict, score_field, score
 ):
     """Served-path counterpart of the test above.
 
     A stored report with its saved pack is scored again from that pack, so an edited
-    saved score does not move the served verdict, with the table deciding or not.
+    saved score does not move the served verdict.
     """
     from tests.scoring.test_shadow_models import _pack
 
-    row = _stored(monkeypatch, _pack(**evidence), decision_mode)
+    row = _stored(monkeypatch, _pack(**evidence))
     written = row["governance_bundle"]["decision"]
     assert written["final_verdict"] == verdict
     for scoring in (row["scoring_v2"], row["governance_bundle"]["scoring_v2"]):
@@ -309,7 +313,7 @@ def test_served_replay_rescores_the_saved_pack_not_the_saved_scores(
 @pytest.mark.parametrize("score", [0, 29, 30, 74, 75])
 @pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
 def test_served_report_without_its_pack_is_not_decided_by_saved_scores(
-    decision_mode, score_field, score
+    score_field, score
 ):
     """Served-path counterpart of the test above, for a report saved without its pack.
 
@@ -395,8 +399,9 @@ def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
     }
 
     assert refresh_governance_decision(payload) is True
-    assert "SAST coverage missing" in payload["final_reasons"]
+    assert "SAST coverage missing" not in payload["final_reasons"]
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert needs_rescan(payload)
     view = payload["report_view_model"]
     assert view["scorecard"]["score"] is None
     assert view["scorecard"]["score_label"] == "UNKNOWN"
@@ -422,10 +427,12 @@ def test_refresh_prefers_valid_summary_bundle_over_incomplete_top_bundle():
         "final_verdict": "ALLOW",
     }
 
-    assert refresh_governance_decision(payload) is False
-    assert payload["governance_bundle"]["decision"]["final_verdict"] == "BLOCK"
-    assert payload["final_verdict"] == "BLOCK"
-    assert payload["final_authority"] == "hard_gate"
+    # Neither copy has its pack: a saved block is not re-served from saved scores
+    # or gates; the report is rescanned instead.
+    refresh_governance_decision(payload)
+    assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert payload["final_authority"] == "rescan_required"
+    assert needs_rescan(payload)
 
 
 def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
@@ -443,8 +450,8 @@ def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
     assert _refresh_container(payload, "synthetic") is None
     assert payload == before
     refresh_governance_decision(payload)
-    assert "SAST coverage missing" in payload["final_reasons"]
     assert payload["final_verdict"] == "NEEDS_REVIEW"
+    assert needs_rescan(payload)
 
 
 def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable():
@@ -484,18 +491,18 @@ def test_complete_low_confidence_replay_preserves_its_deciding_authority():
 
 @pytest.mark.parametrize("critical", [False, True], ids=["no finding", "critical finding"])
 def test_served_low_confidence_report_is_rescored_from_its_saved_pack(
-    monkeypatch, decision_mode, critical
+    monkeypatch, critical
 ):
     """Served-path counterpart of the test above.
 
     The saved confidence is not an input when the saved pack is there: the pack is
     scored again. Low confidence has no table-mode verdict yet (ADR 0006 section 12),
-    so only the rollback verdict and the shared rule are asserted: an established
+    so only the shared rule is asserted: an established
     violation blocks whatever the confidence.
     """
     from tests.scoring.test_shadow_models import _pack
 
-    row = _stored(monkeypatch, _pack(critical=critical), decision_mode)
+    row = _stored(monkeypatch, _pack(critical=critical))
     for scoring in (row["scoring_v2"], row["governance_bundle"]["scoring_v2"]):
         scoring["overall_confidence"] = 0.3
     row["governance_bundle"]["decision"].update(
@@ -507,16 +514,14 @@ def test_served_low_confidence_report_is_rescored_from_its_saved_pack(
     assert replay_status is None
     if critical:
         assert verdict == "BLOCK"
-        assert authority == ("table_violation" if decision_mode else "hard_gate")
-    elif not decision_mode:
-        assert (verdict, authority) == ("ALLOW", "score_pass")
+        assert authority == "table_violation"
 
 
-def test_served_low_confidence_report_without_its_pack_goes_to_review(decision_mode):
+def test_served_low_confidence_report_without_its_pack_goes_to_review():
     """Served-path counterpart of the test above, for a report saved without its pack.
 
     Without the pack the served path cannot replay the decision, so it reviews in
-    both modes instead of trusting the saved confidence.
+    instead of trusting the saved confidence, and the report needs a rescan.
     """
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
     bundle["scoring_v2"]["overall_confidence"] = 0.3
@@ -569,13 +574,12 @@ def _score_only_block_pack(*, critical=False, coverage="complete"):
     return pack
 
 
-def test_score_only_block_keeps_its_rollback_verdict_when_served(monkeypatch, decision_mode):
-    """A score-only BLOCK: no gate blocks it, the weighted score does.
+def test_a_score_only_block_is_decided_by_the_table_when_served(monkeypatch):
+    """A score-only BLOCK: no gate blocks it, only the weighted score would.
 
-    Its table-mode verdict is not decided yet (ADR 0006 section 12), so only the
-    rollback verdict is asserted, on the fresh scan and on the served path.
+    The table decides it, and the served path gives the verdict the scan wrote.
     """
-    row = _stored(monkeypatch, _score_only_block_pack(), decision_mode)
+    row = _stored(monkeypatch, _score_only_block_pack())
     scoring = row["governance_bundle"]["scoring_v2"]
     assert scoring["security_score"] < 30
     assert not [
@@ -588,22 +592,22 @@ def test_score_only_block_keeps_its_rollback_verdict_when_served(monkeypatch, de
     served = _served(row)
 
     assert served[2] is None
-    if not decision_mode:
-        assert fresh == served[:2] == ("BLOCK", "score_threshold")
+    assert fresh == served[:2]
+    assert fresh[1].startswith("table_")
 
 
 @pytest.mark.parametrize("coverage", ["complete", "partial"])
-def test_an_established_violation_blocks_a_score_only_case_in_both_modes(
-    monkeypatch, decision_mode, coverage
+def test_an_established_violation_blocks_a_score_only_case(
+    monkeypatch, coverage
 ):
     """The table is never looser than an established violation, and a coverage gap
     never hides one: the same low-score evidence plus a critical finding blocks on
-    the fresh scan and on the served path, with the table deciding and on rollback.
+    the fresh scan and on the served path.
     """
     pack = _score_only_block_pack(critical=True, coverage=coverage)
-    row = _stored(monkeypatch, pack, decision_mode)
+    row = _stored(monkeypatch, pack)
     written = row["governance_bundle"]["decision"]
-    expected = ("BLOCK", "table_violation" if decision_mode else "hard_gate")
+    expected = ("BLOCK", "table_violation")
 
     assert (written["final_verdict"], written["final_authority"]) == expected
     assert _served(row)[:2] == expected
@@ -651,7 +655,7 @@ def test_incomplete_public_projection_cannot_stamp_itself_on_replay():
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(reverse):
+def test_disputed_block_without_its_pack_stays_unserved_on_repeated_replay(reverse):
     gate = _bundle(signals=[], declared_categories=[], overall=89)
     gate["scoring_v2"]["gate_results"] = [
         {"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}
@@ -663,9 +667,9 @@ def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(re
 
     refresh_governance_decision(payload)
     first = copy.deepcopy(payload["governance_bundle"]["decision"])
-    assert first["final_authority"] == "hard_gate"
+    assert first["final_authority"] == "rescan_required"
     assert first["replay_status"] == "incomplete"
-    assert first["final_reasons"][0] == "Synthetic gate"
+    assert needs_rescan(payload)
     for _ in range(2):
         assert refresh_governance_decision(payload) is False
         assert payload["governance_bundle"]["decision"] == first

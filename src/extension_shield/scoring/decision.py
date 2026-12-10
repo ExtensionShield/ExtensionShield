@@ -21,9 +21,9 @@ Table mode (ADR 0006 §7): given ``assessments``, the chain is the decision tabl
 instead. Rows R1-R2 are the same organization overrides; then R3 a violation in
 any dimension -> BLOCK, R4 a concern -> NEEDS_REVIEW, R5 incomplete required
 coverage -> NEEDS_REVIEW, R6 -> ALLOW. No score, threshold or confidence is read.
-The table is the verdict while ``TABLE_DECIDES`` is True; the weighted-score
-chain then runs beside it in practice mode (scoring/shadow.py), and the reverse
-when it is False.
+The table is the verdict; the weighted-score chain runs beside it only in
+practice mode (scoring/shadow.py) and fills deprecated score fields, until the
+legacy cleanup removes it.
 
 Notes:
 - Rungs 1-2 are organization overrides. An explicit org ALLOW exception wins over
@@ -39,13 +39,6 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, List, Optional, Sequence, Set, Tuple
 
 from extension_shield.scoring.models import Decision
-
-
-# Which chain produces the verdict of a scan and of a replayed stored scan.
-# True: the decision table (ADR 0006). False: the weighted-score chain, kept for
-# rollback until legacy cleanup. Changing it is a decision change: bump
-# DECISION_VERSION (governance/decision_refresh.py) in the same commit.
-TABLE_DECIDES = True
 
 
 # =============================================================================
