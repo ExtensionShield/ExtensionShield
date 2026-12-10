@@ -990,7 +990,7 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #377 | `1fd1f41` | 2026-12-10 08:17:15, GitHub deployment `8434946634` | The executive summary is written after the verdict, from the verdict, reasons, assessments and findings (§4.8 row 9, part) |
 | #378 | `763b08c` | 2026-12-10 18:14:26, GitHub deployment `8449809161` | The report's section texts are worded from each section's assessment and findings, not layer scores (§4.8 row 9) |
 | #379 | `9ead17c` | 2026-12-10 18:33:31, GitHub deployment `8450289674` | Website lists, Risk sort, section popup and page titles follow the verdict and assessments (§4.8 row 12, website) |
-| #381 | `1102e37` | Deployment `8450858676` superseded by #380's before it went live; its content is in `4177174` | Extension 1.2.0 source reads only the verdict and assessments (§4.8 row 12, popup). Not yet in the Chrome Web Store |
+| #381 | `1102e37` | 2026-12-10 18:55:38, GitHub deployment `8450858676`; replaced by #380's deployment at 18:57:21 | Extension 1.2.0 source reads only the verdict and assessments (§4.8 row 12, popup). Not yet in the Chrome Web Store |
 | #380 | `4177174` | 2026-12-10 18:57:21, GitHub deployment `8450867929` | Home page sample cards link to live reports instead of fixed scores and risk labels (content) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
@@ -1034,8 +1034,9 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   and the toolbar badge follow the verdict. The extension stores only the
   decision projection, under a new storage revision, so no earlier record with
   a score is reused. A cached Allowed is shown only after the service confirms
-  it. Users keep store version 1.0.1 until 1.2.0 is published, so the API
-  number can be removed only after that release is live.
+  it. Users keep store version 1.0.1 until 1.2.0 is published, so
+  `overall_risk` and `risk_level` stay in the API until that release is live
+  (step 7.7).
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
@@ -1130,9 +1131,11 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 The owner will publish 1.2.0 after the phase 7 work is finished. Until then
 users run the store version (1.0.1), which reads the score first (§4.8 row 12).
 
-1. Build the package from master: `git archive --format=zip -o
-   extensionshield-1.2.0.zip origin/master:packages/extension/src`. The manifest
-   is version 1.2.0 with the description "…and a clear verdict".
+1. Build the package from master: export `packages/extension/src` (`git archive
+   origin/master:packages/extension/src`), remove the `key` field from the
+   exported `manifest.json` (the store rejects it; the repository copy keeps it
+   for local loading), and zip the folder. The manifest is version 1.2.0 with
+   the description "…and a clear verdict".
 2. Chrome Web Store Developer Dashboard: the extension, Package, upload the zip;
    paste the new description into the store listing; submit for review.
 3. When the store serves 1.2.0, `overall_risk` and `risk_level` can leave the
