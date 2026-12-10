@@ -31,7 +31,7 @@ from extension_shield.core.layer_text import (
 )
 from extension_shield.scoring.humanize import LayerHumanizer
 from extension_shield.utils.verdict_risk import is_organization_authority
-from extension_shield.llm.validators import summary_contradicts_verdict
+from extension_shield.llm.validators import summary_text_problems
 
 # Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
 PERMISSION_TO_PLAIN = {
@@ -607,12 +607,23 @@ def build_unified_consumer_summary(
                 concerns = result.get("concerns", [])[:3]
                 recommendation = result.get("recommendation", "")
 
-                # The text must match the served verdict: a BLOCK/NEEDS_REVIEW
-                # extension is never softened into review/safe wording, and an
-                # ALLOW is not described as dangerous.
-                text_to_check = (headline + " " + narrative + " " + tldr).lower()
-                if decision and summary_contradicts_verdict(text_to_check, decision):
-                    raise ValueError(f"Summary contradicts the {decision} verdict")
+                # Every field shown must match the served verdict and state no
+                # score: a BLOCK/NEEDS_REVIEW extension is never softened into
+                # review/safe wording, and an ALLOW is not described as dangerous.
+                shown = {
+                    "headline": headline,
+                    "narrative": narrative,
+                    "tldr": tldr,
+                    "concerns": concerns,
+                    "recommendation": recommendation,
+                }
+                problems = summary_text_problems(shown, decision)
+                if problems:
+                    raise ValueError("; ".join(problems))
+                text_to_check = " ".join(
+                    s for s in (headline, narrative, tldr, recommendation, *concerns)
+                    if isinstance(s, str)
+                ).lower()
                 if verdict == "BLOCK" and any(
                     x in text_to_check
                     for x in [
@@ -1750,17 +1761,27 @@ def build_report_view_model(
     #   str(executive_summary.get("one_liner") or executive_summary.get("summary") or "")
     # Old DB summaries only have "summary" (not "one_liner"), so we must check both.
     if isinstance(executive_summary, dict):
-        display_text = str(
-            executive_summary.get("one_liner") or executive_summary.get("summary") or ""
-        )
         checked = summary_verdict or (verdict if verdict in _VERDICT_ONE_LINERS else None)
-        contradicts = bool(checked) and bool(summary_contradicts_verdict(display_text, checked))
-        if contradicts:
+        # Every text field shown, not only the one-liner: none may contradict the
+        # verdict or state a score. The score fields themselves are not text.
+        problems = summary_text_problems(
+            {
+                field: executive_summary.get(field)
+                for field in (
+                    "one_liner",
+                    "summary",
+                    "why_this_score",
+                    "key_findings",
+                    "what_to_watch",
+                    "recommendations",
+                )
+            },
+            checked,
+        )
+        if problems:
             logger.warning(
-                "Executive summary display text contradicts the %s verdict: %.80s… "
-                "Falling back to deterministic summary.",
-                checked,
-                display_text,
+                "Executive summary text is not shown (%s). Falling back to deterministic summary.",
+                "; ".join(problems)[:200],
             )
             executive_summary = _fallback_executive_summary(
                 score=score,
@@ -1946,10 +1967,19 @@ def build_report_view_model(
             else layer_details_from_assessments(sections, manifest)
         )
     else:
+        # No assessments. With a served decision context, an older report: the
+        # assessment is unavailable, a rescan is needed, and its saved gate
+        # findings stay listed. Without one (an organization's own decision, or no
+        # decision): facts about the request only.
+        older = isinstance(decision_context, dict)
         layer_details = (
             layer_details_raw
             if isinstance(layer_details_raw, dict) and layer_details_raw
-            else layer_details_without_assessments(manifest)
+            else layer_details_without_assessments(
+                manifest,
+                gates=decision_context.get("gates_triggered") if older else None,
+                rescan=older,
+            )
         )
 
     report_view_model = {

@@ -192,13 +192,19 @@ class TestReportBuilder:
         assert layers["security"]["key_points"] == ["A code check found a high-severity issue."]
 
     @pytest.mark.parametrize(
-        "payload", [{"replay_status": "incomplete"}, {"authority": "org_block"}]
+        ("payload", "one_liner"),
+        [
+            ({"replay_status": "incomplete"}, "Assessment unavailable. Rescan needed."),
+            ({"authority": "org_block"}, "Assessment unavailable for this decision."),
+        ],
     )
-    def test_without_served_assessments_the_text_is_neutral(self, payload):
+    def test_without_served_assessments_the_text_is_neutral(self, payload, one_liner):
         layers = self._layers(self._payload(**payload))
         assert set(layers) == {"security", "privacy", "governance"}
         for dimension, layer in layers.items():
-            assert layer["one_liner"] == f"The {dimension} findings are listed in the report below."
+            # Never claims findings are listed when a section has none.
+            assert layer["one_liner"] == one_liner
+            assert "listed" not in layer["one_liner"]
             assert layer["what_to_watch"] == ["Watch for updates that add new permissions or site access."]
 
 

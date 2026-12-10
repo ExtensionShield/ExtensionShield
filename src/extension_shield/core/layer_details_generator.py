@@ -25,7 +25,7 @@ from extension_shield.core.layer_text import (
 )
 from extension_shield.llm.prompts import get_prompts
 from extension_shield.llm.clients.fallback import invoke_with_fallback
-from extension_shield.llm.validators import ValidationResult
+from extension_shield.llm.validators import ValidationResult, score_text
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -297,6 +297,8 @@ class LayerDetailsGenerator:
                 reasons.append(
                     f"{dimension} is {sections[dimension]['level']} but says {contradicting}"
                 )
+            for found in score_text(text):
+                reasons.append(f"{dimension} states a score: '{found}'")
 
         all_text = json.dumps(output).lower()
         reasons.extend(
