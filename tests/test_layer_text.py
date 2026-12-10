@@ -191,13 +191,21 @@ class TestReportBuilder:
         assert layers["governance"]["one_liner"] == "A serious governance finding."
         assert layers["security"]["key_points"] == ["A code check found a high-severity issue."]
 
-    def test_a_replayed_decision_keeps_the_earlier_text(self):
-        layers = self._layers(self._payload(replay_status="incomplete"))
-        assert layers["governance"]["one_liner"] != "A serious governance finding."
-
-    def test_an_organization_decision_keeps_the_earlier_text(self):
-        layers = self._layers(self._payload(authority="org_block"))
-        assert layers["governance"]["one_liner"] != "A serious governance finding."
+    @pytest.mark.parametrize(
+        ("payload", "one_liner"),
+        [
+            ({"replay_status": "incomplete"}, "Assessment unavailable. Rescan needed."),
+            ({"authority": "org_block"}, "Assessment unavailable for this decision."),
+        ],
+    )
+    def test_without_served_assessments_the_text_is_neutral(self, payload, one_liner):
+        layers = self._layers(self._payload(**payload))
+        assert set(layers) == {"security", "privacy", "governance"}
+        for dimension, layer in layers.items():
+            # Never claims findings are listed when a section has none.
+            assert layer["one_liner"] == one_liner
+            assert "listed" not in layer["one_liner"]
+            assert layer["what_to_watch"] == ["Watch for updates that add new permissions or site access."]
 
 
 @pytest.mark.parametrize("level", ["none", "note", "concern", "violation"])

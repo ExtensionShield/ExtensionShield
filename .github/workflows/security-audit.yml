@@ -10,6 +10,17 @@ on:
   push:
     branches: [main, master]
 
+env:
+  # Temporary exceptions: published advisories that no released version fixes yet.
+  # orjson (via langsmith and langgraph-sdk; not imported by this project) is
+  # affected through 3.13.0, the latest release. The audits fail again after
+  # AUDIT_EXCEPTIONS_UNTIL, so the exceptions are reviewed, not forgotten.
+  AUDIT_EXCEPTIONS: >-
+    --ignore-vuln PYSEC-2026-4403
+    --ignore-vuln PYSEC-2026-4405
+    --ignore-vuln PYSEC-2026-4406
+  AUDIT_EXCEPTIONS_UNTIL: "2027-01-10"
+
 jobs:
   audit-python:
     name: pip-audit (Python)
@@ -32,8 +43,13 @@ jobs:
       # audit errors instead of inferring severity from the report text.
       - name: Audit the full Python CI environment
         run: |
+          if [[ "$(date -u +%F)" > "$AUDIT_EXCEPTIONS_UNTIL" ]]; then
+            echo "::error::Audit exceptions expired on $AUDIT_EXCEPTIONS_UNTIL. Review them."
+            exit 1
+          fi
+          # AUDIT_EXCEPTIONS is deliberately unquoted: it holds several flags.
           if ! uv tool run --isolated --python 3.11 --from pip-audit==2.10.1 \
-            pip-audit --strict --path .venv/lib/python3.11/site-packages \
+            pip-audit --strict $AUDIT_EXCEPTIONS --path .venv/lib/python3.11/site-packages \
             --format json --desc off --output "$RUNNER_TEMP/python-ci-audit.json" \
             > "$RUNNER_TEMP/python-ci-audit.log" 2>&1; then
             echo "::error::Python CI audit failed. Reproduce the audit privately for details."
@@ -92,8 +108,13 @@ jobs:
 
       - name: Audit the installed Python runtime
         run: |
+          if [[ "$(date -u +%F)" > "$AUDIT_EXCEPTIONS_UNTIL" ]]; then
+            echo "::error::Audit exceptions expired on $AUDIT_EXCEPTIONS_UNTIL. Review them."
+            exit 1
+          fi
+          # AUDIT_EXCEPTIONS is deliberately unquoted: it holds several flags.
           if ! uv tool run --isolated --python 3.11 --from pip-audit==2.10.1 \
-            pip-audit --strict --no-deps --disable-pip \
+            pip-audit --strict $AUDIT_EXCEPTIONS --no-deps --disable-pip \
             --requirement "$RUNNER_TEMP/python-runtime-requirements.txt" \
             --format json --desc off --output "$RUNNER_TEMP/python-runtime-audit.json" \
             > "$RUNNER_TEMP/python-runtime-audit.log" 2>&1; then

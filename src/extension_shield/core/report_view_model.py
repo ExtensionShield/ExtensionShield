@@ -24,10 +24,14 @@ from extension_shield.core.summary_generator import SummaryGenerator, without_sc
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
-from extension_shield.core.layer_text import layer_details_from_assessments, section_facts
+from extension_shield.core.layer_text import (
+    layer_details_from_assessments,
+    layer_details_without_assessments,
+    section_facts,
+)
 from extension_shield.scoring.humanize import LayerHumanizer
 from extension_shield.utils.verdict_risk import is_organization_authority
-from extension_shield.llm.validators import summary_contradicts_verdict
+from extension_shield.llm.validators import summary_text_problems
 
 # Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
 PERMISSION_TO_PLAIN = {
@@ -189,21 +193,7 @@ def _ensure_max_len(items: List[str], max_len: int) -> List[str]:
     return items[:max_len]
 
 
-def _summary_contradicts_label(text: str, score_label: str) -> bool:
-    """
-    Check if executive summary text contradicts the authoritative score_label.
-
-    Returns True if the text contains wording that conflicts with the risk label,
-    e.g. a LOW RISK label paired with "high risk" language.
-    """
-    t = (text or "").lower()
-    if score_label == "LOW RISK":
-        return any(x in t for x in ["high risk", "high-risk", "critical", "avoid", "severe"])
-    if score_label == "HIGH RISK":
-        return any(x in t for x in ["low risk", "low-risk", "safe", "no concerns", "no risk"])
-    return False
-
-
+_NO_VERDICT_ONE_LINER = "The security decision for this extension is not available."
 _VERDICT_ONE_LINERS = {
     "ALLOW": "No issues that need review were found.",
     "NEEDS_REVIEW": "Needs review before you install it.",
@@ -263,8 +253,9 @@ def _fallback_executive_summary(
     Deterministic executive summary fallback (no LLM).
 
     With a served verdict (ALLOW, NEEDS_REVIEW, BLOCK) the text follows the
-    verdict and its reasons, and never the score. Without one the tone matches
-    score_label. ``score`` and ``score_label`` only fill the deprecated fields.
+    verdict and its reasons. Without one it states the access facts only. The
+    score is never read for the text: ``score`` and ``score_label`` only fill the
+    deprecated fields.
     """
     if verdict in _VERDICT_ONE_LINERS:
         text = _verdict_executive_summary(verdict, host_scope_label, reasons)
@@ -281,71 +272,31 @@ def _fallback_executive_summary(
             "overall_security_score": int(score),
         }
 
-    label_to_tone = {
-        "LOW RISK": "Low risk overall",
-        "MEDIUM RISK": "Some caution advised",
-        "HIGH RISK": "High risk — avoid unless necessary",
-    }
-    one_liner = label_to_tone.get(score_label, "Risk level unavailable")
-
-    # Force specific one-liner based on host scope if present
-    if host_scope_label == "ALL_WEBSITES":
-        if score_label == "LOW RISK":
-            one_liner = "Low risk overall, but broad host access is requested."
-        elif score_label == "MEDIUM RISK":
-            one_liner = "Caution advised due to broad host access and permissions."
-
+    # No served verdict (an organization's own decision, or none recorded): the
+    # text states the access facts only. Never a tone from the score.
+    one_liner = _NO_VERDICT_ONE_LINER
     what_to_watch: List[str] = []
     if host_scope_label == "ALL_WEBSITES":
-        what_to_watch.append("Runs on all websites; avoid on sensitive accounts.")
+        what_to_watch.append("Runs on all websites; take care using it on sensitive accounts.")
     what_to_watch.append("Watch for updates that add new permissions or expand site access.")
-    what_to_watch = _ensure_max_len(what_to_watch, 2)
-
-    if score_label == "LOW RISK":
-        why_this_score = [
-            "The permissions it requests match what it says it does.",
-            "No dangerous code patterns or malware detected.",
-            "Developer disclosures and privacy policy look consistent.",
-        ]
-    elif score_label == "HIGH RISK":
-        why_this_score = [
-            "Our security scan flagged serious concerns.",
-            "The code contains patterns that could put your data at risk.",
-            "It requests powerful permissions that access sensitive data.",
-        ]
-    else:
-        why_this_score = [
-            "It requests some powerful permissions like tab or site access.",
-            "Some code patterns should be reviewed before trusting this extension.",
-            "The extension has moderate trust signals on the Chrome Web Store.",
-        ]
-
-    if host_scope_label == "ALL_WEBSITES":
-        if score_label == "LOW RISK":
-            why_this_score[0] = "It can run on all websites you visit."
-        else:
-            why_this_score[0] = (
-                "It runs on all websites, which gives it broad access to your browsing."
-            )
-    elif host_scope_label in ("SINGLE_DOMAIN", "MULTI_DOMAIN"):
-        scope = (
-            "a few specific sites" if host_scope_label == "MULTI_DOMAIN" else "one specific site"
-        )
-        why_this_score[0] = f"Its access is limited to {scope}."
-
-    why_this_score = _ensure_len(why_this_score, 3)
+    why = []
+    host_line = _host_scope_line(host_scope_label)
+    if host_line:
+        why.append(host_line)
+    why.append("The full findings are listed in the report below.")
+    why_this_score = _ensure_len(why, 3)
 
     return {
         "one_liner": one_liner,
         "why_this_score": why_this_score,
-        "what_to_watch": what_to_watch,
+        "what_to_watch": _ensure_max_len(what_to_watch, 2),
         "confidence": "MEDIUM",
         "score": int(score),
         "score_label": score_label,
         # Legacy-compat fields (used elsewhere)
         "summary": one_liner,
         "key_findings": why_this_score,
-        "recommendations": what_to_watch,
+        "recommendations": _ensure_max_len(what_to_watch, 2),
         "overall_risk_level": "unknown",
         "overall_security_score": int(score),
     }
@@ -382,11 +333,8 @@ def build_consumer_summary(
     scorecard = report_view_model.get("scorecard", {})
     highlights = report_view_model.get("highlights", {})
     evidence = report_view_model.get("evidence", {})
-    consumer_insights = report_view_model.get("consumer_insights", {})
     layer_details = report_view_model.get("layer_details", {})
 
-    score = scorecard.get("score", 0)
-    score_label = scorecard.get("score_label", "UNKNOWN")
     one_liner = scorecard.get("one_liner", "")
     final_verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
     org_exception = _organization_exception(
@@ -394,34 +342,21 @@ def build_consumer_summary(
     )
 
     # --- Verdict (max 12 words) ---
-    # Authoritative verdict owns the headline; score label only decides tone for
-    # ALLOW/unknown extensions. A BLOCK/NEEDS_REVIEW is stated unambiguously.
+    # The served verdict owns the headline; the score is never read for it.
     if final_verdict == "BLOCK":
         verdict = "Blocked — do not install without review."
     elif final_verdict == "NEEDS_REVIEW":
         verdict = "Not safe yet — review unresolved risks before installing."
     elif org_exception:
         verdict = _ORG_ALLOW_HEADLINE
-    elif score_label == "HIGH RISK":
+    elif final_verdict == "ALLOW":
         verdict = (
             one_liner
             if one_liner and len(one_liner.split()) <= 12
-            else "High risk — avoid unless necessary."
-        )
-    elif score_label == "MEDIUM RISK":
-        verdict = (
-            one_liner
-            if one_liner and len(one_liner.split()) <= 12
-            else "Some caution needed before using this extension."
-        )
-    elif score_label == "LOW RISK":
-        verdict = (
-            one_liner
-            if one_liner and len(one_liner.split()) <= 12
-            else "Low risk — appears safe for general use."
+            else "No issues that need review were found."
         )
     else:
-        verdict = one_liner or "Risk level could not be determined."
+        verdict = "Risk level could not be determined."
 
     # Truncate to 12 words max
     words = verdict.split()
@@ -486,12 +421,10 @@ def build_consumer_summary(
         action_bullet = _ORG_ALLOW_ACTION
     elif isinstance(what_to_watch, list) and what_to_watch:
         action_bullet = str(what_to_watch[0])
-    elif score_label == "HIGH RISK":
-        action_bullet = "Avoid installing unless absolutely necessary."
-    elif score_label == "MEDIUM RISK":
-        action_bullet = "Review permissions before installing; disable on sensitive sites."
-    else:
+    elif final_verdict == "ALLOW":
         action_bullet = "Keep the extension updated and review after major updates."
+    else:
+        action_bullet = "Review the findings below before installing."
 
     return {
         "verdict": verdict,
@@ -520,13 +453,10 @@ def build_unified_consumer_summary(
 
     Falls back to deterministic summary if LLM fails.
     """
-    scorecard = report_view_model.get("scorecard", {})
     evidence = report_view_model.get("evidence", {})
     layer_details = report_view_model.get("layer_details", {})
     highlights = report_view_model.get("highlights", {})
 
-    score = scorecard.get("score", 0)
-    score_label = scorecard.get("score_label", "UNKNOWN")
     verdict = _normalize_verdict((scoring_v2 or {}).get("decision"))
     authority = (scoring_v2 or {}).get("decision_authority")
     host_access = evidence.get("host_access_summary", {})
@@ -540,8 +470,6 @@ def build_unified_consumer_summary(
     # latency). Use the deterministic, verdict-aware fallback directly.
     if skip_llm or is_organization_authority(authority):
         return _fallback_unified_consumer_summary(
-            score=score,
-            score_label=score_label,
             host_access=host_access,
             capability_flags=capability_flags,
             layer_details=layer_details,
@@ -580,52 +508,6 @@ def build_unified_consumer_summary(
                 elif layer_name == "governance":
                     governance_findings.extend([p for p in key_points if p])
 
-            # From scoring factors (scoring_v2 uses security_layer, privacy_layer, governance_layer)
-            # Map internal factor names to plain English so the LLM prompt
-            # (and any deterministic fallback) never surfaces jargon.
-            _factor_plain_names = {
-                "SAST": "Code security scan",
-                "Obfuscation": "Code obfuscation check",
-                "Manifest": "Extension configuration",
-                "ChromeStats": "Chrome Web Store reputation",
-                "Webstore": "Store reputation",
-                "Maintenance": "Update and maintenance status",
-                "PermissionsBaseline": "Permission risk level",
-                "PermissionCombos": "Risky permission combinations",
-                "NetworkExfil": "External data transfer capability",
-                "CaptureSignals": "Screen or input capture check",
-                "ToSViolations": "Policy compliance",
-                "Consistency": "Behavior consistency check",
-                "DisclosureAlignment": "Privacy disclosure check",
-            }
-
-            def _humanize_factor_finding(factor: dict) -> str:
-                raw_name = factor.get("name", "")
-                human_name = _factor_plain_names.get(raw_name, raw_name)
-                details = factor.get("details", {})
-                if isinstance(details, dict):
-                    desc = details.get("description", "")
-                    if desc:
-                        return f"{human_name}: {desc}"
-                severity = factor.get("severity", 0)
-                level = (
-                    "Significant" if severity >= 0.7 else "Moderate" if severity >= 0.4 else "Minor"
-                )
-                return f"{level} findings in {human_name.lower()}"
-
-            if scoring_v2:
-                for layer_key, findings_list in [
-                    ("security_layer", security_findings),
-                    ("privacy_layer", privacy_findings),
-                    ("governance_layer", governance_findings),
-                ]:
-                    layer_data = scoring_v2.get(layer_key) or {}
-                    for factor in layer_data.get("factors", []):
-                        if isinstance(factor, dict) and factor.get("severity", 0) >= 0.3:
-                            finding = _humanize_factor_finding(factor)
-                            if finding and finding not in findings_list:
-                                findings_list.append(finding)
-
             # Permissions summary
             permissions_data = {
                 "all_permissions": [],
@@ -645,19 +527,8 @@ def build_unified_consumer_summary(
             # What It Can Do – human-readable for Quick Summary (no duplication with modal)
             what_it_can_do = _build_what_it_can_do(manifest, analysis_results, host_access)
 
-            # Get layer-specific scores for context
-            security_score = None
-            privacy_score = None
-            governance_score = None
-            decision = None
-            if scoring_v2:
-                sec_layer = scoring_v2.get("security_layer") or {}
-                priv_layer = scoring_v2.get("privacy_layer") or {}
-                gov_layer = scoring_v2.get("governance_layer") or {}
-                security_score = sec_layer.get("score")
-                privacy_score = priv_layer.get("score")
-                governance_score = gov_layer.get("score")
-                decision = scoring_v2.get("decision")
+            # The served verdict sets the tone. No score or layer score is sent.
+            decision = verdict if verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK") else None
 
             # Log gathered findings for debugging
             logger.info(
@@ -688,11 +559,6 @@ def build_unified_consumer_summary(
             template = PromptTemplate(
                 input_variables=[
                     "extension_name",
-                    "score",
-                    "score_label",
-                    "security_score",
-                    "privacy_score",
-                    "governance_score",
                     "decision",
                     "host_access_summary_json",
                     "permissions_json",
@@ -706,11 +572,6 @@ def build_unified_consumer_summary(
                 template_format="jinja2",
             ).partial(
                 extension_name=ext_name,
-                score=score,
-                score_label=score_label,
-                security_score=security_score if security_score is not None else "N/A",
-                privacy_score=privacy_score if privacy_score is not None else "N/A",
-                governance_score=governance_score if governance_score is not None else "N/A",
                 decision=decision or "N/A",
                 host_access_summary_json=json.dumps(host_access, indent=2),
                 permissions_json=json.dumps(permissions_data, indent=2),
@@ -746,18 +607,23 @@ def build_unified_consumer_summary(
                 concerns = result.get("concerns", [])[:3]
                 recommendation = result.get("recommendation", "")
 
-                # Validate tone matches score
-                text_to_check = (headline + " " + narrative + " " + tldr).lower()
-                if score_label == "LOW RISK" and any(
-                    x in text_to_check for x in ["high risk", "dangerous", "avoid"]
-                ):
-                    raise ValueError("Summary contradicts LOW RISK score")
-                if score_label == "HIGH RISK" and any(
-                    x in text_to_check for x in ["safe", "low risk", "no concerns"]
-                ):
-                    raise ValueError("Summary contradicts HIGH RISK score")
-                # The authoritative verdict overrides the score: a BLOCK/NEEDS_REVIEW
-                # extension must never be softened into review/safe wording.
+                # Every field shown must match the served verdict and state no
+                # score: a BLOCK/NEEDS_REVIEW extension is never softened into
+                # review/safe wording, and an ALLOW is not described as dangerous.
+                shown = {
+                    "headline": headline,
+                    "narrative": narrative,
+                    "tldr": tldr,
+                    "concerns": concerns,
+                    "recommendation": recommendation,
+                }
+                problems = summary_text_problems(shown, decision)
+                if problems:
+                    raise ValueError("; ".join(problems))
+                text_to_check = " ".join(
+                    s for s in (headline, narrative, tldr, recommendation, *concerns)
+                    if isinstance(s, str)
+                ).lower()
                 if verdict == "BLOCK" and any(
                     x in text_to_check
                     for x in [
@@ -790,8 +656,6 @@ def build_unified_consumer_summary(
 
     # Fallback: deterministic summary
     return _fallback_unified_consumer_summary(
-        score=score,
-        score_label=score_label,
         host_access=host_access,
         capability_flags=capability_flags,
         layer_details=layer_details,
@@ -828,9 +692,7 @@ def reconcile_cached_report_decision(
         }[verdict]
     else:
         host_scope = _coerce_dict(report_view_model.get("meta")).get("host_scope_label", "UNKNOWN")
-        scorecard["one_liner"] = _fallback_executive_summary(
-            score=score, score_label=score_label, host_scope_label=host_scope
-        )["one_liner"]
+        scorecard["one_liner"] = _verdict_executive_summary(verdict, host_scope)["one_liner"]
 
     context = {"decision": verdict, "decision_authority": authority}
     report_view_model["consumer_summary"] = build_consumer_summary(report_view_model, context)
@@ -840,8 +702,6 @@ def reconcile_cached_report_decision(
 
 
 def _fallback_unified_consumer_summary(
-    score: int,
-    score_label: str,
     host_access: Dict[str, Any],
     capability_flags: Dict[str, Any],
     layer_details: Dict[str, Any],
@@ -854,15 +714,14 @@ def _fallback_unified_consumer_summary(
     Deterministic fallback for unified consumer summary.
     Uses plain English and avoids technical jargon.
 
-    The authoritative ``verdict`` (BLOCK / NEEDS_REVIEW / ALLOW) takes precedence
-    over the numeric score label for the headline and recommendation so a blocked
-    extension is never described as "review"/"appears safe".
+    The served ``verdict`` (BLOCK / NEEDS_REVIEW / ALLOW) words the headline and the
+    recommendation. The score is never read for the text.
     """
     host_scope = host_access.get("host_scope_label", "NONE")
 
     org_exception = _organization_exception(verdict, authority)
 
-    # Headline: authoritative verdict first, score label only as a fallback.
+    # Headline: the served verdict.
     if verdict == "BLOCK":
         source = "organization policy" if authority == "org_block" else "automated security checks"
         headline = f"Not safe — {extension_name} was blocked by {source}."
@@ -870,12 +729,10 @@ def _fallback_unified_consumer_summary(
         headline = f"{extension_name} is allowed by organization policy exception."
     elif verdict == "NEEDS_REVIEW":
         headline = f"Do not install yet — {extension_name} has unresolved risks that need review."
-    elif score_label == "HIGH RISK":
-        headline = f"Be careful — {extension_name} has significant security concerns."
-    elif score_label == "MEDIUM RISK":
-        headline = f"Review before installing — {extension_name} needs some attention."
+    elif verdict == "ALLOW":
+        headline = f"{extension_name}: no issues that need review were found."
     else:
-        headline = f"{extension_name} appears safe for general use."
+        headline = f"{extension_name}: the security decision is not available."
 
     # Truncate headline to 100 chars
     if len(headline) > 100:
@@ -903,12 +760,10 @@ def _fallback_unified_consumer_summary(
             tldr_parts.append(
                 "This extension has unresolved risks that must be reviewed before it can be considered safe."
             )
-        elif score_label == "LOW RISK":
-            tldr_parts.append("No major concerns were found during the security scan.")
-        elif score_label == "MEDIUM RISK":
-            tldr_parts.append("Some permissions and behaviors need review before installing.")
+        elif verdict == "ALLOW":
+            tldr_parts.append("No finding reached the level that needs review.")
         else:
-            tldr_parts.append("Several issues were found that may put your data at risk.")
+            tldr_parts.append("The security decision for this extension is not available.")
 
     tldr = " ".join(tldr_parts[:3])
     if len(tldr) > 300:
@@ -971,12 +826,10 @@ def _fallback_unified_consumer_summary(
         )
     elif org_exception:
         recommendation = _ORG_ALLOW_ACTION
-    elif score_label == "HIGH RISK":
-        recommendation = "Consider using an alternative extension with fewer permissions."
-    elif score_label == "MEDIUM RISK":
-        recommendation = "Check the permissions carefully and avoid using on sensitive websites."
-    else:
+    elif verdict == "ALLOW":
         recommendation = "Keep the extension updated and review after major version changes."
+    else:
+        recommendation = "Review the findings below before installing."
 
     # Build a flowing narrative that weaves capabilities, concerns, and advice
     narrative_parts = [tldr]
@@ -1908,20 +1761,27 @@ def build_report_view_model(
     #   str(executive_summary.get("one_liner") or executive_summary.get("summary") or "")
     # Old DB summaries only have "summary" (not "one_liner"), so we must check both.
     if isinstance(executive_summary, dict):
-        display_text = str(
-            executive_summary.get("one_liner") or executive_summary.get("summary") or ""
+        checked = summary_verdict or (verdict if verdict in _VERDICT_ONE_LINERS else None)
+        # Every text field shown, not only the one-liner: none may contradict the
+        # verdict or state a score. The score fields themselves are not text.
+        problems = summary_text_problems(
+            {
+                field: executive_summary.get(field)
+                for field in (
+                    "one_liner",
+                    "summary",
+                    "why_this_score",
+                    "key_findings",
+                    "what_to_watch",
+                    "recommendations",
+                )
+            },
+            checked,
         )
-        contradicts = (
-            bool(summary_contradicts_verdict(display_text, summary_verdict))
-            if summary_verdict
-            else _summary_contradicts_label(display_text, score_label)
-        )
-        if contradicts:
+        if problems:
             logger.warning(
-                "Executive summary display text contradicts the %s: %.80s… "
-                "Falling back to deterministic summary.",
-                f"{summary_verdict} verdict" if summary_verdict else f"{score_label} label",
-                display_text,
+                "Executive summary text is not shown (%s). Falling back to deterministic summary.",
+                "; ".join(problems)[:200],
             )
             executive_summary = _fallback_executive_summary(
                 score=score,
@@ -2078,9 +1938,9 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # With the table's assessments, each section is worded from its assessment
     # and findings, by the model when it may run and validates, else
-    # deterministically. Never from a score. Without assessments (an
-    # organization's decision, a replayed or rollback decision) the earlier
-    # deterministic text stays until phase 7, and the model is not called.
+    # deterministically. Never from a score. Without them (an organization's own
+    # decision) section texts already written are kept, else a neutral text that
+    # states only facts about the request.
     sections = (
         section_facts(decision_context)
         if summary_verdict and isinstance(decision_context, dict)
@@ -2107,17 +1967,18 @@ def build_report_view_model(
             else layer_details_from_assessments(sections, manifest)
         )
     else:
-        gate_results = []
-        if scoring_result and hasattr(scoring_engine, "_last_gate_results"):
-            gate_results = scoring_engine._last_gate_results or []
+        # No assessments. With a served decision context, an older report: the
+        # assessment is unavailable, a rescan is needed, and its saved gate
+        # findings stay listed. Without one (an organization's own decision, or no
+        # decision): facts about the request only.
+        older = isinstance(decision_context, dict)
         layer_details = (
             layer_details_raw
             if isinstance(layer_details_raw, dict) and layer_details_raw
-            else LayerHumanizer.generate_layer_details_fallback(
-                scoring_result=scoring_result,
-                analysis_results=analysis_results,
-                manifest=manifest,
-                gate_results=gate_results,
+            else layer_details_without_assessments(
+                manifest,
+                gates=decision_context.get("gates_triggered") if older else None,
+                rescan=older,
             )
         )
 

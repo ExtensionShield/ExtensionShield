@@ -258,10 +258,12 @@ class TestVerdictFallback:
         )
         assert result["why_this_score"][0] == "Reads saved passwords."
 
-    def test_without_a_verdict_the_old_text_stays(self):
-        assert (
-            _fallback_executive_summary(85, "LOW RISK", "NONE")["one_liner"] == "Low risk overall"
-        )
+    def test_without_a_verdict_the_text_has_no_tone(self):
+        for score, label in ((85, "LOW RISK"), (20, "HIGH RISK")):
+            assert (
+                _fallback_executive_summary(score, label, "NONE")["one_liner"]
+                == "The security decision for this extension is not available."
+            )
 
 
 class TestWorkflowOrder:
