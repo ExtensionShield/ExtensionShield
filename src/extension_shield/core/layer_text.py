@@ -22,7 +22,7 @@ MAX_WHAT_TO_WATCH = 3
 CLAIM_TEXT = {
     "critical_code_pattern": "Code matches a pattern known to be dangerous.",
     "credential_interception_pattern": "Code matches a pattern used to intercept logins.",
-    "external_code": "Loads or decodes code from outside the extension package.",
+    "external_code": "Has code that could load or decode code from outside the extension package.",
     "secret_read": "Has code that could read stored secrets such as passwords or tokens.",
     "key_capture": "Has code that could record what you type.",
     "network_send": "Has code that could send data to outside servers.",
@@ -42,11 +42,13 @@ CLAIM_TEXT = {
     "no_privacy_policy": "No privacy policy was found.",
     "secret_sent_out": "Code that reads secrets and code that sends data are in the same file.",
     "keystrokes_sent_out": "Code that records typing and code that sends data are in the same file.",
-    "malicious_behavior_confirmed": "A named malicious behavior was located in its code.",
+    "malicious_behavior_confirmed": "Its code matches a known malicious behavior pattern.",
     "privileged_bridge": "A store-restricted permission can be reached from any website.",
     "restricted_capability_in_use": "Its code uses a store-restricted permission.",
     "protected_service_automation": "Can automate protected government visa sites.",
-    "undisclosed_data_exposure": "Could expose sensitive data and has no privacy policy.",
+    "undisclosed_data_exposure": (
+        "Could expose sensitive data externally, and its data handling isn't clearly disclosed."
+    ),
     "unclassified_code_finding.error": "A code check found a high-severity issue.",
     "unclassified_code_finding.warning": "A code check found a minor issue.",
 }
@@ -144,7 +146,7 @@ def section_facts(context: Optional[Dict[str, Any]]) -> Optional[Dict[str, Dict[
     return sections
 
 
-def _permission_facts(dimension: str, manifest: Any) -> List[str]:
+def permission_facts(dimension: str, manifest: Any) -> List[str]:
     perms = manifest.get("permissions") if isinstance(manifest, dict) else None
     if not isinstance(perms, list):
         return []
@@ -171,7 +173,7 @@ def layer_details_from_assessments(
             if finding["text"] not in key_points:
                 key_points.append(finding["text"])
         if not key_points:
-            key_points = _permission_facts(dimension, manifest)
+            key_points = permission_facts(dimension, manifest)
 
         what_to_watch = []
         if level in _WATCH:

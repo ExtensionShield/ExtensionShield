@@ -20,6 +20,7 @@ from extension_shield.core.layer_text import (
     DIMENSIONS,
     MAX_KEY_POINTS,
     MAX_WHAT_TO_WATCH,
+    permission_facts,
     tone_contradictions,
 )
 from extension_shield.llm.prompts import get_prompts
@@ -302,12 +303,12 @@ class LayerDetailsGenerator:
             f"Contains generic filler phrase: '{p}'" for p in _BANNED_PHRASES if p in all_text
         )
 
+        # Key points state findings, so each must name one; what_to_watch is advice.
         signals = [s.lower() for s in self._concrete_signals(sections, gates, manifest)]
         for dimension in DIMENSIONS:
-            for name in ("key_points", "what_to_watch"):
-                for i, bullet in enumerate(output[dimension][name]):
-                    if not any(s in bullet.lower() for s in signals):
-                        reasons.append(f"{dimension}.{name}[{i}] lacks concrete signal reference")
+            for i, bullet in enumerate(output[dimension]["key_points"]):
+                if not any(s in bullet.lower() for s in signals):
+                    reasons.append(f"{dimension}.key_points[{i}] lacks concrete signal reference")
         return ValidationResult(ok=not reasons, reasons=reasons)
 
     @staticmethod
@@ -322,11 +323,11 @@ class LayerDetailsGenerator:
         for key in ("permissions", "host_permissions"):
             values = manifest.get(key) if isinstance(manifest, dict) else None
             signals.extend(v for v in values or [] if isinstance(v, str))
-        for section in sections.values():
-            for finding in section["findings"]:
-                signals.extend(
-                    w
-                    for w in finding["text"].lower().strip(".").split()
-                    if len(w) > 4 and w not in _STOPWORDS
-                )
+        texts = [f["text"] for section in sections.values() for f in section["findings"]]
+        for dimension in DIMENSIONS:
+            texts.extend(permission_facts(dimension, manifest))
+        for text in texts:
+            signals.extend(
+                w for w in text.lower().strip(".").split() if len(w) > 4 and w not in _STOPWORDS
+            )
         return signals

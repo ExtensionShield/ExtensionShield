@@ -51,6 +51,14 @@ class TestClaimText:
         for phrase in ("sends your data out", "may leak", "send sensitive data", "score"):
             assert phrase not in text
 
+    def test_combined_findings_state_only_what_matched(self):
+        # Fires on two of several signals: never assert a missing policy as fact.
+        assert "privacy policy" not in CLAIM_TEXT["undisclosed_data_exposure"].lower()
+        # Static indicators say what code could do.
+        assert CLAIM_TEXT["external_code"].startswith("Has code that could")
+        # Also fires when the behavior is only corroborated.
+        assert "located" not in CLAIM_TEXT["malicious_behavior_confirmed"]
+
 
 class TestSectionFacts:
     def test_assessments_and_findings_by_section(self):
@@ -190,3 +198,31 @@ class TestReportBuilder:
     def test_an_organization_decision_keeps_the_earlier_text(self):
         layers = self._layers(self._payload(authority="org_block"))
         assert layers["governance"]["one_liner"] != "A serious governance finding."
+
+
+@pytest.mark.parametrize("level", ["none", "note", "concern", "violation"])
+@pytest.mark.parametrize("coverage", ["complete", "partial", "none"])
+@pytest.mark.parametrize(
+    "permissions", [[], ["storage"], ["cookies", "nativeMessaging", "debugger", "geolocation"]]
+)
+def test_the_validator_accepts_the_deterministic_text(level, coverage, permissions):
+    from extension_shield.core.layer_details_generator import LayerDetailsGenerator
+
+    assessments = [
+        {"dimension": d, "level": level, "coverage": coverage}
+        for d in ("security", "privacy", "governance")
+    ]
+    findings = (
+        [
+            {"claim": c, "dimension": POLICY["claims"][c]["dimension"], "level": level}
+            for c in list(POLICY["claims"])[::3]
+        ]
+        if level != "none"
+        else []
+    )
+    sections = section_facts(_context(assessments=assessments, findings=findings))
+    manifest = {"permissions": permissions, "host_permissions": ["<all_urls>"]}
+    details = layer_details_from_assessments(sections, manifest)
+    gates = [{"gate_id": "PURPOSE_MISMATCH", "decision": "WARN", "reasons": []}]
+    result = LayerDetailsGenerator()._validate_layer_details(details, sections, gates, manifest)
+    assert result.ok, result.reasons
