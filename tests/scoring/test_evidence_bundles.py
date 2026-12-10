@@ -221,9 +221,12 @@ def test_a_bundle_from_an_older_practice_build_still_replays():
     old["shadow_version"] = "0.1.0"
     old["models"]["rule_table"] = old["models"].pop("decision_table")
     assert eb.compare(eb.stored_view(record), eb.replay_record(record)) == []
-    old["models"]["local_only"]["verdict"] = "BLOCK"
+    # A model the newer build retired is not compared.
+    old["models"]["local_only"] = {"verdict": "BLOCK"}
+    assert eb.compare(eb.stored_view(record), eb.replay_record(record)) == []
+    old["models"]["current"]["verdict"] = "BLOCK"
     assert eb.compare(eb.stored_view(record), eb.replay_record(record)) == [
-        "shadow.models.local_only"
+        "shadow.models.current"
     ]
 
 
