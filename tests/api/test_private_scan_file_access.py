@@ -71,6 +71,66 @@ class TestPrivateScanFileAccess:
         finally:
             scan_results.pop(ext_id, None)
 
+    def test_file_content_read_error_does_not_leak_exception_text(self, client: TestClient, extracted_dir: Path):
+        # Reading a directory raises IsADirectoryError inside the handler's generic except branch.
+        ext_id = "defghijklmnopabcdefghijklmnopabc"
+        scan_results[ext_id] = {
+            "extension_id": ext_id,
+            "status": "completed",
+            "visibility": "public",
+            "user_id": None,
+            "extracted_path": str(extracted_dir),
+        }
+
+        try:
+            response = client.get(f"/api/scan/file/{ext_id}/scripts")
+
+            assert response.status_code == 500
+            detail = response.json()["detail"]
+            assert str(extracted_dir) not in detail, detail
+            assert "Errno" not in detail, detail
+            assert detail.startswith("An internal error occurred (ref "), detail
+        finally:
+            scan_results.pop(ext_id, None)
+
+    def test_upload_save_error_does_not_leak_exception_text(self, client: TestClient, monkeypatch, tmp_path: Path):
+        # Pointing RESULTS_DIR at a missing directory makes open() fail inside the save handler.
+        from extension_shield.api import main as api_main
+
+        missing_dir = tmp_path / "missing"
+        monkeypatch.setattr(api_main, "RESULTS_DIR", missing_dir)
+
+        response = client.post(
+            "/api/scan/upload",
+            files={"file": ("ext.zip", b"PK\x03\x04payload", "application/zip")},
+        )
+
+        assert response.status_code == 500
+        detail = response.json()["detail"]
+        assert str(missing_dir) not in detail, detail
+        assert "Errno" not in detail, detail
+        assert detail.startswith("An internal error occurred (ref "), detail
+
+    def test_governance_failure_detail_is_generic(self, client: TestClient):
+        ext_id = "efghijklmnopabcdefghijklmnopabcd"
+        scan_results[ext_id] = {
+            "extension_id": ext_id,
+            "status": "completed",
+            "visibility": "public",
+            "user_id": None,
+            "governance_error": "secret-internal-failure-detail",
+        }
+
+        try:
+            response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
+
+            assert response.status_code == 500
+            detail = response.json()["detail"]
+            assert detail == "Governance analysis failed. Please try again.", detail
+            assert "secret-internal-failure-detail" not in detail, detail
+        finally:
+            scan_results.pop(ext_id, None)
+
     def test_private_scan_file_content_hidden_from_non_owner(self, client: TestClient, extracted_dir: Path):
         ext_id = "cdefghijklmnopabcdefghijklmnopab"
         scan_results[ext_id] = {

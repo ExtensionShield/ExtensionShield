@@ -97,6 +97,17 @@ from extension_shield.scoring.engine import ScoringEngine
 # Initialize logger
 logger = logging.getLogger(__name__)
 
+
+def _internal_error_detail(exc: Exception, context: str) -> str:
+    """Log the full exception server-side and return a generic client message.
+
+    The client only receives a reference ID that matches the server log entry,
+    so exception text (file paths, library internals) never reaches the response.
+    """
+    error_id = uuid.uuid4().hex[:8]
+    logger.error("[%s] %s: %s", error_id, context, exc, exc_info=True)
+    return f"An internal error occurred (ref {error_id}). Contact support with this reference if it persists."
+
 # Import safe JSON utilities from shared module
 from extension_shield.utils.json_encoder import (
     safe_json_dumps,
@@ -2784,7 +2795,10 @@ async def upload_and_scan(
         with open(file_path, "wb") as buffer:
             buffer.write(file_content)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=_internal_error_detail(e, f"Saving uploaded file {safe_filename}"),
+        ) from e
 
     # Start background analysis with local file path (private upload: user_id + source for DB)
     scan_user_ids[extension_id] = getattr(getattr(request, "state", None), "user_id", None)
@@ -3444,7 +3458,10 @@ async def get_file_content(
         # Binary file
         raise HTTPException(status_code=400, detail="Cannot read binary file") from exc
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error reading file: {str(e)}") from e
+        raise HTTPException(
+            status_code=500,
+            detail=_internal_error_detail(e, f"Reading file {file_path} for {extension_id}"),
+        ) from e
 
 
 @app.get("/api/statistics")
