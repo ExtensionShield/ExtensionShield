@@ -1,0 +1,100 @@
+// Verdict-led report top (phase 6). Colors reuse the report's risk tokens.
+.report-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__notice,
+  &__coverage {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--extensionshield-border, rgba(148, 163, 184, 0.35));
+    background: var(--extensionshield-bg-card, transparent);
+    color: var(--theme-text-secondary, inherit);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    p { margin: 0; }
+  }
+  &__coverage { border-left: 3px solid var(--risk-warn, #f59e0b); }
+  &__notice { border-left: 3px solid var(--cov-neutral, #94a3b8); }
+  &__reasons-title { margin-top: 8px !important; font-weight: 600; color: var(--theme-text, inherit); }
+  &__reasons { margin: 4px 0 0; padding-left: 18px; }
+
+  &__tiles {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    @media (max-width: 640px) { grid-template-columns: 1fr; }
+  }
+
+  &__tile {
+    display: flex;
+    --level-color: var(--cov-neutral, #94a3b8);
+    &--none { --level-color: var(--risk-good, #10b981); }
+    &--note { --level-color: var(--cov-info, #2563eb); }
+    &--concern { --level-color: var(--risk-warn, #f59e0b); }
+    &--violation { --level-color: var(--risk-bad, #ef4444); }
+  }
+
+  &__tile-button,
+  &__tile > span:first-child {
+    width: 100%;
+  }
+  &__tile-button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--extensionshield-bg-card, transparent);
+    border: 1px solid var(--extensionshield-border, rgba(148, 163, 184, 0.35));
+    border-top: 3px solid var(--level-color);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    &:hover, &:focus-visible {
+      outline: none;
+      border-color: var(--level-color);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--level-color) 25%, transparent);
+    }
+  }
+
+  &__tile-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  &__tile-level {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--level-color);
+    &--neutral { font-size: 0.95rem; font-weight: 600; color: var(--theme-text-secondary, #64748b); }
+  }
+  &__tile-coverage {
+    font-size: 0.8rem;
+    color: var(--theme-text-secondary, inherit);
+    &.coverage-partial, &.coverage-none { font-weight: 600; }
+  }
+  &__tile-findings { font-size: 0.85rem; color: var(--theme-text-secondary, inherit); }
+  &__tile-link { display: inline-flex; align-items: center; gap: 2px; font-size: 0.8rem; color: var(--theme-accent, inherit); }
+}
+
+.report-verdict-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 150px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  border: 2px solid var(--verdict-color, var(--cov-neutral, #94a3b8));
+  color: var(--verdict-color, inherit);
+  font-size: 1.35rem;
+  font-weight: 800;
+  text-align: center;
+  &.verdict-allow { --verdict-color: var(--risk-good, #10b981); }
+  &.verdict-needs_review { --verdict-color: var(--risk-warn, #f59e0b); }
+  &.verdict-block { --verdict-color: var(--risk-bad, #ef4444); }
+}
