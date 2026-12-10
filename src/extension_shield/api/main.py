@@ -3475,6 +3475,9 @@ def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"history": rows, "total": len(rows)}
 
 
+HISTORY_MAX_LIMIT = 100
+
+
 @app.get("/api/history", dependencies=[require_cloud_dep("history")])
 async def get_history(http_request: Request, limit: int = 50):
     """
@@ -3486,6 +3489,7 @@ async def get_history(http_request: Request, limit: int = 50):
     Returns:
         List of scan history items
     """
+    limit = max(1, min(limit, HISTORY_MAX_LIMIT))
     user_id = getattr(getattr(http_request, "state", None), "user_id", None)
     if not user_id:
         # When using Supabase (staging or prod), require auth. SQLite fallback allows global history for dev testing.
@@ -3509,6 +3513,7 @@ async def get_private_history(http_request: Request, limit: int = 50):
     Returns:
         List of private scan history items (source='upload')
     """
+    limit = max(1, min(limit, HISTORY_MAX_LIMIT))
     user_id = getattr(getattr(http_request, "state", None), "user_id", None)
     if not user_id:
         raise HTTPException(status_code=401, detail="Sign in to view private history")
