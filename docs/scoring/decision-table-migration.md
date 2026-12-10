@@ -1160,9 +1160,16 @@ allow floor is never lowered.
 | 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 |
 | 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — |
 
+Reports saved before 2026-12-07 in the older evidence format have no saved
+signal pack, so the table cannot replay them. They are still decided by the
+weighted chain in qualified mode (`replay_independent_scan` falls back to
+`replay_final_decision`), which always adds a review reason; a score below the
+block threshold or a saved rule block can still make one BLOCK. Steps 7.1 and
+7.2 therefore need the owner's decision on these reports first: serve them as
+review with "rescan needed" without the weighted chain, or rescan them. Until
+then 7.1 removes only the live-scan use of the weighted chain.
+
 Step 7.7 is bound by D10: the published Sunset header and notice say
 2026-12-17. Removing the fields earlier needs the owner to shorten D10 and
-update the notice. Step 7.3 depends on the owner's decision on reports saved
-before 2026-12-07 in the older evidence format (accept as review, or show
-"rescan needed").
+update the notice.
 
