@@ -492,7 +492,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
-| D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Open | Phase 6 |
+| D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Decided 2026-12-10 by the owner: 7 days (published 2026-12-10, removal not before 2026-12-17), with Deprecation, Sunset and Link headers. No outside caller is known: production serves no API docs, browsers are limited to an allowlist and there are no API keys. `overall_risk` and `risk_level` stay until the extension release that reads `final_verdict` has reached users. | Phase 6 |
 | D11 | Draft ADR 0006 (Proposed), ADR 0005 revision 4 and the ADR 0003 amendment | **Yes**, 2026-12-08 | Done |
 | D12 | Architecture first: complete the architecture on policy version 0 and run policy calibration as an independent research track | **Yes**, 2026-12-08. Sequencing only; the architecture is unchanged | Done |
 

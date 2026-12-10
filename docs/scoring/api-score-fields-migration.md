@@ -1,25 +1,15 @@
 # Notice: numeric score fields are deprecated
 
-Status: draft. Nothing has been published and no response has changed. The removal date is open (owner decision D10 in the [migration plan](decision-table-migration.md)).
-
-## Before this notice is published
-
-Remove this section when the notice is published. Each item is required, because a field without a usable replacement cannot be deprecated.
-
-1. **Statistics.** `GET /api/statistics` serves `verdict_counts` (below). Today it serves only figures derived from the score.
-2. **List and batch responses.** `GET /api/recent`, `GET /api/history`, `GET /api/history/private` and `POST /api/scan/batch-results` carry `assessments` on each row (below), with no findings (plan, phase 6 scope). Today rows carry them only inside `governance_bundle.decision`, which is not a documented field.
-
-Items 1 and 2 are one release, deployed and checked before publication.
-3. **Headers.** The affected endpoints send the headers listed under "How you will be told".
-4. **Date.** The owner sets the removal date (D10).
+Published 2026-12-10. Removal not before 2026-12-17 (owner decision D10 in the [migration plan](decision-table-migration.md)).
 
 ## Summary
 
 ExtensionShield decides every verdict from its findings and its coverage, through the decision table (ADR 0006). The 0 to 100 scores and the risk levels derived from them remain in API responses only as a summary, and they will be removed. If you read a score or a risk level, switch to the verdict and the assessments now.
 
-- **Deprecated from:** the date this notice is published.
-- **Removal:** not before `<removal date, to be set>`, at least 90 days after publication.
-- **Removed together, in one release.** The changelog names the release. Removing these fields changes no verdict.
+- **Deprecated from:** 2026-12-10.
+- **Removal:** not before 2026-12-17.
+- **Removed together, in one release**, named in this notice when it ships. Removing these fields changes no verdict.
+- **Kept for now:** `overall_risk` and `risk_level` are deprecated but are not part of that release. Installed copies of the ExtensionShield browser extension read them, and they stay until a release of the extension that reads `final_verdict` has reached its users.
 
 ## Where to read the verdict
 
@@ -36,7 +26,7 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 | If you read | Read instead |
 |---|---|
 | `overall_security_score`, `scoring_v2.overall_score`, `report_view_model.scorecard.score` | `final_verdict` |
-| `risk_level`, `overall_risk`, `scoring_v2.risk_level`, `report_view_model.scorecard.score_label`, and `report_view_model.raw.executive_summary.score`, `.score_label`, `.overall_security_score` and `.overall_risk_level` | `final_verdict`. When present, `decision_table.deciding_row` names the rule that decided it. |
+| `risk_level` and `overall_risk` (kept for now, see the summary), `scoring_v2.risk_level`, `report_view_model.scorecard.score_label`, and `report_view_model.raw.executive_summary.score`, `.score_label`, `.overall_security_score` and `.overall_risk_level` | `final_verdict`. When present, `decision_table.deciding_row` names the rule that decided it. |
 | `scoring_v2.decision`, `.decision_reasons`, `.reasons`, `.decision_authority`, `.is_blocked`, `.needs_review` | `final_verdict`, `final_reasons`, `final_authority` |
 
 ### Security, privacy and governance
@@ -111,12 +101,11 @@ An `ALLOW` from the scanner requires `complete` coverage on every dimension, and
 
 ## How you will be told
 
-1. **This notice and a changelog entry**, published on the same day.
+1. **This notice.** Changes to the dates or the field list are added here.
 2. **Response headers on the affected endpoints:**
-   - `Deprecation: @<unix time of publication>` (RFC 9745);
-   - `Link: <https://extensionshield.com/…/api-score-fields>; rel="deprecation"`;
-   - `Sunset: <removal date as an HTTP date>` (RFC 8594), once the date is set. It is never earlier than the deprecation date.
-3. **A final reminder** in the changelog 30 days before removal.
+   - `Deprecation: @1796860800` (2026-12-10, RFC 9745);
+   - `Sunset: Thu, 17 Dec 2026 00:00:00 GMT` (RFC 8594);
+   - `Link: <this notice>; rel="deprecation"`.
 
 ## Before and after
 
