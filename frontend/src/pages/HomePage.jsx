@@ -61,38 +61,39 @@ const FAQ_ITEMS = [
 ];
 
 /* ── The three risk layers (drive the merged risk-analysis section) ──────────
-   Short descriptions label what each layer inspects. Scores are the frozen
-   PayPal Honey scan's per-layer values (Security 84, Privacy 37, Governance 100,
-   overall 74); higher = safer. Verify against ExtensionShield.db before editing.
+   Short descriptions label what each layer inspects. Each layer gets an
+   assessment level; the card lists the levels without assigning one, so it
+   makes no claim about the extension shown beside it, and shows no score (D5).
    Each layer keeps its topic link so the internal-link graph to the pillar
    pages is preserved. ─────────────────────────────────────────────────────── */
 const SCAN_LAYERS = [
   {
     label: "Security",
     Icon: ShieldCheck,
-    score: 84,
     desc: "Static code patterns, manifest posture, and obfuscation",
     link: { label: "Browser extension security", to: "/extension-security" },
   },
   {
     label: "Privacy",
     Icon: Eye,
-    score: 37,
     desc: "Declared permissions, host-access breadth, capture capability",
     link: { label: "Chrome extension permissions", to: "/chrome-extension-permissions" },
   },
   {
     label: "Governance",
     Icon: Scale,
-    score: 100,
     desc: "Policy alignment, disclosure consistency, permission justification",
     link: { label: "Extension governance", to: "/extension-governance" },
   },
 ];
 
-/* Score → tier (higher is safer): drives meter + number colour. */
-const SCAN_METER_SEGMENTS = 5;
-const scoreTier = (s) => (s >= 67 ? "good" : s >= 34 ? "warn" : "bad");
+/* The assessment levels every layer can get, mildest first. */
+const ASSESSMENT_LEVELS = [
+  { label: "Nothing found", tier: "good" },
+  { label: "Note", tier: "good" },
+  { label: "Concern", tier: "warn" },
+  { label: "Violation", tier: "bad" },
+];
 
 /* Multi-colour Chrome logo used in the search inputs + how-it-works step. */
 const ChromeLogo = () => (
@@ -119,88 +120,78 @@ const HoneyHexLogo = () => (
   </svg>
 );
 
-/* ── Hero: six real frozen scan snapshots ────────────────────────────────────
-   Captured from live ExtensionShield scans (scoring_v2). Icons are static
-   assets in /public/hero-scans/<id>.png; each card links to the real report.
+/* ── Hero: six real extensions ─────────────────────────────────────────────
+   Icons are static assets in /public/hero-scans/<id>.png; each card links to
+   the extension's live report, which shows the current verdict. The cards make
+   no verdict or score claim of their own, so they cannot go stale.
    The carousel auto-advances (pauses on hover/focus, honours reduced motion).
    ──────────────────────────────────────────────────────────────────────────── */
 const HERO_SCANS = [
-  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden Password Manager",   version: "2026.6.1",      overall: 73, risk: "MEDIUM", pill: "medium", permissions: 18, security: 87, privacy: 31, governance: 100 },
-  { id: "aapbdbdomjkkjkaonfhkkikfgjllcleb", name: "Google Translate",             version: "2.0.17",       overall: 80, risk: "LOW",    pill: "good",   permissions: 5,  security: 85, privacy: 95, governance: 100 },
-  { id: "kdpelmjpfafjppnhbloffcjpeomlnpah", name: "WPS PDF Editor",               version: "1.0.0.58",     overall: 36, risk: "HIGH",   pill: "bad",    permissions: 11, security: 14, privacy: 33, governance: 62  },
-  { id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", name: "1Password – Password Manager", version: "8.12.26.40",   overall: 56, risk: "MEDIUM", pill: "medium", permissions: 17, security: 84, privacy: 35, governance: 49  },
-  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite",           version: "2026.705.2152", overall: 86, risk: "LOW",   pill: "good",   permissions: 9,  security: 82, privacy: 75, governance: 100 },
-  { id: "knheggckgoiihginacbkhaalnibhilkk", name: "Notion Web Clipper",           version: "0.2.13",       overall: 80, risk: "LOW",    pill: "good",   permissions: 8,  security: 98, privacy: 88, governance: 100 },
+  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden Password Manager" },
+  { id: "aapbdbdomjkkjkaonfhkkikfgjllcleb", name: "Google Translate" },
+  { id: "kdpelmjpfafjppnhbloffcjpeomlnpah", name: "WPS PDF Editor" },
+  { id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", name: "1Password – Password Manager" },
+  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite" },
+  { id: "knheggckgoiihginacbkhaalnibhilkk", name: "Notion Web Clipper" },
+];
+
+/* What every report checks, per layer (the same for every card). */
+const HERO_CHECKS = [
+  { label: "Security",   Icon: ShieldCheck, what: "Code patterns and manifest" },
+  { label: "Privacy",    Icon: Eye,         what: "Permissions and data paths" },
+  { label: "Governance", Icon: Scale,       what: "Store policy and disclosures" },
 ];
 
 const HERO_ROTATE_MS = 4000; // auto-advance interval; pauses on hover/focus
 
-const HeroScanCard = ({ scan, active }) => {
-  const rows = [
-    { label: "Security",   Icon: ShieldCheck, score: scan.security },
-    { label: "Privacy",    Icon: Eye,         score: scan.privacy },
-    { label: "Governance", Icon: Scale,       score: scan.governance },
-  ];
-  return (
-    <Link
-      to={getScanResultsRoute(scan.id)}
-      className="spc-card"
-      tabIndex={active ? 0 : -1}
-      aria-hidden={active ? undefined : true}
-      aria-label={`Example scan of ${scan.name}: ${scan.overall} out of 100, ${scan.risk.toLowerCase()} risk. View the full report.`}
-    >
-      <div className="spc-header">
-        <div className="spc-header-left">
-          <Lock size={11} strokeWidth={2.5} className="spc-lock-icon" />
-          <span className="spc-header-label">Example scan</span>
-        </div>
-        <span className={`spc-risk-pill ${scan.pill}`}>{scan.risk}</span>
+const HeroScanCard = ({ scan, active }) => (
+  <Link
+    to={getScanResultsRoute(scan.id)}
+    className="spc-card"
+    tabIndex={active ? 0 : -1}
+    aria-hidden={active ? undefined : true}
+    aria-label={`Open the live report for ${scan.name}.`}
+  >
+    <div className="spc-header">
+      <div className="spc-header-left">
+        <Lock size={11} strokeWidth={2.5} className="spc-lock-icon" />
+        <span className="spc-header-label">Live report</span>
       </div>
+    </div>
 
-      <div className="spc-ext-row">
-        <div className="spc-ext-icon">
-          <img
-            src={`/hero-scans/${scan.id}.png`}
-            alt=""
-            width="36"
-            height="36"
-            loading="lazy"
-            onError={(e) => { e.target.onerror = null; e.target.src = EXTENSION_ICON_PLACEHOLDER; }}
-          />
-        </div>
-        <div className="spc-ext-meta">
-          <span className="spc-ext-name">{scan.name}</span>
-          <span className="spc-ext-sub">Chrome Web Store · v{scan.version}</span>
-        </div>
-        <div className={`spc-ext-overall ${scan.pill}`}>
-          <span className="spc-overall-num">{scan.overall}</span>
-          <span className="spc-overall-max">/100</span>
-        </div>
+    <div className="spc-ext-row">
+      <div className="spc-ext-icon">
+        <img
+          src={`/hero-scans/${scan.id}.png`}
+          alt=""
+          width="36"
+          height="36"
+          loading="lazy"
+          onError={(e) => { e.target.onerror = null; e.target.src = EXTENSION_ICON_PLACEHOLDER; }}
+        />
       </div>
+      <div className="spc-ext-meta">
+        <span className="spc-ext-name">{scan.name}</span>
+        <span className="spc-ext-sub">Chrome Web Store</span>
+      </div>
+    </div>
 
-      <div className="spc-scores">
-        {rows.map((s) => {
-          const v = scoreTier(s.score);
-          return (
-            <div className="spc-score-row" key={s.label}>
-              <s.Icon size={13} className={`spc-score-icon ${v}`} />
-              <span className="spc-score-label">{s.label}</span>
-              <div className="spc-bar">
-                <div className={`spc-bar-fill ${v}`} style={{ width: `${s.score}%` }} />
-              </div>
-              <span className={`spc-score-num ${v}`}>{s.score}</span>
-            </div>
-          );
-        })}
-      </div>
+    <div className="spc-scores">
+      {HERO_CHECKS.map((c) => (
+        <div className="spc-score-row" key={c.label}>
+          <c.Icon size={13} className="spc-score-icon" />
+          <span className="spc-score-label">{c.label}</span>
+          <span className="spc-check">{c.what}</span>
+        </div>
+      ))}
+    </div>
 
-      <div className="spc-footer">
-        <span>{scan.permissions} permissions</span>
-        <span className="spc-view">View report →</span>
-      </div>
-    </Link>
-  );
-};
+    <div className="spc-footer">
+      <span>Verdict and findings in the report</span>
+      <span className="spc-view">View report →</span>
+    </div>
+  </Link>
+);
 
 const ScanCarousel = () => {
   const [index, setIndex] = useState(0);
@@ -369,8 +360,8 @@ const UpdateGapArtifact = () => (
    Plays a single subtle staggered rise on the two decorative mock cards (search,
    layers) + connectors the first time the merged section crosses ~30% of the
    viewport. One-shot; does not replay. Honors prefers-reduced-motion. The Step-3
-   report card is a real <Link> and is never hidden; all step text, the composite
-   score, and links stay visible at all times so the prerendered/no-JS page is
+   report card is a real <Link> and is never hidden; all step text and links
+   stay visible at all times so the prerendered/no-JS page is
    never blank and never traps focus on an invisible link.
 
    States (mutually exclusive class on `.hp-ra-flow`):
@@ -540,8 +531,8 @@ const HomePage = () => {
           <p className="hero-tagline">Free · Open-source Chrome extension scanner</p>
           <h1 className="hero-title">Extensions can access your browsing data. Scan one before you install it.</h1>
           <p className="hero-mobile-subhead">
-            Paste a Chrome Web Store URL to check permissions, host access, and a risk score before
-            you install. No signup.
+            Paste a Chrome Web Store URL to check permissions, host access, and get a clear verdict
+            before you install. No signup.
           </p>
 
           <div className="hero-mobile-search">
@@ -757,8 +748,8 @@ const HomePage = () => {
                 </p>
                 <h2 id="hp-ra-title">Search, scan, understand the risk.</h2>
                 <p className="hp-ra-sub">
-                  ExtensionShield analyzes security, privacy, and governance signals to
-                  generate a clear risk score you can trust.
+                  ExtensionShield analyzes security, privacy, and governance signals and
+                  explains each verdict with the findings behind it.
                 </p>
               </div>
 
@@ -792,33 +783,29 @@ const HomePage = () => {
                       <span className="hp-ra-num" aria-hidden="true">2</span>
                       <div className="hp-ra-step-heading">
                         <h3>We analyze the packaged build</h3>
-                        <p>Our engine scores 3 risk layers from the extension's own files.</p>
+                        <p>Each of 3 risk layers gets an assessment from the extension's own files.</p>
                       </div>
                     </div>
                     <div className="hp-ra-card hp-ra-card--layers" aria-hidden="true">
-                      {SCAN_LAYERS.map((layer) => {
-                        const tier = scoreTier(layer.score);
-                        const filled = Math.round((layer.score / 100) * SCAN_METER_SEGMENTS);
-                        return (
-                          <div className="hp-ra-layer" key={layer.label}>
-                            <span className={`hp-ra-layer-icon ${tier}`}>
-                              <layer.Icon size={15} strokeWidth={2} />
-                            </span>
-                            <div className="hp-ra-layer-meta">
-                              <span className="hp-ra-layer-name">{layer.label}</span>
-                              <span className="hp-ra-layer-desc">{layer.desc}</span>
-                            </div>
-                            <div className="hp-ra-layer-right">
-                              <div className={`hp-ra-meter ${tier}`}>
-                                {Array.from({ length: SCAN_METER_SEGMENTS }).map((_, i) => (
-                                  <span key={i} className={`hp-ra-meter-seg${i < filled ? " on" : ""}`} />
-                                ))}
-                              </div>
-                              <span className={`hp-ra-layer-score ${tier}`}>{layer.score}</span>
-                            </div>
+                      {SCAN_LAYERS.map((layer) => (
+                        <div className="hp-ra-layer" key={layer.label}>
+                          <span className="hp-ra-layer-icon">
+                            <layer.Icon size={15} strokeWidth={2} />
+                          </span>
+                          <div className="hp-ra-layer-meta">
+                            <span className="hp-ra-layer-name">{layer.label}</span>
+                            <span className="hp-ra-layer-desc">{layer.desc}</span>
                           </div>
-                        );
-                      })}
+                        </div>
+                      ))}
+                      <p className="hp-ra-levels">
+                        {ASSESSMENT_LEVELS.map((l, i) => (
+                          <React.Fragment key={l.label}>
+                            {i > 0 && <span className="hp-ra-levels-sep">·</span>}
+                            <span className={`hp-ra-layer-level ${l.tier}`}>{l.label}</span>
+                          </React.Fragment>
+                        ))}
+                      </p>
                     </div>
                   </div>
 
@@ -836,17 +823,13 @@ const HomePage = () => {
                     <Link
                       to={getScanResultsRoute(HONEY_SCAN.extensionId)}
                       className="hp-ra-card hp-ra-card--report"
-                      aria-label={`Example scan of ${HONEY_SCAN.name}: 74 out of 100, medium risk. View the full report.`}
+                      aria-label={`Example report for ${HONEY_SCAN.name}. View the full report.`}
                     >
                       <div className="hp-ra-rep-head">
                         <span className="hp-ra-rep-icon" aria-hidden="true"><HoneyHexLogo /></span>
                         <div className="hp-ra-rep-id">
                           <span className="hp-ra-rep-name">PayPal Honey: Coupons &amp; Cash Back</span>
                           <span className="hp-ra-rep-pub">Honey · Chrome Web Store</span>
-                        </div>
-                        <div className="hp-ra-rep-scorebox">
-                          <span className="hp-ra-rep-score">74<em>/100</em></span>
-                          <span className="hp-ra-risk-pill medium">Medium risk</span>
                         </div>
                       </div>
                       <div className="hp-ra-rep-rule" aria-hidden="true" />
@@ -869,7 +852,7 @@ const HomePage = () => {
             <div className="hp-ra-foot">
               <div className="hp-ra-foot-cta">
                 <Link to="/research/methodology" className="hp-ra-cta-primary">
-                  See how we score
+                  See how we decide
                   <ArrowRight size={14} strokeWidth={2} aria-hidden />
                 </Link>
                 <span className="hp-ra-cta-sep" aria-hidden="true">·</span>
