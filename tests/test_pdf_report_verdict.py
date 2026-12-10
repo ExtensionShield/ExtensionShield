@@ -114,9 +114,7 @@ class TestVerdictSection:
 def _table_decided(verdict, assessments, **kw):
     results = _results(verdict, ["Decided by the table"], **kw)
     results["final_verdict"] = verdict
-    results["governance_bundle"]["decision"].update(
-        deciding_row="R4", assessments=assessments
-    )
+    results["governance_bundle"]["decision"].update(deciding_row="R4", assessments=assessments)
     return results
 
 
@@ -141,8 +139,17 @@ class TestAssessmentSection:
         text = _collect_text(gen._create_assessment_section(results))
 
         assert "Assessments" in text
-        for word in ("Security", "Concern", "Complete", "Privacy", "Note", "Partial",
-                     "Governance", "None", "Not analyzed"):
+        for word in (
+            "Security",
+            "Concern",
+            "Complete",
+            "Privacy",
+            "Note",
+            "Partial",
+            "Governance",
+            "None",
+            "Not analyzed",
+        ):
             assert word in text
         for word in ("77", "81", "Score", "Confidence", "LOW", "86%"):
             assert word not in text
@@ -191,14 +198,18 @@ class TestAssessmentSection:
         gen = ReportGenerator()
         results = _table_decided("ALLOW", _ASSESSMENTS, overall_score=87)
         results["timestamp"] = "2026-12-10T00:00:00Z"
-        results["scoring_v2"] = {"overall_score": 87, "risk_level": "low",
-                                 "overall_confidence": 0.9}
+        results["scoring_v2"] = {
+            "overall_score": 87,
+            "risk_level": "low",
+            "overall_confidence": 0.9,
+        }
 
         assert gen.generate_pdf(results).startswith(b"%PDF")
         text = _collect_text(built)
         assert "ALLOW" in text and "Concern" in text
         assert "Overall Score" not in text and "Layer Overview" not in text
         assert "87" not in text and "90%" not in text and "Overall Risk" not in text
+
 
 class TestHeader:
     def test_header_is_extension_risk_report_not_security_only(self):
