@@ -990,6 +990,8 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #377 | `1fd1f41` | 2026-12-10 08:17:15, GitHub deployment `8434946634` | The executive summary is written after the verdict, from the verdict, reasons, assessments and findings (§4.8 row 9, part) |
 | #378 | `763b08c` | 2026-12-10 18:14:26, GitHub deployment `8449809161` | The report's section texts are worded from each section's assessment and findings, not layer scores (§4.8 row 9) |
 | #379 | `9ead17c` | 2026-12-10 18:33:31, GitHub deployment `8450289674` | Website lists, Risk sort, section popup and page titles follow the verdict and assessments (§4.8 row 12, website) |
+| #381 | `1102e37` | Deployment `8450858676` superseded by #380's before it went live; its content is in `4177174` | Extension 1.2.0 source reads only the verdict and assessments (§4.8 row 12, popup). Not yet in the Chrome Web Store |
+| #380 | `4177174` | 2026-12-10 18:57:21, GitHub deployment `8450867929` | Home page sample cards link to live reports instead of fixed scores and risk labels (content) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -1026,8 +1028,7 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   report's technical details (labelled as an index) and the unrouted old
   report page's files. Marketing pages with fixed sample numbers (home page,
   methodology) are content, outside this row.
-- **Row 12, popup:** closed in source by the next release (step 7, extension
-  1.2.0). The pill is the public verdict (Allowed, Review, Blocked) and
+- **Row 12, popup:** closed in source by #381 (step 7, extension 1.2.0). The pill is the public verdict (Allowed, Review, Blocked) and
   "Unrated" without one; nothing falls back to a score or risk level. The three
   marks are the served assessments, "Unavailable" without them. Sort, filters
   and the toolbar badge follow the verdict. The extension stores only the
@@ -1123,4 +1124,45 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (#378). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
+
+#### Deferred: Chrome Web Store release of extension 1.2.0 (owner)
+
+The owner will publish 1.2.0 after the phase 7 work is finished. Until then
+users run the store version (1.0.1), which reads the score first (§4.8 row 12).
+
+1. Build the package from master: `git archive --format=zip -o
+   extensionshield-1.2.0.zip origin/master:packages/extension/src`. The manifest
+   is version 1.2.0 with the description "…and a clear verdict".
+2. Chrome Web Store Developer Dashboard: the extension, Package, upload the zip;
+   paste the new description into the store listing; submit for review.
+3. When the store serves 1.2.0, `overall_risk` and `risk_level` can leave the
+   API (D10).
+
+#### Phase 7 runbook (owner, 2026-12-10)
+
+The owner starts phase 7 on 2026-12-10 under D6 as amended. One change per PR,
+in this order. Before each merge: tag the production build it replaces
+`table-led-<short sha>` and record its Railway deployment; frozen bundles
+`frozen/b28b353` give identical verdicts in table mode; a read-only replay of
+current production reports gives identical verdicts. After each deploy: `/health`,
+`/api/statistics` and the verdict snapshot. Any unexplained verdict change rolls
+back to the tagged build. Monitoring continues daily through 2026-12-23. The
+allow floor is never lowered.
+
+| Step | Change | Code | §4.8 row |
+|---|---|---|---|
+| 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 |
+| 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 |
+| 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 |
+| 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py` | 6 |
+| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py`, `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers | 2 (wording), 13 |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — |
+
+Step 7.7 is bound by D10: the published Sunset header and notice say
+2026-12-17. Removing the fields earlier needs the owner to shorten D10 and
+update the notice. Step 7.3 depends on the owner's decision on reports saved
+before 2026-12-07 in the older evidence format (accept as review, or show
+"rescan needed").
 
