@@ -235,8 +235,8 @@ The matrix above says what replaces each one.
 
 | # | Dependency | Where | Kind | Closed in |
 |---|---|---|---|---|
-| 1 | Gate results are produced inside `calculate_scores`. The gates read only the signal pack and the manifest | `scoring/engine.py` (`self.gates.evaluate_all`) | Table path | Phase 6 |
-| 2 | Coverage gaps and "no analysis ran" are computed among the score caps, from the signal pack alone | `scoring/engine.py` (coverage caps block) | Table path | Phase 6 |
+| 1 | Gate results are produced inside `calculate_scores`. The gates read only the signal pack and the manifest | `scoring/engine.py` (`self.gates.evaluate_all`) | Table path | Phase 6: closed. Evaluated once by the caller and passed to the engine |
+| 2 | Coverage gaps and "no analysis ran" are computed among the score caps, from the signal pack alone | `scoring/engine.py` (coverage caps block) | Table path | Phase 6: closed in `scoring/coverage.py`, except one wording (below) |
 | 3 | Stored scans are replayed through the full engine; a replay counts as complete only with valid numbers and the current scoring version. The table's served record rides on that replay | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (`_read_evidence`, `_NUMERIC_SCORES`) | Table path | Table replay at phase 5; numeric path kept for rollback, deleted in phase 7 |
 | 4 | The live verdict: thresholds, the low-confidence rung and score caps in `resolve()` | `scoring/decision.py` | Live policy | Switched at phase 5; kept for rollback; deleted in phase 7 |
 | 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6 |
@@ -253,6 +253,14 @@ Rows 1 and 2 are the only places where the table cannot yet run without the
 engine object. Both are functions of the signal pack and the manifest, so they
 move without changing any input to a decision, and frozen-bundle replay checks
 the move.
+
+Phase 6 moved both. The live scan, the stored-scan replay and the replay harness
+evaluate the gates once and pass them to the engine, and read coverage from
+`scoring/coverage.py`. One sentence still comes from the engine: when static
+analysis is missing and the engine also lowered the score to 80, the gap reads
+"SAST coverage missing; score capped at 80" instead of "code was not analyzed".
+`coverage.worded_gaps` keeps that wording so reports read as before. Retiring it
+changes report text only, never a verdict, and needs the owner's approval.
 
 ## 5. Roadmap
 
