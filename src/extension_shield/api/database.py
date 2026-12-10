@@ -25,6 +25,7 @@ from extension_shield.governance.decision_refresh import (
     valid_score,
 )
 from extension_shield.scoring.models import Decision, RiskLevel
+from extension_shield.api.scan_attempts import SqliteScanAttempts, SupabaseScanAttempts
 from extension_shield.api.scan_history import (
     SqliteScanHistory,
     build_allow_floor,
@@ -229,6 +230,7 @@ class Database:
         # Ensure parent directory exists
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.init_database()
+        self.scan_attempts = SqliteScanAttempts(self.get_connection)
         self.scan_history = SqliteScanHistory(str(self.db_path))
         self.scan_history.init_schema()
         self.scan_history.raise_allow_floor(*build_allow_floor())
@@ -1243,6 +1245,7 @@ class SupabaseDatabase:
         from supabase import create_client  # type: ignore
 
         self.client = create_client(supabase_url, supabase_key)
+        self.scan_attempts = SupabaseScanAttempts(self.client)
 
     # ------------------------------------------------------------------
     # Append-only scan history (scripts/sql/2026-12-scan-history.sql).

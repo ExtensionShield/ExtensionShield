@@ -10,14 +10,22 @@ These exercise the wiring that unit tests of the helpers cannot:
   * A failed rescan must not overwrite a previously-good cached report.
 """
 
+import asyncio
 import copy
 import importlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from threading import Event
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from extension_shield.api.database import Database
+from extension_shield.api.scan_attempts import ScanAttemptSchemaMissing
 from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
+from extension_shield.workflow.governance_nodes import governance_node
 
 main = importlib.import_module("extension_shield.api.main")
 from extension_shield.scoring.engine import ScoringEngine
@@ -44,7 +52,11 @@ def _pin_cutoff(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _clean_caches():
+def _clean_caches(monkeypatch):
+    monkeypatch.setattr(main, "_running_store_scans", {})
+    monkeypatch.setattr(main, "deep_scan_usage", {})
+    monkeypatch.setattr(main, "_last_deep_scan_at", {})
+    monkeypatch.setattr(main, "_attach_store_status", lambda _payload: None)
     for d in (main.scan_results, main.scan_status, main._failed_refresh_at):
         d.pop(EXT_ID, None)
     yield
@@ -144,12 +156,232 @@ def test_a_precutoff_row_is_an_older_report_on_hold(client):
     rw.assert_not_called()
 
 
+def _analyzed_state(version, inventory_version):
+    return {
+        "workflow_id": EXT_ID,
+        "chrome_extension_path": STORE_URL,
+        "status": "completed",
+        "manifest_data": {
+            "name": "Rescan fixture",
+            "version": version,
+            "manifest_version": 3,
+            "background": {"service_worker": "background.js"},
+        },
+        "analysis_results": {
+            "javascript_analysis": {
+                "sast_findings": {"background.js": []},
+                "coverage": {
+                    "state": "complete",
+                    "inventory_version": inventory_version,
+                    "code_files": 1,
+                    "unanalyzed_files": 0,
+                },
+            },
+        },
+    }
+
+
+def _seed_outdated_coverage(inventory_version=CODE_INVENTORY_VERSION - 1):
+    state = _analyzed_state("1.0.0", inventory_version)
+    bundle = governance_node(state).update["governance_bundle"]
+    report = {
+        "extension_id": EXT_ID,
+        "extension_name": "Rescan fixture",
+        "url": STORE_URL,
+        "status": "completed",
+        "timestamp": POST_CUTOFF,
+        "manifest": state["manifest_data"],
+        "governance_bundle": bundle,
+        "scoring_v2": bundle["scoring_v2"],
+    }
+    assert main._rescan_state(report) == (False, False)
+    main.scan_results[EXT_ID] = report
+    return report
+
+
+@pytest.mark.parametrize("report_saved", [True, False])
+def test_outdated_report_rescan_joins_running_attempt_and_lookup_keeps_it_running(
+    client, monkeypatch, tmp_path, report_saved
+):
+    report = _seed_outdated_coverage()
+    database = Database(str(tmp_path / "scan.db"))
+    assert database.save_scan_result(report)
+    if not report_saved:
+        monkeypatch.setattr(database, "save_scan_result", lambda _report: False)
+    monkeypatch.setattr(main, "db", database)
+    monkeypatch.setattr(main, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(main, "build_report_view_model_safe", lambda **_kwargs: {})
+    started = Event()
+    release = Event()
+    consume = MagicMock(wraps=main._consume_deep_scan)
+
+    async def complete(initial_state):
+        started.set()
+        assert await asyncio.to_thread(release.wait, 5)
+        state = {**initial_state, **_analyzed_state("2.0.0", CODE_INVENTORY_VERSION)}
+        return {**state, **governance_node(state).update}
+
+    graph = MagicMock(ainvoke=AsyncMock(side_effect=complete))
+    monkeypatch.setattr(main, "build_graph", lambda: graph)
+    with (
+        patch.object(main, "_consume_deep_scan", consume),
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        request = {"url": STORE_URL, "refresh_coverage": True}
+        pending = pool.submit(client.post, "/api/scan/trigger", json=request)
+        try:
+            assert started.wait(5)
+            joined = client.post("/api/scan/trigger", json=request).json()
+            attempt_id = joined["attempt_id"]
+            assert joined["status"] == "running"
+            assert Database(str(database.db_path)).scan_attempts.get(EXT_ID, attempt_id)["status"] == "running"
+            status_url = f"/api/scan/status/{EXT_ID}?attempt_id={attempt_id}"
+            assert client.get(status_url).json()["status"] == "running"
+
+            lookup = client.post("/api/scan/trigger", json={"url": STORE_URL}).json()
+            assert lookup["scan_type"] == "lookup"
+            assert client.get(f"/api/scan/status/{EXT_ID}").json()["status"] == "running"
+            assert client.get(status_url).json()["status"] == "running"
+        finally:
+            release.set()
+
+        triggered = pending.result(timeout=5).json()
+        assert triggered["scan_type"] == "deep_scan"
+        assert triggered["attempt_id"] == attempt_id
+        assert triggered["deep_scan_limit"]["used"] == 1
+        monkeypatch.setattr(main, "db", Database(str(database.db_path)))
+        main.scan_status.pop(EXT_ID, None)
+        main.scan_results.pop(EXT_ID, None)
+        outcome = "completed" if report_saved else "failed"
+        assert client.get(status_url).json()["status"] == outcome
+        updated = client.get(f"/api/scan/results/{EXT_ID}").json()
+        assert updated["manifest"]["version"] == ("2.0.0" if report_saved else "1.0.0")
+        if report_saved:
+            assert updated["code_coverage"]["status"] == "complete"
+        [record] = database.scan_history.list_scan_records(f"cws:{EXT_ID}")
+        assert (record["scan_id"], record["status"]) == (attempt_id, outcome)
+        graph.ainvoke.assert_awaited_once()
+        consume.assert_called_once()
+
+
+def test_failed_outdated_rescan_keeps_report_and_records_failed_attempt(
+    client, monkeypatch, tmp_path
+):
+    report = _seed_outdated_coverage()
+    database = Database(str(tmp_path / "scan.db"))
+    assert database.save_scan_result(report)
+    monkeypatch.setattr(main, "db", database)
+    graph = MagicMock(
+        ainvoke=AsyncMock(return_value={"status": "failed", "error": "Test download failed"})
+    )
+    monkeypatch.setattr(main, "build_graph", lambda: graph)
+
+    request = {"url": STORE_URL, "refresh_coverage": True}
+    triggered = client.post("/api/scan/trigger", json=request)
+    assert triggered.status_code == 200
+    attempt_id = triggered.json()["attempt_id"]
+    monkeypatch.setattr(main, "db", Database(str(database.db_path)))
+    main.scan_status.pop(EXT_ID, None)
+    status = client.get(f"/api/scan/status/{EXT_ID}", params={"attempt_id": attempt_id}).json()
+    assert status["status"] == "failed"
+    assert status["error"] == "Test download failed"
+    assert status["scanned"] is False
+
+    preserved = client.get(f"/api/scan/results/{EXT_ID}").json()
+    assert preserved["status"] == "completed"
+    assert preserved["timestamp"] == POST_CUTOFF
+    [record] = database.scan_history.list_scan_records(f"cws:{EXT_ID}")
+    assert record["scan_id"] == attempt_id
+    assert record["status"] == "failed"
+    assert record["pointer_outcome"] == "not_completed"
+    assert client.post("/api/scan/trigger", json=request).status_code == 409
+    graph.ainvoke.assert_awaited_once()
+
+
+def test_interrupted_attempt_survives_restart_and_can_be_replaced(client, monkeypatch, tmp_path):
+    database = Database(str(tmp_path / "scan.db"))
+    database.scan_attempts.claim(EXT_ID, "interrupted")
+    with database.get_connection() as conn:
+        conn.execute("UPDATE scan_attempts SET lease_expires_at = '2000-01-01T00:00:00+00:00'")
+    restarted = Database(str(database.db_path))
+    monkeypatch.setattr(main, "db", restarted)
+    status_url = f"/api/scan/status/{EXT_ID}?attempt_id=interrupted"
+    status = client.get(status_url).json()
+    assert status["status"] == "failed"
+    assert "interrupted" in status["error"]
+    assert restarted.scan_attempts.claim(EXT_ID, "replacement") == "replacement"
+    restarted.scan_attempts.finish("interrupted", None)
+    assert client.get(status_url).json() == status
+    assert client.get(f"/api/scan/status/{EXT_ID}?attempt_id=replacement").json()["status"] == "running"
+
+
+@pytest.mark.parametrize("cooldown", [0, 10])
+def test_outdated_report_rescan_obeys_normal_limits(client, monkeypatch, tmp_path, cooldown):
+    _seed_outdated_coverage()
+    main.scan_results[EXT_ID]["timestamp"] = PRE_CUTOFF
+    database = Database(str(tmp_path / "scan.db"))
+    monkeypatch.setattr(main, "db", database)
+    prod = replace(main.get_settings(), env="prod")
+    assert prod.is_prod()
+    monkeypatch.setattr(main, "get_settings", lambda: prod)
+    monkeypatch.setattr(main, "_anon_scan_cooldown_remaining", lambda _key: cooldown)
+    key = "ip:fixture"
+    monkeypatch.setattr(main, "_get_rate_limit_key", lambda _request: key)
+    main._consume_deep_scan(key)
+
+    response = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
+    assert response.status_code == 429
+    assert response.json()["detail"]["error_code"] == (
+        "SCAN_COOLDOWN" if cooldown else "DAILY_DEEP_SCAN_LIMIT"
+    )
+    assert main._deep_scan_limit_status(key)["used"] == 1
+    assert database.scan_attempts.get_running(EXT_ID) is None
+
+
+def test_unmigrated_attempt_storage_leaves_normal_scans_available(client, monkeypatch, tmp_path):
+    _seed_outdated_coverage()
+    database = Database(str(tmp_path / "scan.db"))
+
+    def missing_schema(*_args):
+        raise ScanAttemptSchemaMissing
+
+    monkeypatch.setattr(database.scan_attempts, "claim", missing_schema)
+    monkeypatch.setattr(main, "db", database)
+    monkeypatch.setattr(main, "RESULTS_DIR", tmp_path)
+    workflow = AsyncMock(return_value=None)
+    monkeypatch.setattr(main, "run_analysis_workflow", workflow)
+
+    rescan = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
+    assert rescan.status_code == 503
+    assert main.deep_scan_usage == {}
+    workflow.assert_not_awaited()
+
+    main.scan_results.pop(EXT_ID)
+    normal = client.post("/api/scan/trigger", json={"url": STORE_URL})
+    assert normal.status_code == 200
+    assert normal.json()["scan_type"] == "deep_scan"
+    assert normal.json()["attempt_id"] is None
+    workflow.assert_awaited_once_with(STORE_URL, EXT_ID)
+
+
+def test_coverage_rescan_does_not_force_a_current_report(client):
+    _seed_outdated_coverage(CODE_INVENTORY_VERSION)
+    with (
+        patch.object(main, "run_analysis_workflow", AsyncMock()) as workflow,
+        patch.object(main.db, "touch_scan_result"),
+    ):
+        res = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
+    assert res.status_code == 200
+    assert res.json()["scan_type"] == "lookup"
+    workflow.assert_not_called()
+
+
 def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
     _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
     consume = MagicMock()
     with (
         _not_held(),
-        patch.object(main, "run_analysis_workflow", AsyncMock()),
+        patch.object(main, "run_analysis_workflow", AsyncMock(return_value=None)),
         patch.object(main, "_consume_deep_scan", consume),
     ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
@@ -166,7 +398,7 @@ def test_trigger_rescans_none_version_precutoff_row(client):
     _seed_cached(PRE_CUTOFF, None)
     with (
         _not_held(),
-        patch.object(main, "run_analysis_workflow", AsyncMock()),
+        patch.object(main, "run_analysis_workflow", AsyncMock(return_value=None)),
         patch.object(main, "_consume_deep_scan", MagicMock()),
     ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})

@@ -43,6 +43,7 @@ import ScanActivityIndicator from "../../components/ScanActivityIndicator";
 import { useScan } from "../../context/ScanContext";
 import realScanService from "../../services/realScanService";
 import AdminRescanButton from "../../components/report/AdminRescanButton";
+import OutdatedCoverageRescan from "../../components/report/OutdatedCoverageRescan";
 import { normalizeScanResultSafe, validateEvidenceIntegrity, gateIdToLayer, extractFindingsByLayer } from "../../utils/normalizeScanResult";
 import { getExtensionIconUrl, EXTENSION_ICON_PLACEHOLDER } from "../../utils/constants";
 import { isUUID } from "../../utils/extensionId";
@@ -126,6 +127,7 @@ const ScanResultsPageV2 = () => {
     scanResults,
     error,
     setError,
+    setScanResults,
     loadResultsById,
     currentExtensionId,
   } = useScan();
@@ -737,6 +739,16 @@ const ScanResultsPageV2 = () => {
         <StatusMessage type="error" message={error} onDismiss={() => setError("")} />
       )}
 
+      {!isPrivateScan && scanResults?.visibility !== "private" && scanResults?.status === "completed"
+        && !scanResults.rescan_needed
+        && scanResults.code_coverage?.status === "outdated" && /^[a-p]{32}$/.test(scanResults.extension_id) && (
+        <OutdatedCoverageRescan
+          key={scanResults.extension_id}
+          extensionId={scanResults.extension_id}
+          onUpdated={setScanResults}
+        />
+      )}
+
       {/* Partial Report Banner - when scan failed but partial data (scoring_v2, report_view_model) is available */}
       {scanResults?.status === "failed" && scanResults?.scoring_v2 && (() => {
         const err = scanResults.error || "Some analysis steps failed";
@@ -752,7 +764,7 @@ const ScanResultsPageV2 = () => {
                 type="info"
                 message="Rescan started — this report will update once the fresh scan completes. Check back in a minute."
               />
-            ) : /^[a-p]{32}$/.test(viewModel?.meta?.extensionId || scanId || "") ? (
+            ) : !scanResults.rescan_needed && /^[a-p]{32}$/.test(viewModel?.meta?.extensionId || scanId || "") ? (
               <Button variant="outline" onClick={handleRescanPartial} style={{ alignSelf: "flex-start" }}>
                 Rescan now
               </Button>

@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from extension_shield.api import main
+from extension_shield.api.database import Database
 from tests.api.test_public_decision_isolation import BLOCK_GATE, WARN_GATE, _row, EXTENSION_ID
 
 STORE_URL = f"https://chromewebstore.google.com/detail/x/{EXTENSION_ID}"
@@ -25,12 +26,12 @@ OLDER = {
 
 
 @pytest.fixture
-def site(monkeypatch):
+def site(monkeypatch, tmp_path):
     """The API with one older report stored, a signed-in user, and the scan
     launcher and credit spend recorded."""
     if main.limiter is not None:
         main.limiter.reset()
-    launched, spent = AsyncMock(), MagicMock()
+    launched, spent = AsyncMock(return_value=None), MagicMock()
     state = {}
 
     def install(row):
@@ -48,6 +49,7 @@ def site(monkeypatch):
         patch("extension_shield.utils.mode.get_feature_flags") as flags,
     ):
         flags.return_value.history_enabled = True
+        db.scan_attempts = Database(str(tmp_path / "scan.db")).scan_attempts
         db.get_scan_result.side_effect = lambda _: deepcopy(state["row"])
         db.get_user_scan_history.side_effect = lambda **_: [deepcopy(state["row"])]
         db.user_has_extension_in_history.return_value = True
@@ -110,6 +112,16 @@ def test_a_direct_trigger_call_starts_no_scan(site, kind):
     install(OLDER[kind]())
     for _ in range(3):
         _no_scan(client.post("/api/scan/trigger", json={"url": STORE_URL}), launched, spent)
+
+
+@pytest.mark.parametrize("kind", sorted(OLDER))
+def test_coverage_refresh_cannot_bypass_the_hold(site, kind):
+    client, install, launched, spent = site
+    install(OLDER[kind]())
+    response = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
+    assert response.status_code == 409
+    launched.assert_not_awaited()
+    spent.assert_not_called()
 
 
 def test_only_the_admin_force_path_rescans_it(site, monkeypatch):
