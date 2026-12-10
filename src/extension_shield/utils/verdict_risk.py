@@ -1,7 +1,7 @@
 """Read decision fields consistently and keep consumer risk labels aligned."""
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 from extension_shield.scoring.models import Decision
 
@@ -115,3 +115,33 @@ def coherent_risk_level(final_verdict: Any, risk_level: Any) -> Any:
 def coherent_risk_level_for_payload(payload: Mapping[str, Any] | None, risk_level: Any) -> Any:
     """Resolve verdict from a payload and return the coherent risk label."""
     return coherent_risk_level(resolve_authoritative_verdict(payload), risk_level)
+
+
+_ASSESSMENT_FIELDS = ("dimension", "level", "coverage")
+
+
+def decision_assessments(payload: Mapping[str, Any] | None) -> Optional[List[Dict[str, str]]]:
+    """The assessments behind the served verdict: level and coverage per dimension.
+
+    Only when the decision table decided the verdict being served: the row,
+    the policy and the assessments come with that decision, and an incomplete
+    replay or the rollback chain has none. Findings are not included.
+    """
+    payload = _mapping(payload)
+    decision = _mapping(_mapping(payload.get("governance_bundle")).get("decision"))
+    if (
+        not decision
+        or "replay_status" in decision
+        or not decision.get("deciding_row")
+        or decision.get("final_verdict") != payload.get("final_verdict")
+        or not isinstance(decision.get("assessments"), list)
+    ):
+        return None
+    rows = []
+    for entry in decision["assessments"]:
+        if not isinstance(entry, Mapping) or not all(
+            isinstance(entry.get(field), str) for field in _ASSESSMENT_FIELDS
+        ):
+            return None
+        rows.append({field: entry[field] for field in _ASSESSMENT_FIELDS})
+    return rows or None

@@ -1070,7 +1070,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | Report risk level and text, PDF | Step 5 |
+| 8, 9 | PDF: shows the verdict and the three assessments; no score, score-derived risk level or confidence (step 5, part 1). Still open: the two AI-written report texts (executive summary, layer details) are prompted with scores, and `humanize`/`explain` feed only deprecated fields. The PDF coverage section still reads `scoring_v2.coverage_review_reasons` | Step 5, part 2 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
 

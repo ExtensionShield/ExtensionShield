@@ -25,7 +25,7 @@ from reportlab.platypus import (
 from reportlab.lib.enums import TA_CENTER
 
 from extension_shield.utils.verdict_risk import (
-    coherent_risk_level_for_payload,
+    decision_assessments,
     resolve_authoritative_decision,
 )
 
@@ -99,7 +99,7 @@ class ReportGenerator:
 
     # -- Authoritative verdict ------------------------------------------------
     # The PDF MUST display the single authoritative verdict (BLOCK / NEEDS_REVIEW
-    # / ALLOW) produced by scoring.decision.resolve() and surfaced as
+    # / ALLOW) of the Decision Authority, surfaced as
     # governance_bundle.decision.final_verdict. It must never recompute a verdict
     # from the score. See ADR 0001 and audit finding #14.
 
@@ -123,91 +123,6 @@ class ReportGenerator:
             return int(value)
         except (TypeError, ValueError):
             return None
-
-    @staticmethod
-    def _coerce_float(value: Any) -> Optional[float]:
-        """Best-effort float coercion for confidence fields."""
-        try:
-            if value is None:
-                return None
-            return float(value)
-        except (TypeError, ValueError):
-            return None
-
-    @classmethod
-    def _risk_level_from_score(cls, score: Optional[int]) -> str:
-        """Fallback risk band when a layer does not ship an explicit label."""
-        if score is None:
-            return "unknown"
-        if score < 30:
-            return "critical"
-        if score < 50:
-            return "high"
-        if score < 75:
-            return "medium"
-        if score >= 95:
-            return "none"
-        return "low"
-
-    @classmethod
-    def _extract_scoring_snapshot(cls, scan_results: Dict[str, Any]) -> Dict[str, Any]:
-        """Extract overall + three-layer scoring data for PDF rendering.
-
-        Prefer ``scoring_v2`` (the real ExtensionShield three-layer model) and
-        fall back to legacy top-level fields for older rows.
-        """
-        scoring_v2 = scan_results.get("scoring_v2")
-        if not isinstance(scoring_v2, dict):
-            scoring_v2 = {}
-
-        overall_score = cls._coerce_int(scoring_v2.get("overall_score"))
-        if overall_score is None:
-            overall_score = cls._coerce_int(scan_results.get("overall_security_score"))
-        if overall_score is None:
-            overall_score = cls._coerce_int(scan_results.get("security_score"))
-
-        overall_risk = (
-            scoring_v2.get("risk_level")
-            or scan_results.get("overall_risk")
-            or scan_results.get("risk_level")
-            or "unknown"
-        )
-        overall_risk = coherent_risk_level_for_payload(scan_results, overall_risk)
-        overall_confidence = cls._coerce_float(
-            scoring_v2.get("overall_confidence", scan_results.get("overall_confidence"))
-        )
-
-        def _layer_snapshot(layer_key: str, score_key: str, label: str) -> Dict[str, Any]:
-            layer_obj = scoring_v2.get(layer_key)
-            if not isinstance(layer_obj, dict):
-                layer_obj = {}
-
-            score = cls._coerce_int(scoring_v2.get(score_key))
-            if score is None:
-                score = cls._coerce_int(layer_obj.get("score"))
-            if score is None:
-                score = cls._coerce_int(scan_results.get(score_key))
-
-            risk_level = layer_obj.get("risk_level") or cls._risk_level_from_score(score)
-            confidence = cls._coerce_float(layer_obj.get("confidence"))
-
-            return {
-                "label": label,
-                "score": score,
-                "risk_level": str(risk_level or "unknown"),
-                "confidence": confidence,
-            }
-
-        return {
-            "overall_score": overall_score,
-            "overall_risk": str(overall_risk or "unknown"),
-            "overall_confidence": overall_confidence,
-            "layers": [
-                _layer_snapshot("security_layer", "security_score", "Security"),
-                _layer_snapshot("privacy_layer", "privacy_score", "Privacy"),
-                _layer_snapshot("governance_layer", "governance_score", "Governance"),
-            ],
-        }
 
     @staticmethod
     def _resolve_authoritative_verdict(scan_results: Dict) -> Dict[str, Any]:
@@ -319,112 +234,45 @@ class ReportGenerator:
 
         return elements
 
-    def _create_score_section(self, scoring_snapshot: Dict[str, Any]) -> List:
-        """Create overall + layer score section for the three-layer model."""
-        elements = []
+    _LEVEL_LABELS = {
+        "none": "None",
+        "note": "Note",
+        "concern": "Concern",
+        "violation": "Violation",
+    }
+    _COVERAGE_LABELS = {"complete": "Complete", "partial": "Partial", "none": "Not analyzed"}
 
-        overall_score = self._coerce_int(scoring_snapshot.get("overall_score"))
-        overall_score_label = "N/A" if overall_score is None else f"<b>{overall_score}</b>/100"
-        overall_risk = str(scoring_snapshot.get("overall_risk") or "unknown")
-        overall_confidence = self._coerce_float(scoring_snapshot.get("overall_confidence"))
-        layers = scoring_snapshot.get("layers") or []
+    def _create_assessment_section(self, scan_results: Dict) -> List:
+        """The three assessments behind the verdict: level and coverage per dimension.
 
-        score_color = self._get_risk_color(overall_risk)
-
-        summary_label_style = ParagraphStyle(
-            "ScoreLabelStyle", parent=self.styles["SmallText"], alignment=TA_CENTER
-        )
-        overall_data = [
-            [
+        Read with the function that serves ``assessments`` on API rows, so the
+        PDF shows them exactly when the decision table decided the verdict.
+        No score, score-derived risk level or confidence is shown.
+        """
+        elements: List = [Paragraph("Assessments", self.styles["SectionHeader"])]
+        assessments = decision_assessments(scan_results)
+        if not assessments:
+            elements.append(
                 Paragraph(
-                    overall_score_label,
-                    ParagraphStyle(
-                        "ScoreStyle",
-                        fontSize=28,
-                        leading=32,
-                        textColor=score_color,
-                        alignment=TA_CENTER,
-                    ),
+                    "Assessments by dimension are not available for this report. "
+                    "The verdict above stands.",
+                    self.styles["BodyTextCustom"],
                 )
-            ],
-            [Paragraph("Overall Score", summary_label_style)],
-        ]
+            )
+            elements.append(Spacer(1, 20))
+            return elements
 
-        risk_data = [
-            [
-                Paragraph(
-                    f"<b>{overall_risk.upper()}</b>",
-                    ParagraphStyle(
-                        "RiskStyle",
-                        fontSize=18,
-                        leading=22,
-                        textColor=score_color,
-                        alignment=TA_CENTER,
-                    ),
-                )
-            ],
-            [Paragraph("Overall Risk", summary_label_style)],
-        ]
-
-        confidence_label = "N/A"
-        if overall_confidence is not None:
-            confidence_label = f"{round(overall_confidence * 100):d}%"
-        confidence_data = [
-            [
-                Paragraph(
-                    f"<b>{confidence_label}</b>",
-                    ParagraphStyle(
-                        "ConfidenceStyle",
-                        fontSize=18,
-                        leading=22,
-                        textColor=colors.HexColor("#1f2937"),
-                        alignment=TA_CENTER,
-                    ),
-                )
-            ],
-            [Paragraph("Confidence", summary_label_style)],
-        ]
-
-        # Create side-by-side tables
-        combined_data = [
-            [
-                Table(overall_data, colWidths=[2.0 * inch]),
-                Table(risk_data, colWidths=[2.0 * inch]),
-                Table(confidence_data, colWidths=[2.0 * inch]),
-            ]
-        ]
-        combined_table = Table(combined_data, colWidths=[2.15 * inch, 2.15 * inch, 2.15 * inch])
-        combined_table.setStyle(
-            TableStyle(
+        rows = [["Dimension", "Level", "Coverage"]]
+        for entry in assessments:
+            rows.append(
                 [
-                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("BOX", (0, 0), (-1, 0), 1, colors.HexColor("#e5e7eb")),
-                    ("INNERGRID", (0, 0), (-1, 0), 0.5, colors.HexColor("#e5e7eb")),
-                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f9fafb")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 15),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 15),
+                    entry["dimension"].replace("_", " ").capitalize(),
+                    self._LEVEL_LABELS.get(entry["level"], entry["level"]),
+                    self._COVERAGE_LABELS.get(entry["coverage"], entry["coverage"]),
                 ]
             )
-        )
-
-        elements.append(combined_table)
-
-        layer_rows = [["Layer", "Score", "Risk", "Confidence"]]
-        for layer in layers:
-            score = self._coerce_int(layer.get("score"))
-            layer_conf = self._coerce_float(layer.get("confidence"))
-            layer_rows.append(
-                [
-                    str(layer.get("label") or "Unknown"),
-                    str(score) if score is not None else "N/A",
-                    str(layer.get("risk_level") or "unknown").upper(),
-                    f"{round(layer_conf * 100):d}%" if layer_conf is not None else "N/A",
-                ]
-            )
-
-        layer_table = Table(layer_rows, colWidths=[2.1 * inch, 1.0 * inch, 1.4 * inch, 1.4 * inch])
-        layer_table.setStyle(
+        table = Table(rows, colWidths=[2.4 * inch, 2.0 * inch, 2.0 * inch])
+        table.setStyle(
             TableStyle(
                 [
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
@@ -437,11 +285,8 @@ class ReportGenerator:
                 ]
             )
         )
-        elements.append(Spacer(1, 12))
-        elements.append(Paragraph("Layer Overview", self.styles["SectionHeader"]))
-        elements.append(layer_table)
+        elements.append(table)
         elements.append(Spacer(1, 20))
-
         return elements
 
     def _create_executive_summary(self, summary: Dict) -> List:
@@ -766,7 +611,6 @@ class ReportGenerator:
         )
         extension_id = scan_results.get("extension_id", "Unknown")
         timestamp = scan_results.get("timestamp", datetime.now().isoformat())
-        scoring_snapshot = self._extract_scoring_snapshot(scan_results)
 
         # Get analysis sections
         permissions_analysis = scan_results.get("permissions_analysis", {})
@@ -791,7 +635,7 @@ class ReportGenerator:
         # Authoritative verdict banner FIRST (the headline). Sourced from the
         # single Decision Authority, never recomputed from the score.
         elements.extend(self._create_verdict_section(scan_results))
-        elements.extend(self._create_score_section(scoring_snapshot))
+        elements.extend(self._create_assessment_section(scan_results))
         elements.extend(self._create_executive_summary(summary))
         elements.extend(self._create_coverage_section(scan_results))
         elements.extend(self._create_entropy_section(entropy_analysis))

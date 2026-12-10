@@ -27,6 +27,7 @@ from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 from extension_shield.utils.verdict_risk import (
     coherent_risk_level,
+    decision_assessments,
     is_organization_authority,
     resolve_authoritative_decision,
 )
@@ -360,35 +361,13 @@ def code_coverage_view(bundle: Any) -> Dict[str, Any]:
     }
 
 
-_ASSESSMENT_FIELDS = ("dimension", "level", "coverage")
-
-
 def served_assessments(payload: Dict[str, Any]) -> Optional[List[Dict[str, str]]]:
     """The assessments behind the served verdict, for list and batch rows.
 
-    Only when the decision table decided the verdict being served: the row,
-    the policy and the assessments come with that decision, and an incomplete
-    replay or the rollback chain has none. Level and coverage only; the
-    findings stay on detail reads.
+    See ``utils.verdict_risk.decision_assessments``; the PDF report reads the
+    same function.
     """
-    bundle = payload.get("governance_bundle")
-    decision = bundle.get("decision") if isinstance(bundle, dict) else None
-    if (
-        not isinstance(decision, dict)
-        or "replay_status" in decision
-        or not decision.get("deciding_row")
-        or decision.get("final_verdict") != payload.get("final_verdict")
-        or not isinstance(decision.get("assessments"), list)
-    ):
-        return None
-    rows = []
-    for entry in decision["assessments"]:
-        if not isinstance(entry, dict) or not all(
-            isinstance(entry.get(field), str) for field in _ASSESSMENT_FIELDS
-        ):
-            return None
-        rows.append({field: entry[field] for field in _ASSESSMENT_FIELDS})
-    return rows or None
+    return decision_assessments(payload)
 
 
 def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
