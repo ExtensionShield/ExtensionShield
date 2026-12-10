@@ -12,7 +12,7 @@
  * - "unavailable": no final_verdict.
  */
 import { LEVEL_LABEL, COVERAGE_LABEL, readDecisionTable } from './decisionTable';
-import { normalizeVerdict } from './signalMapper';
+import { readScanDecision } from './scanDecision';
 
 export const DIMENSIONS = ['security', 'privacy', 'governance'];
 export const DIMENSION_LABEL = { security: 'Security', privacy: 'Privacy', governance: 'Governance' };
@@ -87,14 +87,21 @@ export function coverageNote(raw, assessments) {
 }
 
 /** The recorded reasons of an older report (text, never numbers), at most three. */
-function recordedReasons(raw) {
-  const list = Array.isArray(raw?.final_reasons) ? raw.final_reasons : Array.isArray(raw?.decision_reasons_v2) ? raw.decision_reasons_v2 : [];
-  return list.filter((r) => typeof r === 'string' && r.trim()).slice(0, 3);
+function recordedReasons(decision) {
+  return decision.reasons.slice(0, 3);
 }
 
+/**
+ * The report lead: the public verdict, its plain-language reason and the three
+ * assessments. The verdict is the one every other part of the report shows:
+ * readScanDecision() takes it from the governance decision first, then the
+ * top-level and summary fields, then the score record, and withholds it when
+ * an organization's policy decided (an organization-scoped record is never
+ * public). The badge, the headline and the tiles all read it from here.
+ */
 export function buildReportLead(raw) {
-  // final_verdict is the served decision; nothing else sets the verdict shown.
-  const verdict = normalizeVerdict(raw?.final_verdict);
+  const decision = readScanDecision(raw);
+  const verdict = decision?.verdict ?? null;
   if (!verdict) {
     return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
   }
@@ -138,7 +145,7 @@ export function buildReportLead(raw) {
     reason: OLDER_SENTENCE[verdict] ?? null,
     scopeNote: null,
     notice: OLDER_REPORT_NOTICE,
-    reasons: recordedReasons(raw),
+    reasons: recordedReasons(decision),
     coverageNote: null,
     tiles: DIMENSIONS.map((d) => ({
       dimension: d,

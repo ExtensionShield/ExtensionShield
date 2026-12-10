@@ -6,7 +6,7 @@ Status: wired into the report page on local branch `phase6-report-lead-local`, n
 
 `utils/reportLead.js` builds it and `components/report/ReportLead.jsx` renders it. Neither reads a numeric score; a test pins that.
 
-1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut. It is always `final_verdict`, the served decision. Assessments are shown only from a deciding record that agrees with it.
+1. **One prominent verdict**: Allowed, Needs review or Blocked, in place of the donut. It is the public verdict every part of the report shows, read by `readScanDecision()` with the existing source priority (the governance decision's `final_verdict` first, then the top-level and summary fields, then the score record) and withheld for an organization-scoped record. The badge and the headline both come from it, and assessments are shown only from a deciding record that agrees with it. Rendered tests pin the shared fixtures `stale_flat_allow`, `legacy_summary_alias` and `unprojected_org_record`.
 2. **One plain-language sentence for the deciding rule**, such as "Some findings need a human review before you install." Older reports, which have no deciding rule, say "This older report recorded a finding that blocks this extension" or "…findings that need a human review". The exact scanner wording stays in Decision details.
 3. **A scope note on every ALLOW**: it covers only the checks performed.
 4. **Three tiles: Security, Privacy, Governance.** They replace the layer score cards and open the same layer details. Each shows its level and coverage and up to two concern or violation findings.

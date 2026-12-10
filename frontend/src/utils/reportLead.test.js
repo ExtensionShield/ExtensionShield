@@ -66,14 +66,23 @@ describe('buildReportLead', () => {
     expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('This older report recorded a finding that blocks this extension.');
   });
 
-  it('shows final_verdict as the served decision, and assessments only when the record agrees', () => {
+  it('shows the public verdict, and assessments only when the record agrees with it', () => {
     const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
     raw.final_verdict = 'BLOCK';
     const lead = buildReportLead(raw);
     expect(lead.verdict).toBe('BLOCK');
     expect(lead.state).toBe('assessments_unavailable');
     expect(lead.tiles.every((t) => t.levelLabel === ASSESSMENTS_UNAVAILABLE)).toBe(true);
-    expect(buildReportLead({ decision: 'BLOCK', scoring_v2: { decision: 'BLOCK' } }).state).toBe('unavailable');
+    // The governance decision outranks the top-level field.
+    raw.governance_bundle = { decision: { final_verdict: 'NEEDS_REVIEW', final_authority: 'table_concern' } };
+    expect(buildReportLead(raw).verdict).toBe('NEEDS_REVIEW');
+    expect(buildReportLead(raw).state).toBe('assessed');
+    // A score record's decision is the last public source, as everywhere else on the page.
+    const scored = buildReportLead({ scoring_v2: { decision: 'BLOCK', decision_authority: 'hard_gate' } });
+    expect(scored.verdict).toBe('BLOCK');
+    expect(scored.state).toBe('assessments_unavailable');
+    // An organization-scoped record has no public verdict.
+    expect(buildReportLead({ final_verdict: 'BLOCK', final_authority: 'org_block' }).state).toBe('unavailable');
   });
 
   it('adds the scope note to an ALLOW and names the coverage row', () => {

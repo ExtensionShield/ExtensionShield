@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import ReportDecisionDetails from "../../components/report/ReportDecisionDetails";
 import ReportLead from "../../components/report/ReportLead";
 import { buildReportLead } from "../../utils/reportLead";
+import ReportHeroVerdict from "../../components/report/ReportHeroVerdict";
 import { Button } from "../../components/ui/button";
 import {
   EvidenceDrawer,
@@ -574,8 +575,10 @@ const ScanResultsPageV2 = () => {
 
   // --- Redesign display model (verdict-first, evidence-backed) -------------
   // The verdict (ALLOW / NEEDS_REVIEW / BLOCK) is the single source of truth for
-  // the hero badge, headline, and body. Never "Safe" once review/block.
-  const verdict = resolveVerdictDisplay(scores?.decision);
+  // the hero badge, headline, and body. Never "Safe" once review/block. It is the
+  // public verdict the report lead reads (readScanDecision), so the hero's tone,
+  // mark and headline all agree.
+  const verdict = resolveVerdictDisplay(reportLead.verdict);
   const scannedVersion = scanResults?.manifest?.version;
 
   // Only count evidence the EvidenceDrawer can actually open — i.e. IDs present in
@@ -959,18 +962,9 @@ const ScanResultsPageV2 = () => {
                 })()}
               </div>
 
-              <div className="report-hero-verdict">
-                <span className={`report-verdict-mark verdict-${String(reportLead.verdict || "none").toLowerCase()}`}>
-                  {reportLead.verdictLabel}
-                </span>
-              </div>
-
-              <div className="report-hero-copy">
-                {/* One prominent verdict (the mark) and one specific reason. */}
-                <h2 className="report-hero-headline">{reportLead.reason || verdict.headline}</h2>
-                {reportLead.scopeNote && <p className="report-hero-body">{reportLead.scopeNote}</p>}
+              <ReportHeroVerdict raw={scanResults}>
                 <ReportDecisionDetails scores={scores} raw={scanResults} showCoverage={false} />
-              </div>
+              </ReportHeroVerdict>
             </div>
           </section>
 
