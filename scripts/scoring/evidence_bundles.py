@@ -488,8 +488,10 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
     """
     from extension_shield.governance.rules_engine import RulesEngine
     from extension_shield.governance.signal_pack import SignalPack
+    from extension_shield.scoring.coverage import evaluate_coverage
     from extension_shield.scoring.decision import resolve as resolve_decision
     from extension_shield.scoring.engine import ScoringEngine
+    from extension_shield.scoring.gates import HardGates
 
     bundle = record["governance_bundle"]
     saved_pack = bundle["signal_pack"]
@@ -498,14 +500,16 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("saved signal pack does not survive a round trip")
 
     manifest = record.get("manifest")
+    gates = HardGates().evaluate_all(pack, manifest if manifest else None)
+    coverage = evaluate_coverage(pack)
     engine = ScoringEngine()
     result = engine.calculate_scores(
         signal_pack=pack,
         manifest=manifest if manifest else None,
         user_count=pack.webstore_stats.installs,
         as_of=pack.created_at,
+        gate_results=gates,
     )
-    gates = engine.get_gate_results() or []
 
     import extension_shield.workflow.governance_nodes as nodes
 
@@ -549,6 +553,7 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
         "pack": pack,
         "result": result,
         "gates": gates,
+        "coverage": coverage,
         "blocking": blocking,
         "warning": warning,
         "rules": rules,
@@ -572,6 +577,7 @@ def replay_record(
     """
     from extension_shield.scoring import decision as authority
     from extension_shield.scoring import decision_table
+    from extension_shield.scoring.coverage import worded_gaps
     from extension_shield.scoring.shadow import evaluate_shadow
 
     evidence = evidence or replay_evidence(record)
@@ -588,8 +594,8 @@ def replay_record(
         rule_results=rules.rule_results,
         sast_findings=evidence["pack"].sast.deduped_findings,
         subject_id=evidence["subject_id"],
-        coverage_gaps=list(result.coverage_review_reasons or []),
-        analyzed=not result.insufficient_data,
+        coverage_gaps=list(worded_gaps(evidence["coverage"], result.coverage_review_reasons)),
+        analyzed=evidence["coverage"].analyzed,
     )
     summary = decision_table.summarize(*table)
     decision = table[0] if table_decides else weighted

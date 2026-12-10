@@ -37,7 +37,9 @@ from extension_shield.governance import (
     SecurityScorecard,
     GovernanceScorecard,
 )
+from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.decision import resolve as resolve_decision
@@ -117,18 +119,26 @@ def governance_node(state: dict) -> Command:
         # Compute v2 scoring via the new Phase 1 ScoringEngine pipeline
         logger.info("Layer 1 (V2): Computing v2 scores via ScoringEngine...")
 
+        # Hard gates and coverage read only the signal pack and the manifest. They
+        # are evaluated once, outside the engine, because the decision table reads
+        # them directly; the engine receives the same gate results for its caps.
+        manifest_for_scoring = manifest_data if manifest_data else None
+        evaluated_gates = HardGates().evaluate_all(signal_pack, manifest_for_scoring)
+        coverage = evaluate_coverage(signal_pack)
+
         user_count = signal_pack.webstore_stats.installs  # May be None
         scoring_engine = ScoringEngine()
         scoring_result = scoring_engine.calculate_scores(
             signal_pack=signal_pack,
-            manifest=manifest_data if manifest_data else None,
+            manifest=manifest_for_scoring,
             user_count=user_count,
             as_of=signal_pack.created_at,
+            gate_results=evaluated_gates,
         )
 
         # Get explanation and gate results for full transparency
         scoring_v2_explanation = scoring_engine.get_explanation()
-        scoring_v2_gate_results = scoring_engine.get_gate_results()
+        scoring_v2_gate_results = evaluated_gates
 
         logger.info(
             "Layer 1 (V2) complete: overall=%d, security=%d, privacy=%d, governance=%d, decision=%s, confidence=%.2f",
@@ -387,8 +397,10 @@ def governance_node(state: dict) -> Command:
                 rule_results=rule_results.rule_results,
                 sast_findings=signal_pack.sast.deduped_findings,
                 subject_id=facts.artifact_hash,
-                coverage_gaps=list(scoring_result.coverage_review_reasons or []),
-                analyzed=not scoring_result.insufficient_data,
+                coverage_gaps=list(
+                    worded_gaps(coverage, scoring_result.coverage_review_reasons)
+                ),
+                analyzed=coverage.analyzed,
             )
             table_summary = decision_table.summarize(
                 table_decision, table_findings, table_observations

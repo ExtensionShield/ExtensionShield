@@ -58,6 +58,13 @@ from extension_shield.scoring.explain import (
     FactorExplanation,
     LayerExplanation,
 )
+from extension_shield.scoring.coverage import (
+    INSUFFICIENT_DATA_REASON,
+    SAST_FAILED_REASON,
+    SAST_MISSING_CAPPED_REASON,
+    SAST_MISSING_REASON,
+    evaluate_coverage,
+)
 from extension_shield.scoring.decision import (
     DecisionPolicy,
     OrgPolicy,
@@ -72,31 +79,6 @@ logger = logging.getLogger(__name__)
 # to clear an extension as safe (no SAST or network signals, or code that static
 # analysis did not fully cover).
 INSUFFICIENT_DATA_SCORE_CAP = 65
-
-
-def _partial_code_coverage_reason(sast) -> str:
-    """Explain why static analysis cannot clear the package."""
-    if sast.coverage_state is None:
-        return (
-            "SAST coverage was not recorded for this scan; a rescan is needed to "
-            "confirm every code unit was analyzed"
-        )
-    if sast.coverage_outdated:
-        return (
-            "SAST coverage was recorded by an older code inventory; a rescan is "
-            "needed to confirm every code unit was analyzed"
-        )
-    if sast.coverage_state == "no_code":
-        return (
-            "SAST found no code the package names; only text files that could "
-            "run as scripts were scanned"
-        )
-    if sast.code_files:
-        return (
-            f"SAST coverage was partial: {sast.unanalyzed_files} of {sast.code_files} "
-            "code units were not analyzed"
-        )
-    return "SAST coverage was partial: not every code unit was analyzed"
 
 
 # Security factors that describe what the package does, as opposed to what its
@@ -223,6 +205,7 @@ class ScoringEngine:
         permissions_analysis: Optional[Dict[str, Any]] = None,
         *,
         as_of: Optional[datetime] = None,
+        gate_results: Optional[List[GateResult]] = None,
     ) -> ScoringResult:
         """
         Main entry point - calculates all scores.
@@ -235,6 +218,8 @@ class ScoringEngine:
             manifest: Optional manifest data for context
             user_count: Optional user count for popularity-based confidence adjustment
             permissions_analysis: Optional raw permissions analysis data
+            gate_results: Hard gate results already evaluated for this signal pack
+                and manifest; evaluated here when not given
 
         Returns:
             ScoringResult with:
@@ -271,13 +256,6 @@ class ScoringEngine:
             user_count=user_count,
             as_of=as_of,
         )
-        # Coverage sanity: track whether SAST coverage is missing.
-        # If no files were scanned and no findings exist, we treat coverage as limited
-        # and will apply a deterministic cap + review decision later.
-        sast_missing_coverage = (
-            signal_pack.sast.files_scanned == 0 and not signal_pack.sast.deduped_findings
-        )
-
         # Privacy factors (use network signal pack for exfiltration analysis)
         privacy_factors = normalize_privacy_factors(
             perms=signal_pack.permissions,
@@ -346,7 +324,12 @@ class ScoringEngine:
             + governance_score * layer_weights.get("governance", 0.33)
         )
 
-        gate_results = self.gates.evaluate_all(signal_pack, manifest)
+        # The gates read only the signal pack and the manifest. A caller that has
+        # already evaluated them (the decision table needs them too) passes them in.
+        if gate_results is None:
+            gate_results = self.gates.evaluate_all(signal_pack, manifest)
+        else:
+            gate_results = list(gate_results)
         self._last_gate_results = gate_results
 
         # STEP 3.1: Incorporate hard gate penalties into layer scores
@@ -406,8 +389,10 @@ class ScoringEngine:
         )
 
         # ---------------------------------------------------------------------
-        # Coverage sanity caps
+        # Coverage sanity caps. The coverage facts come from the signal pack
+        # (scoring/coverage.py); only the caps and their wording live here.
         # ---------------------------------------------------------------------
+        coverage = evaluate_coverage(signal_pack)
         extra_review_reasons: List[str] = []
         coverage_cap_applied = False
         coverage_cap_reason: Optional[str] = None
@@ -416,17 +401,15 @@ class ScoringEngine:
         # code/threat analyzers produced coverage, manifest/permission metadata
         # alone cannot clear an extension as safe. A zero-data extension must not
         # look like a confident 80/100. Cap into the review band and force review.
-        sast_ran = signal_pack.sast.files_scanned > 0 or bool(signal_pack.sast.deduped_findings)
-        network_ran = signal_pack.network.enabled
-        insufficient_data = not sast_ran and not network_ran
+        insufficient_data = coverage.insufficient_data
         insufficient_data_reason: Optional[str] = None
 
         if insufficient_data:
-            insufficient_data_reason = "Insufficient analysis coverage (no SAST or network signals)"
+            insufficient_data_reason = INSUFFICIENT_DATA_REASON
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             extra_review_reasons.append(insufficient_data_reason)
-        elif sast_missing_coverage:
+        elif coverage.sast_missing:
             # SAST-only coverage gap (other analyzers present). The cap only lowers
             # scores above 80, but the coverage flag + review reason MUST be emitted
             # for EVERY SAST-missing scan (even when the score is already <= 80) so
@@ -435,19 +418,19 @@ class ScoringEngine:
             # fully-covered result. (Recent-scans trust fix.)
             if overall_score > 80:
                 overall_score = 80
-                coverage_cap_reason = "SAST coverage missing; score capped at 80"
+                coverage_cap_reason = SAST_MISSING_CAPPED_REASON
             else:
-                coverage_cap_reason = "SAST coverage missing; code was not analyzed"
+                coverage_cap_reason = SAST_MISSING_REASON
             coverage_cap_applied = True
             extra_review_reasons.append(coverage_cap_reason)
-        elif not signal_pack.sast.coverage_complete and not signal_pack.sast.scan_error:
+        elif coverage.partial_reason:
             # ALLOW rests on static analysis alone (ADR 0002, 2026-12 exception), so
             # it needs every code file in the package analyzed. Partial or unrecorded
             # coverage stays in the review band.
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             coverage_cap_applied = True
-            coverage_cap_reason = _partial_code_coverage_reason(signal_pack.sast)
+            coverage_cap_reason = coverage.partial_reason
             extra_review_reasons.append(coverage_cap_reason)
 
         # SAST scan failure (D2): a Semgrep crash/timeout means the primary code
@@ -455,14 +438,11 @@ class ScoringEngine:
         # evidence of safety, so cap into the review band and force NEEDS_REVIEW
         # regardless of the other layers. This is independent of the coverage
         # branches above (a failed scan can still report files_scanned > 0).
-        if getattr(signal_pack.sast, "scan_error", False):
+        if coverage.scan_failed:
             if overall_score > INSUFFICIENT_DATA_SCORE_CAP:
                 overall_score = INSUFFICIENT_DATA_SCORE_CAP
             coverage_cap_applied = True
-            coverage_cap_reason = (
-                "SAST scan failed or was incomplete; cannot clear as safe without "
-                "code-analysis coverage"
-            )
+            coverage_cap_reason = SAST_FAILED_REASON
             extra_review_reasons.append(coverage_cap_reason)
 
         logger.debug(
