@@ -149,6 +149,7 @@ def build_report_view_model_safe(
             skip_llm=skip_llm,
             governance_verdict=decision.verdict if decision else None,
             governance_authority=decision.authority if decision else None,
+            governance_reasons=list(decision.reasons) if decision else None,
         )
     except Exception as exc:
         logger.warning("Failed to build report_view_model, using empty dict: %s", exc)

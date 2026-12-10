@@ -984,10 +984,12 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #371 | `364863c` | 2026-12-10 04:13:23, GitHub deployment `8430796989`; restored 04:26:36 as Railway `42e66501` (see "Production incident") | Stored reports decided by the table without the numeric replay (§4.8 row 3) |
 | #372 | `b43e0ee` | 2026-12-10 06:11:45, GitHub deployment `8432717803` | A search reads full reports only for its top results; the scan page skips refreshes while hidden. Responses unchanged |
 | #373 | `8fbab5a` | 2026-12-10 06:38:10, GitHub deployment `8433170206` | The PDF shows the verdict and the three assessments instead of the score (§4.8 row 8, part) |
+| #374 | `76da7be` | 2026-12-10 07:13:15, GitHub deployment `8433781302` | PDF coverage lines from the code coverage view and the assessments; an organization's own decision shows no assessments (§4.8 row 8) |
+| #375 | `e6a0e99` | 2026-12-10 07:13:42, GitHub deployment `8433785929` | The recent scans list returns at most 60 rows; larger requests are clamped |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
-modes.
+modes. After #374 and #375 the 80 checked production verdicts were unchanged.
 
 #### §4.8 status
 
@@ -997,10 +999,14 @@ modes.
   evidence format still go to review (owner decision pending: accept or rescan).
 - **Row 5:** closed by #368.
 - **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
-- **Row 8:** the PDF closed by #373 (verdict and assessments) and the next
-  release (coverage lines without score wording). The AI-written report texts
-  remain (row 9).
-- **Rows 9 and 12:** open, phase 6.
+- **Row 8:** closed by #373 (verdict and assessments) and #374 (coverage lines
+  without score wording).
+- **Row 9, executive summary:** closed by the next release. The summary step
+  runs after the verdict and is written from the verdict, its reasons and the
+  table's assessments and findings; the model is never given the score. The
+  deprecated score fields in the summary stay filled until phase 7, now from the
+  verdict step's own scoring, so they match the report's other score fields.
+- **Row 9, layer details** and **row 12:** open, phase 6.
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
@@ -1086,7 +1092,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | PDF: verdict and assessments (#373); coverage lines from the code coverage view and the assessments, no score wording (this release). Still open: the AI-written report texts (executive summary, layer details) are prompted with scores, and `humanize`/`explain` feed only deprecated fields | Step 5, part 2 |
+| 8, 9 | PDF closed (#373, #374). Executive summary: written after the verdict, from the verdict, reasons, assessments and findings; the score only fills its deprecated fields (this release). Still open: the per-layer AI texts (layer details) are prompted with layer scores, and `humanize`/`explain` feed only deprecated fields | Step 5, part 2b |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
 

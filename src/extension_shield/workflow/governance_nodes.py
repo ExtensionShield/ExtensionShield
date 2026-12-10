@@ -45,7 +45,7 @@ from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.scoring import decision as decision_authority
-from extension_shield.workflow.node_types import CLEANUP_NODE
+from extension_shield.workflow.node_types import SUMMARY_GENERATION_NODE
 
 
 logger = logging.getLogger(__name__)
@@ -557,7 +557,7 @@ def governance_node(state: dict) -> Command:
             )
 
         return Command(
-            goto=CLEANUP_NODE,
+            goto=SUMMARY_GENERATION_NODE,
             update={
                 "governance_bundle": governance_bundle,
                 "governance_verdict": final_verdict,
@@ -571,7 +571,7 @@ def governance_node(state: dict) -> Command:
 
         # Return partial results on error
         return Command(
-            goto=CLEANUP_NODE,
+            goto=SUMMARY_GENERATION_NODE,
             update={
                 "governance_bundle": None,
                 "governance_verdict": "ERROR",
