@@ -24,7 +24,7 @@ export const ROW_SENTENCE = {
   R2: 'Your organization allows this extension as an exception.',
   R3: 'A finding blocks this extension on its own.',
   R4: 'Some findings need a human review before you install.',
-  R5: 'Not every code file could be analyzed, so it needs a review.',
+  R5: 'This scan couldn’t confirm full coverage, so it needs review.',
   R6: 'Nothing that needs review was found in the checks performed.',
 };
 

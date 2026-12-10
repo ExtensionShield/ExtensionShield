@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReportLead, ASSESSMENTS_UNAVAILABLE, OLDER_REPORT_NOTICE } from './reportLead';
+import { buildReportLead, ASSESSMENTS_UNAVAILABLE, OLDER_REPORT_NOTICE, ROW_SENTENCE } from './reportLead';
 
 const assessed = (verdict, row, levels, coverage = 'complete', findings = []) => ({
   final_verdict: verdict,
@@ -17,6 +17,10 @@ const assessed = (verdict, row, levels, coverage = 'complete', findings = []) =>
     })),
     findings,
   },
+});
+
+it('the coverage headline reads as agreed', () => {
+  expect(ROW_SENTENCE.R5).toBe('This scan couldn’t confirm full coverage, so it needs review.');
 });
 
 describe('buildReportLead', () => {
@@ -58,7 +62,7 @@ describe('buildReportLead', () => {
     const raw = assessed('NEEDS_REVIEW', 'R4', ['concern', 'none', 'none']);
     raw.decision_table.reasons = ['Sends data to external servers'];
     expect(buildReportLead(raw).reason).toBe('Some findings need a human review before you install.');
-    expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).reason).toMatch(/could be analyzed/);
+    expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).reason).toBe(ROW_SENTENCE.R5);
     expect(buildReportLead({ final_verdict: 'BLOCK', final_reasons: ['Remote code'] }).reason).toBe('This older report recorded a finding that blocks this extension.');
   });
 
@@ -74,7 +78,7 @@ describe('buildReportLead', () => {
 
   it('adds the scope note to an ALLOW and names the coverage row', () => {
     expect(buildReportLead(assessed('ALLOW', 'R6', ['none', 'none', 'note'])).scopeNote).toMatch(/checks performed/);
-    expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).sentence).toMatch(/could be analyzed/);
+    expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).sentence).toBe(ROW_SENTENCE.R5);
   });
 
   it('shows an older report without assessments as not assessed, with a rescan notice', () => {
