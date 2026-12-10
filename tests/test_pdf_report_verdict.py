@@ -240,3 +240,90 @@ class TestPdfDeepText:
         )
         text = high_level.extract_text(io.BytesIO(pdf))
         assert "BLOCK" in text
+
+
+class TestCoverageSection:
+    def test_no_score_wording_from_the_engine(self):
+        gen = ReportGenerator()
+        results = _table_decided("NEEDS_REVIEW", _ASSESSMENTS)
+        results["scoring_v2"] = {
+            "coverage_review_reasons": ["SAST coverage missing; score capped at 80"]
+        }
+
+        text = _collect_text(gen._create_coverage_section(results))
+
+        assert "capped" not in text and "80" not in text and "score" not in text.lower()
+
+    def test_code_coverage_and_dimension_gaps(self):
+        gen = ReportGenerator()
+        results = _table_decided("NEEDS_REVIEW", _ASSESSMENTS)
+        results["code_coverage"] = {"status": "partial", "code_files": 40, "unanalyzed_files": 3}
+
+        text = _collect_text(gen._create_coverage_section(results))
+
+        assert "3 of 40 code files were not analyzed." in text
+        assert "Privacy: partly analyzed." in text
+        assert "Governance: not analyzed." in text
+        assert "Security:" not in text
+
+    @pytest.mark.parametrize(
+        "status, expected",
+        [
+            ("complete", "All code files were analyzed."),
+            ("outdated", "a rescan is needed"),
+            ("failed", "The code analysis failed."),
+        ],
+    )
+    def test_code_coverage_status_text(self, status, expected):
+        gen = ReportGenerator()
+        results = _results("ALLOW", ["ok"])
+        results["code_coverage"] = {"status": status}
+
+        assert expected in _collect_text(gen._create_coverage_section(results))
+
+    def test_unknown_coverage_status_prints_nothing(self):
+        gen = ReportGenerator()
+        results = _results("ALLOW", ["ok"])
+        results["code_coverage"] = {"status": "<b>injected</b>"}
+
+        assert "injected" not in _collect_text(gen._create_coverage_section(results))
+
+
+class TestOrganizationDecisions:
+    @pytest.mark.parametrize("where", ["payload", "decision", "summary"])
+    @pytest.mark.parametrize("authority", ["org_block", "org_allow_exception"])
+    def test_no_assessments_when_an_organization_decided(self, where, authority):
+        from extension_shield.utils.verdict_risk import decision_assessments
+
+        results = _table_decided("BLOCK", [dict(a) for a in _ASSESSMENTS])
+        target = {
+            "payload": results,
+            "decision": results["governance_bundle"]["decision"],
+            "summary": results.setdefault("summary", {}),
+        }[where]
+        target["final_authority"] = authority
+
+        assert decision_assessments(results) is None
+        text = _collect_text(ReportGenerator()._create_assessment_section(results))
+        assert "not available" in text and "Concern" not in text
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        {"status": ["partial"]},
+        {"status": {"x": 1}},
+        {"status": "partial", "code_files": 3, "unanalyzed_files": -1},
+        {"status": "partial", "code_files": 3, "unanalyzed_files": 9},
+        {"status": "partial", "code_files": True, "unanalyzed_files": 1},
+    ],
+)
+def test_malformed_code_coverage_never_breaks_the_pdf(code):
+    gen = ReportGenerator()
+    results = _results("ALLOW", ["ok"])
+    results["code_coverage"] = code
+
+    text = _collect_text(gen._create_coverage_section(results))
+
+    assert "-1" not in text and "9 of 3" not in text
+    assert gen.generate_pdf(results).startswith(b"%PDF")

@@ -980,6 +980,10 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #366 | `8b8965e` | 2026-12-10 02:43:15, GitHub deployment `8429368810`, Railway `bc9cbeca` | `verdict_counts` on statistics; `assessments` on list and batch rows |
 | #369 | `c568650` | 2026-12-10 03:34, GitHub deployment `8430202714`, Railway `676a54eb` | Score field notice published; Deprecation, Sunset and Link headers (D10) |
 | #368 | `a3a6d24` | 2026-12-10 03:38, Railway `3bb55e7f` | `local_only` practice model retired (§4.8 row 5) |
+| #370 | `b423fa5` | 2026-12-10 03:42, Railway `79cc6968` | Plan record of these releases, D6 amended and the rollback drill (documentation) |
+| #371 | `364863c` | 2026-12-10 04:13:23, GitHub deployment `8430796989`; restored 04:26:36 as Railway `42e66501` (see "Production incident") | Stored reports decided by the table without the numeric replay (§4.8 row 3) |
+| #372 | `b43e0ee` | 2026-12-10 06:11:45, GitHub deployment `8432717803` | A search reads full reports only for its top results; the scan page skips refreshes while hidden. Responses unchanged |
+| #373 | `8fbab5a` | 2026-12-10 06:38:10, GitHub deployment `8433170206` | The PDF shows the verdict and the three assessments instead of the score (§4.8 row 8, part) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -989,16 +993,28 @@ modes.
 
 - **Rows 1 and 2:** closed by #363. One coverage sentence still uses the
   engine's wording (§4.8, below the table).
-- **Row 3:** open. A stored report is served the table verdict only when its
-  numeric replay completes; otherwise it is decided by the gate and rule rungs
-  and sent to review. It closes before phase 7.
+- **Row 3:** closed by #371. Reports saved before 2026-12-07 in an older
+  evidence format still go to review (owner decision pending: accept or rescan).
 - **Row 5:** closed by #368.
 - **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
-- **Rows 8, 9 and 12:** open, phase 6.
+- **Row 8:** the PDF closed by #373 (verdict and assessments) and the next
+  release (coverage lines without score wording). The AI-written report texts
+  remain (row 9).
+- **Rows 9 and 12:** open, phase 6.
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
 Railway ids are UUIDs and are given where known.
+
+#### Production incident (2026-12-10)
+
+From 04:14 UTC a hosting account interruption stopped every service in the
+project, staging included; the #371 deployment had passed its health check at
+04:13 and was serving again at 04:26 (GitHub deployment `8430796989`). The
+database then answered reads too slowly for the site until it was moved to a
+larger compute size (same price); a restart alone did not help.
+No data changed and no verdict changed: the 80 checked verdicts were identical
+before and after.
 
 #### Checks after each release (2026-12-10)
 
@@ -1070,7 +1086,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | PDF: shows the verdict and the three assessments; no score, score-derived risk level or confidence (step 5, part 1). Still open: the two AI-written report texts (executive summary, layer details) are prompted with scores, and `humanize`/`explain` feed only deprecated fields. The PDF coverage section still reads `scoring_v2.coverage_review_reasons` | Step 5, part 2 |
+| 8, 9 | PDF: verdict and assessments (#373); coverage lines from the code coverage view and the assessments, no score wording (this release). Still open: the AI-written report texts (executive summary, layer details) are prompted with scores, and `humanize`/`explain` feed only deprecated fields | Step 5, part 2 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
 
