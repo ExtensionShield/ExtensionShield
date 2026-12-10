@@ -25,6 +25,7 @@ from extension_shield.governance.decision_refresh import (
 )
 from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
+from extension_shield.core.summary_generator import decision_context
 from extension_shield.utils.verdict_risk import (
     coherent_risk_level,
     decision_assessments,
@@ -139,6 +140,11 @@ def build_report_view_model_safe(
 ) -> Dict[str, Any]:
     """Safely build the report view model, returning an empty dict on failure."""
     decision = resolve_authoritative_decision(decision_payload, include_scoring=False)
+    context = None
+    if decision and not is_organization_authority(decision.authority):
+        context = decision_context(
+            (decision_payload or {}).get("governance_bundle"), decision.verdict
+        )
     try:
         return build_report_view_model(
             manifest=manifest,
@@ -150,6 +156,7 @@ def build_report_view_model_safe(
             governance_verdict=decision.verdict if decision else None,
             governance_authority=decision.authority if decision else None,
             governance_reasons=list(decision.reasons) if decision else None,
+            decision_context=context,
         )
     except Exception as exc:
         logger.warning("Failed to build report_view_model, using empty dict: %s", exc)

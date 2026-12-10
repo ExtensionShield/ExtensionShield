@@ -24,6 +24,7 @@ from extension_shield.core.summary_generator import SummaryGenerator, without_sc
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
+from extension_shield.core.layer_text import layer_details_from_assessments, section_facts
 from extension_shield.scoring.humanize import LayerHumanizer
 from extension_shield.utils.verdict_risk import is_organization_authority
 from extension_shield.llm.validators import summary_contradicts_verdict
@@ -1780,6 +1781,7 @@ def build_report_view_model(
     governance_verdict: Optional[str] = None,
     governance_authority: Optional[str] = None,
     governance_reasons: Optional[List[str]] = None,
+    decision_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Build the production `report_view_model` dict for the frontend.
@@ -1792,6 +1794,8 @@ def build_report_view_model(
         scan_id: scan identifier
         skip_llm: if True, skip LLM calls and use deterministic fallbacks only.
                   Use this for retrieval paths to avoid slow LLM latency.
+        decision_context: the served decision as ``summary_generator.decision_context``
+                  gives it; its assessments and findings word the section texts.
     """
     manifest = _coerce_dict(manifest)
     analysis_results = _coerce_dict(analysis_results)
@@ -1874,7 +1878,11 @@ def build_report_view_model(
                 scan_id=scan_id,
                 extension_id=extension_id,
                 decision=(
-                    {"verdict": summary_verdict, "reasons": summary_reasons}
+                    decision_context
+                    if summary_verdict
+                    and isinstance(decision_context, dict)
+                    and decision_context.get("verdict") == summary_verdict
+                    else {"verdict": summary_verdict, "reasons": summary_reasons}
                     if summary_verdict
                     else None
                 ),
@@ -2066,42 +2074,52 @@ def build_report_view_model(
     )
 
     # -------------------------------------------------------------------------
-    # Layer Details Generation (LLM with deterministic fallback)
+    # Layer Details (section texts)
     # -------------------------------------------------------------------------
-    # Gate results feed both the LLM generator and the deterministic fallback.
-    gate_results = []
-    if scoring_result and hasattr(scoring_engine, "_last_gate_results"):
-        gate_results = scoring_engine._last_gate_results or []
-
-    # Prefer already-computed pipeline outputs to avoid duplicate LLM calls.
-    # When skip_llm=True (retrieval path), never call the LLM - use the
-    # deterministic fallback below.
+    # With the table's assessments, each section is worded from its assessment
+    # and findings, by the model when it may run and validates, else
+    # deterministically. Never from a score. Without assessments (an
+    # organization's decision, a replayed or rollback decision) the earlier
+    # deterministic text stays until phase 7, and the model is not called.
+    sections = (
+        section_facts(decision_context)
+        if summary_verdict and isinstance(decision_context, dict)
+        and decision_context.get("verdict") == summary_verdict
+        else None
+    )
     layer_details_raw: Any = analysis_results.get("layer_details") or analysis_results.get(
         "layerDetails"
     )
-    if not (isinstance(layer_details_raw, dict) and layer_details_raw) and not skip_llm:
-        try:
-            layer_details_generator = LayerDetailsGenerator()
-            layer_details_raw = layer_details_generator.generate(
+    if sections is not None:
+        if not (isinstance(layer_details_raw, dict) and layer_details_raw) and not skip_llm:
+            try:
+                layer_details_raw = LayerDetailsGenerator().generate(
+                    analysis_results=analysis_results,
+                    manifest=manifest,
+                    sections=sections,
+                    gates=decision_context.get("gates_triggered"),
+                )
+            except Exception:
+                layer_details_raw = None
+        layer_details = (
+            layer_details_raw
+            if isinstance(layer_details_raw, dict) and layer_details_raw
+            else layer_details_from_assessments(sections, manifest)
+        )
+    else:
+        gate_results = []
+        if scoring_result and hasattr(scoring_engine, "_last_gate_results"):
+            gate_results = scoring_engine._last_gate_results or []
+        layer_details = (
+            layer_details_raw
+            if isinstance(layer_details_raw, dict) and layer_details_raw
+            else LayerHumanizer.generate_layer_details_fallback(
                 scoring_result=scoring_result,
                 analysis_results=analysis_results,
                 manifest=manifest,
                 gate_results=gate_results,
             )
-        except Exception:
-            layer_details_raw = None
-
-    # Use deterministic fallback if LLM was skipped or failed
-    layer_details = (
-        layer_details_raw
-        if isinstance(layer_details_raw, dict) and layer_details_raw
-        else LayerHumanizer.generate_layer_details_fallback(
-            scoring_result=scoring_result,
-            analysis_results=analysis_results,
-            manifest=manifest,
-            gate_results=gate_results,
         )
-    )
 
     report_view_model = {
         "meta": {

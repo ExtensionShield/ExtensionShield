@@ -986,6 +986,8 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #373 | `8fbab5a` | 2026-12-10 06:38:10, GitHub deployment `8433170206` | The PDF shows the verdict and the three assessments instead of the score (§4.8 row 8, part) |
 | #374 | `76da7be` | 2026-12-10 07:13:15, GitHub deployment `8433781302` | PDF coverage lines from the code coverage view and the assessments; an organization's own decision shows no assessments (§4.8 row 8) |
 | #375 | `e6a0e99` | 2026-12-10 07:13:42, GitHub deployment `8433785929` | The recent scans list returns at most 60 rows; larger requests are clamped |
+| #376 | `707ce00` | 2026-12-10 08:27:47, GitHub deployment `8435166196` | The history pages return at most 100 rows; larger requests are clamped |
+| #377 | `1fd1f41` | 2026-12-10 08:17:15, GitHub deployment `8434946634` | The executive summary is written after the verdict, from the verdict, reasons, assessments and findings (§4.8 row 9, part) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -1001,12 +1003,19 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
 - **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
 - **Row 8:** closed by #373 (verdict and assessments) and #374 (coverage lines
   without score wording).
-- **Row 9, executive summary:** closed by the next release. The summary step
+- **Row 9, executive summary:** closed by #377. The summary step
   runs after the verdict and is written from the verdict, its reasons and the
   table's assessments and findings; the model is never given the score. The
   deprecated score fields in the summary stay filled until phase 7, now from the
   verdict step's own scoring, so they match the report's other score fields.
-- **Row 9, layer details** and **row 12:** open, phase 6.
+- **Row 9, layer details:** closed by the next release. Each section's text
+  (security, privacy, governance) is worded from that section's assessment and
+  its findings, by the model or deterministically; the model is given no score
+  and is not called without the table's assessments. Reports without them (an
+  organization's own decision, a replayed or rollback decision) keep the
+  earlier deterministic text, which `humanize` builds from layer scores, until
+  phase 7 removes it with `explain`.
+- **Row 12:** open, phase 6.
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
@@ -1092,7 +1101,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | PDF closed (#373, #374). Executive summary: written after the verdict, from the verdict, reasons, assessments and findings; the score only fills its deprecated fields (this release). Still open: the per-layer AI texts (layer details) are prompted with layer scores, and `humanize`/`explain` feed only deprecated fields | Step 5, part 2b |
+| 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (this release). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
 
