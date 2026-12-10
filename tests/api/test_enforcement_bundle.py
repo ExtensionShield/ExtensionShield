@@ -220,8 +220,8 @@ class TestEnforcementBundleEndpoint:
         finally:
             scan_results.pop(ext_id, None)
 
-    def test_enforcement_bundle_decision_structure(self, client, sample_scan_result, decision_mode):
-        """Same verdict in both modes; the authority names the chain that decided."""
+    def test_enforcement_bundle_decision_structure(self, client, sample_scan_result):
+        """The table decided it: its authority and its row, policy and assessments."""
         ext_id = sample_scan_result["extension_id"]
         scan_results[ext_id] = sample_scan_result
 
@@ -232,10 +232,10 @@ class TestEnforcementBundleEndpoint:
             decision = response.json()["bundle"]["decision"]
 
             assert decision["final_verdict"] == "ALLOW"
-            assert decision["final_authority"] == ("table_pass" if decision_mode else "score_pass")
+            assert decision["final_authority"] == "table_pass"
             assert isinstance(decision["final_reasons"], list)
             for field in ("deciding_row", "policy_version", "assessments"):
-                assert (field in decision) is decision_mode
+                assert field in decision
         finally:
             scan_results.pop(ext_id, None)
 
@@ -292,16 +292,38 @@ class TestEnforcementBundleVerdicts:
         finally:
             scan_results.pop(ext_id, None)
 
-    def test_block_verdict(self, client, make_result_with_verdict):
-        """Test BLOCK verdict response."""
+    @pytest.mark.parametrize(
+        "evidence,verdict,authority",
+        [({"critical": True}, "BLOCK", "table_violation"), ({"coverage": "partial"}, "NEEDS_REVIEW", "table_coverage")],
+        ids=["block", "review"],
+    )
+    def test_block_and_review_verdicts(self, client, monkeypatch, evidence, verdict, authority):
+        """A stored scan the table blocked or sent to review is served with that verdict."""
+        from tests.api.stored_scan import stored_scan
+        from tests.scoring.test_shadow_models import _pack
+
+        row = stored_scan(monkeypatch, _pack(**evidence))
+        ext_id = row["extension_id"]
+        scan_results[ext_id] = row
+        try:
+            response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["verdict"] == verdict
+            assert data["bundle"]["decision"]["final_authority"] == authority
+            assert data["bundle"]["decision"]["final_reasons"]
+        finally:
+            scan_results.pop(ext_id, None)
+
+    def test_an_older_block_keeps_its_verdict_and_reasons(self, client, make_result_with_verdict):
+        """An older report (no saved pack) keeps the block its saved gate supports."""
         ext_id = "blockext12345678901234567890123456"
         scan_results[ext_id] = make_result_with_verdict(
             ext_id, "BLOCK", "Extension exhibits malicious behavior"
         )
-
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-
             assert response.status_code == 200
             data = response.json()
             assert data["verdict"] == "BLOCK"
@@ -310,18 +332,17 @@ class TestEnforcementBundleVerdicts:
         finally:
             scan_results.pop(ext_id, None)
 
-    def test_needs_review_verdict(self, client, make_result_with_verdict):
-        """Test NEEDS_REVIEW verdict response."""
+    def test_an_older_review_needs_a_rescan(self, client, make_result_with_verdict):
         ext_id = "reviewxt12345678901234567890123456"
         scan_results[ext_id] = make_result_with_verdict(
             ext_id, "NEEDS_REVIEW", "Manual review required for sensitive permissions"
         )
-
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-
             assert response.status_code == 200
-            assert response.json()["verdict"] == "NEEDS_REVIEW"
+            data = response.json()
+            assert data["verdict"] == "NEEDS_REVIEW"
+            assert data["bundle"]["decision"]["final_reasons"][0].startswith("Rescan needed")
         finally:
             scan_results.pop(ext_id, None)
 

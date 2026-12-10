@@ -575,7 +575,6 @@ def replay_record(
     decision table while it decides; `weighted_decision` is always the
     weighted-score chain's.
     """
-    from extension_shield.scoring import decision as authority
     from extension_shield.scoring import decision_table
     from extension_shield.scoring.coverage import worded_gaps
     from extension_shield.scoring.shadow import evaluate_shadow
@@ -587,7 +586,6 @@ def replay_record(
         evidence["rules"],
         evidence["decision"],
     )
-    table_decides = authority.TABLE_DECIDES
     table = decision_table.evaluate(
         extension_id=result.extension_id or "",
         gate_results=gates,
@@ -598,7 +596,7 @@ def replay_record(
         analyzed=evidence["coverage"].analyzed,
     )
     summary = decision_table.summarize(*table)
-    decision = table[0] if table_decides else weighted
+    decision = table[0]
 
     def fields(final) -> Dict[str, Any]:
         return {
@@ -611,7 +609,7 @@ def replay_record(
     shadow = evaluate_shadow(
         scoring_result=result,
         live_decision=decision,
-        weighted_decision=weighted if table_decides else None,
+        weighted_decision=weighted,
         table_summary=summary,
         blocking_gates=evidence["blocking"],
         warning_gates=evidence["warning"],
@@ -637,7 +635,7 @@ def replay_record(
         "rules": _rule_rows(r.model_dump(mode="json") for r in rules.rule_results),
         "decision": {
             **fields(decision),
-            **(decision_table.decision_fields(summary) if table_decides else {}),
+            **decision_table.decision_fields(summary),
         },
         "weighted_decision": fields(weighted),
         "shadow": shadow,
@@ -982,7 +980,6 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
     import logging
 
     from extension_shield.api.payload_helpers import refresh_governance_decision
-    from extension_shield.scoring import decision as authority
     from extension_shield.scoring.decision_table import stored_record
 
     logging.disable(logging.CRITICAL)
@@ -1012,17 +1009,15 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
             served = detailed.pop("decision_table", None)
             decision = detailed["governance_bundle"]["decision"]
             expected = replay_record(record)["shadow"]["models"].get("decision_table")
-            table_decides = authority.TABLE_DECIDES
-            # The verdict a client sees is the stored one. While the weighted score
-            # decides, so are its authority and reasons; once the table decides,
-            # they are the table's, with its row, policy and assessments.
+            # The verdict a client sees is the table's, with its row, policy and
+            # assessments.
             same_as = (
                 {
                     "final_verdict": expected["verdict"],
                     "final_authority": expected["authority"],
                     **{field: expected[field] for field in TABLE_FIELDS},
                 }
-                if table_decides and expected
+                if expected
                 else {field: bundle["decision"].get(field) for field in DECISION_FIELDS}
             )
             row.update(
@@ -1035,7 +1030,7 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
                 )
                 # The practice record keeps the first four reasons.
                 and (
-                    not (table_decides and expected)
+                    not expected
                     or list(decision.get("final_reasons") or [])[:4] == expected["reasons"]
                 )
                 and "replay_status" not in decision,
@@ -1043,7 +1038,7 @@ def serve_check(bundle_dir: Path) -> Dict[str, Any]:
                 detail_adds_only_the_record=_normalise(detailed) == _normalise(listed),
                 record_is_the_table_decision=expected is not None
                 and _normalise(served)
-                == _normalise(stored_record(expected, authoritative=table_decides)),
+                == _normalise(stored_record(expected, authoritative=True)),
                 served_bundle_has_no_record="decision_table" not in detailed["governance_bundle"],
             )
     checked = [r for r in rows if r["status"] == "checked"]

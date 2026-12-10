@@ -12,10 +12,13 @@ from extension_shield.governance.decision_refresh import (
     evaluate_saved_rules,
     replay_final_decision,
 )
-from extension_shield.governance.retired_evidence import mentions_retired_provider, strip_retired_provider
+from extension_shield.governance.retired_evidence import (
+    mentions_retired_provider,
+    strip_retired_provider,
+)
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
-from extension_shield.scoring import decision as decision_authority
 from extension_shield.scoring import decision_table
+from extension_shield.scoring.decision import RESCAN_NEEDED  # noqa: F401  (re-exported)
 from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import (
@@ -288,44 +291,18 @@ def replay_independent_scan(
     if rebuild and not already_incomplete:
         try:
             inputs = _saved_pack(sources, bundles)
-            if inputs and decision_authority.TABLE_DECIDES:
+            if inputs:
                 pack, manifest = inputs
                 return _replay_by_table(
                     pack, manifest, bundles[0], saved_blocks, gate_evidence, scan_id, table
                 )
-            if inputs:
-                pack, manifest = inputs
-                scoring, result, gates = _rescore(pack, manifest)
-                bundle = {**bundles[0], "scoring_v2": scoring}
-                decision = replay_final_decision((bundle,), scan_id=scan_id)
-                rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates(scoring)}
-                missing = saved_blocks - rebuilt_blocks
-                if "replay_status" not in decision and (
-                    not missing or _only_retired_rule_blocked(pack, gate_evidence, missing)
-                ):
-                    # Rollback mode: the weighted chain decides; the table record is shadow.
-                    replayed = (
-                        _table_decision(
-                            pack,
-                            bundle,
-                            gates,
-                            scan_id,
-                            extension_id=result.extension_id or "",
-                            coverage_review_reasons=result.coverage_review_reasons,
-                        )
-                        if table
-                        else None
-                    )
-                    if replayed is not None:
-                        bundle["decision_table"] = decision_table.stored_record(
-                            replayed[1], authoritative=False
-                        )
-                    return decision, bundle
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass
 
-    # Historical coverage gaps remain useful context even when scores cannot
-    # be reconstructed. Retain only reasons that describe independent evidence.
+    # The decision table cannot decide this scan from what was saved (an older
+    # report). resolve() decides it in baseline mode, with no score or confidence
+    # input: a block only from validated saved block gates or rules, with their
+    # reasons; otherwise review led by "Rescan needed". Never an allow.
     coverage = list(dict.fromkeys(
         reason for scores in saved_scores
         for reason in _validated_coverage(scores, {})[0]
@@ -334,8 +311,6 @@ def replay_independent_scan(
             "SAST ", "Limited threat coverage: independent network", "Analysis coverage was limited",
         ))
     ))
-    # Without sufficient inputs, historic numeric scores cannot substantiate an
-    # independent block. Keep only affirmative, validated independent evidence.
     decision = replay_final_decision(
         tuple(bundles),
         legacy_scoring=gate_evidence,

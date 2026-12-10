@@ -397,7 +397,7 @@ def test_table_mode_takes_no_number_and_no_gate():
     with pytest.raises(ValueError):
         resolve(assessments=assessments(("none",) * 2))
     with pytest.raises(TypeError):
-        resolve(extension_id="x")
+        resolve(extension_id="x", overall_score=50)
 
 
 def test_monotone_adding_any_finding_never_loosens_the_verdict():

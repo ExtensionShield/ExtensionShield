@@ -8,7 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from extension_shield.api import commercial_replay, main
-from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.api.payload_helpers import (
+    needs_rescan,
+    refresh_governance_decision,
+    rescan_needed,
+)
 from extension_shield.api.scan_history import SqliteScanHistory
 from extension_shield.scoring import decision_table
 from extension_shield.workflow.governance_nodes import governance_node
@@ -28,8 +32,6 @@ RECORD_KEYS = {
 VERDICT_FIELDS = ("final_verdict", "final_authority", "final_reasons", "governance_verdict")
 TABLE_FIELDS = ("deciding_row", "policy_version", "assessments")
 
-# Every test here runs with the table deciding and on the rollback path.
-pytestmark = pytest.mark.usefixtures("decision_mode")
 
 
 def _row(state=REVIEW_STATE):
@@ -83,53 +85,34 @@ def _request(route, row, cached=None):
 
 
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
-def test_a_scan_stores_the_table_record_in_its_bundle(state, decision_mode):
+def test_a_scan_stores_the_table_record_in_its_bundle(state):
     update = governance_node(state).update
     stored = update["governance_bundle"]["decision_table"]
     assert set(stored) == RECORD_KEYS
-    assert stored["authoritative"] is decision_mode
+    assert stored["authoritative"] is True
     decision = update["governance_bundle"]["decision"]
     # These fixtures are decided the same way by both chains.
     assert decision["final_verdict"] == stored["verdict"] == update["governance_verdict"]
     for field in TABLE_FIELDS:
-        if decision_mode:
-            assert decision[field] == stored[field]
-        else:
-            assert field not in decision
+        assert decision[field] == stored[field]
     assert stored["policy_version"] == decision_table.POLICY_VERSION
     assert stored["deciding_row"] in ("R3", "R4", "R5", "R6")
     assert [a["dimension"] for a in stored["assessments"]] == list(decision_table.DIMENSIONS)
     assert stored["findings"] and all(f["observations"] >= 1 for f in stored["findings"])
 
 
-def test_a_failing_table_fails_the_scan_or_leaves_the_rollback_decision(
-    monkeypatch, decision_mode
-):
-    """While the table decides a scan without it fails (the existing ERROR path).
-    On rollback the stored decision is the weighted one, with or without the table."""
+def test_a_failing_table_fails_the_scan(monkeypatch):
+    """A scan without the table has no verdict: it fails (the existing ERROR path)."""
     with_table = governance_node(REVIEW_STATE).update
-    assert with_table["governance_bundle"]["decision_table"]["authoritative"] is decision_mode
+    assert with_table["governance_bundle"]["decision_table"]["authoritative"] is True
 
     def boom(**_):
         raise RuntimeError("table broke")
 
     monkeypatch.setattr(decision_table, "evaluate", boom)
     without = governance_node(REVIEW_STATE).update
-    if decision_mode:
-        assert without["governance_verdict"] == "ERROR"
-        assert without["governance_bundle"] is None
-        return
-    assert "decision_table" not in without["governance_bundle"]
-    assert without["governance_verdict"] == with_table["governance_verdict"]
-    assert without["governance_bundle"]["decision"] == with_table["governance_bundle"]["decision"]
-    for field in ("overall_score", "security_score", "privacy_score", "governance_score"):
-        assert (
-            without["governance_bundle"]["scoring_v2"][field]
-            == with_table["governance_bundle"]["scoring_v2"][field]
-        )
-    assert set(without["governance_bundle"]) | {"decision_table"} == set(
-        with_table["governance_bundle"]
-    )
+    assert without["governance_verdict"] == "ERROR"
+    assert without["governance_bundle"] is None
 
 
 def test_scan_history_keeps_the_record(tmp_path):
@@ -206,13 +189,10 @@ def test_a_payload_without_saved_analysis_keeps_no_record():
 
 
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
-def test_a_failing_table_replay_fails_safely(monkeypatch, decision_mode, state):
-    """While the table decides there is no verdict without it: the stored scan goes
-    to review, never ALLOW, and an established block stays a block. On rollback
-    the weighted score still decides, so the verdict is unchanged."""
+def test_a_failing_table_replay_fails_safely(monkeypatch, state):
+    """Without the table the stored scan is never ALLOW: it keeps a block only from
+    its validated saved block gates, else review, and is marked for a rescan."""
     row = _row(state)  # stored before the table breaks
-    expected = deepcopy(row)
-    refresh_governance_decision(expected)
 
     def boom(**_):
         raise RuntimeError("table broke")
@@ -222,13 +202,10 @@ def test_a_failing_table_replay_fails_safely(monkeypatch, decision_mode, state):
     refresh_governance_decision(payload, detail=True)
     assert "decision_table" not in payload
     decision = payload["governance_bundle"]["decision"]
-    if decision_mode:
-        assert decision["final_verdict"] != "ALLOW"
-        assert decision["replay_status"] == "incomplete"
-        if expected["final_verdict"] == "BLOCK":
-            assert decision["final_verdict"] == "BLOCK"
-    else:
-        assert {k: payload[k] for k in VERDICT_FIELDS} == {k: expected[k] for k in VERDICT_FIELDS}
+    assert decision["final_verdict"] == ("BLOCK" if state is BLOCK_STATE else "NEEDS_REVIEW")
+    assert decision["replay_status"] == "incomplete"
+    assert not needs_rescan(payload)
+    assert rescan_needed(payload) and payload["rescan_needed"] is True
 
 
 # --- endpoints --------------------------------------------------------------------
@@ -305,31 +282,28 @@ def _slim(record):
 
 @pytest.mark.parametrize("route", LIST_ROUTES)
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
-def test_list_rows_carry_the_assessments_behind_the_served_verdict(route, state, decision_mode):
+def test_list_rows_carry_the_assessments_behind_the_served_verdict(route, state):
     row = _row(state)
     stored = row["governance_bundle"]["decision_table"]
     response, _ = _request(route, row)
     (served,) = _served_rows(route, response)
-    if decision_mode:
-        # The table decided this verdict: its level and coverage, and nothing else.
-        assert served["final_verdict"] == stored["verdict"]
-        assert served["assessments"] == _slim(stored)
-        assert {d["dimension"] for d in served["assessments"]} == {"security", "privacy", "governance"}
-    else:
-        # On rollback the weighted chain decides; there are no assessments for its verdict.
-        assert "assessments" not in served
+    # The table decided this verdict: its level and coverage, and nothing else.
+    assert served["final_verdict"] == stored["verdict"]
+    assert served["assessments"] == _slim(stored)
+    assert {d["dimension"] for d in served["assessments"]} == {"security", "privacy", "governance"}
     assert "decision_table" not in response.text
     assert '"examples"' not in response.text
 
 
 @pytest.mark.parametrize("route", LIST_ROUTES)
-def test_a_row_that_does_not_replay_gets_no_assessments(route):
+def test_a_row_that_does_not_replay_keeps_a_baseline_verdict_without_assessments(route):
     row = _row()
     row["governance_bundle"]["signal_pack"]["unexpected"] = 1
     response, _ = _request(route, row)
     (served,) = _served_rows(route, response)
-    assert served["governance_bundle"]["decision"]["replay_status"] == "incomplete"
+    assert served["final_verdict"] in ("BLOCK", "NEEDS_REVIEW")
     assert "assessments" not in served
+    assert not served.get("needs_rescan")
 
 
 def test_assessments_change_no_verdict_field_and_follow_the_detail_record():
@@ -357,17 +331,17 @@ def test_a_list_read_drops_assessments_it_cannot_vouch_for():
         assert "assessments" not in running
 
 
-def test_recent_response_size_before_and_after(decision_mode):
-    """The assessments add a small, fixed amount per row, and only when the table decided."""
+def test_recent_response_size_before_and_after():
+    """The assessments add a small, fixed amount per row."""
     from extension_shield.api import payload_helpers
 
     row = _row()
     with_rows, _ = _request("recent", row)
-    with patch.object(payload_helpers, "served_assessments", return_value=None):
+    with (
+        patch.object(payload_helpers, "served_assessments", return_value=None),
+        patch.object(main, "needs_rescan", return_value=False),
+    ):
         without_rows, _ = _request("recent", row)
     assert "assessments" not in without_rows.json()["recent"][0]
     added = len(with_rows.content) - len(without_rows.content)
-    if decision_mode:
-        assert 0 < added <= 300, added
-    else:
-        assert added == 0
+    assert 0 < added <= 300, added

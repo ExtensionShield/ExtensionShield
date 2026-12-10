@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from extension_shield.api.commercial_replay import (
     INDEPENDENT_REVIEW,
+    RESCAN_NEEDED,
     replay_independent_scan,
 )
 from extension_shield.core.report_view_model import (
@@ -241,7 +242,10 @@ def replay_scan_decision(
         sources,
         evidence,
         coverage_fallbacks,
-        rebuild=rebuild and not (scoped or malformed_copy),
+        # A scope-redacted view is decided from the saved evidence like any other:
+        # the table reads the signal pack, the gates and the rule inputs, never an
+        # organization marker, and the view keeps only the verdict and generic text.
+        rebuild=rebuild and not malformed_copy,
         scan_id=scan_id,
         table=table and not scoped,
     )
@@ -260,6 +264,8 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     }[decision["final_verdict"]]
     decision["final_reasons"] = [message]
     if "replay_status" in decision:
+        if decision["final_verdict"] != "BLOCK":
+            decision["final_reasons"].insert(0, RESCAN_NEEDED)
         decision["final_reasons"].append("Stored baseline evidence was incomplete or inconsistent.")
     if independent_review:
         decision["final_reasons"].append(INDEPENDENT_REVIEW)
@@ -312,6 +318,8 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
         report_view_model=report,
         summary={"summary": message},
     )
+    if "replay_status" in decision:
+        view["rescan_needed"] = True
     sync_governance_decision_fields(view)
     return view
 
@@ -450,6 +458,10 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     assessments = served_assessments(payload)
     if assessments is not None:
         payload["assessments"] = assessments
+    if "replay_status" in decision:
+        payload["rescan_needed"] = True
+    else:
+        payload.pop("rescan_needed", None)
     return previous is None or previous.verdict != decision["final_verdict"]
 
 
@@ -494,6 +506,63 @@ def refresh_governance_decision(payload: Optional[Dict[str, Any]], *, detail: bo
         payload.update(clean)
         return False
     return _project_independent_replay(payload, detail)
+
+
+def rescan_needed(payload: Optional[Dict[str, Any]], *, scoped: bool = False) -> bool:
+    """True for a projected report that the decision table did not decide.
+
+    These are reports saved without the evidence the table reads (older
+    reports). They keep the baseline verdict they are served today, never an
+    allow, and a scan request rescans them. Call it after
+    `refresh_governance_decision`, or with `scoped` on the public view that
+    `project_scoped_scan_result` returns. An organization's own decision is
+    never flagged; nor is a row without saved analysis (failed or pending scans
+    have their own handling).
+    """
+    if not isinstance(payload, dict):
+        return False
+    if _served_decision(payload).get("replay_status") == "incomplete":
+        return True
+    if scoped:
+        return False
+    return _undecided(payload)
+
+
+def needs_rescan(payload: Optional[Dict[str, Any]], *, scoped: bool = False) -> bool:
+    """True for a projected report that is not served: reads treat it as not scanned.
+
+    An older report the table did not decide is served with its block or
+    review verdict (see `rescan_needed`). Only an outcome that is neither is
+    held back, so an allow is never served without the table's assessments.
+    """
+    if not isinstance(payload, dict):
+        return False
+    decision = _served_decision(payload)
+    if decision.get("replay_status") == "incomplete":
+        return decision.get("final_verdict") not in ("BLOCK", "NEEDS_REVIEW")
+    if scoped:
+        return False
+    return _undecided(payload)
+
+
+def _served_decision(payload: Dict[str, Any]) -> Dict[str, Any]:
+    bundle = payload.get("governance_bundle")
+    decision = bundle.get("decision") if isinstance(bundle, dict) else None
+    return decision if isinstance(decision, dict) else {}
+
+
+def _undecided(payload: Dict[str, Any]) -> bool:
+    decision = _served_decision(payload)
+    if not any(_has_saved_analysis(source) for source in (payload, _summary_dict(payload))):
+        return False
+    summary = _summary_dict(payload)
+    if any(
+        is_organization_authority(source.get(key))
+        for source in (payload, summary, decision)
+        for key in ("authority", "final_authority", "decision_authority")
+    ):
+        return False
+    return served_assessments(payload) is None
 
 
 def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
