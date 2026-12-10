@@ -242,8 +242,7 @@ describe('LayerModal rendering', () => {
       open
       onClose={vi.fn()}
       layer="security"
-      score={90}
-      band="WARN"
+      assessment={{ level: 'concern', levelLabel: 'Concern', tone: 'concern', coverageLabel: 'Fully analyzed' }}
       factors={[
         { name: 'Manifest', severity: 0.6, details: { description: 'missing CSP in manifest', manifest_field: 'content_security_policy' } },
         { name: 'SAST', severity: 0.1 },
@@ -267,7 +266,10 @@ describe('LayerModal rendering', () => {
     renderModal();
 
     expect(screen.getByText('Security')).toBeInTheDocument();
-    expect(screen.getByText('90')).toBeInTheDocument();
+    // The section status is its assessment, never a score.
+    expect(screen.getByText('Concern')).toBeInTheDocument();
+    expect(screen.getByText('Fully analyzed')).toBeInTheDocument();
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Open Issues/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Cleared/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Not Analyzed/i })).toBeInTheDocument();
@@ -283,7 +285,6 @@ describe('LayerModal rendering', () => {
   it('opens Privacy and Governance modals with the same section structure', () => {
     renderModal({
       layer: 'privacy',
-      score: 58,
       factors: [
         { name: 'PermissionsBaseline', severity: 0.8, details: { permission: 'tabs' } },
         { name: 'NetworkExfil', severity: 0, details: { network_analysis_enabled: false } },
@@ -297,8 +298,6 @@ describe('LayerModal rendering', () => {
 
     renderModal({
       layer: 'governance',
-      score: 100,
-      band: 'GOOD',
       factors: [
         { name: 'ToSViolations', severity: 0.1 },
         { name: 'DisclosureAlignment', severity: 0.1 },
@@ -309,6 +308,12 @@ describe('LayerModal rendering', () => {
     expect(screen.getAllByRole('tab', { name: /Open Issues/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('tab', { name: /Cleared/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('tab', { name: /Not Analyzed/i }).length).toBeGreaterThan(0);
+  });
+
+  it('says the assessment is unavailable for an older report, with no score', () => {
+    renderModal({ assessment: null });
+    expect(screen.getAllByText('Assessments unavailable').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
   });
 
   it('renders expandable evidence detail when data exists', () => {

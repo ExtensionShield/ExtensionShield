@@ -543,7 +543,7 @@ const ScanResultsPageV2 = () => {
   const extensionSchema =
     !isPrivateScan &&
     extensionName &&
-    typeof overallScore === "number"
+    reportLead.verdict
       ? {
           "@context": "https://schema.org",
           "@type": "SoftwareApplication",
@@ -560,12 +560,12 @@ const ScanResultsPageV2 = () => {
     <SEOHead
       title={
         extensionName
-          ? `${extensionName} — ${overallScore === null ? "" : `Risk Score ${overallScore} · `}Security Report | ExtensionShield`
+          ? `${extensionName} — Security Report | ExtensionShield`
           : "Scan results"
       }
       description={
         extensionName
-          ? `Risk score, permissions, network indicators, and Security/Privacy/Governance findings for ${extensionName}.`
+          ? `Verdict, permissions, network indicators, and Security/Privacy/Governance assessments for ${extensionName}.`
           : "Extension scan results."
       }
       pathname={location.pathname}
@@ -1140,8 +1140,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="security"
-          score={scores?.security?.score}
-          band={scores?.security?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'security')}
           factors={factorsByLayer?.security || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allSecurityFindings)}
@@ -1157,8 +1156,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="privacy"
-          score={scores?.privacy?.score}
-          band={scores?.privacy?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'privacy')}
           factors={factorsByLayer?.privacy || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allPrivacyFindings)}
@@ -1174,8 +1172,7 @@ const ScanResultsPageV2 = () => {
           open={layerModal.open}
           onClose={closeLayerModal}
           layer="governance"
-          score={scores?.governance?.score}
-          band={scores?.governance?.band || 'NA'}
+          assessment={reportLead.tiles.find((t) => t.dimension === 'governance')}
           factors={factorsByLayer?.governance || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allGovernanceFindings)}

@@ -988,6 +988,7 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #375 | `e6a0e99` | 2026-12-10 07:13:42, GitHub deployment `8433785929` | The recent scans list returns at most 60 rows; larger requests are clamped |
 | #376 | `707ce00` | 2026-12-10 08:27:47, GitHub deployment `8435166196` | The history pages return at most 100 rows; larger requests are clamped |
 | #377 | `1fd1f41` | 2026-12-10 08:17:15, GitHub deployment `8434946634` | The executive summary is written after the verdict, from the verdict, reasons, assessments and findings (§4.8 row 9, part) |
+| #378 | `763b08c` | 2026-12-10 18:14:26, GitHub deployment `8449809161` | The report's section texts are worded from each section's assessment and findings, not layer scores (§4.8 row 9) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -1015,7 +1016,16 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   organization's own decision, a replayed or rollback decision) keep the
   earlier deterministic text, which `humanize` builds from layer scores, until
   phase 7 removes it with `explain`.
-- **Row 12:** open, phase 6.
+- **Row 12, website:** closed by the next release (step 4, D5). The scan list
+  and history chips show each dimension's assessment, and the Risk column
+  sorts by verdict. The section popup shows the assessment, and the results
+  page title carries no score. `/reports/:id` redirects to the results page.
+  A row without assessments shows "Unavailable"; nothing is filled in from
+  layer scores. Still reading a number until phase 7: the risk index in the
+  report's technical details (labelled as an index) and the unrouted old
+  report page's files. Marketing pages with fixed sample numbers (home page,
+  methodology) are content, outside this row.
+- **Row 12, popup:** open, step 7 (store release).
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
@@ -1103,5 +1113,5 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
 | 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (this release). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
-| 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
+| 12 | Website closed (step 4): list chips, Risk sort, section popup and page title follow the verdict and assessments. The store extension 1.0.1 still reads the score first | Step 7 (extension release) |
 

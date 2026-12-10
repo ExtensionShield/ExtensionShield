@@ -33,21 +33,16 @@ const LAYER_CONFIG = {
   governance: { title: 'Governance', Icon: Landmark },
 };
 
-function bandLabel(band) {
-  switch (band) {
-    case 'GOOD': return 'Safe';
-    case 'WARN': return 'Needs review';
-    case 'BAD':  return 'Not safe';
-    default:     return 'Not rated';
-  }
-}
+// The section's status is its assessment (a report lead tile), never a score.
+const UNAVAILABLE = 'Assessments unavailable';
 
-function bandToneClass(band) {
-  switch (band) {
-    case 'GOOD': return 'lm-verdict-good';
-    case 'WARN': return 'lm-verdict-warn';
-    case 'BAD':  return 'lm-verdict-bad';
-    default:     return 'lm-verdict-na';
+function assessmentToneClass(tone) {
+  switch (tone) {
+    case 'none':
+    case 'note':      return 'lm-verdict-good';
+    case 'concern':   return 'lm-verdict-warn';
+    case 'violation': return 'lm-verdict-bad';
+    default:          return 'lm-verdict-na';
   }
 }
 
@@ -220,8 +215,7 @@ const LayerModal = ({
   open,
   onClose,
   layer,
-  score = null,
-  band = 'NA',
+  assessment = null,
   factors = [],
   keyFindings = [],
   gateResults = [],
@@ -230,6 +224,8 @@ const LayerModal = ({
 }) => {
   const config = LAYER_CONFIG[layer] || LAYER_CONFIG.security;
   const Icon = config.Icon;
+  const statusLabel = assessment?.levelLabel || UNAVAILABLE;
+  const statusTone = assessment?.levelLabel ? assessment.tone : 'neutral';
 
   // Severity-first modal model from real normalized factors/findings only.
   // `evidence` (shared coverage-availability map) drives the "Cleared" vs
@@ -266,7 +262,7 @@ const LayerModal = ({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
-      <DialogContent className="lm-content lm-dialog-smooth" aria-describedby="lm-checks" aria-label={`${config.title} details`} data-layer={layer} data-band={band}>
+      <DialogContent className="lm-content lm-dialog-smooth" aria-describedby="lm-checks" aria-label={`${config.title} details`} data-layer={layer} data-level={assessment?.level || 'unavailable'}>
         <DialogHeader className="lm-header-wrap">
           <DialogTitle className="lm-header">
             <div className="lm-header-inner">
@@ -280,8 +276,8 @@ const LayerModal = ({
                 </div>
               </div>
               <div className="lm-header-score">
-                <span className="lm-score">{score ?? '—'}<span>/100</span></span>
-                <span className={`lm-verdict-pill ${bandToneClass(band)}`}>{bandLabel(band)}</span>
+                <span className={`lm-verdict-pill ${assessmentToneClass(statusTone)}`}>{statusLabel}</span>
+                {assessment?.coverageLabel && <span className="lm-coverage">{assessment.coverageLabel}</span>}
               </div>
             </div>
           </DialogTitle>
@@ -366,7 +362,11 @@ const LayerModal = ({
             <section className="lm-tier lm-tier--about" id="lm-panel-about" role="tabpanel" aria-label="Layer details">
               <div className="lm-about-card">
                 <span className="lm-about-label">Layer status</span>
-                <p>{bandLabel(band)} based on {hasChecks ? pluralize(all.length, 'check') : 'available report data'}.</p>
+                <p>
+                  {assessment?.levelLabel
+                    ? `${statusLabel}${assessment.coverageLabel ? ` (${assessment.coverageLabel.toLowerCase()})` : ''}.`
+                    : 'This report has no assessment for this section. A fresh scan can provide it.'}
+                </p>
               </div>
               {about.length === 0 ? (
                 <EmptyState>No additional layer details are available in this scan.</EmptyState>

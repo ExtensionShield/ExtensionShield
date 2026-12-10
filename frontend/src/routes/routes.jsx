@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import { REDIRECTS } from "./redirects";
 import RedirectExtensionToScanResults from "./RedirectExtensionToScanResults";
+import RedirectReportToScanResults from "./RedirectReportToScanResults";
 import RedirectScannerToScan from "./RedirectScannerToScan";
 import GlossaryPage from "../pages/GlossaryPage";
 
@@ -56,7 +57,6 @@ const CareersPage = React.lazy(() => import("../pages/careers/CareersPage"));
 const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyPage"));
 
 // Report detail (individual report view)
-const ReportDetailPage = React.lazy(() => import("../pages/reports/ReportDetailPage"));
 
 // Dev / Debug (not in nav)
 const ThemeDebugPage = React.lazy(() => import("../pages/debug/ThemeDebugPage"));
@@ -396,7 +396,7 @@ export const routes = [
   },
   {
     path: "/reports/:reportId",
-    element: <ReportDetailPage />
+    element: <RedirectReportToScanResults />
   },
 
   // ============ AUTHENTICATION ============

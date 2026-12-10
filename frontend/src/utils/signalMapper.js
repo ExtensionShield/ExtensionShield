@@ -10,6 +10,8 @@
  * Falls back to code and permission evidence when layer scores are unavailable.
  */
 
+import { assessmentSignals, readServedAssessments } from './assessmentSignals';
+
 // Signal levels
 export const SIGNAL_LEVELS = {
   OK: 'ok',
@@ -495,6 +497,7 @@ export function resolveVerdictBadge({ decision } = {}) {
  */
 export function getSignalDisplayLabel(signal) {
   if (!signal) return '—';
+  if (signal.source === 'assessment') return signal.label;
   const level = signal.level;
   if (level === SIGNAL_LEVELS.OK) return 'Safe';
   if (level === SIGNAL_LEVELS.WARN) return 'Review';
@@ -584,10 +587,6 @@ function normalizeRiskLevel(riskLevel) {
 export function enrichScanWithSignals(scan, fullResult) {
   // Prefer risk_and_signals mapping from API if available (new format)
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
-  const apiSignals = riskAndSignals.signals || {};
-  const apiSecurityScore = Number(apiSignals.security ?? NaN);
-  const apiPrivacyScore = Number(apiSignals.privacy ?? NaN);
-  const apiGovernanceScore = Number(apiSignals.gov ?? NaN);
   
   // Use risk score from API mapping if available
   const apiRiskScore = Number(riskAndSignals.risk ?? NaN);
@@ -601,10 +600,6 @@ export function enrichScanWithSignals(scan, fullResult) {
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)
     : null;
-  const hasAllApiLayerScores =
-    Number.isFinite(apiSecurityScore) &&
-    Number.isFinite(apiPrivacyScore) &&
-    Number.isFinite(apiGovernanceScore);
   
   const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
   const explicitRisk = scoring?.risk_level
@@ -618,24 +613,9 @@ export function enrichScanWithSignals(scan, fullResult) {
     ? apiTotalFindings
     : (fullResult?.total_findings || countFindings(fullResult) || 0);
   
-  // Calculate signals - prefer API signals if available, otherwise calculate from fullResult
-  let signals;
-  if (hasAllApiLayerScores) {
-    // Use API signals and calculate signal levels from scores
-    signals = {
-      security_signal: calculateSecuritySignal({ scoring_v2: { security_score: apiSecurityScore } }),
-      privacy_signal: calculatePrivacySignal({ scoring_v2: { privacy_score: apiPrivacyScore } }),
-      governance_signal: calculateGovernanceSignal({ scoring_v2: { governance_score: apiGovernanceScore } }),
-      // Legacy signals for backward compatibility
-      code_signal: calculateSecuritySignal({ scoring_v2: { security_score: apiSecurityScore } }),
-      perms_signal: calculatePrivacySignal({ scoring_v2: { privacy_score: apiPrivacyScore } }),
-      intel_signal: calculateGovernanceSignal({ scoring_v2: { governance_score: apiGovernanceScore } }),
-    };
-  } else {
-    // Fallback to calculating from fullResult
-    signals = calculateAllSignals(fullResult);
-  }
-  
+  // Per-dimension chips come from the served assessments, never a score (D5).
+  const signals = assessmentSignals(readServedAssessments(scan) ? scan : fullResult);
+
   return {
     ...scan,
     score,

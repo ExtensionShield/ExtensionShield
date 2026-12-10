@@ -1,5 +1,6 @@
 import databaseService from '../services/databaseService';
-import { enrichScanWithSignals, SIGNAL_LEVELS } from './signalMapper';
+import { enrichScanWithSignals } from './signalMapper';
+import { assessmentSignals } from './assessmentSignals';
 import { extractFindingsByLayer, normalizeScanResultSafe } from './normalizeScanResult';
 
 /**
@@ -82,11 +83,7 @@ export function createFallbackScan(scan) {
     score: scan.security_score ?? null,
     risk_level: scan.risk_level || 'UNKNOWN',
     findings_count: scan.total_findings || 0,
-    signals: {
-      code_signal: { level: SIGNAL_LEVELS.OK, label: '—' },
-      perms_signal: { level: SIGNAL_LEVELS.OK, label: '—' },
-      intel_signal: { level: SIGNAL_LEVELS.OK, label: '—' },
-    },
+    signals: assessmentSignals(scan),
   };
 }
 
