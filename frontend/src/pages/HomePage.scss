@@ -578,6 +578,16 @@
   &.bad  { background: #ef4444; }
 }
 
+.spc-check {
+  grid-column: 3 / -1;
+  font-size: 0.75rem;
+  color: var(--extensionshield-text-secondary);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .spc-score-num {
   font-size: 0.8125rem;
   font-weight: 700;
@@ -1507,6 +1517,30 @@
 .hp-ra-meter.good .hp-ra-meter-seg.on { background: #16a34a; }
 .hp-ra-meter.warn .hp-ra-meter-seg.on { background: #f59e0b; }
 .hp-ra-meter.bad  .hp-ra-meter-seg.on { background: #ef4444; }
+
+.hp-ra-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0;
+}
+
+.hp-ra-levels-sep {
+  color: var(--extensionshield-text-secondary);
+  font-size: 0.75rem;
+}
+
+.hp-ra-layer-level {
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-align: right;
+
+  &.good { color: #16a34a; }
+  &.warn { color: #b45309; }
+  &.bad  { color: #dc2626; }
+}
 
 .hp-ra-layer-score {
   font-size: 0.8125rem;
