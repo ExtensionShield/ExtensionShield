@@ -239,9 +239,9 @@ The matrix above says what replaces each one.
 | 2 | Coverage gaps and "no analysis ran" are computed among the score caps, from the signal pack alone | `scoring/engine.py` (coverage caps block) | Table path | Phase 6: closed in `scoring/coverage.py`, except one wording (below) |
 | 3 | Stored scans are replayed through the full engine; a replay counts as complete only with valid numbers and the current scoring version. The table's served record rides on that replay | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (`_read_evidence`, `_NUMERIC_SCORES`) | Table path | Table replay at phase 5; numeric path kept for rollback, deleted in phase 7 |
 | 4 | The live verdict: thresholds, the low-confidence rung and score caps in `resolve()` | `scoring/decision.py` | Live policy | Switched at phase 5; kept for rollback; deleted in phase 7 |
-| 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6 |
+| 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6: closed by #368 |
 | 6 | Scan history writes `score` and `scoring_version`. The pointer and the allow floor read neither | `api/scan_history.py` (`decision_fields`, `pointer_mismatches`) | Storage | Stops writing in phase 7; columns stay as history |
-| 7 | Response fields: `scoring_v2`, `overall_security_score`, the three layer scores, `risk_and_signals.risk`, `report_view_model.scorecard.score`, `avg_security_score` | `api/payload_helpers.py`, `api/main.py`, `api/database.py` | API | Deprecated in phase 6; removed in phase 7 after D10 |
+| 7 | Response fields: `scoring_v2`, `overall_security_score`, the three layer scores, `risk_and_signals.risk`, `report_view_model.scorecard.score`, `avg_security_score` | `api/payload_helpers.py`, `api/main.py`, `api/database.py` | API | Deprecated by #369 (2026-12-10); removed in phase 7, not before 2026-12-17 (D10). `overall_risk` and `risk_level` stay until the extension release |
 | 8 | Risk level derived from a score | `core/report_view_model.py`, `core/layer_details_generator.py`, `core/report_generator.py`, `scoring/humanize.py` | Report | Phase 6 |
 | 9 | Report text built from factors and layer scores, including the summary prompt | `scoring/explain.py`, `scoring/humanize.py`, `core/summary_generator.py`, `core/layer_details_generator.py` | Report | Phase 6 |
 | 10 | Legacy points scorecard, computed on every scan and stored in the bundle | `governance/scorecard.py`, `workflow/governance_nodes.py` | Legacy | Phase 7 |
@@ -470,12 +470,13 @@ trusted reviews. Phase 3 shows which rows produce them.
   explanations, numeric replay, arithmetic tests and snapshots; then the legacy
   points scorecard, `api/scoring_legacy.py` and deprecated API fields. ADR 0001
   and 0002 amendments applied.
-- **Depends on:** the rollback window (D6) closed; no reader of the number;
+- **Depends on:** D6 as amended on 2026-12-10 (§8); no reader of the number;
   old rows re-derive or show "rescan needed"; every row of §4.8 closed.
 - **Acceptance:** frozen-bundle verdicts identical before and after each PR;
   historical reports open with stored values; consumer verdict contract
   unchanged; a final search finds no import of a removed symbol.
-- **Rollback:** redeploy the tagged pre-cleanup build; the allow floor prevents
+- **Rollback:** Railway Rollback to the last healthy table-led deployment, or
+  rebuild its tagged commit (§8, "Rollback drill"); the allow floor prevents
   revival of a withdrawn ALLOW.
 - **Stop if:** a deletion changes a verdict on the frozen bundles. Revert it.
 
@@ -488,7 +489,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | D3 | Grading of unclassified code findings (A, B or C) | Policy version 0 keeps A. Before phase 5 the production practice results must show that A turns no reviewed scan into ALLOW; if they do not, the stricter rule is used. Met in the 22-scan batch (2026-12-09). A later change is Track R | Phase 5 check; Track R |
 | D4 | May an organization exception accept a violation? | Open; recommended: only by claim and artifact hash | Deferrable |
 | D5 | Does any number remain after promotion? | Open; recommended: remove from primary views, delete in cleanup | Phase 6 |
-| D6 | Rollback window length | **Yes**, 2026-12-09: at least 30 days, at least one extension release cycle, and until the monitoring window ends, whichever is latest | Phase 7 |
+| D6 | Rollback window length | **Amended**, 2026-12-10 (was 2026-12-09: at least 30 days, one extension release cycle and the monitoring window). The rollback target is the last healthy table-led build, not the weighted chain; phase 7 may start before 2027-01-08 under the conditions in §8 "D6 amended" | Phase 7 |
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
@@ -958,23 +959,27 @@ saved and equal to the table verdict on all ten.
 - **Rollback window (D6):** not before 2027-01-08 08:39 UTC, and not before one
   extension release cycle and the end of the monitoring window.
 
-### Phase 6 (2026-12-10): expedited, three releases
+### Phase 6 (2026-12-10): expedited releases
 
 #### Decision (owner, 2026-12-10)
 
 Phase 6 is expedited. Its pieces ship as scoped early releases while the
 monitoring window continues to 2026-12-23. Each release is one change, checked
 locally (tests, frozen evidence in both modes) before the owner approves the
-merge, and verified on the deployed build after it. Phase 7 is unchanged: it
-waits for the rollback window (D6) and every row of §4.8.
+merge, and verified on the deployed build after it. Phase 7 waits for D6 as
+amended on 2026-12-10 (below) and every row of §4.8.
 
 #### Releases
 
 | PR | Commit | Deployed (UTC) | Change |
 |---|---|---|---|
-| #363 | `0a0928a` | 2026-12-10 00:59:15, Railway `8427640609` | Gates evaluated once outside the engine; coverage from `scoring/coverage.py` |
-| #364 | `29001b8` | 2026-12-10 01:07:08, Railway `8427777672` | The list verdict badge reads the verdict only |
-| #365 | `5aeca81` | 2026-12-10 01:30:56, Railway `8428182853` | The report leads with the verdict and the assessments; header badge and headline read the same public decision |
+| #363 | `0a0928a` | 2026-12-10 00:59:15, GitHub deployment `8427640609` | Gates evaluated once outside the engine; coverage from `scoring/coverage.py` |
+| #364 | `29001b8` | 2026-12-10 01:07:08, GitHub deployment `8427777672` | The list verdict badge reads the verdict only |
+| #365 | `5aeca81` | 2026-12-10 01:30:56, GitHub deployment `8428182853` | The report leads with the verdict and the assessments; header badge and headline read the same public decision |
+| #367 | `e943815` | 2026-12-10 02:40, GitHub deployment `8429365180` | Plan record of phase 5 and these releases (documentation) |
+| #366 | `8b8965e` | 2026-12-10 02:43:15, GitHub deployment `8429368810`, Railway `bc9cbeca` | `verdict_counts` on statistics; `assessments` on list and batch rows |
+| #369 | `c568650` | 2026-12-10 03:34, GitHub deployment `8430202714`, Railway `676a54eb` | Score field notice published; Deprecation, Sunset and Link headers (D10) |
+| #368 | `a3a6d24` | 2026-12-10 03:38, Railway `3bb55e7f` | `local_only` practice model retired (§4.8 row 5) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -987,5 +992,85 @@ modes.
 - **Row 3:** open. A stored report is served the table verdict only when its
   numeric replay completes; otherwise it is decided by the gate and rule rungs
   and sent to review. It closes before phase 7.
-- **Rows 5, 7, 8, 9 and 12:** open, phase 6.
+- **Row 5:** closed by #368.
+- **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
+- **Rows 8, 9 and 12:** open, phase 6.
+
+The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
+(`8403972120`) are GitHub deployment records, not Railway deployment ids.
+Railway ids are UUIDs and are given where known.
+
+#### Checks after each release (2026-12-10)
+
+- **#369:** the listed endpoints send `Deprecation: @1796860800`,
+  `Sunset: Thu, 17 Dec 2026 00:00:00 GMT` and the `Link` to the notice;
+  `/health` does not. 60 list rows and 20 reports: verdicts and deciding rows
+  identical before and after; `verdict_counts` unchanged.
+- **#368:** the same 80 verdicts and deciding rows identical; `verdict_counts`
+  unchanged; no errors in the production log after the deploy. Practice results
+  appear only on new scans, so the `0.4.0` output is checked on the next scan.
+
+#### Store extension against responses without score fields
+
+The store build of the extension is 1.0.1 (updated 2026-03-25), which is not in
+this repository. Its labels were run on production responses: they come from the
+score first and otherwise from `overall_risk`. On 60 list rows and 20 reports the
+labels matched the verdict on 48/60 and 10/20 as served, 58/60 and 19/20 with
+the score fields removed, and on none with `overall_risk` and `risk_level` also
+removed. Removing the score fields is therefore safe for the installed extension;
+the two risk fields stay until a release that reads `final_verdict` reaches users.
+
+#### D6 amended (owner, 2026-12-10)
+
+The weighted chain is no longer a rollback target: the owner judges its scores
+incorrect, so returning to it would not restore a known-good verdict. The
+rollback target is the last healthy table-led build. Phase 7 cleanup may start
+before 2027-01-08 when:
+
+1. Before each phase 7 PR merges, the production build it replaces is tagged
+   `table-led-<short sha>` and its Railway deployment is recorded.
+2. That build can be restored by Railway Rollback while its image is retained
+   (Pro plan: 120 hours), otherwise by rebuilding the same commit.
+3. Each phase 7 PR leaves verdicts identical on the frozen bundles (table mode)
+   and on a read-only replay of current production reports.
+4. Stored reports no longer depend on the numeric replay (§4.8 row 3) before
+   numeric replay is deleted.
+5. Score fields leave the API only after the notice period (D10) and after the
+   installed extension is confirmed not to depend on them (above).
+6. Monitoring continues daily through 2026-12-23. Any unexplained verdict change
+   rolls back to the last table-led build first.
+7. The allow floor is never lowered.
+
+The `phase5-rollback-build` tag (weighted chain, 2.3.1) is retired as a target.
+
+#### Rollback drill (2026-12-10, staging)
+
+Staging has no database settings, so it shares nothing with production, which
+stayed on its deployment throughout.
+
+| Time (UTC) | Action | Staging deployment | Result |
+|---|---|---|---|
+| 03:15 | deploy `5aeca81` (#365) | `a7448744` | statistics without `verdict_counts` |
+| 03:17 | deploy `8b8965e` (#366) | `30d24bdc` | `verdict_counts` present |
+| 03:21 | rebuild `5aeca81` with `railway up` | `42d27b0a` | old build served 71 s after the command |
+| 03:27 | dashboard Rollback to `30d24bdc` | `9bd018cf` | #366 served 14 s after confirming, no build |
+
+Procedure: Railway dashboard, production, service, Deployments, the last healthy
+table-led deployment, Rollback (restores its image and its variables; check any
+variable changed since). Past image retention:
+`railway up <git archive of the commit> --path-as-root --environment production --service ExtensionShield`.
+`railway redeploy` takes no environment and redeploys the linked one; do not
+use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
+
+#### What still reads the score
+
+| §4.8 row | Reader | Next step |
+|---|---|---|
+| 3 | Stored reports are served the table verdict only when the numeric replay completes | Step 8: decouple, with a version bump and census (owner approval) |
+| 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
+| 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
+| 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
+| 8, 9 | Report risk level and text, PDF | Step 5 |
+| 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
+| 12 | 14 website source files still reference a score field (several as fallbacks); the store extension 1.0.1 reads the score first | Step 4 (website, D5); step 7 (extension release) |
 
