@@ -111,59 +111,107 @@ class TestVerdictSection:
         assert "No blocking issues found" not in text
 
 
-class TestScoreSection:
-    def test_score_section_surfaces_three_layer_scoring(self):
+def _table_decided(verdict, assessments, **kw):
+    results = _results(verdict, ["Decided by the table"], **kw)
+    results["final_verdict"] = verdict
+    results["governance_bundle"]["decision"].update(deciding_row="R4", assessments=assessments)
+    return results
+
+
+_ASSESSMENTS = [
+    {"dimension": "security", "level": "concern", "coverage": "complete", "deciding": True},
+    {"dimension": "privacy", "level": "note", "coverage": "partial"},
+    {"dimension": "governance", "level": "none", "coverage": "none"},
+]
+
+
+class TestAssessmentSection:
+    def test_shows_the_three_assessments_and_no_score(self):
         gen = ReportGenerator()
-        results = _results("BLOCK", ["Policy block"], overall_score=77, risk_level="medium")
+        results = _table_decided("NEEDS_REVIEW", _ASSESSMENTS, overall_score=77, risk_level="low")
         results["scoring_v2"] = {
             "overall_score": 77,
             "overall_confidence": 0.86,
-            "risk_level": "medium",
-            "security_score": 81,
-            "privacy_score": 49,
-            "governance_score": 92,
+            "risk_level": "low",
             "security_layer": {"score": 81, "risk_level": "low", "confidence": 0.95},
-            "privacy_layer": {"score": 49, "risk_level": "high", "confidence": 0.72},
-            "governance_layer": {"score": 92, "risk_level": "none", "confidence": 0.91},
         }
 
-        text = _collect_text(gen._create_score_section(gen._extract_scoring_snapshot(results)))
-        assert "Overall Score" in text
-        assert "Confidence" in text
-        assert "Layer Overview" in text
-        assert "Security" in text
-        assert "Privacy" in text
-        assert "Governance" in text
-        assert "81" in text
-        assert "49" in text
-        assert "92" in text
+        text = _collect_text(gen._create_assessment_section(results))
 
-    def test_block_score_section_does_not_render_low_overall_risk(self):
+        assert "Assessments" in text
+        for word in (
+            "Security",
+            "Concern",
+            "Complete",
+            "Privacy",
+            "Note",
+            "Partial",
+            "Governance",
+            "None",
+            "Not analyzed",
+        ):
+            assert word in text
+        for word in ("77", "81", "Score", "Confidence", "LOW", "86%"):
+            assert word not in text
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda d: d.update(replay_status="incomplete"),
+            lambda d: d.pop("deciding_row"),
+            lambda d: d.update(final_verdict="BLOCK"),
+            lambda d: d.update(assessments=[{"dimension": "security", "level": 3}]),
+        ],
+    )
+    def test_no_assessments_unless_the_table_decided_the_served_verdict(self, change):
+        gen = ReportGenerator()
+        results = _table_decided("NEEDS_REVIEW", [dict(a) for a in _ASSESSMENTS])
+        change(results["governance_bundle"]["decision"])
+
+        text = _collect_text(gen._create_assessment_section(results))
+
+        assert "not available" in text
+        assert "Concern" not in text
+
+    def test_old_report_without_table_shows_no_score_either(self):
         gen = ReportGenerator()
         results = _results("BLOCK", ["Policy block"], overall_score=86, risk_level="low")
-        results["scoring_v2"] = {
-            "overall_score": 86,
-            "risk_level": "low",
-        }
+        results["scoring_v2"] = {"overall_score": 86, "risk_level": "low"}
 
-        text = _collect_text(gen._create_score_section(gen._extract_scoring_snapshot(results)))
-        assert "Overall Risk" in text
-        assert "HIGH" in text
-        assert "LOW" not in text
+        text = _collect_text(gen._create_assessment_section(results))
 
-    def test_needs_review_score_section_does_not_render_low_overall_risk(self):
+        assert "not available" in text
+        assert "86" not in text and "LOW" not in text
+
+    def test_whole_pdf_has_no_score_section(self, monkeypatch):
+        import extension_shield.core.report_generator as module
+
+        built = []
+        real = module.SimpleDocTemplate
+
+        class _Recording(real):
+            def build(self, flowables, *args, **kwargs):
+                built.extend(flowables)
+                return super().build(flowables, *args, **kwargs)
+
+        monkeypatch.setattr(module, "SimpleDocTemplate", _Recording)
         gen = ReportGenerator()
-        results = _results("NEEDS_REVIEW", ["Needs review"], overall_score=94, risk_level="low")
+        results = _table_decided("ALLOW", _ASSESSMENTS, overall_score=87)
+        results["timestamp"] = "2026-12-10T00:00:00Z"
         results["scoring_v2"] = {
-            "overall_score": 94,
+            "overall_score": 87,
             "risk_level": "low",
+            "overall_confidence": 0.9,
         }
 
-        text = _collect_text(gen._create_score_section(gen._extract_scoring_snapshot(results)))
-        assert "Overall Risk" in text
-        assert "MEDIUM" in text
-        assert "LOW" not in text
+        assert gen.generate_pdf(results).startswith(b"%PDF")
+        text = _collect_text(built)
+        assert "ALLOW" in text and "Concern" in text
+        assert "Overall Score" not in text and "Layer Overview" not in text
+        assert "87" not in text and "90%" not in text and "Overall Risk" not in text
 
+
+class TestHeader:
     def test_header_is_extension_risk_report_not_security_only(self):
         gen = ReportGenerator()
         text = _collect_text(gen._create_header("Example", "a" * 32, "2026-06-24T00:00:00Z"))
