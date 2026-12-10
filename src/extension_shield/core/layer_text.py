@@ -72,6 +72,7 @@ _WATCH = {
 _PARTIAL = "Some files or checks were not analyzed, so issues could be missed."
 _NOT_CHECKED = "The {name} checks could not be completed for this report."
 _UPDATES = "Watch for updates that add new permissions or site access."
+_NO_ASSESSMENT = "The {name} findings are listed in the report below."
 
 # Permissions worth naming when a section has no finding, as facts about the request.
 _SECTION_PERMISSIONS = {
@@ -188,6 +189,22 @@ def layer_details_from_assessments(
             "what_to_watch": what_to_watch[:MAX_WHAT_TO_WATCH],
         }
     return details
+
+
+def layer_details_without_assessments(manifest: Any = None) -> Dict[str, Dict[str, Any]]:
+    """Section texts when the served decision carries no assessments.
+
+    That is an organization's own decision, whose findings may disagree with
+    it. The text states facts about the request only: no level, no score.
+    """
+    return {
+        dimension: {
+            "one_liner": _NO_ASSESSMENT.format(name=_SECTION_NAME[dimension]),
+            "key_points": permission_facts(dimension, manifest),
+            "what_to_watch": [_UPDATES],
+        }
+        for dimension in DIMENSIONS
+    }
 
 
 def tone_contradictions(text: Any, level: str) -> List[str]:

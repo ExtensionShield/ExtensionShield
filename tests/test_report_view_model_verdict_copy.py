@@ -84,9 +84,8 @@ class TestVerdictHelpers:
 class TestUnifiedFallbackVerdictCopy:
     def _summary(self, verdict, score_label="MEDIUM RISK"):
         # The Check US Visa Slots shape: BLOCK verdict but a mid-band score label.
+        del score_label  # the text never reads the score
         return _fallback_unified_consumer_summary(
-            score=53,
-            score_label=score_label,
             host_access={"host_scope_label": "SINGLE_DOMAIN"},
             capability_flags={},
             layer_details={},
@@ -114,10 +113,12 @@ class TestUnifiedFallbackVerdictCopy:
         assert not _has_any(blob, ["appears safe", "safe for general use"])
         assert "review" in blob.lower()
 
-    def test_allow_unchanged_low_risk(self):
-        # ALLOW must still be allowed to read as safe (no over-warning).
-        out = self._summary("ALLOW", score_label="LOW RISK")
-        assert "appears safe" in out["headline"].lower()
+    @pytest.mark.parametrize("score_label", ["LOW RISK", "MEDIUM RISK", "HIGH RISK"])
+    def test_allow_reads_the_same_whatever_the_score(self, score_label):
+        # ALLOW reads as no issues found, whatever the score said (no over-warning).
+        out = self._summary("ALLOW", score_label=score_label)
+        assert "no issues that need review" in out["headline"].lower()
+        assert out == self._summary("ALLOW", score_label="LOW RISK")
 
 
 # ---------------------------------------------------------------------------
