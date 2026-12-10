@@ -419,7 +419,7 @@ class TestGeneratorIntegration:
         """Test that SummaryGenerator uses fallback when validation fails."""
         # Mock LLM response with violation
         mock_response = MagicMock()
-        mock_response.content = '{"one_liner": "Extension has high risk issues", "score_label": "LOW RISK", "what_to_watch": []}'
+        mock_response.content = '{"one_liner": "Extension has high risk issues", "why_this_score": ["a", "b", "c"], "what_to_watch": []}'
         mock_invoke.return_value = mock_response
 
         generator = SummaryGenerator()

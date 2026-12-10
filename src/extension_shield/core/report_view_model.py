@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy_policy_state
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.models import RiskLevel
-from extension_shield.core.summary_generator import SummaryGenerator
+from extension_shield.core.summary_generator import SummaryGenerator, without_score_text
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
@@ -235,10 +235,10 @@ def _verdict_executive_summary(
 
     what_to_watch: List[str] = []
     if host_scope_label == "ALL_WEBSITES":
-        what_to_watch.append("Runs on all websites; avoid on sensitive accounts.")
+        what_to_watch.append("Runs on all websites; take care using it on sensitive accounts.")
     what_to_watch.append("Watch for updates that add new permissions or expand site access.")
 
-    stated = [r.strip() for r in reasons or [] if isinstance(r, str) and r.strip()]
+    stated = [r.strip() for r in without_score_text(reasons)]
     why = stated[:2] or [_VERDICT_FIRST_LINES[verdict]]
     host_line = _host_scope_line(host_scope_label)
     if host_line:
@@ -1843,7 +1843,7 @@ def build_report_view_model(
         and not is_organization_authority(governance_authority)
         else None
     )
-    summary_reasons = [r for r in governance_reasons or [] if isinstance(r, str)]
+    summary_reasons = without_score_text(list(governance_reasons or []))
 
     # -------------------------------------------------------------------------
     # Deterministic context (for evidence + fallbacks)

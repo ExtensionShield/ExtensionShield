@@ -6,9 +6,10 @@ analysis results. The model never sees the score.
 """
 
 import os
+import re
 import json
 import logging
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -28,8 +29,27 @@ _MAX_FINDINGS = 12
 _MAX_REASONS = 6
 
 
+_AUTHORITY_KEYS = ("authority", "final_authority", "decision_authority")
+# A sentence that states the score, such as the rollback path's
+# "Overall score 41/100 below threshold".
+_SCORE_TEXT = re.compile(r"\bscores?\b|\b\d{1,3}\s*/\s*100\b", re.IGNORECASE)
+
+
 def _mapping(value: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
+
+
+def without_score_text(reasons: Any) -> List[str]:
+    """The reasons that are strings and do not state a score."""
+    if not isinstance(reasons, (list, tuple)):
+        return []
+    return [r for r in reasons if isinstance(r, str) and r.strip() and not _SCORE_TEXT.search(r)]
+
+
+def _string_list(value: Any) -> Optional[List[str]]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        return None
+    return list(value)
 
 
 def decision_context(
@@ -47,12 +67,13 @@ def decision_context(
     if verdict not in _VERDICTS:
         return None
     if any(
-        is_organization_authority(source.get("final_authority") or source.get("decision_authority"))
-        for source in (decision, _mapping(bundle.get("scoring_v2")))
+        is_organization_authority(source.get(key))
+        for source in (bundle, decision, _mapping(bundle.get("scoring_v2")))
+        for key in _AUTHORITY_KEYS
     ):
         return None
 
-    reasons = [r for r in decision.get("final_reasons") or [] if isinstance(r, str)]
+    reasons = without_score_text(decision.get("final_reasons"))
     assessments = decision_assessments({"governance_bundle": bundle, "final_verdict": verdict})
     findings = []
     table = _mapping(bundle.get("decision_table"))
@@ -75,7 +96,7 @@ def decision_context(
                 {
                     "gate_id": gate["gate_id"],
                     "decision": gate.get("decision"),
-                    "reasons": [r for r in gate.get("reasons") or [] if isinstance(r, str)],
+                    "reasons": without_score_text(gate.get("reasons")),
                 }
             )
 
@@ -335,7 +356,8 @@ class SummaryGenerator:
             return None
 
         score, score_label = legacy_score or (0, "MEDIUM RISK")
-        reasons = decision.get("reasons") or []
+        reasons = without_score_text(decision.get("reasons"))
+        decision = {**decision, "reasons": reasons}
 
         host_access_summary = self._classify_host_access_scope(manifest)
         host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
@@ -402,7 +424,7 @@ class SummaryGenerator:
                 model_parameters=model_parameters,
             )
             parser = JsonOutputParser()
-            summary = parser.parse(
+            reply = parser.parse(
                 response.content if hasattr(response, "content") else str(response)
             )
         except Exception as exc:
@@ -410,18 +432,31 @@ class SummaryGenerator:
             logger.warning("Failed to generate executive summary: %s", exc)
             return None
 
-        if not isinstance(summary, dict):
-            logger.warning("Executive summary was not a JSON object")
+        # Keep only the three text fields the prompt asks for. The summary is
+        # stored with the report, so any other key the model returns could be read
+        # as part of the decision.
+        reply = reply if isinstance(reply, dict) else {}
+        one_liner = reply.get("one_liner")
+        why_this_score = _string_list(reply.get("why_this_score"))
+        what_to_watch = _string_list(reply.get("what_to_watch", []))
+        if not isinstance(one_liner, str) or why_this_score is None or what_to_watch is None:
+            logger.warning("Executive summary reply had the wrong shape")
             return None
 
-        summary.setdefault("summary", summary.get("one_liner"))
-        summary.setdefault("key_findings", summary.get("why_this_score", []))
-        summary.setdefault("recommendations", summary.get("what_to_watch", []))
-        # Deprecated score fields: set from the verdict step's scoring, never by the model.
-        summary["score"] = score
-        summary["score_label"] = score_label
-        summary["overall_security_score"] = score
-        summary["overall_risk_level"] = self._normalize_label_to_level(score_label)
+        summary = {
+            "one_liner": one_liner,
+            "why_this_score": why_this_score,
+            "what_to_watch": what_to_watch,
+            # Legacy aliases
+            "summary": one_liner,
+            "key_findings": why_this_score,
+            "recommendations": what_to_watch,
+            # Deprecated score fields: from the verdict step's scoring, never the model.
+            "score": score,
+            "score_label": score_label,
+            "overall_security_score": score,
+            "overall_risk_level": self._normalize_label_to_level(score_label),
+        }
 
         validation = validate_summary(
             output=summary,

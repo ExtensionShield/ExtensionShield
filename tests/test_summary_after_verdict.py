@@ -339,3 +339,95 @@ class TestViewModel:
     def test_an_organization_decision_keeps_the_earlier_text(self):
         result = self._build({}, "ALLOW", authority="org_allow_exception")
         assert result["one_liner"] != "No issues that need review were found."
+
+
+class TestReviewFindings:
+    """The model's reply is allowlisted; score sentences never reach it."""
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"authority": "org_allow_exception"},
+            {"decision_authority": "org_allow_exception", "final_verdict": "ALLOW"},
+            {"org_policy": {"verdict": "ALLOW"}, "organization_decision": True},
+            {"assessments": [], "final_reasons": ["fine"], "confidence": "HIGH"},
+        ],
+    )
+    def test_only_the_three_text_fields_are_kept(self, extra):
+        result, _ = TestGenerate()._generate({**GOOD_REPLY, **extra})
+
+        assert set(result) == {
+            "one_liner",
+            "why_this_score",
+            "what_to_watch",
+            "summary",
+            "key_findings",
+            "recommendations",
+            "score",
+            "score_label",
+            "overall_security_score",
+            "overall_risk_level",
+        }
+        assert result["summary"] == GOOD_REPLY["one_liner"]
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            {**GOOD_REPLY, "one_liner": {"text": "x"}},
+            {**GOOD_REPLY, "why_this_score": "one string"},
+            {**GOOD_REPLY, "why_this_score": ["ok", {"authority": "org"}]},
+            {**GOOD_REPLY, "what_to_watch": [1, 2]},
+            {k: v for k, v in GOOD_REPLY.items() if k != "why_this_score"},
+        ],
+    )
+    def test_a_reply_of_the_wrong_shape_writes_nothing(self, reply):
+        result, _ = TestGenerate()._generate(reply)
+        assert result is None
+
+    def test_score_sentences_are_dropped_from_reasons(self):
+        bundle = _bundle()
+        bundle["decision"]["final_reasons"] = [
+            "Overall score 41/100 below threshold",
+            "Security score is low",
+            "Sends data to external servers",
+            "Rated 3/100 by the engine",
+        ]
+        bundle["scoring_v2"]["gate_results"][0]["reasons"] = ["Score capped at 60", "Broad access"]
+        context = decision_context(bundle)
+
+        assert context["reasons"] == ["Sends data to external servers"]
+        assert context["gates_triggered"][0]["reasons"] == ["Broad access"]
+
+        _, prompt = TestGenerate()._generate(GOOD_REPLY)
+        assert "/100" not in prompt
+
+    def test_score_sentences_stay_out_of_the_fallback(self):
+        result = _fallback_executive_summary(
+            41,
+            "HIGH RISK",
+            "NONE",
+            verdict="BLOCK",
+            reasons=["Overall score 41/100 below threshold", "Reads saved passwords."],
+        )
+        assert result["why_this_score"][0] == "Reads saved passwords."
+        assert "41" not in " ".join(result["why_this_score"] + [result["one_liner"]])
+
+    @pytest.mark.parametrize("where", ["bundle", "decision", "scoring_v2"])
+    @pytest.mark.parametrize("key", ["authority", "final_authority", "decision_authority"])
+    def test_any_organization_authority_key_gives_no_context(self, where, key):
+        bundle = _bundle(verdict="ALLOW")
+        target = bundle if where == "bundle" else bundle[where]
+        target[key] = "org_allow_exception"
+        assert decision_context(bundle) is None
+
+    def test_allow_all_websites_draft_passes_the_allow_check(self):
+        from extension_shield.llm.validators import validate_summary
+
+        draft = _fallback_executive_summary(90, "LOW RISK", "ALL_WEBSITES", verdict="ALLOW")
+        result = validate_summary(
+            output={k: draft[k] for k in ("one_liner", "why_this_score", "what_to_watch")},
+            verdict="ALLOW",
+            host_scope_label="ALL_WEBSITES",
+            capability_flags={},
+        )
+        assert result.ok, result.reasons
