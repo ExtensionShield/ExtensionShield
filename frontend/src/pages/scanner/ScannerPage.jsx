@@ -750,7 +750,7 @@ const ScannerPage = () => {
                           )}
                         </td>
                         <td>
-                          <RiskVerdictBadge level={scan.risk_level} score={scan.score} decision={resolveScanVerdict(scan)} />
+                          <RiskVerdictBadge decision={resolveScanVerdict(scan)} />
                         </td>
                         <td className="signals-cell">
                           <div className="signals-container">

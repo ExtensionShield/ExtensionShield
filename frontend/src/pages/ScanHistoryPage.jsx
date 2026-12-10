@@ -600,7 +600,7 @@ const ScanHistoryPage = () => {
                               ) : scan.unavailable ? (
                                 <UnavailablePill />
                               ) : (
-                                <RiskVerdictBadge level={scan.risk_level} score={scan.score} decision={resolveScanVerdict(scan)} />
+                                <RiskVerdictBadge decision={resolveScanVerdict(scan)} />
                               )}
                             </td>
                             <td className="signals-cell">

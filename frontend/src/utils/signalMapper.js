@@ -463,8 +463,9 @@ export function resolveScanVerdict(scan) {
  *   NEEDS_REVIEW -> Review  (amber)
  *   BLOCK        -> Blocked (red)
  *
- * When no authoritative verdict exists we fall back to the score band, but we
- * still NEVER upgrade to "Safe" (an unrated scan is shown as neutral "Unrated").
+ * Without a verdict the badge reads a neutral "Unrated". It never falls back to
+ * the numeric score or a risk level derived from it: the findings decide, and
+ * the number is a descriptive index only.
  *
  * The badge reflects ONLY the verdict. Listing trust/provenance is a separate
  * concern — render it as its own small chip next to the badge, never by
@@ -472,7 +473,7 @@ export function resolveScanVerdict(scan) {
  *
  * @returns {{label: string, colorClass: string, hex: string, tone: string}}
  */
-export function resolveVerdictBadge({ decision, level, score } = {}) {
+export function resolveVerdictBadge({ decision } = {}) {
   const verdict = normalizeVerdict(decision);
   if (verdict === 'ALLOW') {
     // ALLOW covers only the checks performed, so the badge never says "Safe".
@@ -484,17 +485,7 @@ export function resolveVerdictBadge({ decision, level, score } = {}) {
   if (verdict === 'NEEDS_REVIEW') {
     return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
   }
-  // No authoritative verdict: fall back to the score band, but never claim Safe.
-  const band = (level != null && String(level).trim())
-    ? String(level).toUpperCase()
-    : (typeof score === 'number' ? getRiskLevel(score) : '');
-  if (band === 'HIGH' || band === 'CRITICAL') {
-    return { label: 'Not safe', colorClass: 'risk-high', hex: '#EF4444', tone: 'bad' };
-  }
-  if (band === 'MED' || band === 'MEDIUM' || band === 'MODERATE') {
-    return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
-  }
-  // LOW / NONE / unknown with no verdict -> do NOT reassure with "Safe".
+  // No verdict: neutral, never read from the score.
   return { label: 'Unrated', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
 }
 

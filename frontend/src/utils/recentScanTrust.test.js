@@ -113,15 +113,19 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     expect(b.colorClass).toBe('risk-high');
   });
 
-  it('no verdict + LOW band -> never "Safe" (neutral Unrated)', () => {
-    const b = resolveVerdictBadge({ decision: null, level: 'low', score: 80 });
+  it('no verdict -> neutral Unrated, never "Safe"', () => {
+    const b = resolveVerdictBadge({ decision: null });
     expect(b.label).not.toBe('Allowed');
     expect(b.label).toBe('Unrated');
+    expect(b.colorClass).toBe('risk-unknown');
   });
 
-  it('no verdict falls back to the band for non-safe levels', () => {
-    expect(resolveVerdictBadge({ decision: null, level: 'high', score: 40 }).label).toBe('Not safe');
-    expect(resolveVerdictBadge({ decision: null, level: 'medium', score: 60 }).label).toBe('Review');
+  it('never reads the score or a risk level derived from it', () => {
+    // Phase 6: the number is a descriptive index. Extra fields are ignored.
+    for (const extra of [{ level: 'high', score: 10 }, { level: 'medium', score: 60 }, { level: 'low', score: 95 }]) {
+      expect(resolveVerdictBadge({ decision: null, ...extra })).toEqual(resolveVerdictBadge({ decision: null }));
+      expect(resolveVerdictBadge({ decision: 'NEEDS_REVIEW', ...extra })).toEqual(resolveVerdictBadge({ decision: 'NEEDS_REVIEW' }));
+    }
   });
 
   it('INVARIANT: "Allowed" is only ever produced by an ALLOW verdict', () => {
