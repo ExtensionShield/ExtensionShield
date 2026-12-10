@@ -54,11 +54,11 @@
 
       <!-- Summary strip -->
       <div id="summary" class="summary" hidden>
-        <div class="summary-counts" role="group" aria-label="Filter by risk">
+        <div class="summary-counts" role="group" aria-label="Filter by verdict">
           <button type="button" class="count is-active" data-filter="all"><span class="count-num" id="cntAll">0</span><span class="count-lbl">all</span></button>
-          <button type="button" class="count count-high" data-filter="high"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntHigh">0</span><span class="count-lbl">not safe</span></button>
+          <button type="button" class="count count-high" data-filter="high"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntHigh">0</span><span class="count-lbl">blocked</span></button>
           <button type="button" class="count count-med" data-filter="med"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntMed">0</span><span class="count-lbl">review</span></button>
-          <button type="button" class="count count-safe" data-filter="safe"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntSafe">0</span><span class="count-lbl">safe</span></button>
+          <button type="button" class="count count-safe" data-filter="safe"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntSafe">0</span><span class="count-lbl">allowed</span></button>
           <button type="button" class="count count-unk" data-filter="unk"><span class="count-dot" aria-hidden="true"></span><span class="count-num" id="cntUnk">0</span><span class="count-lbl">pending</span></button>
         </div>
         <p class="summary-status" id="statusText" role="status" aria-live="polite"></p>
@@ -102,7 +102,7 @@
 
       <div class="scan-hint" id="scanHint">
         <p class="scan-hint-title">Check before you install</p>
-        <p class="scan-hint-text">We scan permissions, network endpoints, code signals and publisher transparency, then score Security, Privacy and Governance from 0 to 100. Most scans finish in under a minute.</p>
+        <p class="scan-hint-text">We scan permissions, network endpoints, code signals and publisher transparency, then assess Security, Privacy and Governance and give a verdict. Most scans finish in under a minute.</p>
       </div>
     </section>
 
@@ -118,6 +118,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="scan-decision.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

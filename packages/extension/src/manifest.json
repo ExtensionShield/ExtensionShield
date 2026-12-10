@@ -3,7 +3,7 @@
   "name": "Extension Shield",
   "version": "1.2.0",
   "minimum_chrome_version": "110",
-  "description": "Free security check for installed Chrome extensions: risky permissions, privacy signals, and a simple score. No account required.",
+  "description": "Free security check for installed Chrome extensions: risky permissions, privacy signals, and a clear verdict. No account required.",
   "homepage_url": "https://extensionshield.com",
   "action": {
     "default_popup": "popup.html",

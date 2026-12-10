@@ -17,7 +17,7 @@
   var BATCH_LIMIT = 50;
   var CACHE_TTL = 6 * 3600 * 1000;
   var THEME_KEY = 'es:theme';
-  var SCAN_KEY_PREFIX = 'es_scan_';
+  var SCAN_KEY_PREFIX = 'es_scan_' + ScanDecision.storageRevision + '_';
   var SELF_ID = chrome.runtime.id;
 
   /* ── DOM ── */
@@ -162,122 +162,42 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
-     Risk mapping (shared with background.js; covered by tests/extension)
+     Verdict and assessments (ScanDecision in scan-decision.js; covered by
+     tests/extension). The pill is the served verdict and the three marks are
+     the served assessments. Nothing here reads a score.
      ═══════════════════════════════════════════════════════════════════════ */
-  function riskLevelFromScore(score) {
-    if (score == null) return null;
-    if (score >= 75) return 'LOW';
-    if (score >= 50) return 'MEDIUM';
-    return 'HIGH';
+  var VERDICT_VIEW = {
+    BLOCK: { bucket: 'high', label: 'Blocked', cls: 'r-high' },
+    NEEDS_REVIEW: { bucket: 'med', label: 'Review', cls: 'r-med' },
+    ALLOW: { bucket: 'safe', label: 'Allowed', cls: 'r-safe' }
+  };
+  var COVERAGE_LABEL = { full: 'Code analysis ran', partial: 'Partial coverage', limited: 'Limited coverage' };
+
+  function verdictOf(row) {
+    return row && row.decision && VERDICT_VIEW[row.decision.verdict] ? row.decision.verdict : null;
   }
 
-  function riskDisplayLabel(level) {
-    if (!level) return '—';
-    var u = String(level).toUpperCase();
-    if (u === 'LOW' || u === 'NONE') return 'Safe';
-    if (u === 'MED' || u === 'MEDIUM' || u === 'MODERATE') return 'Review';
-    if (u === 'HIGH' || u === 'CRITICAL') return 'Not safe';
-    return level;
+  function caveatOf(row) {
+    return ScanDecision.versionCaveat(row.scannedVersion, row.version);
   }
 
-  function riskColorClass(level) {
-    if (!level) return 'r-unk';
-    var u = String(level).toUpperCase();
-    if (u === 'LOW' || u === 'NONE') return 'r-safe';
-    if (u === 'MED' || u === 'MEDIUM' || u === 'MODERATE') return 'r-med';
-    if (u === 'HIGH' || u === 'CRITICAL') return 'r-high';
-    return 'r-unk';
-  }
-
+  /** Filter and sort bucket. A scan of another version is never shown as a verdict colour. */
   function riskBucket(row) {
     if (row.status !== 'ok') return 'unk';
-    var c = riskColorClass(row.riskLevel);
-    return c === 'r-safe' ? 'safe' : c === 'r-med' ? 'med' : c === 'r-high' ? 'high' : 'unk';
+    var v = verdictOf(row);
+    if (!v || caveatOf(row)) return 'unk';
+    return VERDICT_VIEW[v].bucket;
   }
 
-  var SIGNAL_THRESHOLDS = { HIGH: 49, WARN: 74 };
-
-  function signalFromScore(score) {
-    if (score == null || isNaN(score)) return { level: 'unknown', label: '—' };
-    if (score <= SIGNAL_THRESHOLDS.HIGH) return { level: 'high', label: 'Not safe' };
-    if (score <= SIGNAL_THRESHOLDS.WARN) return { level: 'warn', label: 'Review' };
-    return { level: 'ok', label: 'Safe' };
-  }
-
-  function extractScore(p) {
-    var r = p && p.risk_and_signals && p.risk_and_signals.risk;
-    if (typeof r === 'number') return Math.max(0, Math.min(100, Math.round(r)));
-    var v = p && p.scoring_v2 && p.scoring_v2.overall_score;
-    if (typeof v === 'number') return Math.max(0, Math.min(100, Math.round(v)));
-    var l = p && p.overall_security_score;
-    if (typeof l === 'number') return Math.max(0, Math.min(100, Math.round(l)));
-    return null;
-  }
-
-  function extractSignals(p) {
-    var signals = { security: null, privacy: null, gov: null };
-    var ras = p && p.risk_and_signals && p.risk_and_signals.signals;
-    if (ras) {
-      if (typeof ras.security === 'number') signals.security = ras.security;
-      if (typeof ras.privacy === 'number') signals.privacy = ras.privacy;
-      if (typeof ras.gov === 'number') signals.gov = ras.gov;
-      return signals;
+  function assessmentSignal(a) {
+    if (!a) return { level: 'unknown', label: 'Unavailable' };
+    if (a.level === 'none') {
+      if (a.coverage === 'complete') return { level: 'ok', label: 'Nothing found' };
+      return { level: 'unknown', label: a.coverage === 'partial' ? 'Partly analyzed' : 'Not analyzed' };
     }
-    var v2 = p && p.scoring_v2;
-    if (v2) {
-      if (typeof v2.security_score === 'number') signals.security = v2.security_score;
-      if (typeof v2.privacy_score === 'number') signals.privacy = v2.privacy_score;
-      if (typeof v2.governance_score === 'number') signals.gov = v2.governance_score;
-    }
-    return signals;
-  }
-
-  function resolveAuthoritativeRiskLevel(p) {
-    var verdict = null;
-    if (p && p.final_verdict) verdict = p.final_verdict;
-    else if (p && p.governance_verdict) verdict = p.governance_verdict;
-    else if (p && p.governance_bundle && p.governance_bundle.decision && p.governance_bundle.decision.final_verdict) {
-      verdict = p.governance_bundle.decision.final_verdict;
-    } else if (p && p.scoring_v2 && p.scoring_v2.decision) {
-      verdict = p.scoring_v2.decision;
-    }
-
-    var normalized = verdict && String(verdict).toUpperCase();
-    if (normalized === 'BLOCK') return 'HIGH';
-    if (normalized === 'NEEDS_REVIEW') return 'MEDIUM';
-    return null;
-  }
-
-  function extractRiskLevel(p) {
-    var verdictRisk = resolveAuthoritativeRiskLevel(p);
-    if (verdictRisk) return verdictRisk;
-
-    if (p && p.risk_and_signals && typeof p.risk_and_signals.risk === 'number') {
-      return riskLevelFromScore(p.risk_and_signals.risk);
-    }
-    if (p && p.scoring_v2 && p.scoring_v2.risk_level) {
-      var rl = String(p.scoring_v2.risk_level).toUpperCase();
-      if (rl === 'CRITICAL') return 'HIGH';
-      if (rl === 'NONE') return 'LOW';
-      return rl;
-    }
-    var lr = p && (p.overall_risk || p.risk_level);
-    if (lr) {
-      var u = String(lr).toUpperCase();
-      if (u === 'CRITICAL') return 'HIGH';
-      if (u === 'NONE') return 'LOW';
-      return u;
-    }
-    var score = extractScore(p);
-    return riskLevelFromScore(score);
-  }
-
-  function extractFindings(p) {
-    var t = p && p.risk_and_signals && p.risk_and_signals.total_findings;
-    if (typeof t === 'number') return t;
-    t = p && p.total_findings;
-    if (typeof t === 'number') return t;
-    return null;
+    if (a.level === 'note') return { level: 'ok', label: 'Note' };
+    if (a.level === 'concern') return { level: 'warn', label: 'Concern' };
+    return { level: 'high', label: 'Violation' };
   }
 
   function extractName(p) {
@@ -311,25 +231,29 @@
 
   /** Build a row model from an API payload. `base` carries local metadata. */
   function rowFromPayload(p, base) {
-    var score = extractScore(p);
-    var riskLevel = extractRiskLevel(p);
-    if (!riskLevel && score != null) riskLevel = riskLevelFromScore(score);
-    var sig = extractSignals(p);
+    return rowFromProjection(ScanDecision.read(p), base, extractName(p), extractReportUrl(p, base.id));
+  }
+
+  /** Build a row from a decision projection (ScanDecision.read), as the service worker stores it. */
+  function rowFromProjection(projection, base, name, url) {
+    var a = projection.assessments || {};
     return {
       id: base.id,
-      name: base.name || extractName(p) || base.id,
+      name: base.name || name || base.id,
       version: base.version || '',
       enabled: base.enabled !== false,
       iconUrl: base.iconUrl || null,
-      score: score,
-      riskLevel: riskLevel,
+      decision: projection.decision,
+      coverage: projection.coverage,
+      scannedVersion: projection.scannedVersion,
+      assessments: projection.assessments,
       signals: {
-        security: signalFromScore(sig.security),
-        privacy: signalFromScore(sig.privacy),
-        governance: signalFromScore(sig.gov)
+        security: assessmentSignal(a.security),
+        privacy: assessmentSignal(a.privacy),
+        governance: assessmentSignal(a.governance)
       },
-      findings: extractFindings(p),
-      url: extractReportUrl(p, base.id),
+      findings: projection.findings,
+      url: url || API + '/scan/results/' + encodeURIComponent(base.id),
       status: 'ok',
       checkedAt: Date.now()
     };
@@ -338,7 +262,7 @@
   /* ═══════════════════════════════════════════════════════════════════════
      Storage: result cache + background scan records
      ═══════════════════════════════════════════════════════════════════════ */
-  function cacheKey(id, ver) { return 'es:' + id + ':' + (ver || ''); }
+  function cacheKey(id, ver) { return 'es:' + ScanDecision.storageRevision + ':' + id + ':' + (ver || ''); }
 
   function readCache(exts) {
     return new Promise(function (resolve) {
@@ -348,7 +272,7 @@
         if (chrome.runtime.lastError || !r) return resolve(out);
         exts.forEach(function (e) {
           var hit = r[cacheKey(e.id, e.version)];
-          if (hit && hit.t && Date.now() - hit.t < CACHE_TTL && hit.d) out[e.id] = hit.d;
+          if (hit && hit.t && Date.now() - hit.t < CACHE_TTL && ScanDecision.hasDecisionProjection(hit.d)) out[e.id] = hit.d;
         });
         resolve(out);
       });
@@ -387,6 +311,7 @@
     return Promise.all(chunks.map(function (chunk) {
       return fetch(API + '/api/scan/batch-results', {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ extension_ids: chunk })
       }).then(function (res) {
@@ -451,7 +376,6 @@
       var ra = SORT_RANK[riskBucket(a)], rb = SORT_RANK[riskBucket(b)];
       if (ra !== rb) return ra - rb;
       if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
-      if (a.score != null && b.score != null && a.score !== b.score) return a.score - b.score;
       return String(a.name).localeCompare(String(b.name));
     });
     return list;
@@ -460,13 +384,22 @@
   function pillFor(row) {
     var pill;
     if (row.status === 'ok') {
-      pill = el('span', 'risk-pill ' + riskColorClass(row.riskLevel));
-      if (row.score != null) {
-        pill.appendChild(el('span', 'risk-score', String(row.score)));
-        pill.appendChild(el('span', 'risk-sep', '·'));
-      }
-      pill.appendChild(el('span', 'risk-label', riskDisplayLabel(row.riskLevel)));
-      pill.title = row.score != null ? 'Overall score ' + row.score + '/100' : '';
+      var v = verdictOf(row);
+      var caveat = caveatOf(row);
+      pill = el('span', 'risk-pill ' + (v && !caveat ? VERDICT_VIEW[v].cls : 'r-unk'));
+      pill.appendChild(el('span', 'risk-label', v ? VERDICT_VIEW[v].label : 'Unrated'));
+      pill.title = [
+        v ? null : 'No public verdict for this extension',
+        caveat,
+        row.coverage && COVERAGE_LABEL[row.coverage.level],
+        row.coverage && row.coverage.incomplete ? 'Stored decision evidence is incomplete' : null
+      ].filter(Boolean).join(' · ');
+      return pill;
+    }
+    if (row.status === 'unconfirmed') {
+      // A saved Allowed that could not be re-checked is never shown as Allowed.
+      pill = el('span', 'risk-pill r-unk', 'Allowed · Unconfirmed');
+      pill.title = 'Could not confirm the saved decision with ExtensionShield';
       return pill;
     }
     if (row.status === 'checking' || row.status === 'scanning') {
@@ -507,7 +440,8 @@
     unavailable: 'extensionshield.com is temporarily unavailable',
     offline: 'Could not reach extensionshield.com',
     error: 'Something went wrong while scanning',
-    not_found: 'Not scanned yet'
+    not_found: 'Not scanned yet',
+    unconfirmed: 'Could not confirm the saved decision with ExtensionShield'
   };
 
   function signalsFor(row) {
@@ -607,7 +541,7 @@
     $('cntMed').textContent = counts.med;
     $('cntSafe').textContent = counts.safe;
     $('cntUnk').textContent = counts.unk;
-    var chipNames = { all: 'all extensions', high: 'rated not safe', med: 'need review', safe: 'rated safe', unk: 'pending or unavailable' };
+    var chipNames = { all: 'all extensions', high: 'blocked', med: 'need review', safe: 'allowed', unk: 'pending or unrated' };
     document.querySelectorAll('.count[data-filter]').forEach(function (b) {
       var f = b.getAttribute('data-filter');
       b.setAttribute('aria-label', 'Show ' + counts[f] + ' ' + chipNames[f]);
@@ -669,10 +603,10 @@
   function applyScanRecord(id, rec) {
     var row = state.rows[id];
     if (!row || !rec) return;
-    if (rec.state === 'ok' && rec.payload) {
-      state.rows[id] = rowFromPayload(rec.payload, row);
+    if (rec.state === 'ok' && rec.projection && ScanDecision.hasDecisionProjection(rec.projection)) {
+      state.rows[id] = rowFromProjection(rec.projection, row, rec.name, rec.url);
       writeCache(state.rows[id]);
-    } else if (rec.state) {
+    } else if (rec.state && rec.state !== 'ok') {
       // queued | scanning | rate_limited | error | timeout | unavailable | not_found
       row.status = rec.state;
     }
@@ -727,7 +661,7 @@
       exts.forEach(function (e) {
         state.rows[e.id] = {
           id: e.id, name: e.name || e.id, version: e.version || '', enabled: !!e.enabled,
-          iconUrl: getIconUrl(e), score: null, riskLevel: null, signals: null, findings: null,
+          iconUrl: getIconUrl(e), decision: null, signals: null, findings: null,
           url: progressUrl(e.id), status: 'checking'
         };
       });
@@ -739,7 +673,10 @@
 
       return pre.then(function (cached) {
         Object.keys(cached).forEach(function (id) {
-          if (state.rows[id]) state.rows[id] = Object.assign({}, cached[id], { enabled: state.rows[id].enabled, iconUrl: state.rows[id].iconUrl || cached[id].iconUrl, status: 'ok' });
+          if (!state.rows[id]) return;
+          // A cached Allowed waits for the fresh batch; Review and Blocked show at once.
+          var status = verdictOf(cached[id]) === 'ALLOW' ? 'checking' : 'ok';
+          state.rows[id] = Object.assign({}, cached[id], { enabled: state.rows[id].enabled, iconUrl: state.rows[id].iconUrl || cached[id].iconUrl, status: status });
         });
         if (Object.keys(cached).length) render();
 
@@ -752,7 +689,9 @@
           // Whole batch failed: keep whatever we had, surface a banner.
           var anyOk = Object.keys(state.rows).some(function (id) { return state.rows[id].status === 'ok'; });
           Object.keys(state.rows).forEach(function (id) {
-            if (state.rows[id].status === 'checking') state.rows[id].status = batch._st;
+            var r = state.rows[id];
+            if (r.status !== 'checking') return;
+            r.status = verdictOf(r) === 'ALLOW' ? 'unconfirmed' : batch._st;
           });
           showError(batch._st === 'offline' ? "Can't reach extensionshield.com. Check your connection."
             : batch._st === 'unavailable' ? 'extensionshield.com is temporarily unavailable.'

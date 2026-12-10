@@ -989,6 +989,7 @@ amended on 2026-12-10 (below) and every row of §4.8.
 | #376 | `707ce00` | 2026-12-10 08:27:47, GitHub deployment `8435166196` | The history pages return at most 100 rows; larger requests are clamped |
 | #377 | `1fd1f41` | 2026-12-10 08:17:15, GitHub deployment `8434946634` | The executive summary is written after the verdict, from the verdict, reasons, assessments and findings (§4.8 row 9, part) |
 | #378 | `763b08c` | 2026-12-10 18:14:26, GitHub deployment `8449809161` | The report's section texts are worded from each section's assessment and findings, not layer scores (§4.8 row 9) |
+| #379 | `9ead17c` | 2026-12-10 18:33:31, GitHub deployment `8450289674` | Website lists, Risk sort, section popup and page titles follow the verdict and assessments (§4.8 row 12, website) |
 
 On each: CI passed, and frozen evidence `frozen/b28b353` `verify` passes and
 `replay`, `table` and `serve` are 96 of 96 and 59 of 59 in table and rollback
@@ -1009,14 +1010,14 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   table's assessments and findings; the model is never given the score. The
   deprecated score fields in the summary stay filled until phase 7, now from the
   verdict step's own scoring, so they match the report's other score fields.
-- **Row 9, layer details:** closed by the next release. Each section's text
+- **Row 9, layer details:** closed by #378. Each section's text
   (security, privacy, governance) is worded from that section's assessment and
   its findings, by the model or deterministically; the model is given no score
   and is not called without the table's assessments. Reports without them (an
   organization's own decision, a replayed or rollback decision) keep the
   earlier deterministic text, which `humanize` builds from layer scores, until
   phase 7 removes it with `explain`.
-- **Row 12, website:** closed by the next release (step 4, D5). The scan list
+- **Row 12, website:** closed by #379 (step 4, D5). The scan list
   and history chips show each dimension's assessment, and the Risk column
   sorts by verdict. The section popup shows the assessment, and the results
   page title carries no score. `/reports/:id` redirects to the results page.
@@ -1025,7 +1026,15 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   report's technical details (labelled as an index) and the unrouted old
   report page's files. Marketing pages with fixed sample numbers (home page,
   methodology) are content, outside this row.
-- **Row 12, popup:** open, step 7 (store release).
+- **Row 12, popup:** closed in source by the next release (step 7, extension
+  1.2.0). The pill is the public verdict (Allowed, Review, Blocked) and
+  "Unrated" without one; nothing falls back to a score or risk level. The three
+  marks are the served assessments, "Unavailable" without them. Sort, filters
+  and the toolbar badge follow the verdict. The extension stores only the
+  decision projection, under a new storage revision, so no earlier record with
+  a score is reused. A cached Allowed is shown only after the service confirms
+  it. Users keep store version 1.0.1 until 1.2.0 is published, so the API
+  number can be removed only after that release is live.
 
 The deployment numbers in the earlier table and in "Deployed (2026-12-09)"
 (`8403972120`) are GitHub deployment records, not Railway deployment ids.
@@ -1111,7 +1120,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (this release). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
+| 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (#378). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
-| 12 | Website closed (step 4): list chips, Risk sort, section popup and page title follow the verdict and assessments. The store extension 1.0.1 still reads the score first | Step 7 (extension release) |
+| 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
 

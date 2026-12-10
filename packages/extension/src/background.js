@@ -3,10 +3,14 @@
  * Owns the scan queue so work survives the popup closing:
  *   popup → { action: 'queueScans', extensionIds } → this worker triggers scans
  *   one at a time under the API's 6/min limit and writes progress to
- *   chrome.storage.local as "es_scan_<id>" = { state, t, payload? }.
+ *   chrome.storage.local as "es_scan_<rev>_<id>" = { state, t, projection? },
+ *   where projection is ScanDecision.read(payload): the served verdict,
+ *   coverage and assessments, never a score.
  * The popup renders those records live via chrome.storage.onChanged.
  */
 'use strict';
+
+importScripts('scan-decision.js');
 
 var API = 'https://extensionshield.com';
 var TRIGGER_GAP_MS = 10500;      // API allows 6 triggers/min; leave headroom
@@ -14,7 +18,7 @@ var RATE_LIMIT_BACKOFF_MS = 61000;
 var POLL_INTERVAL_MS = 3000;
 var POLL_MAX_ATTEMPTS = 60;      // ~3 minutes
 var KEEPALIVE_STEP_MS = 5000;    // extension API calls reset the SW idle timer
-var RECORD_PREFIX = 'es_scan_';
+var RECORD_PREFIX = 'es_scan_' + ScanDecision.storageRevision + '_';
 var QUEUE_KEY = 'es:queue';
 
 /* ── Small utils ── */
@@ -44,28 +48,8 @@ async function getRecord(id) {
   return r[recordKey(id)] || null;
 }
 
-/** Keep only what the popup needs; full reports stay on the website. */
-function slimPayload(p) {
-  if (!p || typeof p !== 'object') return p;
-  var out = {
-    extension_name: p.extension_name || (p.metadata && (p.metadata.title || p.metadata.name)) || (p.manifest && p.manifest.name) || null,
-    slug: p.slug || p.extension_slug || null,
-    final_verdict: p.final_verdict || p.governance_verdict || (p.governance_bundle && p.governance_bundle.decision && p.governance_bundle.decision.final_verdict) || null,
-    risk_and_signals: p.risk_and_signals || null,
-    total_findings: typeof p.total_findings === 'number' ? p.total_findings : null,
-    overall_risk: p.overall_risk || p.risk_level || null
-  };
-  if (p.scoring_v2) {
-    out.scoring_v2 = {
-      overall_score: p.scoring_v2.overall_score,
-      risk_level: p.scoring_v2.risk_level,
-      decision: p.scoring_v2.decision,
-      security_score: p.scoring_v2.security_score,
-      privacy_score: p.scoring_v2.privacy_score,
-      governance_score: p.scoring_v2.governance_score
-    };
-  }
-  return out;
+function extractName(p) {
+  return (p && (p.extension_name || (p.metadata && (p.metadata.title || p.metadata.name)) || (p.manifest && p.manifest.name))) || null;
 }
 
 /* ── Management helpers (permission is optional; never assume it) ── */
@@ -134,67 +118,6 @@ async function waitForScan(extId) {
   return { _st: 'timeout' };
 }
 
-/* ── Risk mapping (kept in sync with popup.js; covered by tests/extension) ── */
-function extractScore(p) {
-  var r = p && p.risk_and_signals && p.risk_and_signals.risk;
-  if (typeof r === 'number') return Math.max(0, Math.min(100, Math.round(r)));
-  var v = p && p.scoring_v2 && p.scoring_v2.overall_score;
-  if (typeof v === 'number') return Math.max(0, Math.min(100, Math.round(v)));
-  var l = p && p.overall_security_score;
-  if (typeof l === 'number') return Math.max(0, Math.min(100, Math.round(l)));
-  return null;
-}
-
-function resolveAuthoritativeRiskLevel(p) {
-  var verdict = null;
-  if (p && p.final_verdict) verdict = p.final_verdict;
-  else if (p && p.governance_verdict) verdict = p.governance_verdict;
-  else if (p && p.governance_bundle && p.governance_bundle.decision && p.governance_bundle.decision.final_verdict) {
-    verdict = p.governance_bundle.decision.final_verdict;
-  } else if (p && p.scoring_v2 && p.scoring_v2.decision) {
-    verdict = p.scoring_v2.decision;
-  }
-
-  var normalized = verdict && String(verdict).toUpperCase();
-  if (normalized === 'BLOCK') return 'HIGH';
-  if (normalized === 'NEEDS_REVIEW') return 'MEDIUM';
-  return null;
-}
-
-function extractRiskLevel(p) {
-  var verdictRisk = resolveAuthoritativeRiskLevel(p);
-  if (verdictRisk) return verdictRisk;
-
-  if (p && p.risk_and_signals && typeof p.risk_and_signals.risk === 'number') {
-    var s = p.risk_and_signals.risk;
-    if (s >= 75) return 'LOW';
-    if (s >= 50) return 'MEDIUM';
-    return 'HIGH';
-  }
-  if (p && p.scoring_v2 && p.scoring_v2.risk_level) {
-    var rl = String(p.scoring_v2.risk_level).toUpperCase();
-    if (rl === 'CRITICAL') return 'HIGH';
-    if (rl === 'NONE') return 'LOW';
-    return rl;
-  }
-  var lr = p && (p.overall_risk || p.risk_level);
-  if (lr) {
-    var u = String(lr).toUpperCase();
-    if (u === 'CRITICAL') return 'HIGH';
-    if (u === 'NONE') return 'LOW';
-    return u;
-  }
-  return null;
-}
-
-function extractFindings(p) {
-  var t = p && p.risk_and_signals && p.risk_and_signals.total_findings;
-  if (typeof t === 'number') return t;
-  t = p && p.total_findings;
-  if (typeof t === 'number') return t;
-  return null;
-}
-
 /* ── Scan one extension end-to-end, writing progress records ── */
 async function scanExtension(extId) {
   await setRecord(extId, { state: 'scanning' });
@@ -225,13 +148,11 @@ async function scanExtension(extId) {
   }
 
   if (result._st === 'ok') {
-    var payload = slimPayload(result);
+    // Store only the decision projection; full reports stay on the website.
     await setRecord(extId, {
       state: 'ok',
-      payload: payload,
-      score: extractScore(result),
-      riskLevel: extractRiskLevel(result),
-      findings: extractFindings(result)
+      name: extractName(result),
+      projection: ScanDecision.read(result)
     });
     return { extensionId: extId, scanned: true };
   }
@@ -294,7 +215,7 @@ async function processQueue() {
   }
 }
 
-/* ── Action badge: number of installed extensions rated "Not safe" ── */
+/* ── Action badge: number of installed extensions whose verdict is Blocked ── */
 async function updateBadge() {
   try {
     var exts = await getAllExtensions();
@@ -304,7 +225,8 @@ async function updateBadge() {
     var high = 0;
     keys.forEach(function (k) {
       var r = recs[k];
-      if (r && r.state === 'ok' && r.riskLevel === 'HIGH') high++;
+      var d = r && r.state === 'ok' && r.projection && r.projection.decision;
+      if (d && d.verdict === 'BLOCK') high++;
     });
     await chrome.action.setBadgeBackgroundColor({ color: '#b91c1c' });
     await chrome.action.setBadgeText({ text: high ? String(high) : '' });
@@ -328,8 +250,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         return await getAllExtensions();
       case 'scanExtension':
         return await scanExtension(msg.extensionId);
-      case 'getScanResult':
-        return await getRecord(msg.extensionId);
+      case 'getScanResult': {
+        var rec = await getRecord(msg.extensionId);
+        if (!rec || rec.state !== 'ok' || !ScanDecision.hasDecisionProjection(rec.projection)) return null;
+        return Object.assign({}, rec, {
+          versionCaveat: ScanDecision.versionCaveat(rec.projection.scannedVersion, msg.installedVersion)
+        });
+      }
       default:
         return { error: 'Unknown action' };
     }

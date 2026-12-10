@@ -27,6 +27,26 @@ globalThis.ScanDecision = (() => {
     return { verdict, authority: text(authorityValue), reasons: texts(reasons) };
   }
 
+  const DIMENSIONS = ['security', 'privacy', 'governance'];
+  const LEVELS = ['none', 'note', 'concern', 'violation'];
+  const COVERAGES = ['complete', 'partial', 'none'];
+
+  /**
+   * The served assessments by dimension, or null. The API serves them only
+   * when the decision table decided the public verdict; all three must be valid.
+   */
+  function assessments(raw) {
+    if (!Array.isArray(raw.assessments)) return null;
+    const out = {};
+    for (const a of raw.assessments) {
+      const entry = record(a);
+      if (!DIMENSIONS.includes(entry.dimension) || !LEVELS.includes(entry.level)
+        || !COVERAGES.includes(entry.coverage) || Object.hasOwn(out, entry.dimension)) return null;
+      out[entry.dimension] = { level: entry.level, coverage: entry.coverage };
+    }
+    return DIMENSIONS.every((d) => Object.hasOwn(out, d)) ? out : null;
+  }
+
   function read(payload) {
     const raw = record(payload);
     const summary = record(raw.summary);
@@ -35,8 +55,6 @@ globalThis.ScanDecision = (() => {
     const scoring = [raw, ...bundles, summary].map((source) => record(source.scoring_v2));
     const scoped = [raw, summary, ...decisions, ...scoring].some(hasOrgAuthority);
     const incomplete = decisions.some((source) => source.replay_status === 'incomplete');
-    const score = [...scoring.map((source) => source.overall_score), raw.risk_and_signals?.risk, raw.overall_security_score]
-      .find((value) => Number.isFinite(value) && value >= 0 && value <= 100) ?? null;
     const findingCount = raw.risk_and_signals?.total_findings ?? raw.total_findings;
 
     let decision = null;
@@ -71,11 +89,11 @@ globalThis.ScanDecision = (() => {
     }
 
     return {
-      score: incomplete || raw.scoring_v2?.overall_score === null || score === null ? null : Math.round(score),
       decision,
       coverage: { level, reasons: scoringReasons, incomplete: !scoped && incomplete },
       scannedVersion: text(raw.manifest?.version) ?? text(summary.manifest?.version),
       findings: Number.isInteger(findingCount) && findingCount >= 0 ? findingCount : null,
+      assessments: !scoped && decision ? assessments(raw) : null,
     };
   }
 
@@ -91,7 +109,7 @@ globalThis.ScanDecision = (() => {
   }
 
   // Reuse only projections made under the current evidence model.
-  const storageRevision = '2';
+  const storageRevision = '3';
 
   return { read, versionCaveat, hasDecisionProjection, storageRevision };
 })();

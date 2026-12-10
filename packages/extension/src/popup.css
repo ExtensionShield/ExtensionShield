@@ -424,8 +424,6 @@ html.dark .ext-row { background: var(--surface-2); }
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
-.risk-pill .risk-score { font-weight: 700; }
-.risk-pill .risk-sep { opacity: 0.45; font-weight: 400; }
 .risk-pill.r-safe { color: var(--safe); background: var(--safe-bg); border-color: var(--safe-border); }
 .risk-pill.r-med { color: var(--med); background: var(--med-bg); border-color: var(--med-border); }
 .risk-pill.r-high { color: var(--high); background: var(--high-bg); border-color: var(--high-border); }
