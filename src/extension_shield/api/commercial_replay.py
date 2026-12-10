@@ -14,8 +14,13 @@ from extension_shield.governance.retired_evidence import mentions_retired_provid
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring import decision as decision_authority
 from extension_shield.scoring import decision_table
+from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.gates import PM_REMOTE_CODE_REASON, is_retired_remote_code_rule
+from extension_shield.scoring.gates import (
+    PM_REMOTE_CODE_REASON,
+    HardGates,
+    is_retired_remote_code_rule,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -138,14 +143,15 @@ def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str)
         rules, load_errors = evaluate_saved_rules(bundle, scan_id)
         if load_errors:
             return None
+        coverage = evaluate_coverage(pack)
         decision, findings, observations = decision_table.evaluate(
             extension_id=result.extension_id or "",
             gate_results=gates,
             rule_results=rules.rule_results,
             sast_findings=pack.sast.deduped_findings,
             subject_id=_dict(bundle.get("facts")).get("artifact_hash"),
-            coverage_gaps=list(result.coverage_review_reasons or []),
-            analyzed=not result.insufficient_data,
+            coverage_gaps=list(worded_gaps(coverage, result.coverage_review_reasons)),
+            analyzed=coverage.analyzed,
         )
         return decision, decision_table.summarize(decision, findings, observations)
     except Exception:
@@ -155,11 +161,15 @@ def _table_decision(pack: SignalPack, bundle: dict, result, gates, scan_id: str)
 
 def _rescore(pack: SignalPack, manifest: dict) -> tuple:
     """The rebuilt scoring block, with the engine result and gate results behind it."""
+    gates = HardGates().evaluate_all(pack, manifest)
     engine = ScoringEngine()
     result = engine.calculate_scores(
-        pack, manifest, user_count=pack.webstore_stats.installs, as_of=pack.created_at
+        pack,
+        manifest,
+        user_count=pack.webstore_stats.installs,
+        as_of=pack.created_at,
+        gate_results=gates,
     )
-    gates = engine.get_gate_results() or []
     scoring = result.model_dump_for_api()
     explanation = engine.get_explanation()
     snapshot_time = pack.created_at.isoformat()
