@@ -26,6 +26,7 @@ from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceA
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
 from extension_shield.scoring.humanize import LayerHumanizer
 from extension_shield.utils.verdict_risk import is_organization_authority
+from extension_shield.llm.validators import summary_contradicts_verdict
 
 # Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
 PERMISSION_TO_PLAIN = {
@@ -202,16 +203,83 @@ def _summary_contradicts_label(text: str, score_label: str) -> bool:
     return False
 
 
+_VERDICT_ONE_LINERS = {
+    "ALLOW": "No issues that need review were found.",
+    "NEEDS_REVIEW": "Needs review before you install it.",
+    "BLOCK": "Blocked: do not install it without review.",
+}
+_VERDICT_FIRST_LINES = {
+    "ALLOW": "No finding reached the level that needs review.",
+    "NEEDS_REVIEW": "Some findings need a person to review them.",
+    "BLOCK": "A finding reached the level that blocks installation.",
+}
+
+
+def _host_scope_line(host_scope_label: str) -> Optional[str]:
+    if host_scope_label == "ALL_WEBSITES":
+        return "It can run on all websites you visit."
+    if host_scope_label == "MULTI_DOMAIN":
+        return "Its access is limited to a few specific sites."
+    if host_scope_label == "SINGLE_DOMAIN":
+        return "Its access is limited to one specific site."
+    return None
+
+
+def _verdict_executive_summary(
+    verdict: str, host_scope_label: str, reasons: Optional[List[str]] = None
+) -> Dict[str, Any]:
+    """The deterministic summary text for a served verdict, without the score."""
+    one_liner = _VERDICT_ONE_LINERS[verdict]
+    if host_scope_label == "ALL_WEBSITES":
+        one_liner = one_liner[:-1] + ", and it runs on all websites."
+
+    what_to_watch: List[str] = []
+    if host_scope_label == "ALL_WEBSITES":
+        what_to_watch.append("Runs on all websites; avoid on sensitive accounts.")
+    what_to_watch.append("Watch for updates that add new permissions or expand site access.")
+
+    stated = [r.strip() for r in reasons or [] if isinstance(r, str) and r.strip()]
+    why = stated[:2] or [_VERDICT_FIRST_LINES[verdict]]
+    host_line = _host_scope_line(host_scope_label)
+    if host_line:
+        why.append(host_line)
+    why.append("The full findings are listed in the report below.")
+    return {
+        "one_liner": one_liner,
+        "why_this_score": _ensure_len(why[:3], 3),
+        "what_to_watch": _ensure_max_len(what_to_watch, 2),
+    }
+
+
 def _fallback_executive_summary(
-    score: int, score_label: str, host_scope_label: str
+    score: int,
+    score_label: str,
+    host_scope_label: str,
+    verdict: Optional[str] = None,
+    reasons: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Deterministic executive summary fallback (no LLM).
 
-    IMPORTANT: The one_liner tone MUST match score_label.
-    The dial and summary will never contradict each other when this
-    function is the source of truth.
+    With a served verdict (ALLOW, NEEDS_REVIEW, BLOCK) the text follows the
+    verdict and its reasons, and never the score. Without one the tone matches
+    score_label. ``score`` and ``score_label`` only fill the deprecated fields.
     """
+    if verdict in _VERDICT_ONE_LINERS:
+        text = _verdict_executive_summary(verdict, host_scope_label, reasons)
+        return {
+            **text,
+            "confidence": "MEDIUM",
+            "score": int(score),
+            "score_label": score_label,
+            # Legacy-compat fields (used elsewhere)
+            "summary": text["one_liner"],
+            "key_findings": text["why_this_score"],
+            "recommendations": text["what_to_watch"],
+            "overall_risk_level": "unknown",
+            "overall_security_score": int(score),
+        }
+
     label_to_tone = {
         "LOW RISK": "Low risk overall",
         "MEDIUM RISK": "Some caution advised",
@@ -1711,6 +1779,7 @@ def build_report_view_model(
     skip_llm: bool = False,
     governance_verdict: Optional[str] = None,
     governance_authority: Optional[str] = None,
+    governance_reasons: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Build the production `report_view_model` dict for the frontend.
@@ -1766,6 +1835,15 @@ def build_report_view_model(
         # Older callers can supply a verdict without a Decision Authority source.
         verdict = _escalate_verdict(engine_verdict, final_verdict)
     score_label = _reconcile_score_label(score_label, verdict)
+    # The summary text follows the served verdict. An organization's own policy
+    # decision keeps the earlier text: its findings may disagree with its verdict.
+    summary_verdict = (
+        verdict
+        if verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK")
+        and not is_organization_authority(governance_authority)
+        else None
+    )
+    summary_reasons = [r for r in governance_reasons or [] if isinstance(r, str)]
 
     # -------------------------------------------------------------------------
     # Deterministic context (for evidence + fallbacks)
@@ -1795,6 +1873,12 @@ def build_report_view_model(
                 metadata=metadata,
                 scan_id=scan_id,
                 extension_id=extension_id,
+                decision=(
+                    {"verdict": summary_verdict, "reasons": summary_reasons}
+                    if summary_verdict
+                    else None
+                ),
+                legacy_score=(score, score_label),
             )
         except Exception:
             executive_summary_raw = None
@@ -1803,7 +1887,11 @@ def build_report_view_model(
         executive_summary_raw
         if isinstance(executive_summary_raw, dict) and executive_summary_raw
         else _fallback_executive_summary(
-            score=score, score_label=score_label, host_scope_label=host_scope_label
+            score=score,
+            score_label=score_label,
+            host_scope_label=host_scope_label,
+            verdict=summary_verdict,
+            reasons=summary_reasons,
         )
     )
 
@@ -1815,15 +1903,24 @@ def build_report_view_model(
         display_text = str(
             executive_summary.get("one_liner") or executive_summary.get("summary") or ""
         )
-        if _summary_contradicts_label(display_text, score_label):
+        contradicts = (
+            bool(summary_contradicts_verdict(display_text, summary_verdict))
+            if summary_verdict
+            else _summary_contradicts_label(display_text, score_label)
+        )
+        if contradicts:
             logger.warning(
-                "Executive summary display text contradicts score_label (%s): %.80s… "
+                "Executive summary display text contradicts the %s: %.80s… "
                 "Falling back to deterministic summary.",
-                score_label,
+                f"{summary_verdict} verdict" if summary_verdict else f"{score_label} label",
                 display_text,
             )
             executive_summary = _fallback_executive_summary(
-                score=score, score_label=score_label, host_scope_label=host_scope_label
+                score=score,
+                score_label=score_label,
+                host_scope_label=host_scope_label,
+                verdict=summary_verdict,
+                reasons=summary_reasons,
             )
 
     impact_analysis_raw: Any = analysis_results.get("impact_analysis") or analysis_results.get(

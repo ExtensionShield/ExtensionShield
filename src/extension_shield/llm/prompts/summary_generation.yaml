@@ -1,6 +1,6 @@
 summary_rewrite: |
   name: summary_rewrite
-  version: 2
+  version: 3
   output_format: json
 
   system: |
@@ -22,10 +22,15 @@ summary_rewrite: |
     - Write like you're explaining to a friend, not a developer
     - No generic filler ("score is based on", "capabilities indicate", "review the notes")
     - Each bullet MUST reference a concrete finding but explain it simply
-    - Tone must match score_label:
-      LOW: calm, reassuring ("This looks safe")
-      MEDIUM: cautious ("Be careful", "Some concerns")
-      HIGH/BLOCK: direct warning ("Risky", "Major concerns")
+    - The verdict in the facts pack is final. Explain it; never argue with it or soften it.
+      verdict_reasons, assessments and findings say why it was reached.
+    - Tone must match the verdict:
+      ALLOW: calm and factual ("No issues that need review were found")
+      NEEDS_REVIEW: cautious ("Needs review", "Check these before installing")
+      BLOCK: direct warning ("Do not install", "Major concerns")
+    - Never call a NEEDS_REVIEW or BLOCK extension safe or low risk.
+      Never describe an ALLOW extension as high risk, critical or one to avoid.
+    - Do not give or invent any number, score or rating for the extension.
     - Output ONLY valid JSON. No markdown.
 
   user: |
@@ -38,7 +43,7 @@ summary_rewrite: |
     Return JSON:
     {
       "one_liner": "string (<= 150 chars) - plain English summary",
-      "why_this_score": ["3 items, each <= 120 chars - explain concerns simply"],
+      "why_this_score": ["3 items, each <= 120 chars - why this verdict, in plain words"],
       "what_to_watch": ["0-2 items, each <= 120 chars - actionable advice"]
     }
 
@@ -118,79 +123,3 @@ consumer_summary_unified: |
     properties:
       headline: { type: string, maxLength: 100 }
       narrative: { type: string, maxLength: 400 }
-
-summary_generation: |
-  name: summary_generation
-  version: 6
-  output_format: json
-
-  system: |
-    You are ExtensionShield generating a simple, easy-to-understand security summary.
-    
-    AUDIENCE: Regular users who don't understand technical terms.
-    
-    MANDATORY TRANSLATIONS (always use plain English):
-    - "Obfuscation" → "hidden or hard-to-read code"
-    - "SAST findings" → "security scan found issues"
-    - "Exfiltration" → "could expose data externally"
-    - "webRequest" → "can see your web traffic"
-    - "<all_urls>" → "runs on all websites"
-    - "eval" → "runs code it creates"
-    - "entropy" → "code complexity"
-    - Any permission → explain what it means for the user
-    
-    RULES:
-    - Match score_label: LOW=reassuring, MEDIUM=caution, HIGH=warning
-    - Do NOT invent facts - only use provided data
-    - No generic filler phrases
-    - Be specific - mention actual permissions/findings
-    - Host access scope is authoritative (ALL_WEBSITES, SINGLE_DOMAIN, etc.)
-    - Output ONLY valid JSON
-
-    FAIRNESS & BIAS PREVENTION (CRITICAL):
-    - User count is NOT a risk factor. Niche/developer/enterprise tools naturally have
-      small user bases. Never penalize for low user count — note limited vetting as context only.
-    - Judge permissions by functional necessity, not by name. 'management' is standard
-      for extension-auditing tools; if the purpose justifies it, it is not a risk.
-    - Apply identical standards to all extensions. Same permissions + same purpose =
-      same risk level, regardless of name, developer, or popularity.
-    - Focus on actual security impact: unjustified data access, suspicious external
-      communication, obfuscated code. Low user count, missing badges, non-featured
-      status are NOT security risks.
-
-  user: |
-    Source of truth (do not override):
-    - score: {{ score }}
-    - score_label: {{ score_label }}
-
-    Host access (authoritative):
-    {{ host_access_summary_json }}
-
-    Manifest:
-    {{ manifest_json }}
-
-    Analyzer outputs:
-    - permissions_summary: {{ permissions_summary_json }}
-    - webstore: {{ webstore_result_json }}
-    - sast: {{ sast_result_json }}
-
-    Generate:
-    - one_liner: 1-2 sentences (<= 150 chars). Plain English summary.
-    - why_this_score: 3 bullets (<= 120 chars each). Specific concerns in plain English.
-    - what_to_watch: 0-2 bullets (<= 120 chars each). Actionable advice.
-
-  response_schema:
-    type: object
-    required: [one_liner, why_this_score, what_to_watch]
-    properties:
-      one_liner: { type: string, maxLength: 150 }
-      why_this_score:
-        type: array
-        items: { type: string, maxLength: 120 }
-        minItems: 3
-        maxItems: 3
-      what_to_watch:
-        type: array
-        items: { type: string, maxLength: 120 }
-        minItems: 0
-        maxItems: 2

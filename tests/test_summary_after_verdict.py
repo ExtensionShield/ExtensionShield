@@ -1,0 +1,341 @@
+"""The executive summary is written after the verdict, from the verdict, never the score."""
+
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from extension_shield.core.report_view_model import _fallback_executive_summary
+from extension_shield.core.summary_generator import (
+    SummaryGenerator,
+    decision_context,
+    legacy_score,
+)
+from extension_shield.workflow import nodes
+from extension_shield.workflow.node_types import CLEANUP_NODE
+
+MANIFEST = {
+    "name": "Example",
+    "version": "1.0.0",
+    "manifest_version": 3,
+    "permissions": ["storage"],
+    "host_permissions": ["<all_urls>"],
+}
+ANALYSIS = {"permissions_analysis": {"storage": "ok"}, "javascript_analysis": {}}
+
+
+def _bundle(verdict="NEEDS_REVIEW", authority="decision_table", **decision_extra):
+    return {
+        "decision": {
+            "final_verdict": verdict,
+            "final_authority": authority,
+            "final_reasons": ["Code reads data from pages you visit.", 7],
+            "deciding_row": "R4",
+            "policy_version": "v0",
+            "assessments": [
+                {"dimension": "security", "level": "concern", "coverage": "complete"},
+                {"dimension": "privacy", "level": "none", "coverage": "complete"},
+                {"dimension": "governance", "level": "note", "coverage": "partial"},
+            ],
+            **decision_extra,
+        },
+        "decision_table": {
+            "authoritative": True,
+            "findings": [
+                {
+                    "claim": "page_read",
+                    "dimension": "privacy",
+                    "level": "note",
+                    "examples": ["src/content.js:12"],
+                    "observations": 3,
+                },
+                {
+                    "claim": "network_send",
+                    "dimension": "governance",
+                    "level": "concern",
+                    "examples": ["src/bg.js:40"],
+                },
+                {"claim": "storage_use", "dimension": "security", "level": "none"},
+            ],
+        },
+        "scoring_v2": {
+            "overall_score": 41,
+            "risk_level": "high",
+            "decision": verdict,
+            "gate_results": [
+                {
+                    "gate_id": "BROAD_ACCESS",
+                    "decision": "WARN",
+                    "triggered": True,
+                    "confidence": 0.9,
+                    "reasons": ["Runs on all websites"],
+                },
+                {"gate_id": "CRITICAL_SAST", "decision": "BLOCK", "triggered": False},
+            ],
+        },
+    }
+
+
+class TestDecisionContext:
+    def test_carries_the_decision_and_no_score(self):
+        context = decision_context(_bundle())
+
+        assert context["verdict"] == "NEEDS_REVIEW"
+        assert context["reasons"] == ["Code reads data from pages you visit."]
+        assert [a["dimension"] for a in context["assessments"]] == [
+            "security",
+            "privacy",
+            "governance",
+        ]
+        # Findings: graded ones only, worst first, without file locations.
+        assert context["findings"] == [
+            {"claim": "network_send", "dimension": "governance", "level": "concern"},
+            {"claim": "page_read", "dimension": "privacy", "level": "note"},
+        ]
+        assert context["gates_triggered"] == [
+            {"gate_id": "BROAD_ACCESS", "decision": "WARN", "reasons": ["Runs on all websites"]}
+        ]
+        text = json.dumps(context)
+        assert "41" not in text and "score" not in text and "src/" not in text
+
+    def test_the_served_verdict_wins_over_the_bundle(self):
+        assert decision_context(_bundle(verdict="BLOCK"), "BLOCK")["verdict"] == "BLOCK"
+        # A verdict that does not match the table's decision has no assessments.
+        context = decision_context(_bundle(verdict="BLOCK"), "NEEDS_REVIEW")
+        assert context["verdict"] == "NEEDS_REVIEW"
+        assert context["assessments"] == [] and context["findings"] == []
+
+    @pytest.mark.parametrize("verdict", [None, "", "ERROR", "UNKNOWN", "allow"])
+    def test_no_verdict_no_context(self, verdict):
+        bundle = _bundle()
+        bundle["decision"]["final_verdict"] = verdict
+        assert decision_context(bundle) is None
+        assert decision_context(None) is None
+        assert decision_context("not a bundle") is None
+
+    def test_organization_decisions_get_no_context(self):
+        assert decision_context(_bundle(verdict="ALLOW", authority="org_allow_exception")) is None
+
+    def test_a_replay_has_no_assessments_or_findings(self):
+        context = decision_context(_bundle(replay_status="incomplete"))
+        assert context["verdict"] == "NEEDS_REVIEW"
+        assert context["assessments"] == [] and context["findings"] == []
+
+    def test_a_practice_mode_table_gives_no_findings(self):
+        bundle = _bundle()
+        bundle["decision_table"]["authoritative"] = False
+        assert decision_context(bundle)["findings"] == []
+
+    def test_findings_are_capped(self):
+        bundle = _bundle()
+        bundle["decision_table"]["findings"] = [
+            {"claim": f"c{i}", "dimension": "security", "level": "note"} for i in range(40)
+        ]
+        assert len(decision_context(bundle)["findings"]) == 12
+
+
+class TestLegacyScore:
+    def test_from_the_verdict_steps_scoring(self):
+        assert legacy_score(_bundle()) == (41, "HIGH RISK")
+
+    @pytest.mark.parametrize("score", [None, "41", 41.0, True])
+    def test_missing_score_errs_toward_caution(self, score):
+        bundle = _bundle()
+        bundle["scoring_v2"]["overall_score"] = score
+        assert legacy_score(bundle) == (0, "MEDIUM RISK")
+        assert legacy_score(None) == (0, "MEDIUM RISK")
+
+
+def _llm_reply(payload):
+    return SimpleNamespace(content=json.dumps(payload))
+
+
+GOOD_REPLY = {
+    "one_liner": "Needs review: it sends data to a server it does not explain.",
+    "why_this_score": [
+        "It sends data from pages to an outside server.",
+        "It reads content on the pages you visit.",
+        "It can run on all websites you visit.",
+    ],
+    "what_to_watch": ["Runs on all websites; check where data goes."],
+}
+
+
+class TestGenerate:
+    def _generate(self, reply, verdict="NEEDS_REVIEW"):
+        captured = {}
+
+        def fake_invoke(messages, **kwargs):
+            captured["prompt"] = "\n".join(m.content for m in messages)
+            if isinstance(reply, Exception):
+                raise reply
+            return _llm_reply(reply)
+
+        with patch("extension_shield.core.summary_generator.invoke_with_fallback", fake_invoke):
+            result = SummaryGenerator().generate(
+                analysis_results=ANALYSIS,
+                manifest=MANIFEST,
+                decision=decision_context(_bundle(verdict=verdict)),
+                legacy_score=(41, "HIGH RISK"),
+            )
+        return result, captured.get("prompt")
+
+    def test_the_prompt_has_the_verdict_and_no_score(self):
+        result, prompt = self._generate(GOOD_REPLY)
+
+        assert '"verdict": "NEEDS_REVIEW"' in prompt
+        assert "network_send" in prompt and "Code reads data from pages you visit." in prompt
+        for absent in ("score_label", '"score"', "HIGH RISK", "41", "overall_security_score"):
+            assert absent not in prompt
+        assert result["one_liner"] == GOOD_REPLY["one_liner"]
+
+    def test_deprecated_fields_come_from_the_verdict_step_not_the_model(self):
+        reply = {
+            **GOOD_REPLY,
+            "score": 99,
+            "score_label": "LOW RISK",
+            "overall_security_score": 99,
+            "overall_risk_level": "low",
+        }
+        result, _ = self._generate(reply)
+
+        assert result["score"] == 41 and result["overall_security_score"] == 41
+        assert result["score_label"] == "HIGH RISK" and result["overall_risk_level"] == "high"
+
+    @pytest.mark.parametrize(
+        "verdict, text",
+        [
+            ("NEEDS_REVIEW", "This looks safe to use."),
+            ("BLOCK", "Low risk overall."),
+            ("ALLOW", "Avoid this extension."),
+        ],
+    )
+    def test_text_that_contradicts_the_verdict_is_replaced(self, verdict, text):
+        result, _ = self._generate({**GOOD_REPLY, "one_liner": text}, verdict=verdict)
+
+        assert result["one_liner"] != text
+        assert result["score"] == 41
+
+    def test_no_verdict_means_no_model_call(self):
+        with patch("extension_shield.core.summary_generator.invoke_with_fallback") as invoke:
+            assert SummaryGenerator().generate(ANALYSIS, MANIFEST) is None
+            assert (
+                SummaryGenerator().generate(ANALYSIS, MANIFEST, decision={"verdict": "UNKNOWN"})
+                is None
+            )
+        invoke.assert_not_called()
+
+    def test_a_model_failure_writes_nothing(self):
+        result, _ = self._generate(RuntimeError("provider down"))
+        assert result is None
+
+    def test_a_non_object_reply_writes_nothing(self):
+        result, _ = self._generate(["not", "an", "object"])
+        assert result is None
+
+
+class TestVerdictFallback:
+    @pytest.mark.parametrize("verdict", ["ALLOW", "NEEDS_REVIEW", "BLOCK"])
+    @pytest.mark.parametrize("scope", ["ALL_WEBSITES", "SINGLE_DOMAIN", "NONE"])
+    def test_text_follows_the_verdict_not_the_score(self, verdict, scope):
+        high = _fallback_executive_summary(10, "HIGH RISK", scope, verdict=verdict)
+        low = _fallback_executive_summary(95, "LOW RISK", scope, verdict=verdict)
+
+        text_keys = ("one_liner", "why_this_score", "what_to_watch", "summary")
+        assert {k: high[k] for k in text_keys} == {k: low[k] for k in text_keys}
+        from extension_shield.llm.validators import summary_contradicts_verdict
+
+        assert not summary_contradicts_verdict(
+            " ".join([high["one_liner"], *high["why_this_score"]]), verdict
+        )
+        assert high["score"] == 10 and high["score_label"] == "HIGH RISK"
+        assert 1 <= len(high["why_this_score"]) <= 3 and len(high["what_to_watch"]) <= 2
+
+    def test_reasons_lead_the_explanation(self):
+        result = _fallback_executive_summary(
+            50, "MEDIUM RISK", "NONE", verdict="BLOCK", reasons=["Reads saved passwords.", "", 3]
+        )
+        assert result["why_this_score"][0] == "Reads saved passwords."
+
+    def test_without_a_verdict_the_old_text_stays(self):
+        assert (
+            _fallback_executive_summary(85, "LOW RISK", "NONE")["one_liner"] == "Low risk overall"
+        )
+
+
+class TestWorkflowOrder:
+    def test_no_verdict_skips_the_summary(self):
+        command = nodes.summary_generation_node(
+            {
+                "analysis_results": ANALYSIS,
+                "manifest_data": MANIFEST,
+                "governance_bundle": None,
+                "governance_verdict": "ERROR",
+            }
+        )
+        assert command.goto == CLEANUP_NODE
+        assert command.update == {"executive_summary": None}
+
+    def test_the_summary_reads_the_bundle(self):
+        with patch.object(SummaryGenerator, "generate", return_value={"one_liner": "x"}) as gen:
+            command = nodes.summary_generation_node(
+                {
+                    "analysis_results": ANALYSIS,
+                    "manifest_data": MANIFEST,
+                    "governance_bundle": _bundle(),
+                    "governance_verdict": "NEEDS_REVIEW",
+                    "workflow_id": "abc",
+                }
+            )
+        assert command.goto == CLEANUP_NODE
+        kwargs = gen.call_args.kwargs
+        assert kwargs["decision"]["verdict"] == "NEEDS_REVIEW"
+        assert kwargs["legacy_score"] == (41, "HIGH RISK")
+
+    def test_analysis_goes_to_impact_and_the_verdict_to_the_summary(self):
+        import inspect
+        from extension_shield.workflow import governance_nodes
+
+        analyzer_src = inspect.getsource(nodes.extension_analyzer_node)
+        assert "goto=IMPACT_ANALYSIS_NODE" in analyzer_src
+        assert "goto=SUMMARY_GENERATION_NODE" not in analyzer_src
+        governance_src = inspect.getsource(governance_nodes.governance_node)
+        assert governance_src.count("goto=SUMMARY_GENERATION_NODE") == 2
+        assert "goto=CLEANUP_NODE" not in governance_src
+
+
+class TestViewModel:
+    """The report view model checks a stored summary against the verdict, not the score."""
+
+    def _build(self, summary, verdict, authority="decision_table", reasons=None):
+        import extension_shield.core.report_view_model as rvm
+
+        return rvm.build_report_view_model(
+            manifest={**MANIFEST, "host_permissions": []},
+            analysis_results={"executive_summary": summary},
+            metadata={},
+            extension_id="abcdefghijklmnopabcdefghijklmnop",
+            scan_id="s1",
+            skip_llm=True,
+            governance_verdict=verdict,
+            governance_authority=authority,
+            governance_reasons=reasons,
+        )["raw"]["executive_summary"]
+
+    def test_an_agreeing_summary_is_kept(self):
+        stored = {**GOOD_REPLY, "score": 41, "score_label": "HIGH RISK"}
+        assert self._build(stored, "NEEDS_REVIEW")["one_liner"] == GOOD_REPLY["one_liner"]
+
+    def test_a_contradicting_summary_is_replaced_by_verdict_text(self):
+        stored = {**GOOD_REPLY, "one_liner": "Low risk overall"}
+        result = self._build(stored, "BLOCK", reasons=["Reads saved passwords."])
+        assert result["one_liner"] == "Blocked: do not install it without review."
+        assert result["why_this_score"][0] == "Reads saved passwords."
+
+    def test_no_stored_summary_gets_verdict_text(self):
+        assert self._build({}, "ALLOW")["one_liner"] == "No issues that need review were found."
+
+    def test_an_organization_decision_keeps_the_earlier_text(self):
+        result = self._build({}, "ALLOW", authority="org_allow_exception")
+        assert result["one_liner"] != "No issues that need review were found."

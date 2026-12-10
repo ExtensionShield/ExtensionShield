@@ -27,14 +27,14 @@ class TestValidateSummary:
     """Tests for validate_summary validator."""
 
     def test_low_risk_contains_high_risk_violation(self):
-        """Test that LOW RISK score_label with 'high risk' text is rejected."""
+        """An ALLOW verdict with "high risk" text is rejected."""
         output = {
             "one_liner": "This extension has high risk security issues.",
             "score_label": "LOW RISK",
         }
         result = validate_summary(
             output=output,
-            score_label="LOW RISK",
+            verdict="ALLOW",
             host_scope_label="NONE",
             capability_flags={},
         )
@@ -49,7 +49,7 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="MEDIUM RISK",
+            verdict="NEEDS_REVIEW",
             host_scope_label="ALL_WEBSITES",
             capability_flags={},
         )
@@ -64,7 +64,7 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="MEDIUM RISK",
+            verdict="NEEDS_REVIEW",
             host_scope_label="ALL_WEBSITES",
             capability_flags={},
         )
@@ -78,7 +78,7 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="MEDIUM RISK",
+            verdict="NEEDS_REVIEW",
             host_scope_label="NONE",
             capability_flags={"can_read_cookies": False},
         )
@@ -92,7 +92,7 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="MEDIUM RISK",
+            verdict="NEEDS_REVIEW",
             host_scope_label="NONE",
             capability_flags={"can_read_history": False},
         )
@@ -106,7 +106,7 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="MEDIUM RISK",
+            verdict="NEEDS_REVIEW",
             host_scope_label="NONE",
             capability_flags={
                 "can_inject_scripts": False,
@@ -125,27 +125,60 @@ class TestValidateSummary:
         }
         result = validate_summary(
             output=output,
-            score_label="LOW RISK",
+            verdict="ALLOW",
             host_scope_label="ALL_WEBSITES",
             capability_flags={"can_read_cookies": True, "can_read_history": True},
         )
         assert result.ok
 
     def test_low_risk_forbids_alarm_words(self):
-        """Test that LOW RISK score_label forbids alarm words like 'severe' or 'avoid'."""
+        """An ALLOW verdict forbids alarm words like "severe" or "avoid"."""
         output = {
             "one_liner": "Avoid this extension as it has severe issues.",
             "why_this_score": ["Severe security flaws"],
         }
         result = validate_summary(
             output=output,
-            score_label="LOW RISK",
+            verdict="ALLOW",
             host_scope_label="NONE",
             capability_flags={},
         )
         assert not result.ok
         assert any(word in str(result.reasons).lower() for word in ["avoid", "severe"])
 
+
+    @pytest.mark.parametrize("verdict", ["NEEDS_REVIEW", "BLOCK"])
+    @pytest.mark.parametrize(
+        "text", ["This extension looks safe.", "Low risk overall.", "No concerns found."]
+    )
+    def test_review_and_block_forbid_reassurance(self, verdict, text):
+        result = validate_summary(
+            output={"one_liner": text},
+            verdict=verdict,
+            host_scope_label="NONE",
+            capability_flags={},
+        )
+        assert not result.ok
+        assert verdict in result.reasons[0]
+
+    @pytest.mark.parametrize("verdict", ["NEEDS_REVIEW", "BLOCK"])
+    def test_unsafe_and_not_safe_agree_with_review_and_block(self, verdict):
+        result = validate_summary(
+            output={"one_liner": "Not safe yet: unsafe code needs review."},
+            verdict=verdict,
+            host_scope_label="NONE",
+            capability_flags={},
+        )
+        assert result.ok
+
+    def test_unknown_verdict_checks_no_tone(self):
+        result = validate_summary(
+            output={"one_liner": "Critical issues, but it looks safe."},
+            verdict="UNKNOWN",
+            host_scope_label="NONE",
+            capability_flags={},
+        )
+        assert result.ok
 
 class TestValidateSummaryNotGeneric:
     """Tests for validate_summary_not_generic validator."""
@@ -394,13 +427,14 @@ class TestGeneratorIntegration:
             analysis_results={"permissions_analysis": {}},
             manifest={"name": "Test", "version": "1.0.0", "manifest_version": 3, "permissions": []},
             metadata={},
+            decision={"verdict": "ALLOW", "reasons": []},
+            legacy_score=(90, "LOW RISK"),
         )
 
         # Should return fallback (not the LLM output)
         assert result is not None
-        assert "one_liner" in result
-        # Fallback should not contain the violation
-        assert "high risk" not in result.get("one_liner", "").lower() or result.get("score_label") != "LOW RISK"
+        assert result["one_liner"] == "No issues that need review were found."
+        assert "high risk" not in str(result).lower()
 
     @patch("extension_shield.core.impact_analyzer.invoke_with_fallback")
     def test_impact_analyzer_uses_fallback_on_validation_failure(self, mock_invoke):
