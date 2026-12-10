@@ -3380,6 +3380,7 @@ async def get_statistics():
         "total_vulnerabilities": stats.get("total_vulnerabilities", 0),
         "avg_security_score": stats.get("avg_security_score"),
         "risk_distribution": stats.get("risk_distribution", {"high": 0, "medium": 0, "low": 0}),
+        "verdict_counts": stats.get("verdict_counts", {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 0}),
     }
 
 

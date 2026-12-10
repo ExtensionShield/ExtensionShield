@@ -45,6 +45,7 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
         "avg_security_score": None,
         "high_risk_extensions": 0,
         "risk_distribution": {"high": 0, "medium": 0, "low": 0},
+        "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 0},
     }
 
     score = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
@@ -68,6 +69,7 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
         "avg_security_score": 49,
         "high_risk_extensions": 1,
         "risk_distribution": {"high": 1, "medium": 0, "low": 1},
+        "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 1},
     }
     with db.get_connection() as conn:
         row = conn.execute(
@@ -119,6 +121,7 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
             "avg_security_score": 85,
             "high_risk_extensions": 0,
             "risk_distribution": {"high": 0, "medium": 1, "low": 0},
+            "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 1, "BLOCK": 0},
         }
     assert seen == list(pages)
 
@@ -135,6 +138,42 @@ def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, t
     stats = TestClient(api.app).get("/api/statistics").json()
     assert stats["avg_security_score"] == 98
     assert stats["risk_distribution"] == {"high": 0, "medium": 0, "low": 2}
+
+
+def test_verdict_counts_count_the_served_verdict_of_current_reports(monkeypatch, tmp_path):
+    """Counted by verdict, never by score: a report of the current decision version
+    serves its stored verdict. Older reports are re-decided on read and wait for a
+    rescan; an organization's own verdict is not public."""
+    db = Database(str(tmp_path / "statistics.db"))
+    monkeypatch.setattr(api, "db", db)
+    current = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
+    rows = {
+        "a": (current, "ALLOW", "decision_table", DECISION_VERSION),
+        "b": (current, "NEEDS_REVIEW", "decision_table", DECISION_VERSION),
+        "c": (current, "NEEDS_REVIEW", "decision_table", DECISION_VERSION),
+        "d": (current, "BLOCK", "decision_table", DECISION_VERSION),
+        # A score that is missing, invalid or from an old scoring version changes nothing.
+        "e": ({"scoring_version": "2.1.3"}, "BLOCK", "decision_table", DECISION_VERSION),
+        "f": ({**current, "overall_score": True}, "ALLOW", "decision_table", DECISION_VERSION),
+        # Older decisions: re-decided when read, so not counted.
+        "g": (current, "ALLOW", "score_pass", "2.2.7"),
+        "h": (current, "BLOCK", "hard_gate", "2.1.2"),
+        # Organization-scoped verdicts are not public.
+        "i": (current, "BLOCK", "org_block", DECISION_VERSION),
+        "j": (current, "ALLOW", "org_allow_exception", DECISION_VERSION),
+    }
+    for letter, (scoring, verdict, authority, version) in rows.items():
+        decision = {"final_verdict": verdict, "final_authority": authority, "decision_version": version}
+        assert db.save_scan_result(_scan(letter * 32, scoring, decision))
+
+    stats = TestClient(api.app).get("/api/statistics").json()
+    assert stats["total_scans"] == 10
+    assert stats["verdict_counts"] == {"ALLOW": 2, "NEEDS_REVIEW": 2, "BLOCK": 2}
+    # The score-derived fields are unchanged until they are removed.
+    assert set(stats) == {
+        "total_scans", "high_risk_extensions", "total_files_analyzed",
+        "total_vulnerabilities", "avg_security_score", "risk_distribution", "verdict_counts",
+    }
 
 
 # Every decision version that has decided production scans since 2.2.0, the first
