@@ -63,10 +63,10 @@ def _make_legacy_db_row(extension_id: str) -> Dict[str, Any]:
 class TestGetScanResultsUpgrade:
   """Tests for upgrading legacy payloads returned by /api/scan/results/{extension_id}."""
 
-  def test_legacy_payload_is_not_served_and_needs_a_rescan(self, client: TestClient) -> None:
+  def test_legacy_payload_is_served_and_marked_for_a_rescan(self, client: TestClient) -> None:
     """
     Given a legacy DB row with scoring_v2 but no saved signal pack, the API
-    serves nothing from it and reports that a rescan is needed.
+    serves its baseline verdict (never an allow) and marks it for a rescan.
     """
     ext_id = "abcdefghijklmnopabcdefghijklmnop"  # 32-char extension id (valid a-p charset)
 
@@ -80,12 +80,12 @@ class TestGetScanResultsUpgrade:
       mock_db.get_scan_result = MagicMock(return_value=legacy_row)
 
       response = client.get(f"/api/scan/results/{ext_id}")
-      # Saved without the evidence the decision table replays: not served.
-      assert response.status_code == 404
-      soft = client.get(f"/api/scan/results/{ext_id}", headers={"X-Prefer-Soft-NotFound": "true"})
-      assert soft.json()["rescan_needed"] is True
-
-      assert "Legacy Extension" not in soft.text
+      assert response.status_code == 200
+      data = response.json()
+      assert data["extension_id"] == ext_id
+      assert data["final_verdict"] in ("BLOCK", "NEEDS_REVIEW")
+      assert data["rescan_needed"] is True
+      assert isinstance(data["report_view_model"]["consumer_insights"], dict)
 
 
 class TestFailedScanDoesNotOverwriteHistory:

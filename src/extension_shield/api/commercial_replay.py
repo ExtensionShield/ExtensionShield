@@ -6,11 +6,16 @@ from pydantic import ValidationError
 
 from extension_shield.governance.decision_refresh import (
     DECISION_VERSION,
+    _validated_coverage,
     _validated_gates,
     _validated_rules,
     evaluate_saved_rules,
+    replay_final_decision,
 )
-from extension_shield.governance.retired_evidence import strip_retired_provider
+from extension_shield.governance.retired_evidence import (
+    mentions_retired_provider,
+    strip_retired_provider,
+)
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
@@ -24,6 +29,10 @@ from extension_shield.scoring.gates import (
 logger = logging.getLogger(__name__)
 
 INDEPENDENT_REVIEW = "Saved independent analysis could not be verified. Manual review is required."
+RESCAN_NEEDED = (
+    "Rescan needed: this report was made before the current checks, "
+    "so its findings could not be re-checked."
+)
 _POLICY_FIELDS = ("facts", "signals", "context", "store_listing")
 
 
@@ -293,16 +302,34 @@ def replay_independent_scan(
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, ValidationError):
             pass
 
-    # The decision table cannot decide this scan from what was saved. It is not
-    # served (payload_helpers.needs_rescan) and a scan request rescans it; no
-    # verdict is derived from saved scores.
-    decision = {
-        "final_verdict": "NEEDS_REVIEW",
-        "final_authority": "rescan_required",
-        "final_reasons": [INDEPENDENT_REVIEW],
-        "insufficient_data": True,
-        "replay_status": "incomplete",
-    }
+    # The decision table cannot decide this scan from what was saved (an older
+    # report). It keeps the baseline verdict it is served today: a block only
+    # from validated saved block gates or rules, with their reasons; otherwise
+    # review, marked as needing a rescan. Never an allow. A scan request rescans it.
+    coverage = list(dict.fromkeys(
+        reason for scores in saved_scores
+        for reason in _validated_coverage(scores, {})[0]
+        if not mentions_retired_provider(reason)
+        and reason.startswith((
+            "SAST ", "Limited threat coverage: independent network", "Analysis coverage was limited",
+        ))
+    ))
+    decision = replay_final_decision(
+        tuple(bundles),
+        legacy_scoring=gate_evidence,
+        qualified=True,
+        provider_review_reason=INDEPENDENT_REVIEW,
+        manual_review_reasons=tuple(coverage),
+        scan_id=scan_id,
+    )
+    if decision["final_verdict"] != "BLOCK":
+        decision.update(
+            final_verdict="NEEDS_REVIEW",
+            final_authority="rescan_required",
+            final_reasons=[RESCAN_NEEDED, *decision["final_reasons"]],
+        )
+    decision["replay_status"] = "incomplete"
+    decision.pop("decision_version", None)
     gates = []
     for entry in gate_evidence:
         for gate in entry["gate_results"]:
@@ -313,7 +340,7 @@ def replay_independent_scan(
         "decision": decision["final_verdict"],
         "reasons": decision["final_reasons"],
         "decision_authority": decision["final_authority"],
-        "coverage_review_reasons": [INDEPENDENT_REVIEW],
+        "coverage_review_reasons": [*coverage, INDEPENDENT_REVIEW],
         "gate_results": gates,
     }
     return decision, {**(bundles[0] if bundles else {}), "scoring_v2": scoring}

@@ -91,7 +91,7 @@ def _dataflow_bundle(stale_final="BLOCK", decision_version=None):
 # --------------------------------------------------------------------------- #
 
 
-def test_recent_endpoint_hides_a_stale_verdict_it_cannot_replay(client):
+def test_recent_endpoint_selfheals_stale_verdict(client):
     bundle = _dataflow_bundle(stale_final="BLOCK")  # no decision_version -> stale
     row = {
         "extension_id": EXT_ID,
@@ -103,9 +103,13 @@ def test_recent_endpoint_hides_a_stale_verdict_it_cannot_replay(client):
     with patch.object(main.db, "get_recent_scans", return_value=[copy.deepcopy(row)]):
         r = client.get("/api/recent?limit=5")
     assert r.status_code == 200
-    # Saved without its signal pack: neither the stale BLOCK nor any verdict derived
-    # from saved scores is listed. The report waits for a rescan.
-    assert r.json()["recent"] == []
+    emitted = r.json()["recent"][0]
+    # Saved without its signal pack and no validated block gate: the stale stored
+    # BLOCK is not served; the report shows review and needs a rescan.
+    assert emitted["final_verdict"] == "NEEDS_REVIEW"
+    assert emitted["governance_verdict"] == "NEEDS_REVIEW"
+    assert emitted["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
+    assert emitted["final_reasons"][0].startswith("Rescan needed")
 
 
 # --------------------------------------------------------------------------- #

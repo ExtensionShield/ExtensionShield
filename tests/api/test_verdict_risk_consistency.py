@@ -126,8 +126,8 @@ def test_conflicting_aliases_are_reconciled_with_nested_authority_on_detail_and_
 
 
 @pytest.mark.parametrize("verdict", ["ALLOW", "NEEDS_REVIEW", "BLOCK"])
-def test_a_report_saved_without_its_pack_has_no_risk_label_anywhere(verdict):
-    """Detail, recent, batch and enforcement serve nothing for it; it needs a rescan."""
+def test_a_report_saved_without_its_pack_is_never_served_as_low_risk(verdict):
+    """Detail, recent, batch and enforcement serve a block or review, never an allow."""
     ext_id = "defghijklmnopabcdefghijklmnopabc"
     row = _row(ext_id, verdict, "low", 92)
     scan_results.pop(ext_id, None)
@@ -142,9 +142,14 @@ def test_a_report_saved_without_its_pack_has_no_risk_label_anywhere(verdict):
         mock_db.update_scan_summary.assert_not_called()
     scan_results.pop(ext_id, None)
 
-    assert detail.status_code == enforcement.status_code == 404
-    assert recent.json()["recent"] == []
-    assert batch.json()[ext_id] == {"_st": "not_found"}
+    assert detail.status_code == enforcement.status_code == 200
+    served = detail.json()["final_verdict"]
+    assert served in ("BLOCK", "NEEDS_REVIEW")
+    assert enforcement.json()["verdict"] == served
+    assert detail.json()["overall_risk"] != "low"
+    (listed,) = recent.json()["recent"]
+    assert listed["final_verdict"] == served and listed["risk_level"] != "low"
+    assert batch.json()[ext_id]["final_verdict"] == served
 
 
 def test_recent_backfill_uses_the_nested_verdict_already_loaded_with_missing_layers(monkeypatch):

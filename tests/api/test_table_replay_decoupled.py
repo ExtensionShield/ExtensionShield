@@ -50,9 +50,10 @@ def test_a_rule_that_could_not_be_replayed_sends_the_scan_to_review(monkeypatch,
     served = _served(row)
     decision = served["governance_bundle"]["decision"]
     assert decision["replay_status"] == "incomplete"
-    assert decision["final_verdict"] == "NEEDS_REVIEW"
-    # Not served at all: reads treat it as not scanned and a scan request rescans it.
-    assert needs_rescan(served)
+    # Never an allow: a block only from validated saved block gates, else review;
+    # served, and marked for a rescan.
+    assert decision["final_verdict"] in ("BLOCK", "NEEDS_REVIEW")
+    assert not needs_rescan(served) and served["rescan_needed"] is True
     assert expected["final_verdict"] != "ALLOW"
 
 

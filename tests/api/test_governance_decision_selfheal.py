@@ -12,8 +12,11 @@ import copy
 
 import pytest
 
-from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
-from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
+from extension_shield.api.payload_helpers import (
+    needs_rescan,
+    refresh_governance_decision,
+    rescan_needed,
+)
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
 from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, OrgPolicy
 from extension_shield.scoring.engine import ScoringEngine
@@ -179,8 +182,9 @@ def test_legacy_coverage_cap_at_80_survives_cached_decision_refresh():
 
     # Saved without its pack: not decided from the saved scores or caps, and not served.
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
-    assert payload["final_reasons"] == [INDEPENDENT_REVIEW]
-    assert needs_rescan(payload)
+    assert reason in payload["final_reasons"]
+    assert payload["final_reasons"][0].startswith("Rescan needed")
+    assert not needs_rescan(payload) and rescan_needed(payload)
 
 
 @pytest.mark.parametrize("legacy_source", ["nested", "top"])
@@ -195,7 +199,7 @@ def test_legacy_coverage_flag_without_text_still_requires_review(legacy_source):
     assert refresh_governance_decision(payload) is True
     assert payload["governance_verdict"] == "NEEDS_REVIEW"
     assert "decision_version" not in payload["governance_bundle"]["decision"]
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload) and rescan_needed(payload)
 
 
 def test_current_nested_coverage_takes_precedence_over_stale_top_level_cap():
@@ -225,7 +229,7 @@ def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
     assert bundle["decision"] == before
     assert payload["final_verdict"] == payload["governance_verdict"] == "NEEDS_REVIEW"
     assert payload["decision_authority"] == "rescan_required"
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload) and rescan_needed(payload)
 
 
 @pytest.mark.parametrize(
@@ -399,9 +403,9 @@ def test_nested_legacy_coverage_beats_a_conflicting_top_level_reason_list():
     }
 
     assert refresh_governance_decision(payload) is True
-    assert "SAST coverage missing" not in payload["final_reasons"]
+    assert "SAST coverage missing" in payload["final_reasons"]
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload) and rescan_needed(payload)
     view = payload["report_view_model"]
     assert view["scorecard"]["score"] is None
     assert view["scorecard"]["score_label"] == "UNKNOWN"
@@ -427,12 +431,12 @@ def test_refresh_prefers_valid_summary_bundle_over_incomplete_top_bundle():
         "final_verdict": "ALLOW",
     }
 
-    # Neither copy has its pack: a saved block is not re-served from saved scores
-    # or gates; the report is rescanned instead.
-    refresh_governance_decision(payload)
+    # Neither copy has its pack: the validated saved block gate keeps the block.
+    assert refresh_governance_decision(payload) is False
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
-    assert payload["final_authority"] == "rescan_required"
-    assert needs_rescan(payload)
+    assert payload["final_verdict"] == "BLOCK"
+    assert payload["final_authority"] == "hard_gate"
+    assert not needs_rescan(payload) and rescan_needed(payload)
 
 
 def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
@@ -451,7 +455,7 @@ def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
     assert payload == before
     refresh_governance_decision(payload)
     assert payload["final_verdict"] == "NEEDS_REVIEW"
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload) and rescan_needed(payload)
 
 
 def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable():
@@ -655,7 +659,7 @@ def test_incomplete_public_projection_cannot_stamp_itself_on_replay():
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_disputed_block_without_its_pack_stays_unserved_on_repeated_replay(reverse):
+def test_disputed_block_preserves_authority_and_reasons_after_repeated_replay(reverse):
     gate = _bundle(signals=[], declared_categories=[], overall=89)
     gate["scoring_v2"]["gate_results"] = [
         {"gate_id": "CRITICAL_SAST", "triggered": True, "decision": "BLOCK", "confidence": 1, "reasons": ["Synthetic gate"]}
@@ -667,9 +671,10 @@ def test_disputed_block_without_its_pack_stays_unserved_on_repeated_replay(rever
 
     refresh_governance_decision(payload)
     first = copy.deepcopy(payload["governance_bundle"]["decision"])
-    assert first["final_authority"] == "rescan_required"
+    assert first["final_authority"] == "hard_gate"
+    assert first["final_reasons"][0] == "Synthetic gate"
     assert first["replay_status"] == "incomplete"
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload) and rescan_needed(payload)
     for _ in range(2):
         assert refresh_governance_decision(payload) is False
         assert payload["governance_bundle"]["decision"] == first

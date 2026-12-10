@@ -106,7 +106,8 @@ def test_saved_block_is_never_withdrawn_when_the_retired_rule_does_not_explain_i
             assert PM_REMOTE_CODE_REASON in result["final_reasons"]
         else:
             # The saved evidence does not reproduce the saved block. It is not
-            # withdrawn to ALLOW: the report is not served and is rescanned.
-            assert result["final_verdict"] == "NEEDS_REVIEW"
-            assert result["final_authority"] == "rescan_required"
-            assert needs_rescan(report)
+            # withdrawn: the saved gate keeps it, and the report needs a rescan.
+            assert result["final_verdict"] == "BLOCK"
+            assert result["final_authority"] == "hard_gate"
+            assert PM_REMOTE_CODE_REASON in result["final_reasons"]
+            assert not needs_rescan(report) and report["rescan_needed"] is True

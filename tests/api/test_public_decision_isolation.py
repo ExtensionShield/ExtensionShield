@@ -13,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from extension_shield.api import main
-from extension_shield.api.database import _promote_summary_fields
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 
 EXTENSION_ID = "fghijklmnopabcdefghijklmnopabcde"
@@ -157,45 +156,65 @@ def _call(route, row, *, cached=None, headers=None):
         return response, dict(main.scan_results)
 
 
-def _assert_not_served(route, response):
-    if route in ("detail", "enforcement", "pdf"):
-        assert response.status_code == 404
-    elif route == "soft_detail":
-        assert response.status_code == 200
-        assert response.json() == {
-            "_st": "not_found", "message": "Scan results not found", "rescan_needed": True
-        }
-    elif route == "batch":
-        assert response.json()[EXTENSION_ID] == {"_st": "not_found"}
-    elif route == "recent":
-        assert response.json()["recent"] == []
-    else:
-        (row,) = response.json()["history"]
-        assert row["needs_rescan"] is True and row["rescan_reason"] == "not_scanned"
-        assert not {"final_verdict", "governance_bundle", "scoring_v2", "summary"} & set(row)
-
-
 ROUTES = ["detail", "soft_detail", "batch", "enforcement", "pdf", "recent", "history"]
+
+# The baseline verdict an older report keeps: a block only from a validated saved
+# block gate (never from an organization's decision or a saved score), else review.
+EXPECTED = {
+    "org_exception_over_block_old": "BLOCK",
+    "org_exception_over_block_current": "BLOCK",
+    "scoped_org_block": "BLOCK",
+    "stale_allow_current_version": "NEEDS_REVIEW",
+    "saved_block_gate": "BLOCK",
+    "warning_gate": "NEEDS_REVIEW",
+    "conflicting_copies": "BLOCK",
+    "bundle_none": "NEEDS_REVIEW",
+    "bundle_invalid": "NEEDS_REVIEW",
+    "bundle_list": "NEEDS_REVIEW",
+}
+
+
+def _served_body(route, response):
+    assert response.status_code == 200
+    if route == "pdf":
+        assert response.content.startswith(b"%PDF")
+        return None
+    body = response.json()
+    if route == "batch":
+        return body[EXTENSION_ID]
+    if route == "recent":
+        (body,) = body["recent"]
+    elif route == "history":
+        (body,) = body["history"]
+    return body
 
 
 @pytest.mark.parametrize("route", ROUTES)
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))
-def test_a_report_without_its_pack_is_not_served(route, scenario):
-    response, cache = _call(route, SCENARIOS[scenario]())
+def test_a_report_without_its_pack_keeps_its_baseline_verdict(route, scenario):
+    response, _ = _call(route, SCENARIOS[scenario]())
 
-    _assert_not_served(route, response)
+    body = _served_body(route, response)
     assert PRIVATE_REASON not in response.text
     assert "org_allow_exception" not in response.text
-    assert EXTENSION_ID not in cache
+    if body is None:
+        return
+    expected = EXPECTED[scenario]
+    assert body.get("verdict", body.get("final_verdict")) == expected
+    assert not body.get("needs_rescan")
+    if route in ("detail", "soft_detail"):
+        assert body["rescan_needed"] is True
+        reasons = body["governance_bundle"]["decision"]["final_reasons"]
+        assert reasons[0].startswith("Rescan needed") is (expected == "NEEDS_REVIEW")
+        assert "assessments" not in body
 
 
 @pytest.mark.parametrize("route", ["detail", "batch"])
-def test_a_cached_copy_of_such_a_report_is_dropped(route):
+def test_a_cached_copy_of_such_a_report_is_replayed(route):
     row = SCENARIOS["stale_allow_current_version"]()
-    response, cache = _call(route, row, cached={EXTENSION_ID: deepcopy(row)})
+    response, _ = _call(route, row, cached={EXTENSION_ID: deepcopy(row)})
 
-    _assert_not_served(route, response)
-    assert EXTENSION_ID not in cache
+    assert _served_body(route, response)["final_verdict"] == "NEEDS_REVIEW"
 
 
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))

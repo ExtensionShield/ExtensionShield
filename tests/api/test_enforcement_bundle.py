@@ -316,15 +316,33 @@ class TestEnforcementBundleVerdicts:
         finally:
             scan_results.pop(ext_id, None)
 
-    @pytest.mark.parametrize("verdict", ["BLOCK", "NEEDS_REVIEW"])
-    def test_a_report_saved_without_its_pack_is_not_served(self, client, make_result_with_verdict, verdict):
-        """No verdict is derived from saved gates or scores: the report needs a rescan."""
+    def test_an_older_block_keeps_its_verdict_and_reasons(self, client, make_result_with_verdict):
+        """An older report (no saved pack) keeps the block its saved gate supports."""
         ext_id = "blockext12345678901234567890123456"
-        scan_results[ext_id] = make_result_with_verdict(ext_id, verdict, "Saved rationale")
+        scan_results[ext_id] = make_result_with_verdict(
+            ext_id, "BLOCK", "Extension exhibits malicious behavior"
+        )
         try:
             response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
-            assert response.status_code == 404
-            assert "Saved rationale" not in response.text
+            assert response.status_code == 200
+            data = response.json()
+            assert data["verdict"] == "BLOCK"
+            assert data["bundle"]["decision"]["final_authority"] == "hard_gate"
+            assert "Extension exhibits malicious behavior" in data["bundle"]["decision"]["final_reasons"]
+        finally:
+            scan_results.pop(ext_id, None)
+
+    def test_an_older_review_needs_a_rescan(self, client, make_result_with_verdict):
+        ext_id = "reviewxt12345678901234567890123456"
+        scan_results[ext_id] = make_result_with_verdict(
+            ext_id, "NEEDS_REVIEW", "Manual review required for sensitive permissions"
+        )
+        try:
+            response = client.get(f"/api/scan/enforcement_bundle/{ext_id}")
+            assert response.status_code == 200
+            data = response.json()
+            assert data["verdict"] == "NEEDS_REVIEW"
+            assert data["bundle"]["decision"]["final_reasons"][0].startswith("Rescan needed")
         finally:
             scan_results.pop(ext_id, None)
 

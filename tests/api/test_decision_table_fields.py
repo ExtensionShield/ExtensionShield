@@ -8,7 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from extension_shield.api import commercial_replay, main
-from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
+from extension_shield.api.payload_helpers import (
+    needs_rescan,
+    refresh_governance_decision,
+    rescan_needed,
+)
 from extension_shield.api.scan_history import SqliteScanHistory
 from extension_shield.scoring import decision_table
 from extension_shield.workflow.governance_nodes import governance_node
@@ -186,8 +190,8 @@ def test_a_payload_without_saved_analysis_keeps_no_record():
 
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
 def test_a_failing_table_replay_fails_safely(monkeypatch, state):
-    """There is no verdict without the table: the stored scan is never ALLOW, and it
-    is not served at all (reads treat it as not scanned, a scan request rescans it)."""
+    """Without the table the stored scan is never ALLOW: it keeps a block only from
+    its validated saved block gates, else review, and is marked for a rescan."""
     row = _row(state)  # stored before the table breaks
 
     def boom(**_):
@@ -198,9 +202,10 @@ def test_a_failing_table_replay_fails_safely(monkeypatch, state):
     refresh_governance_decision(payload, detail=True)
     assert "decision_table" not in payload
     decision = payload["governance_bundle"]["decision"]
-    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["final_verdict"] == ("BLOCK" if state is BLOCK_STATE else "NEEDS_REVIEW")
     assert decision["replay_status"] == "incomplete"
-    assert needs_rescan(payload)
+    assert not needs_rescan(payload)
+    assert rescan_needed(payload) and payload["rescan_needed"] is True
 
 
 # --- endpoints --------------------------------------------------------------------
@@ -291,19 +296,14 @@ def test_list_rows_carry_the_assessments_behind_the_served_verdict(route, state)
 
 
 @pytest.mark.parametrize("route", LIST_ROUTES)
-def test_a_row_that_does_not_replay_is_not_served(route):
+def test_a_row_that_does_not_replay_keeps_a_baseline_verdict_without_assessments(route):
     row = _row()
     row["governance_bundle"]["signal_pack"]["unexpected"] = 1
     response, _ = _request(route, row)
-    served = _served_rows(route, response)
-    if route == "recent":
-        assert served == []
-    elif route == "batch":
-        assert served == [{"_st": "not_found"}]
-    else:
-        (history,) = served
-        assert history["needs_rescan"] is True
-        assert "governance_bundle" not in history and "assessments" not in history
+    (served,) = _served_rows(route, response)
+    assert served["final_verdict"] in ("BLOCK", "NEEDS_REVIEW")
+    assert "assessments" not in served
+    assert not served.get("needs_rescan")
 
 
 def test_assessments_change_no_verdict_field_and_follow_the_detail_record():

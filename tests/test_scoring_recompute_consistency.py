@@ -90,7 +90,7 @@ def test_replay_projects_the_same_unavailable_score_in_both_copies():
     sv = up["scoring_v2"]
     assert sv["overall_score"] is up["governance_bundle"]["scoring_v2"]["overall_score"] is None
     assert sv["decision"] == gb["decision"] == "NEEDS_REVIEW"
-    assert gb["coverage_cap_reason"] not in sv["coverage_review_reasons"]
+    assert gb["coverage_cap_reason"] in sv["coverage_review_reasons"]
 
 
 def test_missing_sast_never_reads_as_clean_after_recompute():

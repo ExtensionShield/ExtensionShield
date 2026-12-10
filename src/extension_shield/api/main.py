@@ -85,6 +85,7 @@ from extension_shield.api.payload_helpers import (
     ensure_name_in_payload,
     log_scan_results_return_shape,
     needs_rescan,
+    rescan_needed,
     refresh_governance_decision,
     project_scoped_scan_result,
     sync_governance_decision_fields,
@@ -722,14 +723,15 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def _report_needs_rescan(cached_payload: Dict[str, Any]) -> bool:
-    """Whether a cached report would be served as not scanned (see needs_rescan)."""
+    """Whether a scan request should rescan a cached report: the decision table
+    did not decide it (see rescan_needed), or it is not served (needs_rescan)."""
     try:
         scoped = project_scoped_scan_result(cached_payload)
         if scoped is not None:
-            return needs_rescan(scoped, scoped=True)
+            return rescan_needed(scoped, scoped=True) or needs_rescan(scoped, scoped=True)
         projected = dict(cached_payload)
         refresh_governance_decision(projected)
-        return needs_rescan(projected)
+        return rescan_needed(projected) or needs_rescan(projected)
     except Exception:
         logger.warning("[FRESHNESS] Could not project the cached report", exc_info=True)
         return False

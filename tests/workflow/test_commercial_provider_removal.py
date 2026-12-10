@@ -295,10 +295,12 @@ def test_independent_hard_block_is_never_cleared_by_unverified_inputs(
         assert not any("VirusTotal" in reason for reason in result["final_reasons"])
         assert (result.get("replay_status") == "incomplete") is missing_pack
         if missing_pack:
-            # No verdict from the saved gate: never ALLOW, not served, rescanned.
-            assert result["final_verdict"] == "NEEDS_REVIEW"
-            assert result["final_authority"] == "rescan_required"
-            assert needs_rescan(report)
+            # The validated saved block gate keeps the block; the report is
+            # served and marked for a rescan.
+            assert result["final_verdict"] == "BLOCK"
+            assert result["final_authority"] == "hard_gate"
+            assert expected_reason in result["final_reasons"]
+            assert not needs_rescan(report) and report["rescan_needed"] is True
             assert report["scoring_v2"]["overall_score"] is None
         else:
             assert result["final_verdict"] == "BLOCK"
@@ -372,16 +374,6 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     monkeypatch.setattr(api, "scan_results", {})
     monkeypatch.setattr(api, "_attach_store_status", lambda _: None)
     client = TestClient(api.app)
-
-    if ambiguous:
-        # Saved without its signal pack: no route serves it, and nothing is written.
-        for path in ("results", "enforcement_bundle", "report"):
-            assert client.get(f"/api/scan/{path}/{extension_id}").status_code == 404
-        assert client.get("/api/recent?limit=1").json()["recent"] == []
-        batch = client.post("/api/scan/batch-results", json={"extension_ids": [extension_id]})
-        assert batch.json()[extension_id] == {"_st": "not_found"}
-        assert db.get_scan_result(extension_id) == original
-        return
 
     def read(path):
         response = client.get(path)
