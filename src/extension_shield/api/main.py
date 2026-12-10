@@ -67,6 +67,7 @@ from extension_shield.utils.mode import (
 )
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
+from extension_shield.api.deprecation import deprecation_headers
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from extension_shield.governance.retired_evidence import (
     mentions_retired_provider,
@@ -385,6 +386,15 @@ async def domain_redirect_middleware(request: Request, call_next):
         return RedirectResponse(url=redirect_url, status_code=301)
 
     return await call_next(request)
+
+
+@app.middleware("http")
+async def add_deprecation_headers(request: Request, call_next):
+    """Mark responses that still carry the deprecated score fields."""
+    response = await call_next(request)
+    for name, value in deprecation_headers(request.url.path).items():
+        response.headers[name] = value
+    return response
 
 
 @app.middleware("http")
