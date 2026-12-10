@@ -241,7 +241,10 @@ def replay_scan_decision(
         sources,
         evidence,
         coverage_fallbacks,
-        rebuild=rebuild and not (scoped or malformed_copy),
+        # A scope-redacted view is decided from the saved evidence like any other:
+        # the table reads the signal pack, the gates and the rule inputs, never an
+        # organization marker, and the view keeps only the verdict and generic text.
+        rebuild=rebuild and not malformed_copy,
         scan_id=scan_id,
         table=table and not scoped,
     )

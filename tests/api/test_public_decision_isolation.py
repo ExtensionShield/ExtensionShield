@@ -248,3 +248,65 @@ def test_malformed_result_file_is_rejected_without_deleting_it(tmp_path, endpoin
             response = client.get(f"/api/scan/{endpoint}/{EXTENSION_ID}")
             assert response.status_code == 422
     assert path.read_text() == stored
+
+
+# --- Organization markers on a report that still has its evidence ---------------
+# The table decides it from the saved pack; the marker only narrows the view to
+# the verdict and generic text. It is never hidden for the marker alone.
+
+from tests.api.stored_scan import stored_scan  # noqa: E402
+from tests.scoring.utils import (  # noqa: E402
+    make_clean_signal_pack,
+    make_critical_sast_signal_pack,
+)
+
+
+def _marked(row, marker):
+    if marker == "stray_summary_org_policy":
+        row["summary"] = {"summary": "Stored finding", "org_policy": {"note": PRIVATE_REASON}}
+    elif marker == "org_block":
+        row.update(final_authority="org_block", final_reasons=[PRIVATE_REASON])
+        row["organization_decision"] = {"final_verdict": "BLOCK", "final_reasons": [PRIVATE_REASON]}
+    elif marker == "org_allow_exception":
+        row.update(
+            final_verdict="ALLOW", final_authority="org_allow_exception", final_reasons=[PRIVATE_REASON]
+        )
+        row["organization_decision"] = {"final_verdict": "ALLOW", "final_reasons": [PRIVATE_REASON]}
+    return row
+
+
+MARKERS = ["stray_summary_org_policy", "org_block", "org_allow_exception"]
+PACKS = {"critical_sast": make_critical_sast_signal_pack, "clean": make_clean_signal_pack}
+
+
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("marker", MARKERS)
+@pytest.mark.parametrize("pack", sorted(PACKS))
+def test_a_marked_report_with_its_pack_is_served_by_the_table(monkeypatch, route, marker, pack):
+    row = stored_scan(monkeypatch, PACKS[pack](), extension_id=EXTENSION_ID)
+    expected = row["governance_bundle"]["decision"]["final_verdict"]
+    if pack == "critical_sast":
+        assert expected == "BLOCK"
+    row = _marked(row, marker)
+    response, _ = _call(route, row)
+
+    assert response.status_code == 200
+    assert main._report_needs_rescan(row) is False
+    if route == "pdf":
+        assert response.headers["content-type"].startswith("application/pdf")
+        return
+    assert PRIVATE_REASON not in response.text
+    assert "org_allow_exception" not in response.text
+    body = response.json()
+    if route == "batch":
+        body = body[EXTENSION_ID]
+    elif route == "recent":
+        (body,) = body["recent"]
+    elif route == "history":
+        (body,) = body["history"]
+        assert not body.get("needs_rescan")
+    if route == "enforcement":
+        assert body.get("verdict", body.get("final_verdict")) == expected, body
+    elif route in ("detail", "soft_detail", "batch"):
+        assert body["final_verdict"] == expected
+        assert body["governance_bundle"]["decision"]["deciding_row"]
