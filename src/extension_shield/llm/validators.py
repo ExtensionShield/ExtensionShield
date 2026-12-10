@@ -9,6 +9,7 @@ These validators do NOT mutate strings - they only check for violations.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
@@ -81,8 +82,20 @@ _SUMMARY_TEXT_FIELDS = [
     "recommendations",
 ]
 
+# Words that contradict an ALLOW section level. A section may quote a minor
+# finding's own wording ("a pattern known to be dangerous").
+_LEVEL_ALARM_WORDS = ["high risk", "high-risk", "critical", "avoid", "severe"]
 # Words that contradict an ALLOW verdict.
-_ALARM_WORDS = ["high risk", "high-risk", "critical", "avoid", "severe"]
+_ALARM_WORDS = [
+    *_LEVEL_ALARM_WORDS,
+    "dangerous",
+    "malicious",
+    "blocked",
+    "do not install",
+    "don't install",
+    "not safe",
+    "unsafe",
+]
 # Phrases that contradict a NEEDS_REVIEW or BLOCK verdict. Bare "safe" is not on
 # the list: "unsafe" and "not safe yet" agree with those verdicts.
 _REASSURING_PHRASES = [
@@ -100,11 +113,55 @@ _REASSURING_PHRASES = [
 ]
 
 
-def summary_contradicts_verdict(text: Any, verdict: Optional[str]) -> List[str]:
-    """The words in ``text`` that contradict the served verdict (none when it agrees)."""
+# A numeric score or score wording. Report text follows the verdict and never
+# states a score, so generated text that does has invented one.
+_SCORE_TEXT = re.compile(
+    r"\b\d{1,3}(?:\.\d+)?\s*(?:/|out of)\s*(?:10|100)\b|\bscor(?:e|es|ed|ing)\b",
+    re.IGNORECASE,
+)
+
+
+def score_text(text: Any) -> List[str]:
+    """The score wording in ``text`` (none when it states no score)."""
+    if not isinstance(text, str):
+        return []
+    return [m.group(0) for m in _SCORE_TEXT.finditer(text)]
+
+
+def text_values(value: Any) -> List[str]:
+    """Every string in a generated field: a string, a list, or a mapping of them."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [s for item in value for s in text_values(item)]
+    if isinstance(value, dict):
+        return [s for item in value.values() for s in text_values(item)]
+    return []
+
+
+def summary_text_problems(fields: Dict[str, Any], verdict: Optional[str]) -> List[str]:
+    """Why generated text must not be shown: per field, wording that contradicts
+    the served verdict, or a score it states. Empty when every field is fine."""
+    problems: List[str] = []
+    for name, value in fields.items():
+        for text in text_values(value):
+            for word in summary_contradicts_verdict(text, verdict):
+                problems.append(f"{name} contradicts the {verdict} verdict: '{word}'")
+            for found in score_text(text):
+                problems.append(f"{name} states a score: '{found}'")
+    return problems
+
+
+def summary_contradicts_verdict(
+    text: Any, verdict: Optional[str], *, section: bool = False
+) -> List[str]:
+    """The words in ``text`` that contradict the served verdict (none when it agrees).
+
+    ``section``: the text is one section's, read against its level, not the verdict.
+    """
     t = _normalize_text(text)
     if verdict == "ALLOW":
-        words = _ALARM_WORDS
+        words = _LEVEL_ALARM_WORDS if section else _ALARM_WORDS
     elif verdict in ("NEEDS_REVIEW", "BLOCK"):
         words = _REASSURING_PHRASES
     else:
@@ -134,12 +191,10 @@ def validate_summary(
     if not isinstance(output, dict):
         return ValidationResult(ok=False, reasons=["Output is not a dictionary"])
 
-    # Rule 1: the text agrees with the verdict
-    contradicting = summary_contradicts_verdict(
-        " ".join(_get_text_fields(output, _SUMMARY_TEXT_FIELDS)), verdict
+    # Rule 1: every text field agrees with the verdict and states no score
+    reasons.extend(
+        summary_text_problems({f: output.get(f) for f in _SUMMARY_TEXT_FIELDS}, verdict)
     )
-    if contradicting:
-        reasons.append(f"{verdict} verdict but output contains: {contradicting}")
 
     # Rule 2: host_scope_label ALL_WEBSITES must be mentioned in what_to_watch
     if host_scope_label == "ALL_WEBSITES":

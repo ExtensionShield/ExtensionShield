@@ -72,6 +72,19 @@ _WATCH = {
 _PARTIAL = "Some files or checks were not analyzed, so issues could be missed."
 _NOT_CHECKED = "The {name} checks could not be completed for this report."
 _UPDATES = "Watch for updates that add new permissions or site access."
+# No assessment for a section. An older report: the table could not assess it,
+# and a rescan would. An organization's own decision: the section is not assessed.
+RESCAN_SECTION = "Assessment unavailable. Rescan needed."
+_NO_ASSESSMENT = "Assessment unavailable for this decision."
+# The section a saved gate's finding belongs to (unknown gates: security).
+_GATE_SECTION = {
+    "CRITICAL_SAST": "security",
+    "MANIFEST_POSTURE": "security",
+    "SENSITIVE_EXFIL": "privacy",
+    "CAPTURE_SIGNALS": "privacy",
+    "PURPOSE_MISMATCH": "governance",
+    "TOS_VIOLATION": "governance",
+}
 
 # Permissions worth naming when a section has no finding, as facts about the request.
 _SECTION_PERMISSIONS = {
@@ -190,6 +203,43 @@ def layer_details_from_assessments(
     return details
 
 
+def saved_gate_findings(dimension: str, gates: Any) -> List[str]:
+    """The saved findings of the triggered gates for one section, as saved."""
+    found: List[str] = []
+    for gate in gates if isinstance(gates, (list, tuple)) else ():
+        if not isinstance(gate, dict):
+            continue
+        if _GATE_SECTION.get(gate.get("gate_id"), "security") != dimension:
+            continue
+        for reason in gate.get("reasons") or []:
+            if isinstance(reason, str) and reason.strip() and reason not in found:
+                found.append(reason.strip())
+    return found
+
+
+def layer_details_without_assessments(
+    manifest: Any = None, *, gates: Any = None, rescan: bool = False
+) -> Dict[str, Dict[str, Any]]:
+    """Section texts when the served decision carries no assessments.
+
+    An older report (``rescan``): the assessment is unavailable and a rescan is
+    needed; its saved gate findings stay listed. An organization's own decision,
+    whose findings may disagree with it: facts about the request only. Never a
+    level or a score.
+    """
+    return {
+        dimension: {
+            "one_liner": RESCAN_SECTION if rescan else _NO_ASSESSMENT,
+            "key_points": [
+                *saved_gate_findings(dimension, gates if rescan else None),
+                *permission_facts(dimension, manifest),
+            ][:MAX_KEY_POINTS],
+            "what_to_watch": [_UPDATES],
+        }
+        for dimension in DIMENSIONS
+    }
+
+
 def tone_contradictions(text: Any, level: str) -> List[str]:
     """Words in a section's text that contradict its assessment level.
 
@@ -197,4 +247,4 @@ def tone_contradictions(text: Any, level: str) -> List[str]:
     violation reads like a review or a block.
     """
     as_verdict = "ALLOW" if level in ("none", "note") else "NEEDS_REVIEW"
-    return summary_contradicts_verdict(text, as_verdict)
+    return summary_contradicts_verdict(text, as_verdict, section=True)

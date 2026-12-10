@@ -66,7 +66,7 @@ summary_rewrite: |
 # New unified consumer summary - single cohesive narrative (no fragmented sections)
 consumer_summary_unified: |
   name: consumer_summary_unified
-  version: 2
+  version: 3
   output_format: json
 
   system: |
@@ -93,13 +93,12 @@ consumer_summary_unified: |
     | activeTab, scripting | "can access the page you're viewing" / "runs scripts on pages" |
     | CaptureSignals | "can capture screen/tabs" |
     
-    Tone by score: 85+ = reassuring, 60-84 = cautious, <60 = direct warning.
+    Tone follows the Decision: ALLOW = reassuring, NEEDS_REVIEW = cautious, BLOCK = direct warning.
+    Never mention a score, a rating out of 100 or a risk percentage.
     OUTPUT: headline (max 15 words) + narrative (2-4 sentences, max 350 chars).
 
   user: |
     Extension: {{ extension_name }}
-    Overall Score: {{ score }}/100 ({{ score_label }})
-    Layer Scores: Security={{ security_score }}, Privacy={{ privacy_score }}, Governance={{ governance_score }}
     Decision: {{ decision }}
     
     What it can do (plain English – include these in your narrative):
@@ -108,7 +107,7 @@ consumer_summary_unified: |
     Host access:
     {{ host_access_summary_json }}
     
-    Key findings (SAST, engine, layer details – reference these naturally):
+    Key findings (reference these naturally):
     {{ key_findings_json }}
     
     Security findings: {{ security_findings_json }}
