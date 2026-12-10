@@ -3537,6 +3537,9 @@ async def get_user_karma(http_request: Request):
     return karma
 
 
+RECENT_SCANS_MAX_LIMIT = 60
+
+
 @app.get("/api/recent")
 @app.get("/api/recent/")  # Allow trailing slash (proxies/CDNs sometimes add it)
 async def get_recent_scans(limit: int = 10, search: str = None):
@@ -3551,6 +3554,9 @@ async def get_recent_scans(limit: int = 10, search: str = None):
         List of recent scans with risk_and_signals mapping; db_backend for verification (supabase|sqlite).
     """
     db_backend = "supabase" if isinstance(db, SupabaseDatabase) else "sqlite"
+    # Bound the rows one request reads; a larger or non-positive
+    # value is clamped rather than refused, so existing callers keep working.
+    limit = max(1, min(limit, RECENT_SCANS_MAX_LIMIT))
     try:
         logger.info(f"[get_recent_scans] Fetching {limit} recent scans, search={search}")
         recent = db.get_recent_scans(limit=limit, search=search)
