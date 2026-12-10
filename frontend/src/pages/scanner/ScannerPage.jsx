@@ -236,9 +236,12 @@ const ScannerPage = () => {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [loadScans]);
 
-  // Live update: poll every 10s so new scans appear shortly after completion (reduced from 20s)
+  // Live update: poll every 10s so new scans appear shortly after completion (reduced from 20s).
+  // Skip ticks while the tab is hidden; the visibilitychange handler above refreshes on return.
   useEffect(() => {
-    const interval = setInterval(() => loadScans(false), 10000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") loadScans(false);
+    }, 10000);
     return () => clearInterval(interval);
   }, [loadScans]);
 
