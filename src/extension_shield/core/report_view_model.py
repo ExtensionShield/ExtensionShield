@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from extension_shield.governance.tool_adapters import privacy_policy_state
+from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy_policy_state
 from extension_shield.scoring.models import RiskLevel
 from extension_shield.core.summary_generator import SummaryGenerator, without_score_text
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
@@ -243,8 +243,6 @@ def _verdict_executive_summary(
 
 
 def _fallback_executive_summary(
-    score: int,
-    score_label: str,
     host_scope_label: str,
     verdict: Optional[str] = None,
     reasons: Optional[List[str]] = None,
@@ -253,23 +251,18 @@ def _fallback_executive_summary(
     Deterministic executive summary fallback (no LLM).
 
     With a served verdict (ALLOW, NEEDS_REVIEW, BLOCK) the text follows the
-    verdict and its reasons. Without one it states the access facts only. The
-    score is never read for the text: ``score`` and ``score_label`` only fill the
-    deprecated fields.
+    verdict and its reasons. Without one it states the access facts only. It
+    carries no score fields (phase 7.6).
     """
     if verdict in _VERDICT_ONE_LINERS:
         text = _verdict_executive_summary(verdict, host_scope_label, reasons)
         return {
             **text,
             "confidence": "MEDIUM",
-            "score": int(score),
-            "score_label": score_label,
             # Legacy-compat fields (used elsewhere)
             "summary": text["one_liner"],
             "key_findings": text["why_this_score"],
             "recommendations": text["what_to_watch"],
-            "overall_risk_level": "unknown",
-            "overall_security_score": int(score),
         }
 
     # No served verdict (an organization's own decision, or none recorded): the
@@ -291,14 +284,10 @@ def _fallback_executive_summary(
         "why_this_score": why_this_score,
         "what_to_watch": _ensure_max_len(what_to_watch, 2),
         "confidence": "MEDIUM",
-        "score": int(score),
-        "score_label": score_label,
         # Legacy-compat fields (used elsewhere)
         "summary": one_liner,
         "key_findings": why_this_score,
         "recommendations": _ensure_max_len(what_to_watch, 2),
-        "overall_risk_level": "unknown",
-        "overall_security_score": int(score),
     }
 
 
@@ -1025,6 +1014,44 @@ def _extract_context(
     return host_access_summary, capability_flags, external_domains, network_evidence
 
 
+_UPDATE_DATE_FORMATS = ("%Y-%m-%d", "%B %d, %Y", "%d %B %Y", "%m/%d/%Y")
+
+
+def listing_and_code_facts(signal_pack: Any, *, as_of: Optional[datetime] = None) -> Dict[str, Any]:
+    """Obfuscation, update age and listing trust, read from the signal pack.
+
+    These facts fed the removed score factors (Obfuscation, Maintenance and
+    Webstore). They are read here directly, with the same rules, so the safety
+    labels and scenarios keep them without a score (phase 7.6).
+    """
+    entropy = getattr(signal_pack, "entropy", None)
+    obfuscated = getattr(entropy, "obfuscated_count", 0) or 0
+    suspicious = getattr(entropy, "suspicious_count", 0) or 0
+    suspected = [f for f in (getattr(entropy, "suspected_obfuscation_files", None) or []) if isinstance(f, str)]
+    stats = getattr(signal_pack, "webstore_stats", None)
+    days_since_update: Optional[int] = None
+    last_updated = getattr(stats, "last_updated", None)
+    if isinstance(last_updated, str) and last_updated:
+        reference = as_of if as_of is not None else datetime.now(timezone.utc)
+        for fmt in _UPDATE_DATE_FORMATS:
+            try:
+                updated = datetime.strptime(last_updated, fmt).replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            days_since_update = (reference - updated).days
+            break
+    rating = getattr(stats, "rating_avg", None)
+    installs = getattr(stats, "installs", None)
+    return {
+        "obfuscation_present": (2 * obfuscated + suspicious) > 0 or bool(suspected[:5]),
+        "obfuscation_evidence": [f"entropy:file:{f}" for f in suspected[:5]],
+        "days_since_update": days_since_update,
+        "update_evidence": [f"maintenance:days:{days_since_update}"] if days_since_update else [],
+        # A very low rating with few or unknown installs (the listing-trust rule).
+        "low_trust": rating is not None and rating < 2.0 and (installs is None or installs < 50),
+    }
+
+
 def build_consumer_insights(
     scoring_v2: Optional[Dict[str, Any]],
     capability_flags: Optional[Dict[str, Any]],
@@ -1033,9 +1060,13 @@ def build_consumer_insights(
     webstore_metadata: Optional[Dict[str, Any]],
     network_evidence: Optional[List[Dict[str, Any]]],
     external_domains: Optional[List[str]],
+    facts: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Build a deterministic, consumer-friendly aggregation payload for the UI.
+
+    ``facts`` (from ``listing_and_code_facts``) gives obfuscation, update age and
+    listing trust when no score factors exist (phase 7.6).
 
     Constraints:
     - Deterministic only (LLM outputs must not introduce new facts).
@@ -1202,14 +1233,19 @@ def build_consumer_insights(
     maintenance_factor = _find_factor("Maintenance")
     webstore_factor = _find_factor("Webstore")
 
+    facts = facts if isinstance(facts, dict) else None
     obfusc_present = False
-    if isinstance(obfusc_factor, dict):
+    if facts is not None:
+        obfusc_present = bool(facts.get("obfuscation_present"))
+    elif isinstance(obfusc_factor, dict):
         obfusc_present = _to_float(obfusc_factor.get("severity")) > 0.0 or bool(
             obfusc_factor.get("evidence_ids")
         )
 
     days_since_update: Optional[int] = None
-    if isinstance(maintenance_factor, dict):
+    if facts is not None:
+        days_since_update = facts.get("days_since_update")
+    elif isinstance(maintenance_factor, dict):
         details = maintenance_factor.get("details") or {}
         if isinstance(details, dict) and details.get("days_since_update") is not None:
             try:
@@ -1225,7 +1261,9 @@ def build_consumer_insights(
 
     # Low trust = notable webstore factor severity (heuristic, deterministic)
     low_trust = False
-    if isinstance(webstore_factor, dict):
+    if facts is not None:
+        low_trust = bool(facts.get("low_trust"))
+    elif isinstance(webstore_factor, dict):
         low_trust = _to_float(webstore_factor.get("severity")) >= 0.4
 
     stale = False
@@ -1394,7 +1432,7 @@ def build_consumer_insights(
     )
 
     # Obfuscation
-    if scoring_v2 is None or obfusc_factor is None:
+    if facts is None and (scoring_v2 is None or obfusc_factor is None):
         ob_value = "UNKNOWN"
         ob_sev = "MEDIUM"
         ob_why = "Obfuscation signal was not available."
@@ -1407,7 +1445,11 @@ def build_consumer_insights(
             if ob_value == "YES"
             else "No obfuscation signals were detected."
         )
-        ob_ev = _evidence_from_factors(["Obfuscation"])
+        ob_ev = (
+            _dedupe_strs(facts.get("obfuscation_evidence") or [], max_len=20)
+            if facts is not None
+            else _evidence_from_factors(["Obfuscation"])
+        )
     safety_label.append(
         {
             "id": "obfuscation",
@@ -1454,8 +1496,12 @@ def build_consumer_insights(
     else:
         ru_sev = "MEDIUM"
         ru_why = "Update recency was not available."
-    ru_ev = _evidence_from_factors(
-        ["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"]
+    ru_ev = (
+        _dedupe_strs(facts.get("update_evidence") or [], max_len=20)
+        if facts is not None
+        else _evidence_from_factors(
+            ["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"]
+        )
     )
     safety_label.append(
         {
@@ -1657,10 +1703,8 @@ def build_report_view_model(
     metadata = _coerce_dict(metadata)
 
     # The served verdict decides the report. No score is computed (phase 7.6):
-    # the deprecated label follows the verdict, and the deprecated number is 0
-    # in the summary fields that still carry it (never served, 7.7).
+    # the deprecated scorecard label follows the verdict (never served, 7.7).
     verdict = _normalize_verdict(governance_verdict)
-    score = 0
     score_label = _map_score_label_from_risk_level(verdict_risk_level(verdict))
     # The summary text follows the served verdict. An organization's own policy
     # decision keeps the earlier text: its findings may disagree with its verdict.
@@ -1709,7 +1753,6 @@ def build_report_view_model(
                     if summary_verdict
                     else None
                 ),
-                legacy_score=(score, score_label),
             )
         except Exception:
             executive_summary_raw = None
@@ -1718,8 +1761,6 @@ def build_report_view_model(
         executive_summary_raw
         if isinstance(executive_summary_raw, dict) and executive_summary_raw
         else _fallback_executive_summary(
-            score=score,
-            score_label=score_label,
             host_scope_label=host_scope_label,
             verdict=summary_verdict,
             reasons=summary_reasons,
@@ -1754,8 +1795,6 @@ def build_report_view_model(
                 "; ".join(problems)[:200],
             )
             executive_summary = _fallback_executive_summary(
-                score=score,
-                score_label=score_label,
                 host_scope_label=host_scope_label,
                 verdict=summary_verdict,
                 reasons=summary_reasons,
@@ -1883,8 +1922,19 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # Consumer insights (deterministic aggregation; safe fallbacks)
     # -------------------------------------------------------------------------
-    # The report's verdict; no score factors exist to rank (phase 7.6).
+    # The report's verdict; no score factors exist to rank (phase 7.6), so
+    # top_drivers is empty. Obfuscation, update age and listing trust are read
+    # from the signal pack instead of the removed factors.
     scoring_v2_for_insights: Dict[str, Any] = {"decision": verdict}
+    insight_facts = listing_and_code_facts(
+        SignalPackBuilder().build(
+            scan_id=scan_id or extension_id,
+            analysis_results=analysis_results,
+            metadata=metadata,
+            manifest=manifest,
+            extension_id=extension_id,
+        )
+    )
 
     consumer_insights = build_consumer_insights(
         scoring_v2=scoring_v2_for_insights,
@@ -1894,6 +1944,7 @@ def build_report_view_model(
         webstore_metadata=metadata,
         network_evidence=network_evidence,
         external_domains=external_domains,
+        facts=insight_facts,
     )
 
     # -------------------------------------------------------------------------

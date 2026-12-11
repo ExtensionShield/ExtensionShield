@@ -1195,6 +1195,12 @@ keep what they were saved with.
 | `scoring_v2.base_overall` | "Reasons, confidence and coverage", fifth row |
 | `governance_bundle.decision.v2_decision`, `.v2_overall_score`, `.v2_hard_gates` | "Reasons, confidence and coverage", sixth row |
 | Statistics `avg_security_score`, `high_risk_extensions`, `risk_distribution` (no longer computed by the database) | "Statistics" |
+| `executive_summary.score`, `.score_label`, `.overall_security_score`, `.overall_risk_level` (also in `report_view_model.raw.executive_summary`) | "The verdict and the risk level", second row |
+| `overall_security_score: 0` on a failed scan | "The verdict and the risk level", first row |
+
+The analysis facts keep `security_findings.overall_risk_level` and
+`.overall_security_score` for stored bundles, but new scans write `null`
+instead of the placeholder `medium` and `0`; no rule reads them.
 
 `scoring_v2` keeps `decision`, `reasons`, `decision_authority`, `risk_level`,
 `insufficient_data`, `coverage_review_reasons`, `gate_results`,
@@ -1221,6 +1227,18 @@ are fixed freshness stamps (`2.4.20`, `v2`) so stored reports stay current.
    latest 500 that carries it keeps its saved text.
 3. A scan whose decision step produced no verdict fails instead of falling back
    to the engine's verdict.
+4. The report's consumer insights lose what only the score factors gave them.
+   Rebuilt on the latest 500 reports, through 7.6 and through 7.7:
+   - `top_drivers` (the factors ranked by contribution) is empty; it was not
+     empty on 473.
+   - Evidence ids that named a factor's finding (`manifest:issue:*`,
+     `combo:*`, `webstore:issue:*`, `perm:high_risk:*`, `disclosure:*`) are
+     no longer listed under the safety labels (321 reports) and scenarios
+     (196 reports). Every label value and every explanation is unchanged.
+   - Obfuscation, days since the last update and listing trust are read from
+     the signal pack with the factors' rules, so the obfuscation and
+     recently-updated labels, their `entropy:file:*` and `maintenance:days:*`
+     evidence, and the scenarios that use them match 7.7 on all 500.
 
 **Proofs** (no production access; production data read-only):
 
@@ -1231,8 +1249,10 @@ are fixed freshness stamps (`2.4.20`, `v2`) so stored reports stay current.
 - Frozen sets `cohort96` and `trusted60` (replay, table, serve): identical to
   7.7; bundle verification passes.
 - Governance node on 156 inputs: identical verdicts, authorities, reasons,
-  coverage reasons and assessments; differences are the removed fields above and
-  the declared risk-level change.
+  coverage reasons, assessments and rule results; differences are the removed
+  fields above, the `null` facts placeholders and the declared risk-level change.
+- Report view model rebuilt for the latest 500: differs from 7.7 only by the
+  removed score fields and the consumer-insights change in item 4.
 - Local end-to-end scans (SQLite, no keys) of three test packages: verdicts from
   the table (R4, R3, R4), risk levels `medium`, `high`, `medium`, no score field
   written or served, statistics with `verdict_counts` only.

@@ -428,7 +428,6 @@ class TestGeneratorIntegration:
             manifest={"name": "Test", "version": "1.0.0", "manifest_version": 3, "permissions": []},
             metadata={},
             decision={"verdict": "ALLOW", "reasons": []},
-            legacy_score=(90, "LOW RISK"),
         )
 
         # Should return fallback (not the LLM output)

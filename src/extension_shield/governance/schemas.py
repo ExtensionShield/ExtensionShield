@@ -124,8 +124,9 @@ class SecurityFindings(BaseModel):
     webstore_analysis: Optional[str] = Field(default=None)
     
     # Overall
-    overall_risk_level: str = Field(default="medium")
-    overall_security_score: int = Field(default=0)
+    # Deprecated: no score is computed since phase 7.6; kept for stored facts.
+    overall_risk_level: Optional[str] = Field(default=None)
+    overall_security_score: Optional[int] = Field(default=None)
     total_findings: int = Field(default=0)
 
 
