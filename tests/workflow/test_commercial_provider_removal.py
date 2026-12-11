@@ -9,7 +9,6 @@ import pytest
 
 from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW
 from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
-from extension_shield.api.scoring_legacy import calculate_security_score
 from extension_shield.core import extension_analyzer
 from extension_shield.governance import tool_adapters
 from extension_shield.governance.decision_refresh import DECISION_VERSION
@@ -64,7 +63,7 @@ def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_pat
     {"enabled": True, "file_results": [], "total_malicious": 0},
     {"enabled": True, "total_malicious": 20, "total_suspicious": 12, "summary": {"threat_level": "malicious"}},
 ])
-def test_workflow_scores_and_legacy_calculation_ignore_retired_analyzer_input(monkeypatch, archived):
+def test_workflow_scores_ignore_retired_analyzer_input(monkeypatch, archived):
     monkeypatch.setattr(
         tool_adapters, "SignalPack", lambda **kwargs: SignalPack(created_at=FIXED_TIME, **kwargs),
     )
@@ -78,7 +77,6 @@ def test_workflow_scores_and_legacy_calculation_ignore_retired_analyzer_input(mo
     tagged = {**state, "analysis_results": {**analysis, "virustotal_analysis": archived}}
     observed = governance_node(tagged).update["governance_bundle"]
 
-    assert calculate_security_score(tagged) == calculate_security_score(state)
     assert observed["signal_pack"] == control["signal_pack"]
     assert "virustotal" not in observed["signal_pack"]
     assert observed["scoring_v2"]["overall_score"] == control["scoring_v2"]["overall_score"] == 65

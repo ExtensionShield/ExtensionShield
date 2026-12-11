@@ -1774,7 +1774,7 @@ async def run_analysis_workflow(
                 "decision_authority": scoring_v2_payload["decision_authority"],
                 # Full v2 scoring payload
                 "scoring_v2": scoring_v2_payload,
-                # Legacy helper outputs (kept for backward compatibility)
+                # Finding counts
                 "total_findings": count_total_findings(final_state),
                 "risk_distribution": calculate_risk_distribution(final_state),
                 "overall_risk": scoring_v2_payload["risk_level"],
@@ -2021,8 +2021,8 @@ def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
     return files
 
 
-# Legacy scoring helpers (used by the scan-result builder below).
-from extension_shield.api.scoring_legacy import (  # noqa: E402
+# Finding counts (used by the scan-result builder below).
+from extension_shield.api.finding_counts import (  # noqa: E402
     count_total_findings,
     calculate_total_risk_score,
 )
