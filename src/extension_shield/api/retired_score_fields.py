@@ -10,7 +10,7 @@ may read them when nothing else is present. ``decision_reasons`` is not one: it
 holds the score's own reasons.
 """
 
-from typing import Any, Dict, Iterable
+from typing import Any, Callable, Dict, Iterable
 
 # Top-level fields of a report row (detail, batch, list and history).
 REPORT_FIELDS = (
@@ -36,10 +36,29 @@ RISK_AND_SIGNALS_FIELDS = ("risk", "signals")
 STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distribution")
 
 
-def _pop(mapping: Any, keys: Iterable[str]) -> None:
-    if isinstance(mapping, dict):
-        for key in keys:
-            mapping.pop(key, None)
+# Each strip returns a stripped copy and never changes what it was given: a
+# route may return a cached report that later reads still use. Only the
+# containers that lose a field are copied, so a large response is not.
+
+
+def _without(mapping: Any, keys: Iterable[str]) -> Any:
+    if not isinstance(mapping, dict) or not any(key in mapping for key in keys):
+        return mapping
+    keys = set(keys)
+    return {key: value for key, value in mapping.items() if key not in keys}
+
+
+def _with_child(container: Any, key: str, strip: Callable[[Any], Any]) -> Any:
+    """The container, with its `key` child replaced by `strip(child)` if that changed it."""
+    if not isinstance(container, dict) or key not in container:
+        return container
+    child = container[key]
+    stripped = strip(child)
+    if stripped is child:
+        return container
+    copied = dict(container)
+    copied[key] = stripped
+    return copied
 
 
 def _decision_copy(scoring: Any) -> Dict[str, Any]:
@@ -48,62 +67,88 @@ def _decision_copy(scoring: Any) -> Dict[str, Any]:
     return {key: scoring[key] for key in SCORING_KEPT if key in scoring}
 
 
-def _strip_scoring(container: Dict[str, Any], *, keep_decision: bool) -> None:
-    if "scoring_v2" not in container:
-        return
+def _strip_scoring(container: Any, *, keep_decision: bool) -> Any:
+    if not isinstance(container, dict) or "scoring_v2" not in container:
+        return container
     kept = _decision_copy(container["scoring_v2"]) if keep_decision else {}
+    copied = dict(container)
     if kept:
-        container["scoring_v2"] = kept
+        copied["scoring_v2"] = kept
     else:
-        container.pop("scoring_v2")
+        copied.pop("scoring_v2")
+    return copied
 
 
-def strip_bundle(bundle: Any, *, keep_decision: bool = True) -> None:
+def strip_bundle(bundle: Any, *, keep_decision: bool = True) -> Any:
     """A governance bundle, as served inside a report or the enforcement bundle."""
     if not isinstance(bundle, dict):
-        return
-    _strip_scoring(bundle, keep_decision=keep_decision)
-    _pop(bundle.get("decision"), BUNDLE_DECISION_FIELDS)
-    facts = bundle.get("facts")
-    if isinstance(facts, dict):
-        _pop(facts.get("security_findings"), SECURITY_FINDINGS_FIELDS)
+        return bundle
+    bundle = _strip_scoring(bundle, keep_decision=keep_decision)
+    bundle = _with_child(bundle, "decision", lambda d: _without(d, BUNDLE_DECISION_FIELDS))
+    return _with_child(
+        bundle,
+        "facts",
+        lambda facts: _with_child(
+            facts, "security_findings", lambda f: _without(f, SECURITY_FINDINGS_FIELDS)
+        ),
+    )
 
 
-def strip_report_view_model(report: Any) -> None:
-    if not isinstance(report, dict):
-        return
-    _pop(report.get("scorecard"), SCORECARD_FIELDS)
-    _pop(report.get("highlights"), ("why_this_score",))
-    raw = report.get("raw")
-    if isinstance(raw, dict):
-        _pop(raw.get("executive_summary"), EXECUTIVE_SUMMARY_FIELDS)
+def strip_report_view_model(report: Any) -> Any:
+    """A report view model: its scorecard, highlights and executive summary."""
+    report = _with_child(report, "scorecard", lambda c: _without(c, SCORECARD_FIELDS))
+    report = _with_child(report, "highlights", lambda h: _without(h, ("why_this_score",)))
+    return _with_child(
+        report,
+        "raw",
+        lambda raw: _with_child(
+            raw, "executive_summary", lambda e: _without(e, EXECUTIVE_SUMMARY_FIELDS)
+        ),
+    )
+
+
+def _strip_summary(summary: Any) -> Any:
+    summary = _without(summary, REPORT_FIELDS)
+    summary = _strip_scoring(summary, keep_decision=True)
+    summary = _with_child(summary, "governance_bundle", strip_bundle)
+    return _with_child(summary, "report_view_model", strip_report_view_model)
 
 
 def strip_report(payload: Any) -> Any:
-    """One served report row, in place. Returns it for convenience."""
+    """One served report row, stripped."""
     if not isinstance(payload, dict):
         return payload
-    _pop(payload, REPORT_FIELDS)
-    _strip_scoring(payload, keep_decision=True)
-    _pop(payload.get("risk_and_signals"), RISK_AND_SIGNALS_FIELDS)
-    strip_report_view_model(payload.get("report_view_model"))
-    strip_bundle(payload.get("governance_bundle"))
-    summary = payload.get("summary")
-    if isinstance(summary, dict):
-        _pop(summary, REPORT_FIELDS)
-        _strip_scoring(summary, keep_decision=True)
-        strip_bundle(summary.get("governance_bundle"))
-        strip_report_view_model(summary.get("report_view_model"))
-    return payload
+    payload = _without(payload, REPORT_FIELDS)
+    payload = _strip_scoring(payload, keep_decision=True)
+    payload = _with_child(
+        payload, "risk_and_signals", lambda r: _without(r, RISK_AND_SIGNALS_FIELDS)
+    )
+    payload = _with_child(payload, "report_view_model", strip_report_view_model)
+    payload = _with_child(payload, "governance_bundle", strip_bundle)
+    return _with_child(payload, "summary", _strip_summary)
+
+
+def strip_rows(response: Any, key: str) -> Any:
+    """A list response: each row under `key` stripped."""
+    return _with_child(
+        response,
+        key,
+        lambda rows: [strip_report(row) for row in rows] if isinstance(rows, list) else rows,
+    )
+
+
+def strip_batch(response: Any) -> Any:
+    """A batch response: reports keyed by extension id."""
+    if not isinstance(response, dict):
+        return response
+    return {key: strip_report(row) for key, row in response.items()}
 
 
 def strip_enforcement(response: Any) -> Any:
     """The enforcement bundle response: `bundle.scoring_v2` goes as a whole."""
-    if isinstance(response, dict):
-        strip_bundle(response.get("bundle"), keep_decision=False)
-    return response
+    return _with_child(response, "bundle", lambda b: strip_bundle(b, keep_decision=False))
 
 
 def strip_statistics(stats: Any) -> Any:
-    _pop(stats, STATISTICS_FIELDS)
-    return stats
+    """The statistics response: its score figures go."""
+    return _without(stats, STATISTICS_FIELDS)

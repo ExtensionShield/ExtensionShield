@@ -138,3 +138,63 @@ def test_stripping_keeps_everything_else():
 
 def test_a_scoring_block_without_a_verdict_copy_is_removed():
     assert strip_report({"scoring_v2": {"overall_score": 10}}) == {}
+
+
+def _full_report():
+    scoring = {
+        "decision": "NEEDS_REVIEW",
+        "reasons": ["A reason"],
+        "decision_authority": "table_concern",
+        "decision_reasons": ["Overall score: 61/100"],
+        "overall_score": 61,
+    }
+    bundle = {
+        "scoring_v2": dict(scoring),
+        "decision": {"final_verdict": "NEEDS_REVIEW", "v2_overall_score": 61},
+        "facts": {"security_findings": {"overall_security_score": 61, "kept": 1}},
+        "signal_pack": {"entropy": {"suspected_obfuscation_files": ["a.js"]}},
+    }
+    view_model = {
+        "scorecard": {"score": 61, "kept": 1},
+        "highlights": {"why_this_score": ["61"], "kept": 1},
+        "raw": {"executive_summary": {"overall_security_score": 61, "kept": 1}},
+    }
+    return {
+        "overall_security_score": 61,
+        "scoring_v2": dict(scoring),
+        "risk_and_signals": {"risk": 61, "signals": {}, "total_findings": 1},
+        "report_view_model": view_model,
+        "governance_bundle": bundle,
+        "summary": {"security_score": 61, "scoring_v2": dict(scoring), "governance_bundle": deepcopy(bundle)},
+        "decision_table": {"findings": [{"id": "c#1"}]},
+    }
+
+
+def test_stripping_never_changes_the_report_it_is_given():
+    report = _full_report()
+    before = deepcopy(report)
+    served = strip_report(report)
+    assert report == before
+    assert served != before
+    assert "overall_security_score" not in served
+    assert served["governance_bundle"]["facts"]["security_findings"] == {"kept": 1}
+
+
+def test_stripping_shares_what_it_does_not_change():
+    report = _full_report()
+    served = strip_report(report)
+    assert served["decision_table"] is report["decision_table"]
+    assert (
+        served["governance_bundle"]["signal_pack"] is report["governance_bundle"]["signal_pack"]
+    )
+
+
+def test_a_cached_list_keeps_its_fields_after_it_is_served():
+    from extension_shield.api.retired_score_fields import strip_batch, strip_rows
+
+    rows = {"recent": [_full_report(), _full_report()]}
+    batch = {"a": _full_report()}
+    before_rows, before_batch = deepcopy(rows), deepcopy(batch)
+    assert "overall_security_score" not in strip_rows(rows, "recent")["recent"][1]
+    assert "overall_security_score" not in strip_batch(batch)["a"]
+    assert rows == before_rows and batch == before_batch

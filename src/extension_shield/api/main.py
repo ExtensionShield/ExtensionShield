@@ -6,7 +6,6 @@ and retrieve results.
 """
 
 import asyncio
-import copy
 import functools
 import base64
 import mimetypes
@@ -2033,10 +2032,9 @@ def _without_score_fields(strip):
         @functools.wraps(route)
         async def serve(*args, **kwargs):
             response = await route(*args, **kwargs)
-            if not isinstance(response, (dict, list)):
-                return response
-            # A copy: a route may return a cached report that later reads still use.
-            return strip(copy.deepcopy(response))
+            # The strip copies what it changes and leaves the route's object
+            # alone: a route may return a cached report that later reads use.
+            return strip(response)
 
         return serve
 
@@ -2044,20 +2042,7 @@ def _without_score_fields(strip):
 
 
 def _strip_rows(key):
-    def strip(response):
-        if isinstance(response, dict):
-            for row in response.get(key) or ():
-                retired_score_fields.strip_report(row)
-        return response
-
-    return strip
-
-
-def _strip_batch(response):
-    if isinstance(response, dict):
-        for row in response.values():
-            retired_score_fields.strip_report(row)
-    return response
+    return functools.partial(retired_score_fields.strip_rows, key=key)
 
 
 # Finding counts (used by the scan-result builder below).
@@ -3290,7 +3275,7 @@ def _lookup_scan_result(
 
 @app.post("/api/scan/batch-results")
 @_rate_limit("30/minute")
-@_without_score_fields(_strip_batch)
+@_without_score_fields(retired_score_fields.strip_batch)
 async def batch_scan_results(req: BatchResultsRequest, request: Request):
     """
     Batch lookup of scan results for multiple extensions.
