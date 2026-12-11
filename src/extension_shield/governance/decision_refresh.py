@@ -17,12 +17,10 @@ from extension_shield.governance import RulesEngine
 from extension_shield.governance.retired_evidence import (
     is_retired_evidence,
     mentions_retired_provider,
-    strip_retired_provider,
 )
 from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
-from extension_shield.scoring.models import Decision
 from extension_shield.scoring.weights import DEFAULT_PRESET
 from extension_shield.utils.verdict_risk import is_organization_authority
 
@@ -47,7 +45,6 @@ def _load_rulepacks() -> Tuple[List[Dict[str, Any]], List[str]]:
     return _RULEPACKS_CACHE
 
 
-_NUMERIC_SCORES = ("overall_score", "security_score", "privacy_score", "governance_score")
 _COVERAGE_FIELDS = (
     "coverage_review_reasons",
     "coverage_cap_applied",
@@ -267,54 +264,29 @@ def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], 
 
 @dataclass
 class _ReplayEvidence:
-    scores: dict[str, int]
-    confidence: float
     blocking: list[tuple[str, ...]]
     warnings: list[tuple[str, ...]]
     coverage: list[str]
     rule_blocks: list[str]
     rule_reviews: list[str]
-    require_review_to_clear: bool
-    insufficient_data: bool
-    complete: bool
 
 
 def _read_evidence(
     bundle: dict, coverage_fallbacks: tuple[dict, ...], scan_id: str
 ) -> _ReplayEvidence:
+    """The validated gate, rule and coverage evidence of a saved bundle. Saved
+    scores, confidence and verdicts are not read: they cannot decide a replay."""
     scoring = bundle.get("scoring_v2")
     scoring = scoring if isinstance(scoring, dict) else {}
-    # A saved score or bare verdict from the retired model cannot decide a replay.
-    current = has_current_scoring_version(scoring) and strip_retired_provider(scoring) == scoring
-    scores = {field: scoring.get(field) if current else None for field in _NUMERIC_SCORES}
-    confidence = scoring.get("overall_confidence") if current else None
-    scoring_verdict = scoring.get("decision") if current else None
-    block, warn, gates_complete = _validated_gates(scoring)
+    block, warn, _ = _validated_gates(scoring)
     current_fallbacks = tuple(
         fallback for fallback in coverage_fallbacks if has_current_scoring_version(fallback)
     )
     coverage = [
         _validated_coverage(scoring, fallback) for fallback in (current_fallbacks or ({},))
     ]
-    rule_blocks, rule_reviews, rules_complete = _validated_rules(bundle, scan_id)
-    stored = bundle.get("decision")
-    stored = stored if isinstance(stored, dict) else {}
-    recorded_insufficient = stored.get("insufficient_data") if current else None
-    complete = (
-        current
-        and all(valid_score(score) for score in scores.values())
-        and valid_confidence(confidence)
-        and ("decision" not in scoring or scoring_verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK"))
-        and gates_complete
-        and rules_complete
-        and coverage[0][1]
-        and all(item == coverage[0] for item in coverage)
-        and ("insufficient_data" not in stored or isinstance(recorded_insufficient, bool))
-    )
+    rule_blocks, rule_reviews, _ = _validated_rules(bundle, scan_id)
     return _ReplayEvidence(
-        # No placeholder: a missing or invalid score stays None (baseline mode).
-        scores={field: score if valid_score(score) else None for field, score in scores.items()},
-        confidence=confidence if valid_confidence(confidence) else 0.0,
         blocking=block,
         warnings=warn,
         coverage=[
@@ -323,11 +295,6 @@ def _read_evidence(
         ],
         rule_blocks=rule_blocks,
         rule_reviews=rule_reviews,
-        require_review_to_clear=(
-            scoring_verdict in ("BLOCK", "NEEDS_REVIEW") or recorded_insufficient is True
-        ),
-        insufficient_data=current and scoring.get("insufficient_data") is True,
-        complete=complete,
     )
 
 
@@ -356,15 +323,18 @@ def replay_final_decision(
     *,
     legacy_scoring: tuple[dict, ...] = (),
     coverage_fallbacks: tuple[dict, ...] = (),
-    qualified: bool = False,
     provider_review_reason: str | None = None,
     manual_review_reasons: tuple[str, ...] = (),
-    insufficient_data: bool = False,
     org_policy: OrgPolicy | None = None,
     extension_id: str = "",
     scan_id: str = "recompute",
 ) -> dict:
-    """Resolve jointly from validated baseline inputs using ADR 0001."""
+    """Resolve jointly from validated baseline inputs, in resolve()'s baseline mode.
+
+    For a saved scan the decision table cannot replay. The result is never ALLOW
+    and never complete: it is marked `replay_status: incomplete`, so the report is
+    served with "Rescan needed".
+    """
     records = [_read_evidence(bundle, coverage_fallbacks, scan_id) for bundle in bundles or ({},)]
     coverage = _merge_values([record.coverage for record in records])
     coverage.extend(reason for reason in manual_review_reasons if reason not in coverage)
@@ -372,16 +342,11 @@ def replay_final_decision(
         coverage = [*coverage, provider_review_reason]
     rule_blocks = _merge_values([record.rule_blocks for record in records])
     legacy_gates = [_validated_gates(scoring) for scoring in legacy_scoring]
-    blocking, extra_blocks = _merge_gate_evidence(
+    blocking, _ = _merge_gate_evidence(
         [record.blocking for record in records], [blocks for blocks, _, _ in legacy_gates]
     )
-    warnings, extra_warnings = _merge_gate_evidence(
+    warnings, _ = _merge_gate_evidence(
         [record.warnings for record in records], [warns for _, warns, _ in legacy_gates]
-    )
-    complete = (
-        not (qualified or provider_review_reason or extra_blocks or extra_warnings)
-        and records[0].complete
-        and all(record == records[0] for record in records)
     )
     trusted_policy = None
     if (
@@ -391,38 +356,15 @@ def replay_final_decision(
     ):
         trusted_policy = org_policy
 
-    # Scores and confidence go to resolve() only when every record has all four
-    # valid scores. Otherwise (an older report) resolve() runs in baseline mode:
-    # no score or confidence input at all.
-    scored = all(
-        all(record.scores[field] is not None for field in _NUMERIC_SCORES) for record in records
-    )
-    score_inputs = (
-        {
-            **{field: min(record.scores[field] for record in records) for field in _NUMERIC_SCORES},
-            "overall_confidence": min(record.confidence for record in records),
-        }
-        if scored
-        else {}
-    )
-    inputs = dict(
+    final = resolve_decision(
         extension_id=extension_id,
-        **score_inputs,
         blocking_gates=[SimpleNamespace(reasons=group) for group in blocking],
         warning_gates=[SimpleNamespace(reasons=group) for group in warnings],
-        insufficient_data=insufficient_data or any(record.insufficient_data for record in records),
         baseline_block_reasons=rule_blocks,
         baseline_review_reasons=_merge_values([record.rule_reviews for record in records]),
-        extra_review_reasons=coverage if complete else [*coverage, _INCOMPLETE_REASON],
+        extra_review_reasons=[*coverage, _INCOMPLETE_REASON],
         org_policy=trusted_policy,
     )
-    final = resolve_decision(**inputs)
-    if final.authority == "score_pass" and any(
-        record.require_review_to_clear for record in records
-    ):
-        complete = False
-        inputs["extra_review_reasons"] = [*coverage, _INCOMPLETE_REASON]
-        final = resolve_decision(**inputs)
 
     reasons = list(dict.fromkeys(final.reasons))
     if (
@@ -431,25 +373,20 @@ def replay_final_decision(
         and not is_organization_authority(final.authority)
     ):
         reasons.append(provider_review_reason)
-    if (
-        not complete
-        and not is_organization_authority(final.authority)
-        and _INCOMPLETE_REASON not in reasons
-    ):
+    if not is_organization_authority(final.authority) and _INCOMPLETE_REASON not in reasons:
         reasons.append(_INCOMPLETE_REASON)
     return {
         "final_verdict": final.verdict.value,
         "final_authority": final.authority,
         "final_reasons": reasons,
         "insufficient_data": final.insufficient_data,
-        **({"decision_version": DECISION_VERSION} if complete else {"replay_status": "incomplete"}),
+        "replay_status": "incomplete",
     }
 
 
 def recompute_final_decision(
     governance_bundle: Dict[str, Any],
     *,
-    insufficient_data: bool = False,
     scoring_fallback: Optional[Dict[str, Any]] = None,
     org_policy: Optional[OrgPolicy] = None,
     extension_id: Optional[str] = None,
@@ -463,7 +400,6 @@ def recompute_final_decision(
         (governance_bundle,),
         legacy_scoring=fallback,
         coverage_fallbacks=fallback,
-        insufficient_data=insufficient_data,
         org_policy=org_policy,
         extension_id=extension_id or "",
         scan_id=scan_id,

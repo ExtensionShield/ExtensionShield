@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import yaml
 
 from extension_shield.governance.schemas import RuleResult
-from extension_shield.scoring.decision import resolve as resolve_decision
+from extension_shield.scoring.engine import _weighted_decision
 
 RULEPACK_DIR = Path("src/extension_shield/governance/rulepacks")
 
@@ -64,9 +64,10 @@ def _baseline_reasons(rule_results):
 
 
 def _clean_v2_resolve(block, review):
-    """Resolve with a clean V2 signal (ALLOW-shaped: high scores, no gates)."""
-    return resolve_decision(
-        overall_score=89, security_score=83, privacy_score=85, governance_score=100,
+    """The engine's deprecated weighted decision with a clean V2 signal
+    (ALLOW-shaped: high scores, no gates)."""
+    return _weighted_decision(
+        overall_score=89, security_score=83,
         blocking_gates=[], warning_gates=[], overall_confidence=0.84,
         insufficient_data=False, baseline_block_reasons=block, baseline_review_reasons=review,
     )

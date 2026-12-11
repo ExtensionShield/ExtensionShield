@@ -30,7 +30,7 @@ corresponding assertion below fails (see docs/adr/0002-scoring-layer-ownership.m
 
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
-from extension_shield.scoring.decision import resolve, DecisionPolicy
+from extension_shield.scoring.engine import DecisionPolicy, _weighted_decision
 from extension_shield.scoring.models import Decision
 from extension_shield.scoring.weights import SECURITY_WEIGHTS
 from extension_shield.governance.signal_pack import (
@@ -454,10 +454,11 @@ def test_reputation_factor_weights_are_capped_low():
         assert SECURITY_WEIGHTS[rep] <= 0.10 / 0.85 + 1e-12
 
 
-def test_resolve_never_blocks_from_a_reputation_driven_score():
-    # No org block, no baseline governance BLOCK, no hard gate: a review-band
-    # score (>= BLOCK_SCORE) can only reach NEEDS_REVIEW, never BLOCK.
-    review = resolve(
+def test_weighted_decision_never_blocks_from_a_reputation_driven_score():
+    # The engine's deprecated decision. No baseline governance BLOCK, no hard gate:
+    # a review-band score (>= BLOCK_SCORE) can only reach NEEDS_REVIEW, never BLOCK.
+    # resolve() reads no score at all.
+    review = _weighted_decision(
         overall_score=70, security_score=70,
         blocking_gates=(), warning_gates=(),
         baseline_block_reasons=None, baseline_review_reasons=None,
@@ -466,7 +467,7 @@ def test_resolve_never_blocks_from_a_reputation_driven_score():
     assert review.authority == "score_threshold"
     assert "reputation" not in review.authority
 
-    clean = resolve(
+    clean = _weighted_decision(
         overall_score=90, security_score=90,
         blocking_gates=(), warning_gates=(), overall_confidence=1.0,
     )

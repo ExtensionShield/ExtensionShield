@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from extension_shield.scoring.decision import resolve
+from extension_shield.scoring.engine import _weighted_decision
 from extension_shield.utils.verdict_risk import resolve_authoritative_decision
 
 FIXTURES = json.loads((Path(__file__).parents[1] / "fixtures/consumer_verdicts.json").read_text())
@@ -31,9 +31,11 @@ def test_shared_public_decision(case):
     "case", [case for case in FIXTURES if case.get("threshold")], ids=lambda case: case["id"]
 )
 def test_shared_examples_use_actual_backend_thresholds(case):
-    """Run the resolver at exact boundaries with all other evidence held fixed."""
+    """Run the engine's deprecated weighted decision at exact boundaries with all
+    other evidence held fixed. Stored reports carry these authorities; clients
+    still read them."""
     expected = case["expected"]
-    decision = resolve(overall_score=expected["score"], security_score=95, overall_confidence=0.9)
+    decision = _weighted_decision(overall_score=expected["score"], security_score=95, overall_confidence=0.9)
     assert (decision.verdict.value, decision.authority, decision.reasons) == (
         expected["verdict"],
         expected["authority"],

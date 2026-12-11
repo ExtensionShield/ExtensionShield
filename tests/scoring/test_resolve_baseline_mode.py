@@ -7,9 +7,10 @@ import pytest
 import extension_shield.governance.decision_refresh as decision_refresh
 from extension_shield.api.payload_helpers import refresh_governance_decision
 from extension_shield.scoring.decision import RESCAN_NEEDED, resolve
+from extension_shield.scoring.engine import _weighted_decision
 from tests.api.test_public_decision_isolation import SCENARIOS
 
-SCORES = dict(overall_score=100, security_score=100, privacy_score=100, governance_score=100)
+SCORES = dict(overall_score=100, security_score=100)
 
 
 def _gates(*reasons):
@@ -25,8 +26,9 @@ def _gates(*reasons):
     ],
 )
 def test_a_block_keeps_its_authority_and_reasons(inputs):
+    """The same block authority and reasons as the weighted chain gave."""
     baseline = resolve(**inputs)
-    scored = resolve(**inputs, **SCORES)
+    scored = _weighted_decision(**inputs, **SCORES)
     assert baseline.verdict.value == scored.verdict.value == "BLOCK"
     assert (baseline.authority, baseline.reasons) == (scored.authority, scored.reasons)
 
@@ -37,7 +39,6 @@ def test_a_block_keeps_its_authority_and_reasons(inputs):
         {},
         dict(warning_gates=_gates("Saved warning")),
         dict(baseline_review_reasons=["Rule review"], extra_review_reasons=["Coverage gap"]),
-        dict(insufficient_data=True),
     ],
 )
 def test_anything_else_needs_review_and_a_rescan_never_allow(inputs):
@@ -51,9 +52,20 @@ def test_anything_else_needs_review_and_a_rescan_never_allow(inputs):
             assert text in decision.reasons
 
 
-def test_baseline_mode_reads_no_confidence_input():
-    with pytest.raises(ValueError):
-        resolve(overall_confidence=0.0)
+@pytest.mark.parametrize(
+    "argument",
+    [
+        dict(overall_score=100),
+        dict(security_score=100),
+        dict(privacy_score=100),
+        dict(governance_score=100),
+        dict(overall_confidence=1.0),
+        dict(insufficient_data=True),
+    ],
+)
+def test_resolve_reads_no_score_or_confidence_input(argument):
+    with pytest.raises(TypeError):
+        resolve(**argument)
 
 
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))

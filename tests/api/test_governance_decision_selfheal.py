@@ -17,8 +17,12 @@ from extension_shield.api.payload_helpers import (
     refresh_governance_decision,
     rescan_needed,
 )
-from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
-from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, OrgPolicy
+from extension_shield.governance.decision_refresh import (
+    _INCOMPLETE_REASON,
+    DECISION_VERSION,
+    recompute_final_decision,
+)
+from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, RESCAN_NEEDED, OrgPolicy
 from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.weights import DEFAULT_PRESET
 
@@ -81,8 +85,9 @@ def _served(row):
     return row["final_verdict"], row["decision_authority"], decision.get("replay_status")
 
 
-def test_advisory_only_findings_do_not_prevent_a_verified_allow():
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+def test_advisory_only_findings_add_no_review_reason():
+    """Stored-report replay without the table (``recompute_final_decision``), in
+    resolve()'s baseline mode: advisory rules neither block nor add a reason."""
     payload = _payload(
         _bundle(
             signals=["HOST_PERMS_BROAD", "OBFUSCATION"],
@@ -92,8 +97,9 @@ def test_advisory_only_findings_do_not_prevent_a_verified_allow():
         )
     )
     decision = recompute_final_decision(payload["governance_bundle"])
-    assert decision["final_verdict"] == "ALLOW"
-    assert decision["decision_version"] == DECISION_VERSION
+    assert decision["final_verdict"] == "NEEDS_REVIEW"
+    assert decision["final_authority"] == "rescan_required"
+    assert decision["final_reasons"] == [RESCAN_NEEDED, _INCOMPLETE_REASON]
 
 
 def test_selfheal_corrects_stale_block_from_downgraded_rule():
@@ -107,8 +113,9 @@ def test_selfheal_corrects_stale_block_from_downgraded_rule():
     assert payload["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"
 
 
-def test_current_baseline_with_complete_evidence_is_stable():
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+def test_a_replay_without_the_table_never_allows_or_stamps_a_version():
+    """A complete record whose stored decision was a score_pass ALLOW: replayed
+    without the table it is reviewed, marked incomplete and not stamped."""
     bundle = _bundle(
         signals=["HOST_PERMS_BROAD"],
         declared_categories=[],
@@ -125,9 +132,14 @@ def test_current_baseline_with_complete_evidence_is_stable():
         insufficient_data=False,
     )
     payload = _payload(bundle)
-    before = copy.deepcopy(bundle["decision"])
 
-    assert recompute_final_decision(payload["governance_bundle"]) == before
+    assert recompute_final_decision(payload["governance_bundle"]) == {
+        "final_verdict": "NEEDS_REVIEW",
+        "final_authority": "rescan_required",
+        "final_reasons": [RESCAN_NEEDED, _INCOMPLETE_REASON],
+        "insufficient_data": False,
+        "replay_status": "incomplete",
+    }
 
 
 def test_missing_inputs_require_review_of_stored_block():
@@ -243,7 +255,7 @@ def test_refresh_replaces_scoped_history_with_the_baseline(verdict, authority):
 def test_replay_with_supplied_org_policy_honors_resolver_precedence(
     block, allow, verdict, authority
 ):
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+    """Stored-report replay without the table: calls ``recompute_final_decision``."""
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=80)
     bundle["signal_pack"] = {"extension_id": extension_id}
@@ -273,19 +285,20 @@ def test_unidentified_legacy_gate_block_requires_manual_review():
     assert payload["governance_bundle"]["decision"]["replay_status"] == "incomplete"
 
 
-@pytest.mark.parametrize(
-    "score,verdict",
-    [(0, "BLOCK"), (29, "BLOCK"), (30, "NEEDS_REVIEW"), (74, "NEEDS_REVIEW"), (75, "ALLOW")],
-)
+@pytest.mark.parametrize("score", [0, 29, 30, 74, 75, 100])
 @pytest.mark.parametrize("score_field", ["security_score", "overall_score"])
-def test_cached_replay_keeps_exact_score_thresholds(score_field, score, verdict):
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+def test_saved_scores_never_decide_a_replay_without_the_table(score_field, score):
+    """Formerly the score thresholds. The saved score is not read at all."""
     bundle = _bundle(signals=[], declared_categories=[], overall=90)
     bundle["scoring_v2"][score_field] = score
 
     result = recompute_final_decision(bundle)
 
-    assert result["final_verdict"] == verdict
+    assert (result["final_verdict"], result["final_authority"]) == (
+        "NEEDS_REVIEW",
+        "rescan_required",
+    )
+    assert all("/100" not in reason for reason in result["final_reasons"])
 
 
 @pytest.mark.parametrize(
@@ -334,7 +347,7 @@ def test_served_report_without_its_pack_is_not_decided_by_saved_scores(
 
 @pytest.mark.parametrize("overall", [5, 98])
 def test_standalone_replay_does_not_use_pre_removal_scores(overall):
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+    """Stored-report replay without the table: calls ``recompute_final_decision``."""
     bundle = _bundle(signals=[], declared_categories=[], overall=overall)
     bundle["scoring_v2"].update(scoring_version="2.1.3", weights_version="v1")
 
@@ -346,7 +359,7 @@ def test_standalone_replay_does_not_use_pre_removal_scores(overall):
 
 
 def test_retired_gate_and_coverage_cannot_override_current_independent_scoring():
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+    """Stored-report replay without the table: calls ``recompute_final_decision``."""
     bundle = _bundle(signals=[], declared_categories=[], overall=98, stale_final="ALLOW")
     retired_gate = {
         "gate_id": "VT_MALWARE",
@@ -361,7 +374,7 @@ def test_retired_gate_and_coverage_cannot_override_current_independent_scoring()
         "gate_results": [retired_gate],
     }
     expected = recompute_final_decision(bundle)
-    assert expected["final_verdict"] == "ALLOW"
+    assert expected["final_verdict"] == "NEEDS_REVIEW"
     assert recompute_final_decision(bundle, scoring_fallback=fallback) == expected
 
     bundle["scoring_v2"]["gate_results"] = [retired_gate]
@@ -459,7 +472,7 @@ def test_local_refresh_leaves_unrebuildable_scoring_in_storage():
 
 
 def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable():
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+    """Stored-report replay without the table: calls ``recompute_final_decision``."""
     extension_id = "synthetic-org-extension"
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="BLOCK")
     bundle["decision"]["final_authority"] = "hard_gate"
@@ -481,16 +494,17 @@ def test_trusted_org_exception_applies_when_legacy_gate_evidence_is_unavailable(
     assert result["final_authority"] == "org_allow_exception"
 
 
-def test_complete_low_confidence_replay_preserves_its_deciding_authority():
-    """Weighted chain: calls ``recompute_final_decision`` directly, not the served path."""
+def test_a_saved_low_confidence_is_not_read_by_a_replay_without_the_table():
+    """Formerly the low-confidence rung. The saved confidence is not read."""
     bundle = _bundle(signals=[], declared_categories=[], overall=89, stale_final="NEEDS_REVIEW")
     bundle["scoring_v2"]["overall_confidence"] = 0.3
     bundle["decision"].update(final_authority="low_confidence", insufficient_data=True)
 
     decision = recompute_final_decision(bundle)
     assert decision["final_verdict"] == "NEEDS_REVIEW"
-    assert decision["final_authority"] == "low_confidence"
-    assert decision["decision_version"] == DECISION_VERSION
+    assert decision["final_authority"] == "rescan_required"
+    assert decision["insufficient_data"] is False
+    assert decision["replay_status"] == "incomplete"
 
 
 @pytest.mark.parametrize("critical", [False, True], ids=["no finding", "critical finding"])

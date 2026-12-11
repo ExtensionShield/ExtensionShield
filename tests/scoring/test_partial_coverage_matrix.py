@@ -10,7 +10,8 @@ coverage stay in review, and hard blocks are unchanged.
 import pytest
 
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SastSignalPack
-from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, DecisionPolicy
+from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE
+from extension_shield.scoring.engine import DecisionPolicy
 from extension_shield.scoring.engine import INSUFFICIENT_DATA_SCORE_CAP, ScoringEngine
 from extension_shield.scoring.models import Decision
 from tests.scoring.utils import (

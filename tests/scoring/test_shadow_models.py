@@ -64,35 +64,25 @@ def _verdicts(update):
     return {name: m["verdict"] for name, m in update["shadow_decisions"]["models"].items()}
 
 
-def _weighted(update):
-    """The weighted-score chain, kept as a practice model beside the table."""
-    return update["shadow_decisions"]["models"]["weighted_score"]
-
-
-def _expected(*, weighted, table):
+def _expected(*, table):
     """Practice verdicts as a scan records them: the table decides the live one."""
-    return {"current": table, "decision_table": table, "weighted_score": weighted}
+    return {"current": table, "decision_table": table}
 
 
 def test_clean_package_is_allowed_by_every_model(scan):
     update = scan(_pack())
-    assert _verdicts(update) == _expected(
-        weighted="ALLOW", table="ALLOW"
-    )
-    assert update["shadow_decisions"]["agrees_with_current"] == {
-        "decision_table": True,
-        "weighted_score": True,
-    }
+    assert _verdicts(update) == _expected(table="ALLOW")
+    assert update["shadow_decisions"]["agrees_with_current"] == {"decision_table": True}
 
 
-def test_the_deciding_chain_is_live_and_the_other_is_practice(scan):
-    """Five warnings on a stale listing: the two chains disagree and the table decides."""
+def test_the_table_is_live_and_the_weighted_chain_is_not_recorded(scan):
+    """Five warnings on a stale listing: the table decides; no weighted-score model
+    is recorded since 0.5.0."""
     update = scan(_pack(warnings=5, last_updated="2023-01-01"))
     models = update["shadow_decisions"]["models"]
     decision = update["governance_bundle"]["decision"]
     assert models["decision_table"]["verdict"] == "ALLOW"
-    assert _weighted(update)["authority"] == "score_threshold"
-    assert _weighted(update)["verdict"] == "NEEDS_REVIEW"
+    assert set(models) == {"current", "decision_table"}
     assert models["current"]["authority"] == decision["final_authority"] == "table_pass"
     assert update["governance_verdict"] == "ALLOW"
     assert decision["deciding_row"] == models["decision_table"]["deciding_row"]
@@ -108,24 +98,17 @@ def test_current_model_copies_the_live_verdict(scan):
     assert current["overall"] == update["governance_bundle"]["scoring_v2"]["overall_score"]
 
 
-def test_update_age_decides_only_in_the_weighted_score_model(scan):
-    """Five warnings pass; on a stale listing only the weighted score reviews them."""
-    assert _weighted(scan(_pack(warnings=5)))["verdict"] == "ALLOW"
+def test_update_age_does_not_decide(scan):
+    """Five warnings pass, on a fresh or a stale listing."""
+    assert _verdicts(scan(_pack(warnings=5))) == _expected(table="ALLOW")
     update = scan(_pack(warnings=5, last_updated="2023-01-01"))
-    assert _verdicts(update) == _expected(
-        weighted="NEEDS_REVIEW", table="ALLOW"
-    )
-    reasons = _weighted(update)["reasons"]
-    assert any("below threshold" in reason for reason in reasons)
+    assert _verdicts(update) == _expected(table="ALLOW")
 
 
-def test_many_warnings_still_reach_review_by_score_but_not_by_the_table(scan):
-    """The threshold-only case: no gate, complete coverage, a pile of low findings."""
+def test_many_warnings_do_not_reach_review_by_count(scan):
+    """The former threshold-only case: no gate, complete coverage, many low findings."""
     update = scan(_pack(warnings=16))
-    assert _verdicts(update) == _expected(
-        weighted="NEEDS_REVIEW", table="ALLOW"
-    )
-    assert update["shadow_decisions"]["agrees_with_current"]["weighted_score"] is False
+    assert _verdicts(update) == _expected(table="ALLOW")
 
 
 def test_a_blocking_gate_blocks_in_every_model(scan):
@@ -189,7 +172,11 @@ def test_the_table_records_its_row_policy_and_evidence(scan):
 def test_listing_reputation_never_moves_the_table(scan):
     good = scan(_pack(warnings=5))
     bad = scan(_pack(warnings=5, rating_avg=1.2, last_updated="2022-01-01"))
-    assert _weighted(good)["verdict"] != _weighted(bad)["verdict"]
+    # The listing still moves the deprecated scores...
+    assert (
+        good["governance_bundle"]["scoring_v2"]["overall_score"]
+        != bad["governance_bundle"]["scoring_v2"]["overall_score"]
+    )
     good, bad = good["shadow_decisions"]["models"], bad["shadow_decisions"]["models"]
     assert good["decision_table"] == bad["decision_table"]
     # The live verdict does not follow the listing.
@@ -228,12 +215,8 @@ def test_practice_results_are_stored_beside_the_scan_not_in_it(tmp_path, scan):
     comparison = db.scan_history.shadow_comparison()
     assert comparison["scans"] == 1  # the scan without practice results is not counted
     # From the live verdict to each practice model.
-    assert comparison["transitions"] == {
-        "weighted_score": {"ALLOW->NEEDS_REVIEW": 1},
-        "decision_table": {"ALLOW->ALLOW": 1},
-    }
-    assert {c["model"] for c in comparison["changes"]} == {"weighted_score"}
-    assert all(c["scan_id"] == "a" for c in comparison["changes"])
+    assert comparison["transitions"] == {"decision_table": {"ALLOW->ALLOW": 1}}
+    assert comparison["changes"] == []
 
 
 def test_existing_history_table_gains_the_column(tmp_path):
@@ -265,9 +248,30 @@ def test_summary_counts_agreement_too():
     }
 
 
-def test_local_only_is_retired(scan):
-    """It rebuilt layer scores the table never reads; stored results keep it."""
+def test_local_only_and_weighted_score_are_retired(scan):
+    """local_only rebuilt layer scores the table never reads (0.4.0); weighted_score
+    was the weighted chain resolve() no longer has (0.5.0)."""
     record = scan(_pack(warnings=3))["shadow_decisions"]
-    assert record["shadow_version"] == "0.4.0"
+    assert record["shadow_version"] == "0.5.0"
     assert "local_only" not in record["models"]
+    assert "weighted_score" not in record["models"]
     assert not hasattr(shadow, "_local_only_scores")
+
+
+def test_stored_results_from_earlier_versions_are_still_summarized():
+    """A 0.4.0 record keeps weighted_score; the summary reads it like any model."""
+    record = {
+        "shadow_version": "0.4.0",
+        "scan_id": "old",
+        "models": {
+            "current": {"verdict": "ALLOW", "reasons": []},
+            "decision_table": {"verdict": "ALLOW"},
+            "weighted_score": {"verdict": "NEEDS_REVIEW", "reasons": ["below threshold"]},
+        },
+    }
+    summary = summarize_shadow([record])
+    assert summary["transitions"] == {
+        "decision_table": {"ALLOW->ALLOW": 1},
+        "weighted_score": {"ALLOW->NEEDS_REVIEW": 1},
+    }
+    assert [(c["scan_id"], c["model"]) for c in summary["changes"]] == [("old", "weighted_score")]
