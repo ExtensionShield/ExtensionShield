@@ -1121,7 +1121,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | §4.8 row | Reader | Next step |
 |---|---|---|
 | 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; the numeric replay code is still present | Delete `_rescore` and `_NUMERIC_SCORES` (rest of 7.2); rescans held for the owner |
-| 4 | `resolve()` thresholds, the low-confidence rung and score caps; since #383 no served verdict uses them, but the scan-time practice decision still calls the score mode | Rest of 7.1 |
+| 4 | `resolve()` thresholds, the low-confidence rung and score caps. Since #383 older reports are decided without them, and none of the latest 500 served verdicts comes from them. Still calling the score mode: the scan-time practice decision, the engine's own decision, and the stored-report fallback when the table cannot replay a report that has current scores | Rest of 7.1 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
 | 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` goes with the engine (7.6) |
@@ -1156,7 +1156,7 @@ allow floor is never lowered.
 
 | Step | Change | Code | §4.8 row | Status (c425ea0) |
 |---|---|---|---|---|
-| 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 | Serving shipped in #383 (`0027e90`): served verdicts no longer use scores. Code removal not started |
+| 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 | Serving shipped in #383 (`0027e90`): older reports are decided without scores (baseline mode). Removal of the score mode and its callers not started |
 | 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 | Serving shipped in #383 (`0027e90`): stored reports are decided without placeholder scores. `_rescore` and `_NUMERIC_SCORES` still present |
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
 | 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py` | 6 | Not started |
