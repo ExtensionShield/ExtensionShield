@@ -284,7 +284,7 @@ def test_failed_outdated_rescan_keeps_report_and_records_failed_attempt(
     main.scan_status.pop(EXT_ID, None)
     status = client.get(f"/api/scan/status/{EXT_ID}", params={"attempt_id": attempt_id}).json()
     assert status["status"] == "failed"
-    assert status["error"] == "Test download failed"
+    assert status["error"] == "The scan failed. Please try again."
     assert status["scanned"] is False
 
     preserved = client.get(f"/api/scan/results/{EXT_ID}").json()

@@ -59,6 +59,11 @@ from extension_shield.workflow.graph import build_graph
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
 from extension_shield.api.scan_attempts import INTERRUPTED, LEASE_DURATION, ScanAttemptSchemaMissing
+from extension_shield.utils.client_errors import (
+    SERVICE_UNAVAILABLE_CODE,
+    SERVICE_UNAVAILABLE_MESSAGE,
+    client_error,
+)
 from extension_shield.api.supabase_auth import get_current_user_id as _get_current_user_id
 from extension_shield.core.config import get_settings
 from extension_shield.utils.mode import (
@@ -71,10 +76,7 @@ from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
 from extension_shield.api.deprecation import deprecation_headers
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from extension_shield.governance.retired_evidence import (
-    mentions_retired_provider,
-    strip_retired_provider,
-)
+from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.api.payload_helpers import (
     _summary_dict,
     build_publisher_disclosures,
@@ -133,15 +135,8 @@ from extension_shield.api.shared import (  # noqa: E402
 
 # Sentry: enable only in prod when SENTRY_DSN is set; never capture request bodies or auth headers
 def _sanitize_error_for_client(text: str) -> str:
-    """Strip competitor/service names from error messages shown to the client."""
-    if not text or not isinstance(text, str):
-        return text or ""
-    if mentions_retired_provider(text):
-        return SERVICE_UNAVAILABLE_MESSAGE
-    for phrase in ("Google CRX", "ChromeStats", "chrome-stats", "chromestats"):
-        if phrase in text:
-            text = text.replace(phrase, "download source")
-    return text
+    """The fixed message a client may see for a stored scan error."""
+    return client_error(text)
 
 
 def _init_sentry() -> None:
@@ -266,7 +261,6 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
 
 
 # User-friendly error message for service unavailability
-SERVICE_UNAVAILABLE_MESSAGE = "ExtensionShield is temporarily unavailable. We're working to restore service and will be back shortly. Please try again in a few minutes."
 
 
 @app.exception_handler(Exception)
@@ -1906,7 +1900,7 @@ async def run_analysis_workflow(
                 "extension_name": resolved_name,
                 "url": url,
                 "status": "failed",
-                "error": _sanitize_error_for_client(final_state.get("error", "Unknown error")),
+                "error": _sanitize_error_for_client(final_state.get("error") or "Unknown error"),
                 "metadata": ext_meta,
                 "manifest": {},
                 "overall_security_score": 0,
@@ -1915,6 +1909,8 @@ async def run_analysis_workflow(
                 "risk_distribution": {"high": 0, "medium": 0, "low": 0},
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
+            if failed_payload["error"] == SERVICE_UNAVAILABLE_MESSAGE:
+                failed_payload["error_code"] = SERVICE_UNAVAILABLE_CODE
             # Preserve a previously-good report instead of clobbering it with a
             # failed placeholder (matters for staleness rescans of delisted exts).
             _persist_scan_failure(
@@ -2967,6 +2963,8 @@ async def get_scan_status(
             raise HTTPException(status_code=503, detail="Scan status is temporarily unavailable.")
         if attempt is None:
             raise HTTPException(status_code=404, detail="Scan attempt is no longer available.")
+        if attempt.get("error"):
+            attempt = {**attempt, "error": _sanitize_error_for_client(attempt["error"])}
         return ScanStatusResponse(scanned=attempt["status"] == "completed", **attempt)
 
     status = scan_status.get(extension_id)
