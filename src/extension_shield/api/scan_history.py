@@ -149,7 +149,12 @@ def subject_for(result: Dict[str, Any], artifact: Optional[Dict[str, Any]]) -> s
 
 
 def decision_fields(result: Dict[str, Any]) -> Dict[str, Any]:
-    """The verdict and the versions that produced it, read from a scan result."""
+    """The verdict and the versions that produced it, read from a scan result.
+
+    `score` and `scoring_version` are no longer written (phase 7.4): the verdict
+    comes from the decision table, not a score. The keys stay, empty, so both
+    writers keep their shape; the columns keep older rows as history.
+    """
     bundle = result.get("governance_bundle")
     decision = bundle.get("decision") if isinstance(bundle, dict) else None
     decision = decision if isinstance(decision, dict) else {}
@@ -157,11 +162,10 @@ def decision_fields(result: Dict[str, Any]) -> Dict[str, Any]:
     sast = result.get("sast_results") if isinstance(result.get("sast_results"), dict) else {}
     coverage = sast.get("coverage") if isinstance(sast.get("coverage"), dict) else {}
     coverage_version = coverage.get("inventory_version")
-    score = scoring.get("overall_score", result.get("overall_security_score"))
     return {
         "verdict": decision.get("final_verdict") or scoring.get("decision"),
-        "score": score if type(score) is int else None,
-        "scoring_version": scoring.get("scoring_version"),
+        "score": None,
+        "scoring_version": None,
         "decision_version": decision.get("decision_version"),
         "coverage_version": coverage_version if type(coverage_version) is int else None,
     }
@@ -537,7 +541,9 @@ class SqliteScanHistory:
             conn.close()
 
     def pointer_mismatches(self) -> list:
-        """Subjects whose current record disagrees with the `scan_results` row.
+        """Subjects whose current record's verdict disagrees with the `scan_results`
+        row, or that have no such row. Scores are not compared: scan records stop
+        storing one in phase 7.4.
 
         Used during the comparison period, before any read moves to the pointer.
         """
@@ -545,9 +551,8 @@ class SqliteScanHistory:
         try:
             rows = conn.execute(
                 """
-                SELECT r.subject, r.extension_id, r.scan_id, r.verdict, r.score,
-                       s.security_score AS legacy_score, s.summary AS legacy_summary,
-                       s.status AS legacy_status
+                SELECT r.subject, r.extension_id, r.scan_id, r.verdict,
+                       s.summary AS legacy_summary, s.status AS legacy_status
                 FROM current_reports c
                 JOIN scan_records r ON r.scan_id = c.scan_id
                 LEFT JOIN scan_results s ON s.extension_id = r.extension_id
@@ -573,8 +578,6 @@ class SqliteScanHistory:
                 reason = "no scan_results row"
             elif legacy_verdict != row["verdict"]:
                 reason = "verdict"
-            elif row["legacy_score"] != row["score"]:
-                reason = "score"
             else:
                 continue
             mismatches.append(
@@ -582,8 +585,8 @@ class SqliteScanHistory:
                     "subject": row["subject"],
                     "scan_id": row["scan_id"],
                     "reason": reason,
-                    "pointer": {"verdict": row["verdict"], "score": row["score"]},
-                    "legacy": {"verdict": legacy_verdict, "score": row["legacy_score"]},
+                    "pointer": {"verdict": row["verdict"]},
+                    "legacy": {"verdict": legacy_verdict},
                 }
             )
         return mismatches

@@ -9,7 +9,7 @@ from `scan_results`.
 | Record | One row per | Notes |
 |---|---|---|
 | `scan_artifacts` | package file | SHA-256 of the file as received and of the ZIP payload, size, container, version. For CRX3, the extension id derived from the signing key and whether the signature over the payload verifies. |
-| `scan_records` | scan | Never updated or replaced. Verdict, score, scoring, decision and coverage versions, the artifact, and the full report. Failed scans are recorded too. |
+| `scan_records` | scan | Never updated or replaced. Verdict, decision and coverage versions, the artifact, and the full report. Failed scans are recorded too. The `score` and `scoring_version` columns are empty for scans recorded after phase 7.4 and stay as history. |
 | `current_reports` | subject | Names the scan record that is current. |
 | `allow_floor` | (single row) | Lowest decision and coverage versions whose ALLOW may be current. |
 
@@ -53,12 +53,19 @@ directory, failed with "Is a directory", and was stored as null.
 2. Let fresh scans write both. Check for disagreement with:
 
    ```sql
-   select r.subject, r.verdict, r.score, s.security_score as legacy_score
+   select r.subject, r.verdict, l.verdict as legacy_verdict
    from current_reports c
    join scan_records r on r.scan_id = c.scan_id
    left join scan_results s on s.extension_id = r.extension_id
-   where s.extension_id is null or s.security_score is distinct from r.score;
+   left join lateral (
+       select coalesce(
+           (s.summary::text)::jsonb #>> '{governance_bundle,decision,final_verdict}',
+           (s.summary::text)::jsonb #>> '{scoring_v2,decision}') as verdict
+   ) l on true
+   where s.extension_id is null or l.verdict is distinct from r.verdict;
    ```
+
+   This compared scores until phase 7.4; scan records no longer store one.
 
 3. Moving reads to the pointer is a later change. Existing `scan_results` rows are
    not backfilled.
@@ -81,6 +88,7 @@ the deciding row, the policy version and hash, the three assessments and the
 findings. `scan_records.result` holds it with the rest of the result; no column
 or function changed, and `scripts/sql/2026-12-scan-history.sql` needs no rerun.
 
-The `verdict`, `score` and version columns still describe the live decision.
+The `verdict` and version columns still describe the live decision. Since
+phase 7.4 the `score` and `scoring_version` columns are left empty.
 The pointer and the allow floor do not read the record. Scans recorded before
 this change have no record and are never rewritten.

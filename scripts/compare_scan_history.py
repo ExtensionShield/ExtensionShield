@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """List subjects whose current scan record disagrees with the `scan_results` row.
 
+A mismatch is a different verdict or a missing `scan_results` row. Scores are not
+compared: scan records stop storing one in phase 7.4.
+
 Run during the comparison period, before any read moves to the pointer:
 
     python scripts/compare_scan_history.py [path/to/ExtensionShield.db]
