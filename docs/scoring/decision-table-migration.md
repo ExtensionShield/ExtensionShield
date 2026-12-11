@@ -241,7 +241,7 @@ The matrix above says what replaces each one.
 | 4 | The live verdict: thresholds, the low-confidence rung and score caps in `resolve()` | `scoring/decision.py` | Live policy | Switched at phase 5; kept for rollback; deleted in phase 7 |
 | 5 | Practice model `local_only` rebuilds layer scores | `scoring/shadow.py` | Practice | Phase 6: closed by #368 |
 | 6 | Scan history writes `score` and `scoring_version`. The pointer and the allow floor read neither | `api/scan_history.py` (`decision_fields`, `pointer_mismatches`) | Storage | Stops writing in phase 7; columns stay as history |
-| 7 | Response fields: `scoring_v2`, `overall_security_score`, the three layer scores, `risk_and_signals.risk`, `report_view_model.scorecard.score`, `avg_security_score` | `api/payload_helpers.py`, `api/main.py`, `api/database.py` | API | Deprecated by #369 (2026-12-10); removed in phase 7, not before 2026-12-17 (D10). `overall_risk` and `risk_level` stay until the extension release |
+| 7 | Response fields: `scoring_v2`, `overall_security_score`, the three layer scores, `risk_and_signals.risk`, `report_view_model.scorecard.score`, `avg_security_score` | `api/payload_helpers.py`, `api/main.py`, `api/database.py` | API | Deprecated by #369 (2026-12-10); removed in phase 7, not before 2026-12-12 (D10). `overall_risk` and `risk_level` stay until the extension release |
 | 8 | Risk level derived from a score | `core/report_view_model.py`, `core/layer_details_generator.py`, `core/report_generator.py`, `scoring/humanize.py` | Report | Phase 6 |
 | 9 | Report text built from factors and layer scores, including the summary prompt | `scoring/explain.py`, `scoring/humanize.py`, `core/summary_generator.py`, `core/layer_details_generator.py` | Report | Phase 6 |
 | 10 | Legacy points scorecard, computed on every scan and stored in the bundle | `governance/scorecard.py`, `workflow/governance_nodes.py` | Legacy | Phase 7 |
@@ -493,7 +493,7 @@ trusted reviews. Phase 3 shows which rows produce them.
 | D7 | Policy document and registry open or commercial | **Open source**, 2026-12-08: the core decision architecture, the default policy document and the claim registry stay open source; commercial services remain separate | Phase 4 |
 | D8 | Promotion path | **Parity path**, 2026-12-08. The switch itself still needs the owner's explicit approval, production compatibility verification and a tested rollback build | Phase 5 |
 | D9 | Move `PURPOSE_MISMATCH` claims out of Governance | Open; later, as its own registry change | Deferrable |
-| D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Decided 2026-12-10 by the owner: 7 days (published 2026-12-10, removal not before 2026-12-17), with Deprecation, Sunset and Link headers. No outside caller is known: production serves no API docs, browsers are limited to an allowlist and there are no API keys. `overall_risk` and `risk_level` stay until the extension release that reads `final_verdict` has reached users. | Phase 6 |
+| D10 | Deprecation period for numeric API fields; outside readers of the enforcement bundle | Decided 2026-12-10 by the owner: 7 days (published 2026-12-10, removal not before 2026-12-17), with Deprecation, Sunset and Link headers. Shortened by the owner on 2026-12-11: removal not before 2026-12-12; the notice and the Sunset header say so. No outside caller is known: production serves no API docs, browsers are limited to an allowlist and there are no API keys. `overall_risk` and `risk_level` stay until the extension release that reads `final_verdict` has reached users. | Phase 6 |
 | D11 | Draft ADR 0006 (Proposed), ADR 0005 revision 4 and the ADR 0003 amendment | **Yes**, 2026-12-08 | Done |
 | D12 | Architecture first: complete the architecture on policy version 0 and run policy calibration as an independent research track | **Yes**, 2026-12-08. Sequencing only; the architecture is unchanged | Done |
 
@@ -1005,7 +1005,7 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
   evidence format cannot be decided by the table; since #383 they are served
   with their baseline verdict and "Rescan needed" (phase 7 runbook, below).
 - **Row 5:** closed by #368.
-- **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
+- **Row 7:** deprecated by #369; removal not before 2026-12-12 (D10 as shortened), in phase 7.
 - **Row 8:** closed by #373 (verdict and assessments) and #374 (coverage lines
   without score wording).
 - **Row 9, executive summary:** closed by #377. The summary step
@@ -1123,7 +1123,7 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 | 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; the numeric replay code is still present | Delete `_rescore` and `_NUMERIC_SCORES` (rest of 7.2); rescans held for the owner |
 | 4 | `resolve()` thresholds, the low-confidence rung and score caps. Since #383 older reports are decided without them, and none of the latest 500 served verdicts comes from them. Still calling the score mode: the scan-time practice decision, the engine's own decision, and the stored-report fallback when the table cannot replay a report that has current scores | Rest of 7.1 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
-| 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
+| 7 | API score fields, deprecated | Phase 7, not before 2026-12-12 |
 | 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` goes with the engine (7.6) |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
@@ -1161,8 +1161,8 @@ allow floor is never lowered.
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
 | 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py` | 6 | Not started |
 | 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Not started |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py`, `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers | 2 (wording), 13 | Not started; not before 2026-12-17, with 7.7 |
-| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 | Not started; not before 2026-12-17 (D10) |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py`, `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers | 2 (wording), 13 | Not started; not before 2026-12-12, with 7.7 |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 | Not started; not before 2026-12-12 (D10) |
 | 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
 
 Reports saved before 2026-12-07 in the older evidence format cannot be replayed
@@ -1202,8 +1202,8 @@ stay served with their baseline verdict, and production rescans are held.
   commit (procedure in "Rollback drill", above).
 
 Step 7.7 is bound by D10: the published Sunset header and notice say
-2026-12-17. Removing the fields earlier needs the owner to shorten D10 and
-update the notice.
+2026-12-12 (shortened by the owner on 2026-12-11 from 2026-12-17). Removing
+the fields earlier needs the owner to shorten D10 again and update the notice.
 
 #### Track S record (as of c425ea0)
 
