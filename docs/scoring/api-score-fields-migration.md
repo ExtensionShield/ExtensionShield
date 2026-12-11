@@ -10,7 +10,7 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 - **Removal:** not before 2026-12-12 (moved forward on 2026-12-11 from 2026-12-17).
 - **Removed** from 2026-12-12, in the releases named in this notice when they ship. Removing these fields changes no verdict.
 - **Kept for now:** `overall_risk` and `risk_level` are deprecated but are not removed with the others. Installed copies of the ExtensionShield browser extension read them, and they stay until a release of the extension that reads `final_verdict` has reached its users.
-- **Also kept for now:** the verdict copies in `scoring_v2`: `decision`, `decision_reasons`, `reasons` and `decision_authority`. They repeat `final_verdict`, `final_reasons` and `final_authority`, and the same installed copies may read them. Every other `scoring_v2` field is removed. On the enforcement bundle, `bundle.scoring_v2` is removed as a whole.
+- **Also kept for now:** the verdict copies in `scoring_v2`: `decision`, `reasons` and `decision_authority`. They repeat `final_verdict`, `final_reasons` and `final_authority`, and the same installed copies may read them. `scoring_v2.decision_reasons` is removed: it holds the score's own reasons, not `final_reasons`. Every other `scoring_v2` field is removed. On the enforcement bundle, `bundle.scoring_v2` is removed as a whole.
 - **Risk level on new scans:** when the score is no longer computed, `overall_risk` and `risk_level` on reports scanned from then on follow the verdict: `ALLOW` is `low`, `NEEDS_REVIEW` is `medium`, `BLOCK` is `high`. Until then, an allowed report could read `none`, and a report under review could read `high`. Reports scanned earlier keep the level they were saved with.
 
 ## Where to read the verdict
