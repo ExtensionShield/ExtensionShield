@@ -10,6 +10,14 @@ from typing import Optional
 from langgraph.graph import END
 from langgraph.types import Command
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
+from extension_shield.utils.client_errors import (
+    ANALYSIS_FAILED_MESSAGE,
+    ARCHIVE_UNREADABLE_MESSAGE,
+    DOWNLOAD_FAILED_MESSAGE,
+    INVALID_INPUT_MESSAGE,
+    RATE_LIMITED_MESSAGE,
+    failure_message,
+)
 from extension_shield.core.extension_metadata import ExtensionMetadata
 from extension_shield.core.extension_downloader import ExtensionDownloader
 from extension_shield.core.manifest_parser import ManifestParser
@@ -68,7 +76,7 @@ def extension_path_routing_node(state: WorkflowState) -> Command:
         goto=END,
         update={
             "status": WorkflowStatus.FAILED.value,
-            "error": "Invalid input: not a Chrome Web Store URL, extension ID, or local CRX file.",
+            "error": INVALID_INPUT_MESSAGE,
         },
     )
 
@@ -181,7 +189,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
                 "downloaded_crx_path": downloaded_crx_path,
                 "extension_metadata": metadata if metadata else None,
                 "status": WorkflowStatus.FAILED.value,
-                "error": str(exc),
+                "error": failure_message(exc, DOWNLOAD_FAILED_MESSAGE),
             },
         )
     
@@ -305,7 +313,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
                 "extension_dir": extension_dir if "extension_dir" in locals() else None,
                 "downloaded_crx_path": downloaded_crx_path,
                 "status": WorkflowStatus.FAILED.value,
-                "error": str(exc),
+                "error": failure_message(exc, DOWNLOAD_FAILED_MESSAGE),
             },
         )
 
@@ -355,7 +363,7 @@ def manifest_parser_node(state: WorkflowState) -> Command:
             goto=CLEANUP_NODE,
             update={
                 "status": WorkflowStatus.FAILED.value,
-                "error": str(exc),
+                "error": failure_message(exc, ARCHIVE_UNREADABLE_MESSAGE),
             },
         )
 
@@ -409,7 +417,7 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
                 "permissions_details": None,
                 "sast_analysis": None,
                 "webstore_analysis": None,
-                "error": f"Rate limit reached: {str(exc)[:200]}",
+                "error": RATE_LIMITED_MESSAGE,
             }
         else:
             logger.exception("Extension analysis failed")
@@ -417,7 +425,7 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
                 goto=CLEANUP_NODE,
                 update={
                     "status": WorkflowStatus.FAILED.value,
-                    "error": str(exc),
+                    "error": failure_message(exc, ANALYSIS_FAILED_MESSAGE),
                 },
             )
 
