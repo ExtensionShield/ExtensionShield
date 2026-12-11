@@ -130,6 +130,17 @@ describe('layer lists and bands', () => {
     expect([scores.security.band, scores.privacy.band, scores.governance.band]).toEqual(['NA', 'WARN', 'WARN']);
   });
 
+  it('shows a finding made without code coverage by its level', () => {
+    const raw = tableReport([]);
+    (raw.decision_table as { assessments: object[] }).assessments = [
+      { dimension: 'security', level: 'violation', coverage: 'none', deciding: [], missing: [] },
+      { dimension: 'privacy', level: 'concern', coverage: 'none', deciding: [], missing: [] },
+      { dimension: 'governance', level: 'note', coverage: 'complete', deciding: [], missing: [] },
+    ];
+    const { scores } = normalizeScanResult(raw);
+    expect([scores.security.band, scores.privacy.band, scores.governance.band]).toEqual(['BAD', 'WARN', 'GOOD']);
+  });
+
   it('shows a layer without an assessment as not assessed, never low', () => {
     const { scores } = normalizeScanResult({
       extension_id: 'noassessmentnoassessmentnoassess',

@@ -1264,16 +1264,17 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const limitations = readScanLimitations(raw);
 
   // The API no longer serves a score (7.7): each layer's band is the decision
-  // table's level for that dimension. A dimension it did not assess, or could
-  // not analyze at all, shows as not assessed ('NA'), never as low; one it
-  // analyzed only in part is never shown as good.
+  // table's level for that dimension. A finding always shows. Without one, a
+  // dimension it did not assess or could not analyze shows as not assessed
+  // ('NA'), never as low, and one it analyzed only in part never as good.
   const table = readDecisionTable(raw);
-  const LEVEL_BAND: Record<string, ScoreBand> = { none: 'GOOD', note: 'GOOD', concern: 'WARN', violation: 'BAD' };
   const layerBand = (dimension: 'security' | 'privacy' | 'governance'): ScoreBand => {
     const assessment = table?.assessments.find((a: { dimension: string }) => a.dimension === dimension);
-    if (!assessment || assessment.coverage === 'none') return 'NA';
-    const band = LEVEL_BAND[assessment.level] ?? 'NA';
-    return assessment.coverage === 'partial' && band === 'GOOD' ? 'WARN' : band;
+    if (!assessment) return 'NA';
+    if (assessment.level === 'violation') return 'BAD';
+    if (assessment.level === 'concern') return 'WARN';
+    if (assessment.coverage === 'none') return 'NA';
+    return assessment.coverage === 'partial' ? 'WARN' : 'GOOD';
   };
 
   // The headline band reflects the authoritative verdict: the served risk
