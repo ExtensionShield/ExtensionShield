@@ -585,28 +585,15 @@ function normalizeRiskLevel(riskLevel) {
  * Enrich scan data with signals and risk info
  */
 export function enrichScanWithSignals(scan, fullResult) {
-  // Prefer risk_and_signals mapping from API if available (new format)
+  // The API serves no score (7.7); only the finding count is read from here.
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
-  
-  // Use risk score from API mapping if available
-  const apiRiskScore = Number(riskAndSignals.risk ?? NaN);
-  const scoring = fullResult?.scoring_v2;
-  const projectedScore = Number.isFinite(apiRiskScore) ? apiRiskScore : scoring?.overall_score;
-  const legacyScore = fullResult?.overall_security_score ?? fullResult?.security_score ?? scan?.security_score;
-  // A projected null is authoritative. Legacy fields can fill an omitted score.
-  const score = riskAndSignals.risk === null
-    ? null
-    : projectedScore === undefined ? legacyScore ?? null : projectedScore;
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)
     : null;
   
-  const legacyRisk = fullResult?.overall_risk || fullResult?.risk_level;
-  const explicitRisk = scoring?.risk_level
-    || (score === null || projectedScore === undefined ? legacyRisk : null);
-  const riskLevel = explicitRisk
-    ? normalizeRiskLevel(explicitRisk)
-    : score === null ? 'UNKNOWN' : getRiskLevel(score);
+  // The served risk level; it stays until extension 1.2.0 is in the store.
+  const servedRisk = fullResult?.overall_risk || fullResult?.risk_level;
+  const riskLevel = servedRisk ? normalizeRiskLevel(servedRisk) : 'UNKNOWN';
   
   // Use API total findings if available, otherwise calculate
   const findingsCount = apiTotalFindings !== null
@@ -618,7 +605,7 @@ export function enrichScanWithSignals(scan, fullResult) {
 
   return {
     ...scan,
-    score,
+    score: null,
     risk_level: riskLevel,
     findings_count: findingsCount,
     top_finding_summary: getTopFindingSummary(fullResult),

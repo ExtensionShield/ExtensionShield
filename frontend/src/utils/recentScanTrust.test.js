@@ -146,13 +146,16 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
 
 describe('resolveCoverage — missing SAST never shows Full coverage', () => {
   it('insufficient_data -> Limited coverage', () => {
-    const c = resolveCoverage({ scoring_v2: { insufficient_data: true } });
+    const c = resolveCoverage({ insufficient_data: true });
     expect(c.level).toBe('limited');
     expect(c.label).toBe('Limited coverage');
   });
 
-  it('coverage_cap_applied -> Partial coverage', () => {
-    const c = resolveCoverage({ scoring_v2: { coverage_cap_applied: true } });
+  it('partial coverage recorded by the decision table -> Partial coverage', () => {
+    const c = resolveCoverage({
+      sast_results: { files_scanned: 3 },
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
+    });
     expect(c.level).toBe('partial');
     expect(c.label).toBe('Partial coverage');
   });
@@ -268,7 +271,7 @@ describe('resolveProvenance — listing trust edge cases surfaced honestly', () 
   });
 });
 
-describe('getScoringV2 layer graft — flattened payloads regain factors and gate overrides', () => {
+describe('score layers in the payload are ignored (7.7)', () => {
   // Production rows persist a flattened top-level scoring_v2 (no *_layer objects,
   // no gate_results); the full detail lives only in governance_bundle.scoring_v2.
   const flattenedRaw = {
@@ -300,17 +303,13 @@ describe('getScoringV2 layer graft — flattened payloads regain factors and gat
     },
   };
 
-  it('factorsByLayer is populated from the governance-bundle copy', () => {
+  it('the score layers are not read: no factors, no scores, layers not assessed', () => {
     const vm = normalizeScanResult(flattenedRaw);
-    expect(vm.factorsByLayer.privacy.length).toBeGreaterThan(0);
-    expect(vm.factorsByLayer.privacy[0].name).toBe('PermissionCombos');
-    expect(vm.factorsByLayer.security.length).toBeGreaterThan(0);
-  });
-
-  it('per-layer bands reflect the grafted layer detail (privacy BAD, not NA)', () => {
-    const vm = normalizeScanResult(flattenedRaw);
-    expect(vm.scores.privacy.score).toBe(43);
-    expect(vm.scores.privacy.band).toBe('BAD');
+    expect(vm.factorsByLayer).toEqual({ security: [], privacy: [], governance: [] });
+    expect(vm.scores.privacy.score).toBeNull();
+    // Without a decision table record a layer is not assessed, never "low".
+    expect(vm.scores.privacy.band).toBe('NA');
+    expect(vm.scores.security.band).toBe('NA');
   });
 
   it('top-level fields (decision authority) are preserved over the bundle copy', () => {

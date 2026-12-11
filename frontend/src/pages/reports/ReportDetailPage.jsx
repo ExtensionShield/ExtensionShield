@@ -19,7 +19,6 @@ import { resolveVerdictBadge } from "../../utils/signalMapper";
 import {
   normalizeScanResultSafe,
   isDevelopmentMode,
-  gateIdToLayer,
   extractFindingsByLayer
 } from "../../utils/normalizeScanResult";
 import { isUUID } from "../../utils/extensionId";
@@ -46,7 +45,6 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
   const [evidenceDrawer, setEvidenceDrawer] = useState({ open: false, evidenceIds: [] });
 
   const meta = report?.meta || {};
-  const scorecard = report?.scorecard || {};
   const impactCards = Array.isArray(report?.impact_cards) ? report.impact_cards : [];
   const privacy = report?.privacy_snapshot || {};
   const consumer = report?.consumer_insights || report?.consumerInsights || null;
@@ -70,11 +68,12 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
   // Re-normalize data for SummaryPanel/LayerModal if needed
   // Or just use what we have from ReportViewModel
   const factorsByLayer = report?.factorsByLayer || { security: [], privacy: [], governance: [] };
+  // The API serves no score (7.7): without a normalized model, nothing is assessed.
   const scores = normalizedScores || {
-    security: { score: report?.security_layer?.score, band: report?.security_layer?.risk_level },
-    privacy: { score: report?.privacy_layer?.score, band: report?.privacy_layer?.risk_level },
-    governance: { score: report?.governance_layer?.score, band: report?.governance_layer?.risk_level },
-    overall: { score: report?.scorecard?.score, band: report?.scorecard?.score_label },
+    security: { score: null, band: 'NA' },
+    privacy: { score: null, band: 'NA' },
+    governance: { score: null, band: 'NA' },
+    overall: { score: null, band: 'NA' },
     reasons: []
   };
 
@@ -146,7 +145,6 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
                 <Badge variant={VERDICT_VARIANTS[verdict.tone] || "outline"}>
                   {verdict.label}
                 </Badge>
-                <Badge variant="outline">Confidence: {scorecard?.confidence || "UNKNOWN"}</Badge>
               </span>
             </CardTitle>
           </CardHeader>
@@ -365,7 +363,6 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
             band={scores.security?.band}
             factors={factorsByLayer.security}
             keyFindings={allSecurityFindings}
-            gateResults={rawScanResult?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'security') || []}
             layerReasons={scores.reasons?.filter(r => r.toLowerCase().includes('security') || r.toLowerCase().includes('sast')) || []}
             layerDetails={report?.layer_details}
             onViewEvidence={handleEvidenceClick}
@@ -381,7 +378,6 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
             band={scores.privacy?.band}
             factors={factorsByLayer.privacy}
             keyFindings={allPrivacyFindings}
-            gateResults={rawScanResult?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'privacy') || []}
             layerReasons={scores.reasons?.filter(r => r.toLowerCase().includes('privacy') || r.toLowerCase().includes('exfil')) || []}
             layerDetails={report?.layer_details}
             onViewEvidence={handleEvidenceClick}
@@ -397,7 +393,6 @@ const ReportViewModelDetail = ({ report, normalizedScores, rawScanResult, extens
             band={scores.governance?.band}
             factors={factorsByLayer.governance}
             keyFindings={allGovernanceFindings}
-            gateResults={rawScanResult?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'governance') || []}
             layerReasons={scores.reasons?.filter(r => r.toLowerCase().includes('governance') || r.toLowerCase().includes('policy')) || []}
             layerDetails={report?.layer_details}
             onViewEvidence={handleEvidenceClick}
@@ -736,14 +731,13 @@ const ReportDetailPage = () => {
 
   const isPrivateReport = reportId && isUUID(reportId);
   const reportMeta = uiReportViewModel?.meta || {};
-  const reportScore = uiReportViewModel?.scorecard?.score ?? null;
   const reportExtensionName = reportMeta?.name || null;
   const reportSEOHead =
     !isPrivateReport && reportExtensionName
       ? (
           <SEOHead
-            title={`${reportExtensionName} — Risk Score ${reportScore ?? "?"} Security Report | ExtensionShield`}
-            description={`Risk score, permissions, network indicators, and Security/Privacy/Governance findings for ${reportExtensionName}.`}
+            title={`${reportExtensionName} Security Report | ExtensionShield`}
+            description={`Verdict, permissions, network indicators, and Security/Privacy/Governance findings for ${reportExtensionName}.`}
             pathname={location.pathname}
             schema={
               reportExtensionName

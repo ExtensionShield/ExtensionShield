@@ -1,37 +1,34 @@
-import { decisionText, readCoverageStatus, readScanDecision, readScanLimitations } from './scanDecision';
+import { decisionText, displayReason, readCoverageStatus, readScanDecision, readScanLimitations } from './scanDecision';
+import { claimLabel, readDecisionTable } from './decisionTable';
 /**
  * normalizeScanResult - Data Mapping Layer
  *
  * Transforms RawScanResult API payload into ReportViewModel for UI consumption.
  *
  * MAPPING RULES:
- * A) Primary source: raw.scoring_v2 (or governance_bundle.scoring_v2)
- *    - Scores from scoring_v2.overall_score/security_score/privacy_score/governance_score
- *    - Confidence from scoring_v2.overall_confidence
- *    - Decision + reasons from scoring_v2.decision / decision_reasons
- *    - Factors from scoring_v2.security_layer/privacy_layer/governance_layer.factors
+ * A) The decision comes from the served verdict (governance_bundle.decision,
+ *    final_* fields, or the verdict copies in scoring_v2). No score is read or
+ *    shown: the API stops serving it (7.7).
  * B) Evidence index (source order - NO GUESSING):
  *    1. raw.governance_bundle?.signal_pack?.evidence (SignalPack - List<ToolEvidence>)
  *    2. raw.signal_pack?.evidence (if API returns it directly)
  *    3. raw.governance_bundle?.evidence_index?.evidence (legacy - dict keyed by evidence_id)
  *    -> Returns {} if no evidence exists (never throws)
- * C) Key findings: Hard gates + top factors by contribution + decision_reasons fallback
- * D) Bands: decision-based (ALLOW->GOOD, WARN->WARN, BLOCK->BAD) or score-based
+ * C) Key findings: the decision table's violations, coverage limits, the
+ *    governance rule's reasons, then up to three of the table's concerns;
+ *    served reasons as a fallback
+ * D) Bands: each layer from the table's level for that dimension ('NA' when not
+ *    assessed); the overall band from the served risk level, floored by the verdict
  * E) Never compute scores client-side - only display what backend sent
  */
 
 import type {
   RawScanResult,
-  RawScoringV2,
-  RawLayerScore,
-  RawFactorScore,
   RawEvidenceItem,
   RawToolEvidence,
-  RawSignalPack,
   ReportViewModel,
   MetaVM,
   ScoresVM,
-  ScoreVM,
   ScoreBand,
   Decision,
   FactorsByLayerVM,
@@ -57,7 +54,7 @@ export interface NormalizedHighlights {
  * normalizeHighlights - Extracts one-liner, key points, and what-to-watch with proper priority
  *
  * Priority for Key Points:
- * 1. report_view_model.highlights.why_this_score (non-empty)
+ * 1. summary.why_this_score or summary.key_findings (non-empty)
  * 2. report_view_model.highlights.key_points if present
  * 3. deterministic fallback from backend highlights
  *
@@ -78,13 +75,12 @@ export function normalizeHighlights(raw: RawScanResult | null | undefined): Norm
   const llmSummary = raw.summary || reportViewModel?.summary;
 
   // 1. One-liner
-  result.oneLiner = reportViewModel?.scorecard?.one_liner
-    || llmSummary?.one_liner
+  result.oneLiner = llmSummary?.one_liner
     || llmSummary?.summary
     || '';
 
   // 2. Key Points (why_this_score)
-  const llmWhy = reportViewModel?.highlights?.why_this_score || llmSummary?.why_this_score || llmSummary?.key_findings;
+  const llmWhy = llmSummary?.why_this_score || llmSummary?.key_findings;
   const llmKeyPoints = reportViewModel?.highlights?.key_points;
 
   if (Array.isArray(llmWhy) && llmWhy.length > 0) {
@@ -129,7 +125,7 @@ export function resolveCoverage(
   if (limitations.insufficient) {
     return { level: 'limited', label: 'Limited coverage', tone: 'warn' };
   }
-  if (limitations.incomplete || limitations.capped || limitations.reasons.length || !limitations.sastRan) {
+  if (limitations.incomplete || limitations.coverageLimited || limitations.reasons.length || !limitations.sastRan) {
     return { level: 'partial', label: 'Partial coverage', tone: 'warn' };
   }
   return { level: 'full', label: 'Code analysis ran', tone: 'good' };
@@ -303,26 +299,6 @@ function bandFromRiskLevel(riskLevel: string | null | undefined): ScoreBand | nu
 }
 
 /**
- * Get score band from score value
- * Thresholds: Green (75-100), Yellow (50-74), Red (0-49)
- */
-function bandFromScore(score: number | null): ScoreBand {
-  if (score === null) return 'NA';
-  if (score >= 75) return 'GOOD';
-  if (score >= 50) return 'WARN';
-  return 'BAD';
-}
-
-/**
- * Map severity number [0,1] to finding severity
- */
-function severityToFindingLevel(severity: number): FindingSeverity {
-  if (severity >= 0.7) return 'high';
-  if (severity >= 0.4) return 'medium';
-  return 'low';
-}
-
-/**
  * Floor a displayed/serialized risk level so it can never contradict the
  * authoritative verdict. A BLOCK must not read as "low"/"none"; a NEEDS_REVIEW
  * (WARN) must not imply fully safe. ALLOW / unrated pass through unchanged.
@@ -342,34 +318,6 @@ export function coherentRiskLevel(
   if (verdict === 'WARN' || verdict === 'NEEDS_REVIEW') return readsSafe ? 'medium' : riskLevel;
   return riskLevel;
 }
-
-const GATE_HUMAN_TITLE: Record<string, string> = {
-  CRITICAL_SAST: 'Dangerous code pattern detected',
-  SENSITIVE_EXFIL: 'Requests permissions that could send data externally',
-  PURPOSE_MISMATCH: "Behavior doesn't match stated purpose",
-  TOS_VIOLATION: 'Potential Chrome Web Store policy issue',
-  MANIFEST_POSTURE: 'Suspicious extension configuration',
-  CAPTURE_SIGNALS: 'May capture your screen or input',
-};
-
-// Keys MUST match the backend FactorName strings (scoring/weights.py). Labels
-// are kept consistent with LayerModal's FACTOR_HUMAN so a factor reads the same
-// in Key Findings and in the layer modal.
-const FACTOR_HUMAN_TITLE: Record<string, string> = {
-  SAST: 'Code Safety',
-  Obfuscation: 'Hidden Code',
-  Manifest: 'Extension Config',
-  ChromeStats: 'Threat Intel',
-  Webstore: 'Store Reputation',
-  Maintenance: 'Publisher update age',
-  PermissionsBaseline: 'Permission Risk',
-  PermissionCombos: 'Dangerous Combos',
-  NetworkExfil: 'Data Sharing',
-  CaptureSignals: 'Screen Capture',
-  ToSViolations: 'Potential Policy Issue',
-  Consistency: 'Behavior Match',
-  DisclosureAlignment: 'Disclosure Accuracy',
-};
 
 const SAST_HUMAN_TITLE: Record<string, string> = {
   'extension-detects-incognito': 'Detects private browsing mode',
@@ -432,14 +380,6 @@ function humanizeSastCheckId(checkId: string): string {
   return suffix.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function humanizeGateId(gateId: string): string {
-  return GATE_HUMAN_TITLE[gateId] || GATE_HUMAN_TITLE[gateId.toUpperCase()] || gateId.replace(/_/g, ' ').toLowerCase();
-}
-
-function humanizeFactorName(name: string): string {
-  return FACTOR_HUMAN_TITLE[name] || name.replace(/([A-Z])/g, ' $1').trim();
-}
-
 function stringList(value: unknown): string[] {
   if (!value) return [];
   if (Array.isArray(value)) {
@@ -479,82 +419,6 @@ function readableList(values: unknown[], limit = 5): string {
   return `${shown.join(', ')}${extra}`;
 }
 
-function humanizeFactorSummary(factor: RawFactorScore, layer: string): string {
-  const name = factor.name || 'Unknown';
-  const severity = factor.severity ?? 0;
-  const details = factor.details || {};
-  const desc = typeof details === 'object' ? (details as any).description : '';
-
-  if (desc) return desc;
-
-  if (typeof details === 'object' && details) {
-    const d = details as Record<string, unknown>;
-    if (name === 'PermissionsBaseline') {
-      const permissions = [
-        ...stringList(d.high_risk_permissions),
-        ...stringList(d.unreasonable_permissions),
-        ...stringList(d.permission),
-        ...stringList(d.permission_name),
-      ];
-      const label = readableList(permissions);
-      return label
-        ? `Sensitive permissions declared: ${label}. Review whether these capabilities are required for the stated purpose.`
-        : 'Sensitive browser permissions were declared. Review whether these capabilities are required for the stated purpose.';
-    }
-    if (name === 'PermissionCombos') {
-      const combos = [
-        ...stringList(d.triggered_combos),
-        ...stringList(d.combo),
-        ...stringList(d.combination),
-      ];
-      const label = readableList(combos);
-      return label
-        ? `Risky permission combination or broad-access signal: ${label}. This is a capability signal, not proof of abuse.`
-        : 'Risky permission combination or broad-access signal detected. This is a capability signal, not proof of abuse.';
-    }
-    if (name === 'ToSViolations') {
-      const flags = stringList(d.violations);
-      const label = readableList(flags);
-      return label
-        ? `Potential policy issue: ${label}. Review against Chrome Web Store policy before treating this as a confirmed violation.`
-        : 'Potential Chrome Web Store policy issue. Review the governance evidence before treating this as a confirmed violation.';
-    }
-    if (name === 'Maintenance') {
-      const days = Number(d.days_since_update);
-      if (Number.isFinite(days) && days >= 0) {
-        return `Publisher update age: last updated ${days} day${days === 1 ? '' : 's'} ago. This is maintenance context, not a confirmed security threat.`;
-      }
-      return 'Publisher update age is maintenance context, not a confirmed security threat.';
-    }
-  }
-
-  const level = severity >= 0.7 ? 'significant' : severity >= 0.4 ? 'moderate' : 'minor';
-  const humanName = humanizeFactorName(name).toLowerCase();
-  return `${level.charAt(0).toUpperCase() + level.slice(1)} findings in ${humanName}`;
-}
-
-/**
- * Map gate ID to layer classification
- * Used for Key Findings categorization and gate-based band overrides
- */
-export function gateIdToLayer(gateId: string): 'security' | 'privacy' | 'governance' {
-  const upper = gateId.toUpperCase();
-  // Security gates
-  if (upper === 'CRITICAL_SAST') {
-    return 'security';
-  }
-  // Privacy gates
-  if (upper === 'SENSITIVE_EXFIL') {
-    return 'privacy';
-  }
-  // Governance gates
-  if (upper === 'PURPOSE_MISMATCH' || upper === 'TOS_VIOLATION') {
-    return 'governance';
-  }
-  // Default to security for unknown gates
-  return 'security';
-}
-
 /**
  * Extract all findings by layer from raw scan results
  * Includes SAST findings, factors, gates, and other analysis results
@@ -572,12 +436,9 @@ export function extractFindingsByLayer(raw: RawScanResult | null | undefined): {
 
   if (!raw) return result;
 
-  // Get scoring_v2 from best source
-  const scoringV2 = raw.scoring_v2 || raw.governance_bundle?.scoring_v2 || null;
   const sastResults = raw.sast_results;
   const permsAnalysis = raw.permissions_analysis;
-  // Evidence lookups (shared by the SAST + factor findings below).
-  const evLookup = buildEvidenceIndex(raw);
+  // Evidence lookup for the SAST findings below.
   const fileIndex = buildSignalPackFileIndex(raw);
 
   // 1. Extract SAST findings for Security layer (prioritize high severity)
@@ -660,84 +521,23 @@ export function extractFindingsByLayer(raw: RawScanResult | null | undefined): {
     });
   }
 
-  // Attach the structured evidence a factor already carries (resolves synthetic
-  // ids to signal_pack.evidence by tool+file). Display-only; ordering unaffected.
-  const factorEvidence = (f: RawFactorScore, layer: 'security' | 'privacy' | 'governance'): KeyFindingEvidence =>
-    resolveFactorEvidence({
-      name: safeGet(f.name, 'Unknown'),
-      severity: safeGet(f.severity, 0),
-      confidence: safeGet(f.confidence, 0),
-      weight: f.weight,
-      riskContribution: f.contribution,
-      evidenceIds: safeGet(f.evidence_ids, []),
-      details: f.details,
-      layer,
-    }, raw, evLookup);
+  // 2. The decision table's findings at concern level or above, by dimension.
+  // They replace the score engine's factors and gates (7.7).
+  tableKeyFindings(raw).forEach((finding) => result[finding.layer].push(finding));
 
-  // 2. Extract factors from scoring_v2 (already categorized by layer)
-  // Only include factors with significant severity (>= 0.3) to avoid noise
-  if (scoringV2) {
-    // Security factors
-    if (scoringV2.security_layer?.factors) {
-      scoringV2.security_layer.factors.forEach((f: RawFactorScore) => {
-        if ((f.severity ?? 0) >= 0.3) {
-          result.security.push({
-            title: humanizeFactorName(safeGet(f.name, 'Unknown')),
-            severity: severityToFindingLevel(f.severity),
-            layer: 'security',
-            summary: humanizeFactorSummary(f, 'security'),
-            evidenceIds: safeGet(f.evidence_ids, []),
-            evidence: factorEvidence(f, 'security'),
-          });
-        }
-      });
-    }
-
-    // Privacy factors
-    if (scoringV2.privacy_layer?.factors) {
-      scoringV2.privacy_layer.factors.forEach((f: RawFactorScore) => {
-        if ((f.severity ?? 0) >= 0.3) {
-          result.privacy.push({
-            title: humanizeFactorName(safeGet(f.name, 'Unknown')),
-            severity: severityToFindingLevel(f.severity),
-            layer: 'privacy',
-            summary: humanizeFactorSummary(f, 'privacy'),
-            evidenceIds: safeGet(f.evidence_ids, []),
-            evidence: factorEvidence(f, 'privacy'),
-          });
-        }
-      });
-    }
-
-    // Governance factors
-    if (scoringV2.governance_layer?.factors) {
-      scoringV2.governance_layer.factors.forEach((f: RawFactorScore) => {
-        if ((f.severity ?? 0) >= 0.3) {
-          result.governance.push({
-            title: humanizeFactorName(safeGet(f.name, 'Unknown')),
-            severity: severityToFindingLevel(f.severity),
-            layer: 'governance',
-            summary: humanizeFactorSummary(f, 'governance'),
-            evidenceIds: safeGet(f.evidence_ids, []),
-            evidence: factorEvidence(f, 'governance'),
-          });
-        }
-      });
-    }
-
-    // Extract gates by layer
-    const gateResults = scoringV2.gate_results || [];
-    gateResults.forEach((gate: any) => {
-      if (gate.triggered) {
-        const layer = gateIdToLayer(gate.gate_id);
-        result[layer].push({
-          title: humanizeGateId(gate.gate_id),
-          severity: gate.decision === 'BLOCK' ? 'high' : 'medium',
-          layer: layer,
-          summary: humanizeGateId(gate.gate_id),
-          evidenceIds: [],
-        });
-      }
+  // Files the entropy check found obfuscated, a served fact of their own.
+  const entropy = (raw.governance_bundle?.signal_pack as { entropy?: { suspected_obfuscation_files?: unknown } } | undefined)?.entropy;
+  const obfuscated = Array.isArray(entropy?.suspected_obfuscation_files)
+    ? entropy.suspected_obfuscation_files.filter((file): file is string => typeof file === 'string' && file.trim() !== '')
+    : [];
+  if (obfuscated.length) {
+    result.security.push({
+      title: 'Hidden Code',
+      severity: 'medium',
+      layer: 'security',
+      summary: `${obfuscated.length} ${obfuscated.length === 1 ? 'file looks' : 'files look'} obfuscated: ${obfuscated.slice(0, 3).join(', ')}`,
+      evidenceIds: [],
+      evidence: { kind: 'summary', available: false },
     });
   }
 
@@ -806,25 +606,6 @@ function gateDecisionToBand(decision: string | null | undefined): ScoreBand | nu
 }
 
 /**
- * Issue-level band for a layer: if any factor has an ISSUE-level severity
- * (>= 0.4, the same threshold the LayerModal rows and the tile finding-count
- * use), the layer tile must not present as "Safe". Returns WARN so the tile
- * shows at least "Needs Review"; never downgrades (a BLOCK gate still wins via
- * computeEffectiveBand). Returns null when the layer has no issue-level factor.
- */
-function factorIssueBand(layer: RawLayerScore | null | undefined): ScoreBand | null {
-  const factors = layer?.factors;
-  if (!Array.isArray(factors)) return null;
-  return factors.some((f) => {
-    // Publisher update age below the key-finding threshold (0.6) is routine
-    // context, not an issue — mirror the buildKeyFindings carve-out so the card
-    // band agrees with its own "No issues" pill instead of showing amber.
-    if (f?.name === 'Maintenance' && (f?.severity ?? 0) < 0.6) return false;
-    return (f?.severity ?? 0) >= 0.4;
-  }) ? 'WARN' : null;
-}
-
-/**
  * Compute effective band by combining score-based band with gate-based band
  * Uses ordering: GOOD < WARN < BAD
  * Returns the more severe of the two bands
@@ -860,32 +641,6 @@ function assertExists<T>(value: T | undefined | null, name: string): T {
 // =============================================================================
 
 /**
- * Get scoring_v2 from the best source
- * Priority: raw.scoring_v2 > raw.governance_bundle.scoring_v2
- */
-function getScoringV2(raw: RawScanResult): RawScoringV2 | null {
-  const top = raw.scoring_v2 ?? null;
-  const bundle = raw.governance_bundle?.scoring_v2 ?? null;
-  if (!top) return bundle;
-  if (!bundle) return top;
-  // Persisted rows flatten the top-level copy: its *_layer objects and
-  // gate_results are stripped, while the governance-bundle copy keeps the full
-  // per-layer detail (factors, gate results). Keep top-level fields as the base
-  // (it carries decision_authority / insufficient_data), but graft the layer
-  // detail back in so factors, per-layer bands, and gate overrides work on
-  // real payloads instead of silently rendering empty.
-  if (top.security_layer || top.privacy_layer || top.governance_layer) return top;
-  return {
-    ...bundle,
-    ...top,
-    security_layer: top.security_layer ?? bundle.security_layer,
-    privacy_layer: top.privacy_layer ?? bundle.privacy_layer,
-    governance_layer: top.governance_layer ?? bundle.governance_layer,
-    gate_results: top.gate_results ?? bundle.gate_results,
-  };
-}
-
-/**
  * Select the real top contributing factors for a layer tile.
  *
  * Factors are stored in a fixed order, so slicing the
@@ -903,23 +658,6 @@ export function topContributingFactors(
     .filter((f) => f && f.name && (((f.severity ?? 0) > 0) || ((f.riskContribution ?? 0) > 0)))
     .sort((a, b) => (b.riskContribution ?? b.severity ?? 0) - (a.riskContribution ?? a.severity ?? 0))
     .slice(0, Math.max(0, limit));
-}
-
-/**
- * Get layer factors from scoring_v2
- */
-function getLayerFactors(layer?: RawLayerScore | null): FactorVM[] {
-  if (!layer?.factors) return [];
-
-  return layer.factors.map((f: RawFactorScore): FactorVM => ({
-    name: safeGet(f.name, 'Unknown'),
-    severity: safeGet(f.severity, 0),
-    confidence: safeGet(f.confidence, 0),
-    weight: f.weight,
-    riskContribution: f.contribution,
-    evidenceIds: safeGet(f.evidence_ids, []),
-    details: f.details,
-  }));
 }
 
 // =============================================================================
@@ -1137,138 +875,82 @@ function resolveSyntheticCodeEvidence(
 }
 
 /**
- * Resolve a structured evidence reference for a scoring-factor finding using the
- * evidence the payload already carries. Never fabricates: returns
- * `{ available: false }` when nothing is resolvable.
+ * Titles for the decision table's claims (ADR 0006), in plain words. A claim
+ * without one is shown by its name. Rulepack claims are not listed here: their
+ * rule's own reason is served in `final_reasons`.
  */
-function resolveFactorEvidence(
-  factor: FactorVM & { layer: string },
-  raw: RawScanResult,
-  evLookup: Record<string, EvidenceItemVM>,
-): KeyFindingEvidence {
-  const name = factor.name;
-  const ids = Array.isArray(factor.evidenceIds) ? factor.evidenceIds : [];
-  const anyRaw = raw as unknown as {
-    manifest?: { permissions?: unknown; host_permissions?: unknown };
-    metadata?: { last_updated?: unknown };
-  };
-  // Synthetic factor ids (entropy:file:*, sast:*:file) don't match the
-  // content-hash-keyed evidence index; resolve them by (tool, file) instead.
-  const fileIndex = buildSignalPackFileIndex(raw);
+const CLAIM_TITLE: Record<string, string> = {
+  network_send: 'Sends data to external servers',
+  network_code_pattern: 'Code that can send network requests',
+  network_permission: 'Permission to send network requests',
+  undisclosed_data_exposure: 'Data access not disclosed in the listing',
+  sensitive_common_capability: 'Uses sensitive browser capabilities',
+  sensitive_permission: 'Requests a sensitive permission',
+  restricted_permission: 'Requests a restricted permission',
+  key_capture: 'Captures key presses',
+  secret_read: 'Reads credentials or secrets',
+  secret_sent_out: 'Sends credentials or secrets out',
+  malicious_behavior_pattern: 'Code pattern matching known malicious behavior',
+  malicious_behavior_confirmed: 'Known malicious behavior',
+  'unclassified_code_finding.error': 'Code analysis finding',
+  'unclassified_code_finding.warning': 'Code analysis note',
+  no_privacy_policy: 'No privacy policy',
+};
 
-  // SAST / obfuscation — resolve to file/line/snippet, first by direct id then by
-  // the (tool, file) match against signal_pack.evidence.
-  if (name === 'SAST' || name === 'Obfuscation') {
-    const direct = ids.map((id) => evLookup[id]).find((e) => e && e.filePath);
-    const hit = direct || resolveSyntheticCodeEvidence(ids, fileIndex);
-    if (hit && hit.filePath) {
-      return {
-        kind: 'sast', available: true,
-        filePath: toRelativeEvidencePath(hit.filePath), lineStart: hit.lineStart, lineEnd: hit.lineEnd,
-        snippet: hit.snippet, evidenceIds: ids, sourceViewerPath: hit.filePath,
-        label: codeEvidenceLabel(hit.filePath, hit.lineStart),
+/** The reason the API gives a saved report whose analysis cannot be re-checked. */
+const UNVERIFIED_REPORT_REASON = 'Saved independent analysis could not be verified';
+
+const TABLE_SEVERITY: Record<string, FindingSeverity> = { violation: 'high', concern: 'medium' };
+
+/**
+ * The decision table's findings at concern level or above, as key findings, most
+ * severe first and deciding findings before the rest. These replace the score
+ * engine's gates and factors, which are no longer served (7.7).
+ */
+export function tableKeyFindings(raw: RawScanResult | null | undefined): KeyFindingVM[] {
+  const table = readDecisionTable(raw);
+  if (!table) return [];
+  const deciding = new Set(table.assessments.flatMap((a: { deciding: string[] }) => a.deciding));
+  return table.findings
+    .filter((f: { claim: string; level: string }) => TABLE_SEVERITY[f.level] && !f.claim.startsWith('rulepack.'))
+    .map((f: { id: string; claim: string; level: string; dimension: string | null; examples: string[] }, index: number) => {
+      const title = CLAIM_TITLE[f.claim] ?? claimLabel(f.claim);
+      const where = /^(.+):(\d+)$/.exec(f.examples[0] ?? '');
+      const evidence: KeyFindingEvidence = where
+        ? {
+            kind: 'sast', available: true, filePath: toRelativeEvidencePath(where[1]),
+            lineStart: Number(where[2]), lineEnd: null, sourceViewerPath: where[1],
+            label: codeEvidenceLabel(where[1], Number(where[2])), evidenceIds: [],
+          }
+        : { kind: 'summary', available: false };
+      const finding: KeyFindingVM = {
+        title,
+        severity: TABLE_SEVERITY[f.level],
+        layer: (f.dimension ?? 'security') as 'security' | 'privacy' | 'governance',
+        summary: f.examples.length ? `${title}: ${f.examples.slice(0, 3).join(', ')}` : title,
+        evidenceIds: [],
+        evidence,
       };
-    }
-    return { kind: 'sast', available: false, evidenceIds: ids };
-  }
-
-  // Manifest / permission factors — surface the SPECIFIC permission or manifest
-  // issue named in the synthetic evidence id, falling back to the manifest.
-  if (['Manifest', 'PermissionsBaseline', 'PermissionCombos', 'CaptureSignals', 'NetworkExfil'].includes(name)) {
-    const manifest = anyRaw.manifest || {};
-    const perms: string[] = Array.isArray(manifest.permissions) ? manifest.permissions as string[] : [];
-    const hosts: string[] = Array.isArray(manifest.host_permissions) ? manifest.host_permissions as string[] : [];
-    const details = (factor.details || {}) as Record<string, unknown> & { description?: unknown };
-    const explanation = typeof details.description === 'string' ? details.description : undefined;
-    const tokens = ids.map((id) => parseSyntheticEvidenceId(id).token).filter(Boolean);
-    const token = tokens[0];
-
-    if (name === 'Manifest') {
-      // token is a manifest issue (e.g. missing_csp, broad_host_access)
-      const issue = token;
-      if (issue || hosts.length || explanation) {
-        return {
-          kind: 'manifest', available: true,
-          manifestField: issue || 'permissions', hostPermission: hosts[0], explanation,
-          label: issue ? issue.replace(/_/g, ' ') : (perms[0] || hosts[0] || 'manifest'),
-        };
-      }
-      return { kind: 'manifest', available: false };
-    }
-
-    const triggeredCombos = [
-      ...stringList(details.triggered_combos),
-      ...stringList(details.combo),
-      ...stringList(details.combination),
-    ];
-    const highRiskPermissions = [
-      ...stringList(details.high_risk_permissions),
-      ...stringList(details.unreasonable_permissions),
-    ];
-    const labelParts = name === 'PermissionCombos'
-      ? (triggeredCombos.length ? triggeredCombos : tokens)
-      : (highRiskPermissions.length ? highRiskPermissions : tokens);
-    const labelText = readableList(labelParts.length ? labelParts : [token || perms[0] || hosts[0]]);
-
-    // Permission / combo / capture — token is the specific permission or signal.
-    const permission = name === 'PermissionCombos'
-      ? (labelText || token || perms[0])
-      : (token || highRiskPermissions[0] || perms[0]);
-    if (permission || hosts.length || explanation) {
-      return {
-        kind: 'manifest', available: true,
-        permission,
-        hostPermission: hosts.join(', ') || undefined,
-        manifestField: 'permissions',
-        explanation: explanation || humanizeFactorSummary(factor as RawFactorScore, factor.layer),
-        label: labelText || permission || hosts[0] || 'manifest',
-      };
-    }
-    return { kind: 'manifest', available: false };
-  }
-
-  // Publisher update age (Maintenance) — advisory context from the store listing.
-  if (name === 'Maintenance') {
-    const lastUpdated = anyRaw.metadata?.last_updated;
-    return {
-      kind: 'summary', available: Boolean(lastUpdated),
-      explanation: 'Based on the store listing last-updated date.',
-      label: typeof lastUpdated === 'string' ? `Updated ${lastUpdated}` : undefined,
-    };
-  }
-
-  // Fallback: resolve any evidence ids to code (direct or synthetic), else
-  // mark unavailable (summary-only).
-  const direct = ids.map((id) => evLookup[id]).find((e) => e && e.filePath);
-  const hit = direct || resolveSyntheticCodeEvidence(ids, fileIndex);
-  if (hit && hit.filePath) {
-    return {
-      kind: 'sast', available: true, filePath: toRelativeEvidencePath(hit.filePath),
-      lineStart: hit.lineStart, lineEnd: hit.lineEnd, snippet: hit.snippet,
-      evidenceIds: ids, sourceViewerPath: hit.filePath, label: codeEvidenceLabel(hit.filePath, hit.lineStart),
-    };
-  }
-  return { kind: 'summary', available: false, evidenceIds: ids };
+      return { finding, rank: (f.level === 'violation' ? 0 : 2) + (deciding.has(f.id) ? 0 : 1), index };
+    })
+    .sort((a: { rank: number; index: number }, b: { rank: number; index: number }) => a.rank - b.rank || a.index - b.index)
+    .map(({ finding }: { finding: KeyFindingVM }) => finding);
 }
 
-function buildCoverageKeyFindings(
-  scoringV2: RawScoringV2 | null,
-  raw: RawScanResult
-): KeyFindingVM[] {
-  const anyV2 = (scoringV2 || {}) as { coverage_cap_applied?: boolean; coverage_cap_reason?: string };
+function buildCoverageKeyFindings(raw: RawScanResult): KeyFindingVM[] {
   const anyRaw = (raw || {}) as {
-    scoring_v2?: { coverage_cap_applied?: boolean };
-    governance_bundle?: { scoring_v2?: { coverage_cap_applied?: boolean; coverage_cap_reason?: string }; signal_pack?: Record<string, any> };
+    governance_bundle?: { signal_pack?: Record<string, any> };
     sast_results?: { scan_error?: boolean; files_scanned?: number; filesScanned?: number; sast_findings?: Record<string, unknown>; sastFindings?: Record<string, unknown> };
   };
 
-  const capApplied = Boolean(
-    anyV2.coverage_cap_applied ||
-    anyRaw.scoring_v2?.coverage_cap_applied ||
-    anyRaw.governance_bundle?.scoring_v2?.coverage_cap_applied
-  );
-  const insufficient = readScanLimitations(raw).insufficient;
-  if (!capApplied && !insufficient) return [];
+  // Coverage is limited when the table recorded partial or no coverage, when a
+  // coverage reason is served, or when the data was insufficient. A report
+  // without a table record still shows its coverage finding. That a saved
+  // report's analysis could not be verified is its rescan state, shown with
+  // its reasons, not a coverage gap of its own.
+  const limitations = readScanLimitations(raw);
+  const gaps = limitations.reasons.filter((reason) => !reason.startsWith(UNVERIFIED_REPORT_REASON));
+  if (!limitations.coverageLimited && !limitations.insufficient && !gaps.length) return [];
 
   const findings: KeyFindingVM[] = [];
   const mk = (title: string, summary: string, evidence: KeyFindingEvidence): KeyFindingVM => ({
@@ -1316,10 +998,8 @@ function buildCoverageKeyFindings(
   }
 
   if (findings.length === 0) {
-    const reason = anyV2.coverage_cap_reason || anyRaw.governance_bundle?.scoring_v2?.coverage_cap_reason;
-    const reasonText = typeof reason === 'string' && reason.trim()
-      ? reason
-      : 'Some analyzers did not run at scan time, so this extension could not be fully cleared.';
+    const reasonText = gaps[0]
+      ?? 'Some analyzers did not run at scan time, so this extension could not be fully cleared.';
     findings.push(mk('Limited analysis coverage', reasonText,
       { kind: 'coverage', available: true, analyzer: 'multiple', reason: reasonText, coverageState: 'limited', label: 'Coverage limited' }));
   }
@@ -1336,12 +1016,9 @@ function buildCoverageKeyFindings(
  * A triggered hard gate already produces its own prominent Key Finding, so this
  * only fires when no gate did — the exact case where the real reason is hidden.
  */
-function buildGovernanceReasonKeyFindings(
-  scoringV2: RawScoringV2 | null,
-  raw: RawScanResult
-): KeyFindingVM[] {
-  const hardGates = scoringV2?.hard_gates_triggered || [];
-  if (hardGates.length > 0) return [];
+function buildGovernanceReasonKeyFindings(raw: RawScanResult): KeyFindingVM[] {
+  // A violation already has its own prominent key finding.
+  if (tableKeyFindings(raw).some((finding) => finding.severity === 'high')) return [];
 
   const decision = readScanDecision(raw);
   if (!decision || (decision.verdict !== 'NEEDS_REVIEW' && decision.verdict !== 'BLOCK')) return [];
@@ -1369,137 +1046,26 @@ function buildGovernanceReasonKeyFindings(
 /**
  * Build key findings from scoring_v2 data
  */
-function buildKeyFindings(
-  scoringV2: RawScoringV2 | null,
-  raw: RawScanResult
-): KeyFindingVM[] {
+function buildKeyFindings(raw: RawScanResult): KeyFindingVM[] {
   const findings: KeyFindingVM[] = [];
-  // Resolve evidence ids -> file/line/snippet once for factor findings below.
-  const evLookup = buildEvidenceIndex(raw);
+  const table = tableKeyFindings(raw);
 
-  // 1. Add hard gates as high severity findings with correct layer classification
-  const hardGates = scoringV2?.hard_gates_triggered || [];
-  hardGates.forEach((gate: string) => {
-    const layer = gateIdToLayer(gate);
-    findings.push({
-      title: humanizeGateId(gate),
-      severity: 'high',
-      layer: layer,
-      summary: humanizeGateId(gate),
-      evidenceIds: [],
-      evidence: {
-        kind: 'governance',
-        available: true,
-        ruleId: gate,
-        label: `Gate: ${humanizeGateId(gate)}`,
-      },
-    });
-  });
+  // 1. Violations the decision table recorded, as high severity findings.
+  table.filter((f) => f.severity === 'high').forEach((f) => findings.push(f));
 
-  // 1b. Promote coverage-cap / insufficient-data reasons ahead of ordinary factor
-  // findings (e.g. publisher update age) so the primary Key Finding explains the
-  // real reason the extension needs review.
-  buildCoverageKeyFindings(scoringV2, raw).forEach((f) => findings.push(f));
+  // 1b. Coverage limits and the rescan state, ahead of ordinary findings, so the
+  // primary Key Finding explains why the extension needs review.
+  buildCoverageKeyFindings(raw).forEach((f) => findings.push(f));
 
-  // 1c. Promote the governance Decision Authority's review/block reasons when a
-  // rulepack rule (not a hard gate) drives the verdict, so the actual review
-  // cause appears ahead of ordinary factor findings.
-  buildGovernanceReasonKeyFindings(scoringV2, raw).forEach((f) => findings.push(f));
+  // 1c. The governance rule's review or block reasons when a rule drives the
+  // verdict.
+  buildGovernanceReasonKeyFindings(raw).forEach((f) => findings.push(f));
 
-  // 2. Add top 3 factors by riskContribution where severity >= 0.4
-  const allFactors: Array<FactorVM & { layer: 'security' | 'privacy' | 'governance' }> = [];
+  // 2. Up to three of the table's concerns, deciding ones first.
+  table.filter((f) => f.severity !== 'high').slice(0, 3).forEach((f) => findings.push(f));
 
-  if (scoringV2?.security_layer?.factors) {
-    scoringV2.security_layer.factors.forEach((f: RawFactorScore) => {
-      const sev = f.severity ?? 0;
-      if (sev < 0.4) return;
-      // Publisher update age (Maintenance) under ~180 days (severity <= 0.4) is
-      // routine context, not direct security evidence — keep it as layer detail,
-      // never a Key Finding. It becomes eligible only at >180 days (severity >=
-      // 0.6), and even then stays advisory (capped below) unless corroborated.
-      if (f.name === 'Maintenance' && sev < 0.6) return;
-      allFactors.push({
-        name: safeGet(f.name, 'Unknown'),
-        severity: safeGet(f.severity, 0),
-        confidence: safeGet(f.confidence, 0),
-        weight: f.weight,
-        riskContribution: f.contribution,
-        evidenceIds: safeGet(f.evidence_ids, []),
-        details: f.details,
-        layer: 'security',
-      });
-    });
-  }
-
-  if (scoringV2?.privacy_layer?.factors) {
-    scoringV2.privacy_layer.factors.forEach((f: RawFactorScore) => {
-      if ((f.severity ?? 0) >= 0.4) {
-        allFactors.push({
-          name: safeGet(f.name, 'Unknown'),
-          severity: safeGet(f.severity, 0),
-          confidence: safeGet(f.confidence, 0),
-          weight: f.weight,
-          riskContribution: f.contribution,
-          evidenceIds: safeGet(f.evidence_ids, []),
-          details: f.details,
-          layer: 'privacy',
-        });
-      }
-    });
-  }
-
-  if (scoringV2?.governance_layer?.factors) {
-    scoringV2.governance_layer.factors.forEach((f: RawFactorScore) => {
-      if ((f.severity ?? 0) >= 0.4) {
-        allFactors.push({
-          name: safeGet(f.name, 'Unknown'),
-          severity: safeGet(f.severity, 0),
-          confidence: safeGet(f.confidence, 0),
-          weight: f.weight,
-          riskContribution: f.contribution,
-          evidenceIds: safeGet(f.evidence_ids, []),
-          details: f.details,
-          layer: 'governance',
-        });
-      }
-    });
-  }
-
-  // Publisher update age (Maintenance) is an advisory trust signal, not a
-  // code-safety finding. It must not be the SOLE high-severity key finding on its
-  // own — cap it at "medium" unless corroborated by a triggered gate or another
-  // genuinely high-severity factor.
-  const hasStrongEvidence =
-    hardGates.length > 0 ||
-    allFactors.some((f) => f.name !== 'Maintenance' && (f.severity ?? 0) >= 0.7);
-
-  // Sort by contribution (descending) and take top 3
-  allFactors
-    .sort((a, b) => (b.riskContribution ?? 0) - (a.riskContribution ?? 0))
-    .slice(0, 3)
-    .forEach((factor) => {
-      const humanTitle = humanizeFactorName(factor.name);
-
-      let findingSeverity = severityToFindingLevel(factor.severity);
-      if (factor.name === 'Maintenance' && findingSeverity === 'high' && !hasStrongEvidence) {
-        findingSeverity = 'medium';
-      }
-
-      const summary = humanizeFactorSummary(factor as RawFactorScore, factor.layer);
-
-      findings.push({
-        title: humanTitle,
-        severity: findingSeverity,
-        layer: factor.layer,
-        summary,
-        evidenceIds: factor.evidenceIds,
-        evidence: resolveFactorEvidence(factor, raw, evLookup),
-      });
-    });
-
-  // 3. If no findings yet, add decision_reasons as low severity
   if (findings.length === 0) {
-    const reasons = scoringV2?.decision_reasons || scoringV2?.reasons || [];
+    const reasons: string[] = readScanDecision(raw)?.reasons ?? [];
     reasons.forEach((reason: string) => {
       findings.push({
         title: reason,
@@ -1612,9 +1178,6 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     throw new Error('Invalid scan result: missing extension_id');
   }
 
-  // Get scoring v2 data (primary source)
-  const scoringV2 = getScoringV2(raw);
-
   // Cast to support both raw API fields and formatted camelCase fields
   const formatted = raw as unknown as {
     name?: string;
@@ -1655,8 +1218,7 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   // Fallback: derive name from one-liner/summary when it's in the form "Extension Name appears safe for general use"
   if (!resolvedName) {
     const oneLiner =
-      (raw.report_view_model as { scorecard?: { one_liner?: string }; summary?: string })?.scorecard?.one_liner
-      || (raw.report_view_model as { summary?: string })?.summary
+      (raw.report_view_model as { summary?: string })?.summary
       || (raw.summary as { one_liner?: string; summary?: string })?.one_liner
       || (raw.summary as { summary?: string })?.summary;
     if (typeof oneLiner === 'string' && oneLiner.trim()) {
@@ -1688,118 +1250,35 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const decision = normalizeDecision(selectedDecision?.verdict);
   const limitations = readScanLimitations(raw);
 
-  // Get scores from scoring_v2 or fallback to legacy (also support formatted camelCase)
-  const scoreUnavailable = scoringV2?.overall_score === null || (limitations.incomplete && !limitations.scoped);
-  const securityScore = scoreUnavailable ? null : scoringV2?.security_score ?? raw.security_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const privacyScore = scoreUnavailable ? null : scoringV2?.privacy_score ?? raw.privacy_score ?? null;
-  const governanceScore = scoreUnavailable ? null : scoringV2?.governance_score ?? raw.governance_score ?? null;
-  const overallScore = scoreUnavailable ? null : scoringV2?.overall_score ?? raw.overall_security_score ?? formatted.securityScore ?? null;
-  const overallConfidence = scoreUnavailable ? null : scoringV2?.overall_confidence ?? raw.overall_confidence ?? null;
-
-  // Helper: get band for a layer (prefer risk_level from scoring_v2, fallback to score thresholds)
-  const getLayerBand = (layer: RawLayerScore | null | undefined, score: number | null): ScoreBand => {
-    const riskLevelBand = bandFromRiskLevel(layer?.risk_level);
-    if (riskLevelBand !== null) return riskLevelBand;
-    return bandFromScore(score);
+  // The API no longer serves a score (7.7): each layer's band is the decision
+  // table's level for that dimension, and a dimension it did not assess shows
+  // as not assessed ('NA'), never as low.
+  const table = readDecisionTable(raw);
+  const LEVEL_BAND: Record<string, ScoreBand> = { none: 'GOOD', note: 'GOOD', concern: 'WARN', violation: 'BAD' };
+  const layerBand = (dimension: 'security' | 'privacy' | 'governance'): ScoreBand => {
+    const assessment = table?.assessments.find((a: { dimension: string }) => a.dimension === dimension);
+    return assessment ? LEVEL_BAND[assessment.level] ?? 'NA' : 'NA';
   };
 
-  // Helper: get overall band (prefer overall risk_level, fallback to score thresholds).
-  // The risk_level is floored by the authoritative verdict first, so a BLOCK/
-  // NEEDS_REVIEW can never render a "low"/"none" (green) overall band.
-  const getOverallBand = (): ScoreBand => {
-    const riskLevelBand = bandFromRiskLevel(
-      coherentRiskLevel(selectedDecision?.verdict, scoringV2?.risk_level)
-    );
-    if (riskLevelBand !== null) return riskLevelBand;
-    return bandFromScore(overallScore);
-  };
-
-  // Compute gate-based bands per layer
-  // Gate severity should visually affect the corresponding layer tile (without changing numeric score)
-  const gateResults = scoringV2?.gate_results || [];
-  const gateBandsByLayer: Record<'security' | 'privacy' | 'governance', ScoreBand | null> = {
-    security: null,
-    privacy: null,
-    governance: null,
-  };
-
-  // Process gate results: if ANY BLOCK-level gate belongs to a layer -> BAD
-  // Else if ANY WARN/NEEDS_REVIEW gate belongs to that layer -> WARN
-  for (const gateResult of gateResults) {
-    if (!gateResult.gate_id || !gateResult.triggered) continue;
-
-    const layer = gateIdToLayer(gateResult.gate_id);
-    const gateBand = gateDecisionToBand(gateResult.decision);
-
-    if (gateBand) {
-      // Use the most severe gate band for this layer
-      const current = gateBandsByLayer[layer];
-      if (!current || current === 'NA') {
-        gateBandsByLayer[layer] = gateBand;
-      } else {
-        // Order: GOOD < WARN < BAD
-        const severity: Record<ScoreBand, number> = {
-          'GOOD': 1,
-          'WARN': 2,
-          'BAD': 3,
-          'NA': 0,
-        };
-        if (severity[gateBand] > severity[current]) {
-          gateBandsByLayer[layer] = gateBand;
-        }
-      }
-    }
-  }
-
-  // Compute effective bands: max(scoreBand, gateBand) using ordering GOOD < WARN < BAD
-  const securityScoreBand = getLayerBand(scoringV2?.security_layer, securityScore);
-  const privacyScoreBand = getLayerBand(scoringV2?.privacy_layer, privacyScore);
-  const governanceScoreBand = getLayerBand(scoringV2?.governance_layer, governanceScore);
-  const overallScoreBand = getOverallBand();
-
-  // Effective band = max(scoreBand, gateBand, factorIssueBand). The last term
-  // prevents a layer that lists an ISSUE-level row from rendering as "Safe".
-  const securityEffectiveBand = computeEffectiveBand(
-    computeEffectiveBand(securityScoreBand, gateBandsByLayer.security),
-    factorIssueBand(scoringV2?.security_layer),
+  // The headline band reflects the authoritative verdict: the served risk
+  // level, floored by the verdict, so a BLOCK or NEEDS_REVIEW never shows green.
+  const riskLevelBand = bandFromRiskLevel(
+    coherentRiskLevel(selectedDecision?.verdict, raw.overall_risk ?? raw.risk_level)
   );
-  const privacyEffectiveBand = computeEffectiveBand(
-    computeEffectiveBand(privacyScoreBand, gateBandsByLayer.privacy),
-    factorIssueBand(scoringV2?.privacy_layer),
+  // An allowed report without a served risk level is shown as good.
+  const overallEffectiveBand = computeEffectiveBand(
+    riskLevelBand ?? (decision === 'ALLOW' ? 'GOOD' : 'NA'),
+    gateDecisionToBand(decision),
   );
-  const governanceEffectiveBand = computeEffectiveBand(
-    computeEffectiveBand(governanceScoreBand, gateBandsByLayer.governance),
-    factorIssueBand(scoringV2?.governance_layer),
-  );
-
-  // The headline (overall) gauge MUST reflect the authoritative verdict, never
-  // just the score. A BLOCK or NEEDS_REVIEW with a high score must not render as
-  // a green "Safe" gauge. Map the final decision to a band and take the more
-  // severe of (score band, verdict band). ALLOW maps to null (no override) so a
-  // genuinely-clean extension still uses its score band. (Audit Fix #3.)
-  const verdictBand = gateDecisionToBand(decision);
-  const overallEffectiveBand = computeEffectiveBand(overallScoreBand, verdictBand);
 
   const scores: ScoresVM = {
-    security: {
-      score: securityScore,
-      band: securityEffectiveBand, // effectiveBand includes gate override
-      confidence: scoreUnavailable ? null : scoringV2?.security_layer?.confidence ?? null,
-    },
-    privacy: {
-      score: privacyScore,
-      band: privacyEffectiveBand, // effectiveBand includes gate override
-      confidence: scoreUnavailable ? null : scoringV2?.privacy_layer?.confidence ?? null,
-    },
-    governance: {
-      score: governanceScore,
-      band: governanceEffectiveBand, // effectiveBand includes gate override
-      confidence: scoreUnavailable ? null : scoringV2?.governance_layer?.confidence ?? null,
-    },
+    security: { score: null, band: layerBand('security'), confidence: null },
+    privacy: { score: null, band: layerBand('privacy'), confidence: null },
+    governance: { score: null, band: layerBand('governance'), confidence: null },
     overall: {
-      score: overallScore,
-      band: overallEffectiveBand, // headline gauge reflects the authoritative verdict
-      confidence: overallConfidence,
+      score: null,
+      band: overallEffectiveBand,
+      confidence: null,
     },
     decision,
     reasons: selectedDecision?.reasons ?? [],
@@ -1807,15 +1286,12 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
     decisionAuthority: selectedDecision?.authority ?? null,
   };
 
-  // Build factors by layer
-  const factorsByLayer: FactorsByLayerVM = {
-    security: getLayerFactors(scoringV2?.security_layer),
-    privacy: getLayerFactors(scoringV2?.privacy_layer),
-    governance: getLayerFactors(scoringV2?.governance_layer),
-  };
+  // The engine's per-layer factors are not served; the table's findings are
+  // listed by layer in extractFindingsByLayer.
+  const factorsByLayer: FactorsByLayerVM = { security: [], privacy: [], governance: [] };
 
   // Build key findings
-  const keyFindings = buildKeyFindings(scoringV2, raw);
+  const keyFindings = buildKeyFindings(raw);
 
   // Build permissions
   const permissions = buildPermissions(raw);
@@ -1905,24 +1381,6 @@ export function createEmptyReportViewModel(extensionId: string = ''): ReportView
     permissions: {},
     evidenceIndex: {},
   };
-}
-
-/**
- * Check if a ReportViewModel has scoring data
- */
-export function hasScoring(vm: ReportViewModel): boolean {
-  return vm.scores.overall.score !== null;
-}
-
-/**
- * Check if a ReportViewModel has scoring_v2 data (vs legacy)
- */
-export function hasScoringV2(vm: ReportViewModel): boolean {
-  return (
-    vm.scores.security.confidence !== null ||
-    vm.scores.privacy.score !== null ||
-    vm.scores.governance.score !== null
-  );
 }
 
 /**

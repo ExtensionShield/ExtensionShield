@@ -290,7 +290,8 @@ describe('Signal Mapper', () => {
       const enriched = enrichScanWithSignals(scan, fullResult);
 
       expect(enriched.extension_id).toBe('test-ext');
-      expect(enriched.score).toBe(75);
+      // The list shows no score (7.7), only the served risk level.
+      expect(enriched.score).toBeNull();
       expect(enriched.risk_level).toBe('MEDIUM');
       expect(enriched.findings_count).toBe(5);
       expect(enriched.signals).toBeDefined();

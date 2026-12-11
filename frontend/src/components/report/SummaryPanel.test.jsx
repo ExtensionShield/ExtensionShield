@@ -212,11 +212,11 @@ describe('SummaryPanel', () => {
     expect(screen.getByText(/Policy decision:/i)).toBeInTheDocument();
   });
 
-  it('names the hard gate that drove the verdict, and does not tag it a Policy decision', () => {
+  it('says a hard gate decided an older report without reading the score block, and does not tag it a Policy decision', () => {
     render(
       <SummaryPanel
         scores={{
-          overall: { score: 85, band: 'WARN', confidence: 0.8 },
+          overall: { score: null, band: 'WARN', confidence: null },
           decision: 'BLOCK',
           decisionAuthority: 'hard_gate',
           reasons: ['Loads and runs code from a remote/external source'],
@@ -227,10 +227,27 @@ describe('SummaryPanel', () => {
       />
     );
 
-    expect(
-      screen.getByText(/Decided by a hard security\/privacy gate \(PURPOSE_MISMATCH\)\./i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Decided by a hard security\/privacy gate\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/PURPOSE_MISMATCH/)).toBeNull();
     expect(screen.queryByText(/Policy decision:/i)).toBeNull();
+  });
+
+  it('names the violation that blocked once the table decides', () => {
+    render(
+      <SummaryPanel
+        scores={{
+          overall: { score: null, band: 'BAD', confidence: null },
+          decision: 'BLOCK',
+          decisionAuthority: 'table_violation',
+          reasons: ['Sends credentials or secrets out'],
+        }}
+        keyFindings={[{ title: 'Sends credentials or secrets out', severity: 'high', layer: 'privacy', evidence: { kind: 'sast' } }]}
+        rawScanResult={{ decision_table: { assessments: [] } }}
+      />
+    );
+    expect(
+      screen.getByText(/Decided by a finding that blocks on its own \(Sends credentials or secrets out\)\./i)
+    ).toBeInTheDocument();
   });
 
   it('labels the number a risk index and names the deciding rule once the table decides', () => {

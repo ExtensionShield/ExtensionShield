@@ -73,8 +73,6 @@ export {
   normalizeScanResult,
   normalizeScanResultSafe,
   createEmptyReportViewModel,
-  hasScoring,
-  hasScoringV2,
   extractEvidenceItems,
   collectReferencedEvidenceIds,
   validateEvidenceIntegrity,

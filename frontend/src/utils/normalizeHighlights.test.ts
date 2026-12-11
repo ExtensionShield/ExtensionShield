@@ -2,7 +2,7 @@ import { normalizeHighlights } from './normalizeScanResult';
 import { describe, it, expect } from 'vitest';
 
 describe('normalizeHighlights', () => {
-  it('should prioritize highlights.why_this_score over key_points and summary', () => {
+  it('ignores the retired score one-liner and why_this_score; reads the summary', () => {
     const raw = {
       report_view_model: {
         scorecard: { one_liner: 'Score one liner' },
@@ -16,16 +16,14 @@ describe('normalizeHighlights', () => {
       }
     };
     const result = normalizeHighlights(raw as any);
-    expect(result.oneLiner).toBe('Score one liner');
-    expect(result.keyPoints).toEqual(['Bullet 1', 'Bullet 2']);
+    expect(result.oneLiner).not.toBe('Score one liner');
+    expect(result.keyPoints).toEqual(['Summary bullet']);
   });
 
   it('should filter out empty strings in bullets', () => {
     const raw = {
-      report_view_model: {
-        highlights: {
-          why_this_score: ['Bullet 1', '', '  ', 'Bullet 3']
-        }
+      summary: {
+        key_findings: ['Bullet 1', '', '  ', 'Bullet 3']
       }
     };
     const result = normalizeHighlights(raw as any);

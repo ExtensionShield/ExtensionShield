@@ -80,7 +80,7 @@ export function createFallbackScan(scan) {
     rating: null,
     rating_count: null,
     logo: null,
-    score: scan.security_score ?? null,
+    score: null,
     risk_level: scan.risk_level || 'UNKNOWN',
     findings_count: scan.total_findings || 0,
     signals: assessmentSignals(scan),
@@ -101,11 +101,8 @@ export async function enrichScan(scan, options = {}) {
   // If metadata is already available in scan, use it directly (avoids N+1 queries)
   const metadata = parseMetadata(scan);
   const summary = parseObjectField(scan.summary);
-  // Extract risk and signals from new API mapping if available
+  // The API serves no score (7.7); only the finding count is read from here.
   const riskAndSignals = scan.risk_and_signals || {};
-  const riskScore = riskAndSignals.risk === undefined
-    ? (scan.security_score ?? scan.score ?? null)
-    : riskAndSignals.risk;
   const totalFindings = riskAndSignals.total_findings ?? scan.total_findings ?? 0;
 
   // Build base scan object with available data
@@ -119,7 +116,7 @@ export async function enrichScan(scan, options = {}) {
       scan.extensionId,
     extension_id: scan.extension_id || scan.extensionId,
     timestamp: scan.timestamp,
-    score: riskScore,
+    score: null,
     risk_level: scan.risk_level || 'UNKNOWN',
     findings_count: totalFindings,
     user_count: metadata?.user_count || metadata?.userCount || null,

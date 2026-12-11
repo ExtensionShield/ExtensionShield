@@ -44,7 +44,7 @@ import { useScan } from "../../context/ScanContext";
 import realScanService from "../../services/realScanService";
 import AdminRescanButton from "../../components/report/AdminRescanButton";
 import OutdatedCoverageRescan from "../../components/report/OutdatedCoverageRescan";
-import { normalizeScanResultSafe, validateEvidenceIntegrity, gateIdToLayer, extractFindingsByLayer } from "../../utils/normalizeScanResult";
+import { normalizeScanResultSafe, validateEvidenceIntegrity, extractFindingsByLayer } from "../../utils/normalizeScanResult";
 import { getExtensionIconUrl, EXTENSION_ICON_PLACEHOLDER } from "../../utils/constants";
 import { isUUID } from "../../utils/extensionId";
 import { doesScanResultMatchIdentifier } from "../../utils/scanResultIdentity";
@@ -89,14 +89,12 @@ function getDisplayDescription(scanResults) {
   // 2. manifest.description (from manifest.json, may be i18n placeholder)
   // 3. report_view_model.meta.description (injected by backend for legacy Supabase rows)
   // 4. summary.summary (LLM executive summary)
-  // 5. report_view_model.scorecard.one_liner (LLM one-liner as last resort)
-  // 6. summary.one_liner
+  // 5. summary.one_liner (LLM one-liner as last resort)
   const candidates = [
     scanResults?.metadata?.description,
     scanResults?.manifest?.description,
     scanResults?.report_view_model?.meta?.description,
     scanResults?.summary?.summary,
-    scanResults?.report_view_model?.scorecard?.one_liner,
     scanResults?.summary?.one_liner,
   ];
 
@@ -749,13 +747,13 @@ const ScanResultsPageV2 = () => {
         />
       )}
 
-      {/* Partial Report Banner - when scan failed but partial data (scoring_v2, report_view_model) is available */}
-      {scanResults?.status === "failed" && scanResults?.scoring_v2 && (() => {
+      {/* Partial Report Banner - when scan failed but a decision or report_view_model is available */}
+      {scanResults?.status === "failed" && (scanResults?.final_verdict || scanResults?.report_view_model) && (() => {
         const err = scanResults.error || "Some analysis steps failed";
         const isDownloadFail = typeof err === "string" && err.includes("download") && (err.includes("failed") || err.includes("sources failed") || err.includes("returned no file"));
         const bannerMessage = isDownloadFail
-          ? "Partial report: We couldn't download the extension package. Scores and limited findings below are based on available data (e.g. store listing)."
-          : `Partial report: ${err}. Scores and limited findings below are based on available data (e.g. manifest, webstore).`;
+          ? "Partial report: We couldn't download the extension package. The limited findings below are based on available data (e.g. store listing)."
+          : `Partial report: ${err}. The limited findings below are based on available data (e.g. manifest, webstore).`;
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <StatusMessage type="info" message={bannerMessage} />
@@ -1156,7 +1154,6 @@ const ScanResultsPageV2 = () => {
           factors={factorsByLayer?.security || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allSecurityFindings)}
-          gateResults={scanResults?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'security') || []}
           layerReasons={scores?.reasons?.filter(r => r.toLowerCase().includes('security') || r.toLowerCase().includes('sast') || r.toLowerCase().includes('malware')) || []}
           layerDetails={scanResults?.report_view_model?.layer_details}
           onViewEvidence={openEvidenceDrawer}
@@ -1172,7 +1169,6 @@ const ScanResultsPageV2 = () => {
           factors={factorsByLayer?.privacy || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allPrivacyFindings)}
-          gateResults={scanResults?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'privacy') || []}
           layerReasons={scores?.reasons?.filter(r => r.toLowerCase().includes('privacy') || r.toLowerCase().includes('exfil') || r.toLowerCase().includes('tracking')) || []}
           layerDetails={scanResults?.report_view_model?.layer_details}
           onViewEvidence={openEvidenceDrawer}
@@ -1188,7 +1184,6 @@ const ScanResultsPageV2 = () => {
           factors={factorsByLayer?.governance || []}
           evidence={evidenceAvailability}
           keyFindings={dedupeFindings(allGovernanceFindings)}
-          gateResults={scanResults?.scoring_v2?.gate_results?.filter(g => g.triggered && gateIdToLayer(g.gate_id) === 'governance') || []}
           layerReasons={scores?.reasons?.filter(r => r.toLowerCase().includes('governance') || r.toLowerCase().includes('policy') || r.toLowerCase().includes('tos') || r.toLowerCase().includes('disclosure')) || []}
           layerDetails={scanResults?.report_view_model?.layer_details}
           onViewEvidence={openEvidenceDrawer}
