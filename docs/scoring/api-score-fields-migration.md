@@ -8,8 +8,10 @@ ExtensionShield decides every verdict from its findings and its coverage, throug
 
 - **Deprecated from:** 2026-12-10.
 - **Removal:** not before 2026-12-12 (moved forward on 2026-12-11 from 2026-12-17).
-- **Removed together, in one release**, named in this notice when it ships. Removing these fields changes no verdict.
-- **Kept for now:** `overall_risk` and `risk_level` are deprecated but are not part of that release. Installed copies of the ExtensionShield browser extension read them, and they stay until a release of the extension that reads `final_verdict` has reached its users.
+- **Removed** from 2026-12-12, in the releases named in this notice when they ship. Removing these fields changes no verdict.
+- **Kept for now:** `overall_risk` and `risk_level` are deprecated but are not removed with the others. Installed copies of the ExtensionShield browser extension read them, and they stay until a release of the extension that reads `final_verdict` has reached its users.
+- **Also kept for now:** the verdict copies in `scoring_v2`: `decision`, `reasons` and `decision_authority`. They repeat `final_verdict`, `final_reasons` and `final_authority`, and the same installed copies may read them. `scoring_v2.decision_reasons` is removed: it holds the score's own reasons, not `final_reasons`. Every other `scoring_v2` field is removed. On the enforcement bundle, `bundle.scoring_v2` is removed as a whole.
+- **Risk level on new scans:** when the score is no longer computed, `overall_risk` and `risk_level` on reports scanned from then on follow the verdict: `ALLOW` is `low`, `NEEDS_REVIEW` is `medium`, `BLOCK` is `high`. Until then, an allowed report could read `none`, and a report under review could read `high`. Reports scanned earlier keep the level they were saved with.
 
 ## Where to read the verdict
 
@@ -49,7 +51,7 @@ Reports saved before the current checks carry no assessments, and the decision t
 |---|---|
 | `security_score`, `privacy_score`, `governance_score` | `assessments[]` on any report row, or `decision_table.assessments[]` on a detail read: one entry per dimension with `level` (`none`, `note`, `concern`, `violation`) and `coverage` (`complete`, `partial`, `none`). See "Reading coverage". On `/api/history`, `security_score` holds the overall score; read `final_verdict` instead. |
 | `scoring_v2.security_score`, `.privacy_score`, `.governance_score`, and `scoring_v2.security_layer`, `.privacy_layer`, `.governance_layer` with their `score`, `risk`, `risk_level`, `confidence` and `factors` | `decision_table.assessments[]` for the level and coverage, `decision_table.findings[]` for what was found |
-| `risk_and_signals.risk` | `decision_table.assessments[]` and `decision_table.findings[]`. The rest of `risk_and_signals` stays. |
+| `risk_and_signals.risk`, `risk_and_signals.signals` (the security, privacy and governance scores) | `decision_table.assessments[]` and `decision_table.findings[]`. `risk_and_signals.total_findings` stays. |
 
 ### Reasons, confidence and coverage
 
@@ -60,6 +62,22 @@ Reports saved before the current checks carry no assessments, and the decision t
 | `scoring_v2.coverage_cap_applied`, `.coverage_cap_reason`, `.coverage_review_reasons`, `.insufficient_data` | `code_coverage` (`status`, `code_files`, `unanalyzed_files`), `decision_table.assessments[].coverage` and `.missing`, and the top-level `insufficient_data`, which stays |
 | `scoring_v2.gate_results`, `.hard_gates_triggered`, `.gate_reasons`, `.gate_penalty` | `decision_table.findings[]`: each finding names its claim, its level and its evidence basis. Findings are not listed by gate id. |
 | `scoring_v2.scoring_version`, `.weights_version`, `.base_overall` | `governance_bundle.decision.decision_version` and `decision_table.policy_version` |
+| `governance_bundle.decision.v2_decision`, `.v2_overall_score`, `.v2_hard_gates` | `governance_bundle.decision.final_verdict`, `.final_authority` and `.final_reasons`, and `decision_table.findings[]` |
+
+`scoring_v2` here means the block wherever it is served: at the top of a report, under `summary`, and under `governance_bundle`.
+
+### Scorecard details in `governance_bundle`
+
+The older points scorecard is removed with the score. Its details in `governance_bundle` (on scan results and on the enforcement bundle) are removed too: reports scanned from that release on do not carry them, and reports scanned before it keep them until they are rescanned. They were added to this notice on 2026-12-11.
+
+| If you read | Read instead |
+|---|---|
+| `governance_bundle.security_scorecard`, `governance_bundle.governance_scorecard` | `decision_table.assessments[]` and `decision_table.findings[]` |
+| `governance_bundle.decision.security_score`, `.risk_level_from_scorecard` | `final_verdict`, and `decision_table.assessments[]` |
+| `governance_bundle.decision.governance_verdict`, `.governance_confidence`, `.governance_recommendation`, `.blocking_factors`, `.warning_factors` | `governance_bundle.decision.final_verdict`, `.final_authority` and `.final_reasons`, and `decision_table.findings[]` |
+| `governance_bundle.webstore_reputation_behavior` | `governance_bundle.signal_pack` (store statistics and reviews), shown as context only |
+
+The top-level `governance_verdict` on a scan result is the served verdict and stays.
 
 ### Statistics (`GET /api/statistics`)
 
