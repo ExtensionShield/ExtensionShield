@@ -16,7 +16,7 @@ import pytest
 
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.governance.tool_adapters import SignalPackBuilder
-from extension_shield.scoring.engine import ScoringEngine
+from tests.scoring.decide_pack import decide_pack
 from extension_shield.scoring.models import Decision
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
@@ -29,7 +29,7 @@ def _score(analysis_results):
     sp = SignalPackBuilder().build(
         scan_id="t", analysis_results=analysis_results, manifest=MANIFEST, metadata={}
     )
-    res = ScoringEngine(weights_version="v1").calculate_scores(sp, manifest=MANIFEST)
+    res = decide_pack(sp, manifest=MANIFEST)
     return sp, res
 
 

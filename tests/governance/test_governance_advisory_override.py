@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import yaml
 
 from extension_shield.governance.schemas import RuleResult
-from extension_shield.scoring.engine import _weighted_decision
+from extension_shield.scoring import decision_table
 
 RULEPACK_DIR = Path("src/extension_shield/governance/rulepacks")
 
@@ -63,14 +63,14 @@ def _baseline_reasons(rule_results):
     return block, review
 
 
-def _clean_v2_resolve(block, review):
-    """The engine's deprecated weighted decision with a clean V2 signal
-    (ALLOW-shaped: high scores, no gates)."""
-    return _weighted_decision(
-        overall_score=89, security_score=83,
-        blocking_gates=[], warning_gates=[], overall_confidence=0.84,
-        insufficient_data=False, baseline_block_reasons=block, baseline_review_reasons=review,
+def _clean_resolve(rule_results):
+    """The decision table on otherwise clean evidence: no gate, no finding,
+    complete coverage."""
+    decision, _, _ = decision_table.evaluate(
+        extension_id="a" * 32, gate_results=[], rule_results=rule_results, sast_findings=[],
+        subject_id="sha256:" + "ab" * 32, coverage_gaps=[],
     )
+    return decision
 
 
 def test_advisory_review_does_not_escalate_clean_v2_allow():
@@ -83,7 +83,7 @@ def test_advisory_review_does_not_escalate_clean_v2_allow():
     ]
     block, review = _baseline_reasons(rules)
     assert review == [] and block == []
-    assert _clean_v2_resolve(block, review).verdict.value == "ALLOW"
+    assert _clean_resolve(rules).verdict.value == "ALLOW"
 
 
 def test_evidence_backed_block_still_escalates():
@@ -92,4 +92,4 @@ def test_evidence_backed_block_still_escalates():
                    confidence=0.95, explanation="VT malware", recommended_action="block", advisory=False),
     ]
     block, review = _baseline_reasons(rules)
-    assert block and _clean_v2_resolve(block, review).verdict.value == "BLOCK"
+    assert block and _clean_resolve(rules).verdict.value == "BLOCK"

@@ -9,7 +9,6 @@ from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
 from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
 from extension_shield.governance.signal_pack import SastSignalPack
 from extension_shield.governance.tool_adapters import ChromeStatsAdapter
-from extension_shield.scoring.normalizers import normalize_chromestats
 from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import add_network_analysis, add_webstore_stats, make_min_signal_pack, make_test_manifest
 
@@ -74,8 +73,8 @@ def _cached_provider_report(monkeypatch, *, stats=None, independent_network=Fals
 
 
 @pytest.mark.parametrize("response", ["quota", "metadata_only"])
-def test_chromestats_unavailable_adds_no_scored_evidence(monkeypatch, response):
-    """An HTTP 429 or a listing-only reply has no ChromeStats factor confidence."""
+def test_chromestats_unavailable_adds_no_evidence(monkeypatch, response):
+    """An HTTP 429 or a listing-only reply leaves ChromeStats disabled in the pack."""
     monkeypatch.setenv("CHROMESTATS_API_KEY", "synthetic")
     reply = requests.Response()
     reply.status_code = 429 if response == "quota" else 200
@@ -85,7 +84,6 @@ def test_chromestats_unavailable_adds_no_scored_evidence(monkeypatch, response):
     pack = make_min_signal_pack()
     ChromeStatsAdapter().adapt({"chromestats_analysis": raw}, pack)
     assert not pack.chromestats.enabled
-    assert normalize_chromestats(pack.chromestats).confidence == 0
 
 
 def test_chromestats_preserves_explicit_zero_with_missing_reputation_fields(monkeypatch):
@@ -104,7 +102,6 @@ def test_chromestats_preserves_explicit_zero_with_missing_reputation_fields(monk
     assert pack.chromestats.total_risk_score == 0
     # No version on either side, so the result is not tied to what was scanned.
     assert pack.chromestats.version_match is None
-    assert normalize_chromestats(pack.chromestats).confidence == 0.6
 
 
 def test_chromestats_adapter_rejects_enabled_error_from_old_payload():
@@ -114,7 +111,7 @@ def test_chromestats_adapter_rejects_enabled_error_from_old_payload():
         {"chromestats_analysis": {"enabled": True, "error": "unavailable", "total_risk_score": 0}},
         pack,
     )
-    assert normalize_chromestats(pack.chromestats).confidence == 0
+    assert not pack.chromestats.enabled
 
 
 def test_pausing_provider_credentials_uses_existing_disabled_paths(monkeypatch):

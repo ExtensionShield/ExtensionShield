@@ -96,8 +96,6 @@ from extension_shield.api.payload_helpers import (
     sync_governance_decision_fields,
     upgrade_legacy_payload,
 )
-from extension_shield.governance.tool_adapters import SignalPackBuilder
-from extension_shield.scoring.engine import ScoringEngine
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -1652,78 +1650,13 @@ async def run_analysis_workflow(
                 extracted_path=extracted_path,
             )
 
-            # =================================================================
-            # V2 SCORING: Build SignalPack and compute scores via ScoringEngine
-            # =================================================================
-            signal_pack_builder = SignalPackBuilder()
-            signal_pack = signal_pack_builder.build(
-                scan_id=extension_id,
-                analysis_results=analysis_results,
-                metadata=metadata,
-                manifest=manifest,
-                extension_id=extension_id,
-            )
-
-            # Determine user count for context-aware scoring
-            user_count = signal_pack.webstore_stats.installs
-            if user_count is None:
-                # Fallback to metadata if available
-                user_count = metadata.get("users") or metadata.get("user_count")
-
-            # Compute v2 scores
-            logger.info("[TIMELINE] computing_scores → extension_id=%s", extension_id)
-            scoring_engine = ScoringEngine()
-            scoring_result = scoring_engine.calculate_scores(
-                signal_pack=signal_pack,
-                manifest=manifest,
-                user_count=user_count,
-            )
-            logger.info(
-                "[TIMELINE] scores_computed → extension_id=%s, overall_score=%s",
-                extension_id,
-                scoring_result.overall_score,
-            )
-
-            # Build scoring_v2 payload for API response (include gate/override breakdown for QA)
-            scoring_v2_payload = {
-                # Stamp the real engine version (not a stale "v2" literal): a
-                # mismatch here made every GET force a degraded recompute.
-                "scoring_version": ScoringEngine.VERSION,
-                "weights_version": scoring_engine.weights_version,
-                "security_score": scoring_result.security_score,
-                "privacy_score": scoring_result.privacy_score,
-                "governance_score": scoring_result.governance_score,
-                "overall_score": scoring_result.overall_score,
-                "overall_confidence": scoring_result.overall_confidence,
-                "decision": scoring_result.decision.value,
-                "decision_reasons": scoring_result.reasons,
-                "coverage_review_reasons": scoring_result.coverage_review_reasons,
-                "insufficient_data": scoring_result.insufficient_data,
-                "decision_authority": scoring_result.decision_authority,
-                "hard_gates_triggered": scoring_result.hard_gates_triggered,
-                "risk_level": scoring_result.risk_level.value,
-                "explanation": scoring_result.explanation,
-            }
-            if scoring_result.insufficient_data_reason is not None:
-                scoring_v2_payload["insufficient_data_reason"] = (
-                    scoring_result.insufficient_data_reason
-                )
-            if scoring_result.base_overall is not None:
-                scoring_v2_payload["base_overall"] = scoring_result.base_overall
-            if scoring_result.gate_penalty is not None:
-                scoring_v2_payload["gate_penalty"] = scoring_result.gate_penalty
-            if scoring_result.gate_reasons is not None:
-                scoring_v2_payload["gate_reasons"] = scoring_result.gate_reasons
-            if scoring_result.coverage_cap_applied is not None:
-                scoring_v2_payload["coverage_cap_applied"] = scoring_result.coverage_cap_applied
-            if scoring_result.coverage_cap_reason is not None:
-                scoring_v2_payload["coverage_cap_reason"] = scoring_result.coverage_cap_reason
-
-            # The governance bundle carries the inputs used on replay.
-            # Use its scoring snapshot for the matching top-level report fields.
-            governance_scoring = (final_state.get("governance_bundle") or {}).get("scoring_v2")
-            if isinstance(governance_scoring, dict):
-                scoring_v2_payload = governance_scoring
+            # The decision table decided in the governance step, which stored the
+            # scoring block: the decision copies, the verdict's risk level and
+            # coverage. No score is computed (phase 7.6). Without that block there
+            # is no verdict, and the scan fails.
+            scoring_v2_payload = (final_state.get("governance_bundle") or {}).get("scoring_v2")
+            if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
+                raise RuntimeError("The decision step did not produce a verdict")
 
             # Build scan results - sanitize complex objects to prevent circular references
             raw_results = {
@@ -1760,13 +1693,6 @@ async def run_analysis_workflow(
                     scan_id=extension_id,
                     decision_payload=final_state,
                 ),
-                # V2 scoring - overall_security_score for backward compatibility
-                "overall_security_score": scoring_v2_payload["overall_score"],
-                # Explicit v2 keys for new consumers
-                "security_score": scoring_v2_payload["security_score"],
-                "privacy_score": scoring_v2_payload["privacy_score"],
-                "governance_score": scoring_v2_payload["governance_score"],
-                "overall_confidence": scoring_v2_payload["overall_confidence"],
                 "decision_v2": scoring_v2_payload["decision"],
                 "decision_reasons_v2": scoring_v2_payload.get(
                     "decision_reasons", scoring_v2_payload.get("reasons")
@@ -3644,11 +3570,8 @@ async def get_statistics():
 
     return {
         "total_scans": stats.get("total_scans", 0),
-        "high_risk_extensions": stats.get("high_risk_extensions", 0),
         "total_files_analyzed": stats.get("total_files_analyzed", 0),
         "total_vulnerabilities": stats.get("total_vulnerabilities", 0),
-        "avg_security_score": stats.get("avg_security_score"),
-        "risk_distribution": stats.get("risk_distribution", {"high": 0, "medium": 0, "low": 0}),
         "verdict_counts": stats.get("verdict_counts", {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 0}),
     }
 
@@ -3741,8 +3664,9 @@ def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
                 continue
             projected["risk_and_signals"] = _extract_risk_and_signals(projected)
         if projected is not None:
-            projected["security_score"] = projected["overall_security_score"]
-            projected["risk_level"] = projected["overall_risk"]
+            # No score is computed since 7.6, so history rows carry no
+            # security_score (removed from responses in 7.7).
+            projected["risk_level"] = projected.get("overall_risk")
             for flag in ("needs_rescan", "unavailable"):
                 if isinstance(row.get(flag), bool):
                     projected[flag] = row[flag]

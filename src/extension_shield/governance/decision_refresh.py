@@ -19,9 +19,8 @@ from extension_shield.governance.retired_evidence import (
     mentions_retired_provider,
 )
 from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
-from extension_shield.scoring.weights import DEFAULT_PRESET
+from extension_shield.scoring.stored_block import SCORING_VERSION, WEIGHTS_VERSION
 from extension_shield.utils.verdict_risk import is_organization_authority
 
 logger = logging.getLogger(__name__)
@@ -61,8 +60,8 @@ _MISSING_BLOCK_REASON = "A stored baseline security gate requires blocking."
 def has_current_scoring_version(scoring: Any) -> bool:
     return (
         isinstance(scoring, dict)
-        and scoring.get("scoring_version") == ScoringEngine.VERSION
-        and scoring.get("weights_version") == DEFAULT_PRESET
+        and scoring.get("scoring_version") == SCORING_VERSION
+        and scoring.get("weights_version") == WEIGHTS_VERSION
     )
 
 

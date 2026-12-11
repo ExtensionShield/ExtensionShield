@@ -2,7 +2,7 @@
 Protected-Service (visa / travel-document) automation detection.
 
 This module is the declarative replacement for the visa/travel-doc detection
-that was hardcoded in ``scoring/gates.py`` and ``scoring/engine.py``. The domain,
+that was hardcoded in ``scoring/gates.py`` and the former scoring engine. The domain,
 pattern, and keyword lists live in ``config/protected_services.yaml`` (versioned,
 auditable) and are loaded here once.
 

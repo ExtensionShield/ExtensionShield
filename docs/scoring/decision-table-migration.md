@@ -1120,11 +1120,11 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 
 | §4.8 row | Reader | Next step |
 |---|---|---|
-| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; `_NUMERIC_SCORES` is gone (rest of 7.1). `_rescore` still fills the deprecated score fields of a replayed report | `_rescore` goes with the engine (7.6) and the fields (7.7); rescans held for the owner |
-| 4 | Closed by the rest of 7.1: `resolve()` has table mode and baseline mode only, and reads no score, threshold or confidence. The weighted-score chain lives privately in `scoring/engine.py` and fills only the engine's deprecated `decision`, `reasons` and `decision_authority` fields; the frozen-bundle tooling uses it to replay bundles captured while it decided. The practice record no longer has a `weighted_score` model (practice version 0.5.0). The served fallback for a report the table cannot replay never carried saved scores (`_independent_bundle` keeps no scoring block), so it was already decided in baseline mode | The chain goes with the engine (7.6) |
+| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; `_NUMERIC_SCORES` is gone (rest of 7.1). `_rescore` still fills the deprecated score fields of a replayed report | `_rescore` removed in 7.6; rescans held for the owner |
+| 4 | Closed by the rest of 7.1: `resolve()` has table mode and baseline mode only, and reads no score, threshold or confidence. The weighted-score chain lives privately in `scoring/engine.py` and fills only the engine's deprecated `decision`, `reasons` and `decision_authority` fields; the frozen-bundle tooling uses it to replay bundles captured while it decided. The practice record no longer has a `weighted_score` model (practice version 0.5.0). The served fallback for a report the table cannot replay never carried saved scores (`_independent_bundle` keeps no scoring block), so it was already decided in baseline mode | Removed with the engine in 7.6 |
 | 6 | Closed by 7.4: scan history leaves `score` and `scoring_version` empty; the columns keep older rows as history, and `pointer_mismatches` compares verdicts only | — |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-12 |
-| 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` goes with the engine (7.6) |
+| 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` removed in 7.6 |
 | 10, 11 | Closed by 7.5: the points scorecard and pre-V2 scoring are removed. `total_findings` and `total_risk_score` are finding counts and stay, computed by `api/finding_counts.py`. The scorecard's `governance_bundle` keys are listed in the API notice | — |
 | 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
 
@@ -1161,9 +1161,98 @@ allow floor is never lowered.
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
 | 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py`, `scripts/compare_scan_history.py`, `scripts/sql/2026-12-phase-5-check.sql` (note), `docs/scoring/2026-12-scan-history.md` | 6 | Done: #391 (`9a6c285`) |
 | 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Done in this step; merged on or after 2026-12-12 00:00 UTC with 7.7, since it removes `governance_bundle` keys named in the notice |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Not started; not before 2026-12-12, with 7.7 |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | In review (draft, stacked on 7.7): see "Step 7.6 record" below. Merged on or after 2026-12-12 00:00 UTC, after 7.7 |
 | 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | In review: responses drop the fields listed in the notice; storage is unchanged and the engine still runs until 7.6. The verdict copies in `scoring_v2` stay for extension releases before 1.2.0. Merged on or after 2026-12-12 00:00 UTC (D10) |
 | 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
+
+
+#### Step 7.6 record
+
+Stacked on 7.7 (PR #394), which is stacked on 7.5 (PR #392). Nothing in this
+step changes a verdict, a reason or an assessment of a served report.
+
+**Removed code.** `scoring/engine.py` (with the private weighted chain and
+`DecisionPolicy`), `scoring/weights.py`, `scoring/normalizers.py`,
+`scoring/explain.py`, and `scripts/scoring/compare_scoring_corpus.py` (the
+weight-preset harness; its corpus schema moved to `scripts/scoring/corpus.py`).
+`api/commercial_replay.py` loses `_rescore` and `score_saved_pack`; the scan
+path, the report builder, the stored-report replay and the statistics read no
+engine. The scan's `scoring_v2` block is now written by
+`scoring/stored_block.py` from the gates, the coverage and the table's decision.
+
+**Removed fields, against the notice** (`api-score-fields-migration.md`). 7.7
+stopped serving them; from 7.6 new scans no longer write them. Stored reports
+keep what they were saved with.
+
+| Field no longer written | Notice line that announced it |
+|---|---|
+| `overall_security_score`, `scoring_v2.overall_score`, `report_view_model.scorecard.score` | "The verdict and the risk level", first row |
+| `security_score`, `privacy_score`, `governance_score`; `scoring_v2.security_score`, `.privacy_score`, `.governance_score`, `.security_layer`, `.privacy_layer`, `.governance_layer` | "Security, privacy and governance", first and second rows |
+| `scoring_v2.explanation` | "Reasons, confidence and coverage", first row |
+| `overall_confidence`, `scoring_v2.overall_confidence` | "Reasons, confidence and coverage", second row |
+| `scoring_v2.coverage_cap_applied`, `.coverage_cap_reason` | "Reasons, confidence and coverage", third row |
+| `scoring_v2.gate_reasons`, `.gate_penalty` | "Reasons, confidence and coverage", fourth row |
+| `scoring_v2.base_overall` | "Reasons, confidence and coverage", fifth row |
+| `governance_bundle.decision.v2_decision`, `.v2_overall_score`, `.v2_hard_gates` | "Reasons, confidence and coverage", sixth row |
+| Statistics `avg_security_score`, `high_risk_extensions`, `risk_distribution` (no longer computed by the database) | "Statistics" |
+
+`scoring_v2` keeps `decision`, `reasons`, `decision_authority`, `risk_level`,
+`insufficient_data`, `coverage_review_reasons`, `gate_results`,
+`hard_gates_triggered`, `scoring_version` and `weights_version`. The last two
+are fixed freshness stamps (`2.4.20`, `v2`) so stored reports stay current.
+
+**Declared changes on new scans** (the first two are in the notice summary):
+
+1. Risk level follows the verdict: `ALLOW` is `low`, `NEEDS_REVIEW` is
+   `medium`, `BLOCK` is `high`. On the 156 governance inputs, 56 change:
+
+   | Verdict | Before | After | Inputs |
+   |---|---|---|---|
+   | ALLOW | none | low | 9 |
+   | BLOCK | medium | high | 13 |
+   | NEEDS_REVIEW | low | medium | 31 |
+   | NEEDS_REVIEW | high | medium | 1 |
+   | NEEDS_REVIEW | none | medium | 2 |
+
+   Unchanged: 4 ALLOW low, 2 BLOCK high, 94 NEEDS_REVIEW medium. Stored reports
+   keep their saved level: 0 of the latest 500 change.
+2. "SAST coverage missing; score capped at 80" reads "SAST coverage missing;
+   code was not analyzed". None of the 156 inputs had it; the one report of the
+   latest 500 that carries it keeps its saved text.
+3. A scan whose decision step produced no verdict fails instead of falling back
+   to the engine's verdict.
+
+**Proofs** (no production access; production data read-only):
+
+- Latest 500 production reports, served through 7.6 and through 7.7: 0 rows
+  differ (timestamps of the store status aside), so no verdict, authority,
+  reason, assessment, `insufficient_data`, `overall_risk` or `risk_level`
+  changes.
+- Frozen sets `cohort96` and `trusted60` (replay, table, serve): identical to
+  7.7; bundle verification passes.
+- Governance node on 156 inputs: identical verdicts, authorities, reasons,
+  coverage reasons and assessments; differences are the removed fields above and
+  the declared risk-level change.
+- Local end-to-end scans (SQLite, no keys) of three test packages: verdicts from
+  the table (R4, R3, R4), risk levels `medium`, `high`, `medium`, no score field
+  written or served, statistics with `verdict_counts` only.
+- Practice records are version `0.6.0` (no `overall` in the `current` model).
+  `summarize_shadow` reads only verdicts and reasons; the phase-5 check SQL
+  returns null for `overall` and `security` on `0.6.0` records.
+
+**Deleted tests and what still covers them.** Gates, coverage and the decision
+table keep every test; the gate checks inside the double-count file moved to
+`tests/scoring/test_gate_ownership.py`.
+
+| Deleted | Tested | Still covered by |
+|---|---|---|
+| `test_scoring_saturation.py`, `test_scoring_resolution.py`, `test_scoring_monotonicity.py`, `test_scoring_correctness.py`, `test_scoring_confidence.py` | Score arithmetic, rounding, confidence, the coverage cap | Removed with the score; the coverage gap that capped it is in `test_coverage_extraction.py` and `test_partial_coverage_matrix.py` |
+| `test_missing_signals.py`, `test_capture_signals.py`, `test_manifest_csp.py`, `test_network_domain_matching.py`, `test_consistency_context.py`, `test_obfuscation_popularity.py` | Normalizer factors | Removed with the normalizers; no gate or table input read them |
+| `test_no_double_count.py` | Factor ownership; gate WARN/BLOCK behaviour; no reputation gate | Gate checks kept in `test_gate_ownership.py`; factor checks removed with the factors |
+| `test_scoring_version_consistency.py`, `test_payload_consistency.py` | Engine version stamps and the engine's payload | Freshness stamps in `test_scan_freshness_gate_integration.py`; the insufficient-data flag in `test_decision_authority.py` |
+| `test_scoring_corpus_compare.py` | The weight-preset harness | Removed with it; schema in `test_scoring_corpus_schema.py` |
+
+`test_scoring_recompute_consistency.py` was kept and adapted.
 
 Reports saved before 2026-12-07 in the older evidence format cannot be replayed
 by the table. The owner first decided on 2026-12-10 that they would not be

@@ -28,7 +28,7 @@ from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 from extension_shield.workflow.governance_nodes import governance_node
 
 main = importlib.import_module("extension_shield.api.main")
-from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.stored_block import SCORING_VERSION, WEIGHTS_VERSION
 
 EXT_ID = "a" * 32
 STORE_URL = f"https://chromewebstore.google.com/detail/test/{EXT_ID}"
@@ -148,7 +148,7 @@ def _not_held():
 
 
 def test_a_precutoff_row_is_an_older_report_on_hold(client):
-    _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
+    _seed_cached(PRE_CUTOFF, SCORING_VERSION)
     assert main._rescan_state(main.scan_results[EXT_ID]) == (False, True)
     with patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
@@ -377,7 +377,7 @@ def test_coverage_rescan_does_not_force_a_current_report(client):
 
 
 def test_trigger_rescans_precutoff_cached_row_without_consuming_credit(client):
-    _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
+    _seed_cached(PRE_CUTOFF, SCORING_VERSION)
     consume = MagicMock()
     with (
         _not_held(),
@@ -409,7 +409,7 @@ def test_trigger_rescans_none_version_precutoff_row(client):
 def test_failed_refresh_cooldown_suppresses_repeat_rescan(client):
     # A recently-failed staleness refresh of a still-pre-cutoff row must NOT rescan
     # again on the next lookup — serve the preserved cached report instead.
-    _seed_cached(PRE_CUTOFF, ScoringEngine.VERSION)
+    _seed_cached(PRE_CUTOFF, SCORING_VERSION)
     main._note_failed_refresh(EXT_ID)
     with patch.object(main, "run_analysis_workflow", AsyncMock()) as rw:
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})
@@ -433,7 +433,7 @@ def test_persist_scan_failure_records_cooldown_when_preserving():
 
 def test_trigger_serves_a_postcutoff_row_saved_without_its_pack(client):
     """An older report is served from cache; its rescan is on hold."""
-    _seed_cached(POST_CUTOFF, ScoringEngine.VERSION)
+    _seed_cached(POST_CUTOFF, SCORING_VERSION)
     consume = MagicMock()
     with (
         patch.object(main, "run_analysis_workflow", AsyncMock()),
@@ -447,7 +447,7 @@ def test_trigger_serves_a_postcutoff_row_saved_without_its_pack(client):
     consume.assert_not_called()
 
 
-@pytest.mark.parametrize("version", [ScoringEngine.VERSION, "2.1.3", None])
+@pytest.mark.parametrize("version", [SCORING_VERSION, "2.1.3", None])
 @pytest.mark.parametrize("cache", ["memory", "file"])
 def test_trigger_serves_postcutoff_cached_row_instantly(client, version, cache, monkeypatch, tmp_path):
     from tests.api.stored_scan import stored_scan

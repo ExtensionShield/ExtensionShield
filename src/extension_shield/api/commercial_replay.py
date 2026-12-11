@@ -19,8 +19,8 @@ from extension_shield.governance.retired_evidence import (
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.decision import RESCAN_NEEDED  # noqa: F401  (re-exported)
-from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
-from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.coverage import evaluate_coverage
+from extension_shield.scoring.stored_block import gate_result_records, scoring_block
 from extension_shield.scoring.gates import (
     PM_REMOTE_CODE_REASON,
     HardGates,
@@ -133,10 +133,6 @@ def _only_retired_rule_blocked(pack: SignalPack, gate_evidence, missing: set) ->
     )
 
 
-def score_saved_pack(pack: SignalPack, manifest: dict) -> dict:
-    return _rescore(pack, manifest)[0]
-
-
 def _table_decision(
     pack: SignalPack,
     bundle: dict,
@@ -144,7 +140,6 @@ def _table_decision(
     scan_id: str,
     *,
     extension_id: str,
-    coverage_review_reasons=(),
 ) -> tuple | None:
     """The decision table's decision and its record, re-derived from the evidence
     the replay just used.
@@ -163,7 +158,7 @@ def _table_decision(
             rule_results=rules.rule_results,
             sast_findings=pack.sast.deduped_findings,
             subject_id=_dict(bundle.get("facts")).get("artifact_hash"),
-            coverage_gaps=list(worded_gaps(coverage, list(coverage_review_reasons))),
+            coverage_gaps=list(coverage.gaps),
             analyzed=coverage.analyzed,
         )
         return decision, decision_table.summarize(decision, findings, observations)
@@ -172,79 +167,26 @@ def _table_decision(
         return None
 
 
-def _gate_results(gates) -> list[dict]:
-    return [
-        {
-            "gate_id": gate.gate_id,
-            "decision": gate.decision,
-            "triggered": gate.triggered,
-            "confidence": gate.confidence,
-            "reasons": gate.reasons,
-        }
-        for gate in gates
-    ]
-
-
-def _rescore(pack: SignalPack, manifest: dict, gates=None) -> tuple:
-    """The rebuilt scoring block, with the engine result and gate results behind it."""
-    if gates is None:
-        gates = HardGates().evaluate_all(pack, manifest)
-    engine = ScoringEngine()
-    result = engine.calculate_scores(
-        pack,
-        manifest,
-        user_count=pack.webstore_stats.installs,
-        as_of=pack.created_at,
-        gate_results=gates,
-    )
-    scoring = result.model_dump_for_api()
-    explanation = engine.get_explanation()
-    snapshot_time = pack.created_at.isoformat()
-    scoring.update(
-        weights_version=engine.weights_version,
-        created_at=snapshot_time,
-        explanation={**explanation.to_dict(), "computed_at": snapshot_time} if explanation else None,
-        gate_results=_gate_results(gates),
-    )
-    return scoring, result, gates
-
-
 def _replay_by_table(
     pack: SignalPack, manifest: dict, bundle: dict, saved_blocks: set, gate_evidence, scan_id: str, table: bool
 ) -> tuple[dict, dict]:
     """Decide a saved scan with the decision table alone.
 
     The verdict comes from the saved signal pack, the gates, the saved rule
-    inputs and coverage. The engine still runs, but only to fill the deprecated
-    score fields and one coverage wording; if it fails, the verdict is the same
-    and the score fields are empty. Raises ValueError when the table cannot
-    decide, so the caller sends the scan to manual review.
+    inputs and coverage. No score is computed. Raises ValueError when the table
+    cannot decide, so the caller sends the scan to manual review.
     """
     if not _validated_rules(bundle, scan_id)[2]:
         # Same rule-input check as the weighted replay: missing inputs or a rule
         # that failed to evaluate send the scan to manual review.
         raise ValueError("the saved rule inputs could not be replayed")
     gates = HardGates().evaluate_all(pack, manifest)
-    gate_results = _gate_results(gates)
+    gate_results = gate_result_records(gates)
     rebuilt_blocks = {gate["gate_id"] for gate in _independent_block_gates({"gate_results": gate_results})}
     missing = saved_blocks - rebuilt_blocks
     if missing and not _only_retired_rule_blocked(pack, gate_evidence, missing):
         raise ValueError("a saved block gate is not reproduced by the saved evidence")
-    try:
-        scoring, result, _ = _rescore(pack, manifest, gates)
-        review_reasons = result.coverage_review_reasons
-    except Exception:
-        logger.warning("Could not rebuild the deprecated score fields for a saved scan", exc_info=True)
-        scoring, review_reasons = {"overall_score": None, "gate_results": gate_results}, ()
-    scored = {**bundle, "scoring_v2": scoring}
-    replayed = _table_decision(
-        pack,
-        scored,
-        gates,
-        scan_id,
-        extension_id=pack.extension_id or "",
-        coverage_review_reasons=review_reasons,
-    )
+    replayed = _table_decision(pack, bundle, gates, scan_id, extension_id=pack.extension_id or "")
     if replayed is None:
         raise ValueError("the decision table could not be replayed")
     final, summary = replayed
@@ -257,7 +199,16 @@ def _replay_by_table(
         "decision_version": DECISION_VERSION,
         **decision_table.decision_fields(summary),
     }
-    scoring.update(decision=final.verdict.value, reasons=reasons, decision_authority=final.authority)
+    scored = {
+        **bundle,
+        "scoring_v2": scoring_block(
+            verdict=final.verdict.value,
+            reasons=reasons,
+            authority=final.authority,
+            coverage=evaluate_coverage(pack),
+            gate_results=gates,
+        ),
+    }
     if table:
         scored["decision_table"] = decision_table.stored_record(summary, authoritative=True)
     return decision, scored
@@ -324,7 +275,6 @@ def replay_independent_scan(
             if gate not in gates:
                 gates.append(gate)
     scoring = {
-        "overall_score": None,
         "decision": decision["final_verdict"],
         "reasons": decision["final_reasons"],
         "decision_authority": decision["final_authority"],

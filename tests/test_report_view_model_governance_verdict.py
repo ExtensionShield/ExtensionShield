@@ -5,16 +5,13 @@ solely from the engine's scoring decision, which omits org-policy and
 baseline-governance BLOCK/NEEDS_REVIEW rungs. An extension the Decision Authority
 BLOCKs could therefore render as "appears safe" in the consumer report.
 
-The fix threads the governance verdict in and escalates (never downgrades) the
-consumer verdict to the more severe of (engine verdict, governance verdict).
+The fix threads the governance verdict in. Since phase 7.6 there is no engine
+verdict: the report shows the governance verdict, which the decision table made.
 """
 
 import json
 
-from extension_shield.core.report_view_model import (
-    _escalate_verdict,
-    build_report_view_model,
-)
+from extension_shield.core.report_view_model import build_report_view_model
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 
 NETWORK_RESULT = {"enabled": True, "confidence": 0.7}
@@ -64,24 +61,12 @@ def _no_softening(view_model):
     return not any(p in blob for p in SOFTENING)
 
 
-# --- pure helper -------------------------------------------------------------
+# --- the governance verdict decides the report ------------------------------
 
 
-def test_escalate_verdict_is_severity_max():
-    assert _escalate_verdict("ALLOW", "BLOCK") == "BLOCK"
-    assert _escalate_verdict("BLOCK", "ALLOW") == "BLOCK"  # never downgrades
-    assert _escalate_verdict("ALLOW", "NEEDS_REVIEW") == "NEEDS_REVIEW"
-    assert _escalate_verdict("NEEDS_REVIEW", "UNKNOWN") == "NEEDS_REVIEW"
-    assert _escalate_verdict("ALLOW", "UNKNOWN") == "ALLOW"
-
-
-# --- governance escalates an engine ALLOW -----------------------------------
-
-
-def test_engine_allow_baseline_control():
-    """Control: engine clears benign+clean-VT as ALLOW (LOW RISK) when no
-    governance verdict is supplied — proving the escalations below are real."""
-    vm = _build(governance_verdict=None)
+def test_governance_allow_control():
+    """Control: a governance ALLOW reads LOW RISK, proving the changes below are real."""
+    vm = _build(governance_verdict="ALLOW")
     assert vm["scorecard"]["score_label"] == "LOW RISK"
 
 
@@ -97,14 +82,9 @@ def test_governance_review_escalates_consumer_verdict():
     assert _no_softening(vm)
 
 
-# --- never downgrade ---------------------------------------------------------
-
-
-def test_governance_allow_never_downgrades_engine_review():
-    """Engine NEEDS_REVIEW (partial code coverage) must stay at review even if a
-    stale/permissive governance verdict says ALLOW."""
-    vm = _build(governance_verdict="ALLOW", with_network=False, complete_coverage=False)
-    assert vm["scorecard"]["score_label"] != "LOW RISK"
+def test_no_score_is_built():
+    """No score is computed since phase 7.6."""
+    assert _build(governance_verdict="ALLOW")["scorecard"]["score"] is None
 
 
 def test_explicit_org_exception_has_precedence_without_changing_numeric_score():

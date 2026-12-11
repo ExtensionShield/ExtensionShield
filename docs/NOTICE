@@ -54,10 +54,12 @@ below describe what was carried over and on what license basis.
       (which cannot carry comments) are attributed here.
 
     * Security-score aggregation: the original risk-points-by-category logic
-      originates from ThreatXtension. ExtensionShield additionally adds a V2
+      originates from ThreatXtension. ExtensionShield later added a V2
       ScoringEngine (multi-layer, gates, governance) in
       extension_shield.scoring.engine, but the original aggregation lineage is
-      upstream, not independent.
+      upstream, not independent. Both the upstream-derived aggregation and the
+      V2 ScoringEngine were removed in December 2026; verdicts are decided by
+      the decision table in extension_shield.scoring.decision_table.
 
     * Semgrep malware-detection rules in
       src/extension_shield/config/custom_semgrep_rules.yaml (credential theft,
@@ -73,7 +75,7 @@ below describe what was carried over and on what license basis.
       schema lineage.
 
   Work that is original to ExtensionShield (not derived from upstream) includes
-  the V2 ScoringEngine and governance layers (extension_shield.scoring,
+  the decision table, hard gates and governance layers (extension_shield.scoring,
   extension_shield.governance), the cloud/auth/telemetry API surface
   (ExtensionShield Cloud), the browser-extension package, and a substantially
   redesigned frontend. ExtensionShield as a whole should nonetheless be

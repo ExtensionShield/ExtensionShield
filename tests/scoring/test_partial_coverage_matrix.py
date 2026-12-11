@@ -11,9 +11,8 @@ import pytest
 
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SastSignalPack
 from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE
-from extension_shield.scoring.engine import DecisionPolicy
-from extension_shield.scoring.engine import INSUFFICIENT_DATA_SCORE_CAP, ScoringEngine
 from extension_shield.scoring.models import Decision
+from tests.scoring.decide_pack import decide_pack
 from tests.scoring.utils import (
     add_network_analysis,
     add_sast_findings,
@@ -55,7 +54,7 @@ def _build(state, network=False):
 
 
 def _score(pack):
-    return ScoringEngine().calculate_scores(pack, make_test_manifest())
+    return decide_pack(pack, make_test_manifest())
 
 
 @pytest.mark.parametrize("network", [False, True])
@@ -64,20 +63,16 @@ def test_only_complete_code_coverage_can_allow(state, network):
     result = _score(_build(state, network))
     if state == "complete":
         assert result.decision == Decision.ALLOW
-        assert result.coverage_cap_applied is not True
-        assert result.overall_score > DecisionPolicy.REVIEW_SCORE
+        assert not result.coverage.gaps
     else:
         assert result.decision == Decision.NEEDS_REVIEW
-        # Without code files the older SAST-missing branch keeps its 80 cap.
-        cap = 80 if network and state in ("not_analyzed", "no_code") else INSUFFICIENT_DATA_SCORE_CAP
-        assert result.overall_score <= cap
-        assert result.coverage_review_reasons
+        assert result.coverage.gaps
 
 
 def test_complete_coverage_allows_without_network():
     result = _score(_build("complete"))
     assert result.decision == Decision.ALLOW
-    assert not any("network" in reason.lower() for reason in result.coverage_review_reasons)
+    assert not any("network" in reason.lower() for reason in result.coverage.gaps)
 
 
 def test_allow_is_labeled_as_limited_to_the_checks_performed():
@@ -100,7 +95,7 @@ def test_allow_is_labeled_as_limited_to_the_checks_performed():
 )
 def test_review_reason_names_the_coverage_gap(state, expected):
     result = _score(_build(state))
-    assert any(reason.startswith(expected) for reason in result.coverage_review_reasons)
+    assert any(reason.startswith(expected) for reason in result.coverage.gaps)
 
 
 @pytest.mark.parametrize("state", list(COVERAGE_CASES))
@@ -112,15 +107,14 @@ def test_critical_sast_blocks_regardless_of_coverage(state):
     assert "CRITICAL_SAST" in result.hard_gates_triggered
 
 
-def test_coverage_cap_lowers_a_block_score_but_not_the_verdict():
+def test_partial_coverage_does_not_soften_a_block():
     pack = _build("partial")
     add_sast_findings(pack, n=3, severity="CRITICAL")
     result = _score(pack)
     assert result.decision == Decision.BLOCK
-    assert result.overall_score <= INSUFFICIENT_DATA_SCORE_CAP
 
 
-def test_sast_missing_with_network_keeps_the_80_cap():
+def test_sast_missing_with_network_is_reviewed_for_the_gap():
     pack = make_min_signal_pack(scan_id="sast-missing-network")
     add_network_analysis(pack, domains=[], confidence=0.7)
     add_webstore_stats(
@@ -129,8 +123,7 @@ def test_sast_missing_with_network_keeps_the_80_cap():
     )
     result = _score(pack)
     assert result.decision == Decision.NEEDS_REVIEW
-    assert result.coverage_cap_applied is True
-    assert result.coverage_cap_reason.startswith("SAST coverage missing")
+    assert result.coverage.gaps[0] == "SAST coverage missing; code was not analyzed"
 
 
 @pytest.mark.parametrize("version", [None, 1])
@@ -138,9 +131,8 @@ def test_complete_coverage_from_an_older_inventory_stays_in_review(version):
     pack = _build("complete")
     pack.sast.coverage_version = version
     result = _score(pack)
-    assert result.overall_score == INSUFFICIENT_DATA_SCORE_CAP
     assert result.decision == Decision.NEEDS_REVIEW
-    assert any("older code inventory" in reason for reason in result.coverage_review_reasons)
+    assert any("older code inventory" in reason for reason in result.coverage.gaps)
 
 
 def test_text_scanned_without_named_code_stays_in_review():
@@ -150,4 +142,4 @@ def test_text_scanned_without_named_code_stays_in_review():
     pack.sast.unanalyzed_files = 0
     result = _score(pack)
     assert result.decision == Decision.NEEDS_REVIEW
-    assert "SAST found no code the package names" in " ".join(result.coverage_review_reasons)
+    assert "SAST found no code the package names" in " ".join(result.coverage.gaps)

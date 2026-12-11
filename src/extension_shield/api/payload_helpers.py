@@ -19,11 +19,7 @@ from extension_shield.core.report_view_model import (
     build_report_view_model,
     reconcile_cached_report_decision,
 )
-from extension_shield.governance.decision_refresh import (
-    has_current_scoring_version,
-    valid_confidence,
-    valid_score,
-)
+from extension_shield.governance.decision_refresh import has_current_scoring_version
 from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 from extension_shield.core.summary_generator import decision_context
@@ -32,6 +28,8 @@ from extension_shield.utils.verdict_risk import (
     decision_assessments,
     is_organization_authority,
     resolve_authoritative_decision,
+    stored_risk_level,
+    verdict_risk_level,
 )
 
 logger = logging.getLogger(__name__)
@@ -251,11 +249,17 @@ def replay_scan_decision(
     )
 
 
+def _table_decided(decision: dict) -> bool:
+    """Whether the decision table decided a replayed scan from its saved evidence
+    (the executive one-liner) rather than baseline mode (the baseline one-liner)."""
+    return "deciding_row" in decision
+
+
 def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Build a public baseline view without copying policy prose."""
     if not contains_scoped_decision(payload):
         return None
-    decision, bundle = replay_scan_decision(payload, scoped=True)
+    decision, _ = replay_scan_decision(payload, scoped=True)
     independent_review = INDEPENDENT_REVIEW in decision["final_reasons"]
     message = {
         "BLOCK": "The baseline security decision blocks this extension.",
@@ -270,16 +274,9 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     if independent_review:
         decision["final_reasons"].append(INDEPENDENT_REVIEW)
 
-    raw_scoring = bundle.get("scoring_v2")
-    if not isinstance(raw_scoring, dict):
-        raw_scoring = {}
-    scoring = {
-        field: raw_scoring[field]
-        for field in ("overall_score", "security_score", "privacy_score", "governance_score")
-        if valid_score(raw_scoring.get(field))
-    }
-    if valid_confidence(raw_scoring.get("overall_confidence")):
-        scoring["overall_confidence"] = raw_scoring["overall_confidence"]
+    # No score is shown (phase 7.7) or computed (7.6); the view carries the
+    # decision copies only, which sync_governance_decision_fields fills.
+    scoring: Dict[str, Any] = {}
     view = {
         key: payload[key]
         for key in (
@@ -294,27 +291,15 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
         )
         if isinstance(payload.get(key), str)
     }
-    score = scoring.get("overall_score")
-    report = {"scorecard": {"score": score, "score_label": "MEDIUM RISK"}, "consumer_insights": {}}
-    reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
+    report = {"scorecard": {}, "consumer_insights": {}}
+    reconcile_cached_report_decision(
+        report, decision["final_verdict"], decision["final_authority"], scored=_table_decided(decision)
+    )
     view.update(
         governance_bundle={"decision": decision, "scoring_v2": scoring},
         scoring_v2=scoring,
-        overall_security_score=score,
         overall_risk=coherent_risk_level(decision["final_verdict"], "unknown"),
-        risk_and_signals={
-            "risk": score,
-            "signals": {
-                key: scoring[field]
-                for key, field in (
-                    ("security", "security_score"),
-                    ("privacy", "privacy_score"),
-                    ("gov", "governance_score"),
-                )
-                if field in scoring
-            },
-            "total_findings": 0,
-        },
+        risk_and_signals={"total_findings": 0},
         report_view_model=report,
         summary={"summary": message},
     )
@@ -386,6 +371,19 @@ def served_assessments(payload: Dict[str, Any]) -> Optional[List[Dict[str, str]]
     return decision_assessments(payload)
 
 
+_LAYER_FIELDS = ("security_layer", "privacy_layer", "governance_layer")
+
+
+def _stored_layers(payload: dict) -> list[dict]:
+    """The layer factors a report was saved with, from its first stored scoring block."""
+    summary = _summary_dict(payload)
+    for source in (payload, summary, summary.get("governance_bundle"), payload.get("governance_bundle")):
+        scoring = source.get("scoring_v2") if isinstance(source, dict) else None
+        if isinstance(scoring, dict) and any(isinstance(scoring.get(f), dict) for f in _LAYER_FIELDS):
+            return [{f: scoring[f]} for f in _LAYER_FIELDS if isinstance(scoring.get(f), dict)]
+    return []
+
+
 def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     previous = resolve_authoritative_decision(payload, include_scoring=False)
     decision, bundle = replay_scan_decision(payload, table=detail)
@@ -393,17 +391,24 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     table_record = bundle.pop("decision_table", None)
     scoring = bundle["scoring_v2"]
     bundle["decision"] = decision
-    risk = coherent_risk_level(decision["final_verdict"], scoring.get("risk_level", "unknown"))
     stored_scoring = payload.get("scoring_v2")
+    # No score is computed since phase 7.6. A report the table decides, saved
+    # with the score's layer factors, keeps them as saved for the views built
+    # from them (the findings count and the consumer insights), as the engine
+    # rebuilt them before. A report the table cannot replay never had them.
+    if _table_decided(decision):
+        for layer in _stored_layers(payload):
+            scoring.update(layer)
+    # The risk level a report was saved with stays; a report saved without one
+    # takes the verdict's (no score is computed since phase 7.6).
+    risk = coherent_risk_level(
+        decision["final_verdict"], stored_risk_level(payload) or verdict_risk_level(decision["final_verdict"])
+    )
     current = (
         has_current_scoring_version(stored_scoring)
         and "replay_status" not in decision
         # Saved prose describes the saved verdict; drop it when replay changes that.
         and (previous is None or previous.verdict == decision["final_verdict"])
-        and all(
-            stored_scoring.get(key) == scoring.get(key)
-            for key in ("overall_score", "security_score", "privacy_score", "governance_score")
-        )
     )
     # Legacy prose and layer commentary may still assert a VirusTotal finding.
     report = payload.get("report_view_model")
@@ -414,10 +419,12 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     scorecard = report.get("scorecard")
     highlights = report.get("highlights")
     report["scorecard"] = dict(scorecard) if isinstance(scorecard, dict) else {}
-    report["scorecard"]["score"] = scoring["overall_score"]
+    report["scorecard"].pop("score", None)
     report["highlights"] = dict(highlights) if isinstance(highlights, dict) else {}
     report["highlights"]["why_this_score"] = decision["final_reasons"]
-    reconcile_cached_report_decision(report, decision["final_verdict"], decision["final_authority"])
+    reconcile_cached_report_decision(
+        report, decision["final_verdict"], decision["final_authority"], scored=_table_decided(decision)
+    )
     for field in (
         "decision_table", "assessments", "risk_and_signals", "gate_results",
         "hard_gates_triggered", "gate_reasons", "gate_penalty",
@@ -432,9 +439,8 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
             payload.pop(field, None)
     payload.update(
         governance_bundle=bundle, scoring_v2=scoring, report_view_model=report,
-        overall_security_score=scoring["overall_score"], overall_risk=risk, risk_level=risk,
+        overall_risk=risk, risk_level=risk,
         decision_v2=decision["final_verdict"], decision_reasons_v2=decision["final_reasons"],
-        overall_confidence=scoring.get("overall_confidence"),
         insufficient_data=scoring.get("insufficient_data", False),
         summary={
             "governance_bundle": bundle,
@@ -446,8 +452,8 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
             "summary": " ".join(decision["final_reasons"]),
         },
     )
-    for key in ("security_score", "privacy_score", "governance_score"):
-        payload[key] = scoring.get(key)
+    for key in ("overall_security_score", "security_score", "privacy_score", "governance_score", "overall_confidence"):
+        payload.pop(key, None)
     if table_record is not None:
         payload["decision_table"] = table_record
     clean = finite_json_numbers(strip_retired_provider(payload))

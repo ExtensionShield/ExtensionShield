@@ -11,12 +11,7 @@ harness can recompute scores under a different weight model. Full field docs, ho
 to add labeled cases, and how to read verdict flips are in
 [`docs/scoring/corpus.md`](../../../docs/scoring/corpus.md).
 
-Run the harness (identity mode, zero diff) with:
-
-```
-uv run python -m scripts.scoring.compare_scoring_corpus \
-  --corpus tests/fixtures/scoring_corpus/starter_corpus.json
-```
-
-Generated reports are written under the git-ignored `scoring_reports/` directory
-and must not be committed.
+The weight-preset harness that recomputed scores from these entries was removed
+with the scoring engine (phase 7.6). The schema is validated by
+`scripts/scoring/corpus.py`; policies are compared on frozen evidence bundles
+with `scripts/scoring/policy_comparison.py`.

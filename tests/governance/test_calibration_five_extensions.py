@@ -1,8 +1,8 @@
 """End-to-end calibration regression for the five local-SQLite calibration cases.
 
-Runs the REAL rules engine + rulepacks + the engine's deprecated weighted decision
-(the chain governance_nodes ran before the decision table decided) to lock the
-audited verdicts:
+Runs the REAL rules engine + rulepacks + the decision table (the chain
+governance_nodes runs; the weighted score that decided before it was removed in
+phase 7.6) to lock the audited verdicts:
 
   - Sweezy Cursors  : V2 ALLOW  + only advisory hygiene signals -> stays ALLOW
   - Bulk Image      : V2 REVIEW + dataflow/endpoint (no declaration) -> REVIEW, NOT BLOCK
@@ -18,7 +18,9 @@ reads the same rule results.
 from pathlib import Path
 
 from extension_shield.governance.rules_engine import RulesEngine
-from extension_shield.scoring.engine import _weighted_decision
+from extension_shield.governance.signal_pack import SastFindingNormalized
+from extension_shield.scoring import decision_table
+from extension_shield.scoring.gates import GateResult
 
 RULEPACKS_DIR = Path(__file__).resolve().parents[2] / "src" / "extension_shield" / "governance" / "rulepacks"
 
@@ -27,11 +29,9 @@ def _sig(t):
     return {"type": t}
 
 
-def _run(signals, declared_parties=None, declared_categories=None, *, v2_overall,
-         v2_security=90, v2_privacy=90, v2_governance=90, blocking_gates=(),
-         warning_gates=(), v2_confidence=0.85):
-    """Evaluate the rulepacks then resolve the final verdict, exactly as
-    governance_nodes does (advisory rules are surfaced but never escalate)."""
+def _run(signals, declared_parties=None, declared_categories=None, *, gates=(), findings=()):
+    """Evaluate the rulepacks then decide with the table, exactly as
+    governance_nodes does (advisory rules are surfaced as notes, never escalate)."""
     rulepacks, errors = RulesEngine.load_rulepacks_with_report(str(RULEPACKS_DIR))
     engine = RulesEngine(rulepacks, load_errors=errors)
     rr = engine.evaluate(
@@ -47,27 +47,20 @@ def _run(signals, declared_parties=None, declared_categories=None, *, v2_overall
     )
     baseline_block = [r.recommended_action or r.explanation
                       for r in rr.rule_results if r.verdict == "BLOCK" and not r.advisory]
-    baseline_review = [r.recommended_action or r.explanation
-                       for r in rr.rule_results if r.verdict == "NEEDS_REVIEW" and not r.advisory]
-    fd = _weighted_decision(
-        overall_score=v2_overall, security_score=v2_security,
-        blocking_gates=list(blocking_gates), warning_gates=list(warning_gates),
-        overall_confidence=v2_confidence, insufficient_data=False,
-        baseline_block_reasons=baseline_block, baseline_review_reasons=baseline_review,
+    fd, _, _ = decision_table.evaluate(
+        extension_id="a" * 32,
+        gate_results=list(gates),
+        rule_results=rr.rule_results,
+        sast_findings=list(findings),
+        subject_id="sha256:" + "ab" * 32,
+        coverage_gaps=[],
     )
     return fd, rr, baseline_block
 
 
-class _Gate:
-    """Duck-typed gate result for the resolver (only .reasons/.decision used)."""
-    def __init__(self, decision, reasons):
-        self.decision = decision
-        self.reasons = reasons
-
-
 def test_sweezy_advisory_only_stays_allow():
     # Broad host + minification/obfuscation only -> all advisory -> V2 ALLOW wins.
-    fd, rr, blocks = _run([_sig("HOST_PERMS_BROAD"), _sig("OBFUSCATION")], v2_overall=89)
+    fd, rr, blocks = _run([_sig("HOST_PERMS_BROAD"), _sig("OBFUSCATION")])
     assert fd.verdict.value == "ALLOW"
     assert blocks == []
 
@@ -79,7 +72,6 @@ def test_bulk_image_dataflow_is_review_not_block():
     fd, rr, blocks = _run(
         [_sig("DATAFLOW_TRACE"), _sig("ENDPOINT_FOUND"), _sig("HOST_PERMS_BROAD")],
         declared_categories=["activity"],
-        v2_overall=76,
     )
     assert fd.verdict.value == "NEEDS_REVIEW"
     # No rule may hard-BLOCK a disclosure gap without concrete dangerous behavior.
@@ -89,7 +81,7 @@ def test_bulk_image_dataflow_is_review_not_block():
 
 
 def test_page_marker_undisclosed_endpoint_is_review():
-    fd, _, blocks = _run([_sig("ENDPOINT_FOUND")], v2_overall=89)
+    fd, _, blocks = _run([_sig("ENDPOINT_FOUND")])
     assert fd.verdict.value == "NEEDS_REVIEW"  # evidence-backed (an endpoint was found)
     assert blocks == []
 
@@ -97,13 +89,21 @@ def test_page_marker_undisclosed_endpoint_is_review():
 def test_indian_visa_concrete_behavior_stays_block():
     # A concrete V2 hard gate (remote-code + secret-read + exfil) blocks regardless
     # of governance rules — the authoritative reason is the behavior gate.
-    gate = _Gate("BLOCK", ["Reads password fields and loads remote code"])
+    gate = GateResult(
+        gate_id="CRITICAL_SAST", decision="BLOCK", triggered=True, confidence=0.9,
+        reasons=["Reads password fields and loads remote code"],
+        conditions={"critical_match": ["r.eval"]},
+    )
+    finding = SastFindingNormalized(
+        check_id="r.eval", file_path="bg.js", line_number=10, severity="CRITICAL",
+        message="", code_snippet="code();",
+    )
     fd, _, _ = _run(
         [], declared_categories=["activity"], declared_parties=["backend"],
-        v2_overall=62, v2_security=29, blocking_gates=[gate],
+        gates=[gate], findings=[finding],
     )
     assert fd.verdict.value == "BLOCK"
-    assert fd.authority == "hard_gate"
+    assert fd.authority == "table_violation"
 
 
 def test_r4_is_review_not_block_in_rulepack():

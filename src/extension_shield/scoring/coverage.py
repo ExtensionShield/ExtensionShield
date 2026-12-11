@@ -5,23 +5,21 @@ The decision table needs to know what the scan could not analyze (its coverage
 gaps) and whether any code analysis ran. Both are facts of the signal pack, so
 they are computed here without the scoring engine (migration plan §4.8 row 2).
 
-The weighted-score engine reads the same facts to cap its scores. The caps stay
-in the engine; nothing here computes or reads a score. worded_gaps keeps one
-sentence of the engine's wording, so reports read exactly as before.
+Nothing here computes or reads a score. The weighted-score engine that once
+capped its scores on the same facts was removed in phase 7.6, and with it the
+"score capped at 80" wording of the missing-code gap.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Tuple
 
 from extension_shield.governance.signal_pack import SignalPack
 
 
 INSUFFICIENT_DATA_REASON = "Insufficient analysis coverage (no SAST or network signals)"
 SAST_MISSING_REASON = "SAST coverage missing; code was not analyzed"
-# The engine's wording for the same gap when it also lowered the score to 80.
-SAST_MISSING_CAPPED_REASON = "SAST coverage missing; score capped at 80"
 SAST_FAILED_REASON = (
     "SAST scan failed or was incomplete; cannot clear as safe without "
     "code-analysis coverage"
@@ -85,23 +83,6 @@ class Coverage:
         if self.scan_failed:
             gaps.append(SAST_FAILED_REASON)
         return tuple(gaps)
-
-
-def worded_gaps(coverage: Coverage, engine_reasons: Optional[Sequence[str]]) -> Tuple[str, ...]:
-    """The gaps worded as reports have always worded them.
-
-    Whether a gap exists never depends on a score. One wording does: when static
-    analysis is missing and the engine also lowered the score to 80, its reason
-    says so, and the decision table has always repeated that sentence. Until that
-    wording is retired, this keeps it, so reports read exactly as before. It is
-    the only place where the table's coverage still reads the engine.
-    """
-    if coverage.sast_missing and SAST_MISSING_CAPPED_REASON in (engine_reasons or ()):
-        return tuple(
-            SAST_MISSING_CAPPED_REASON if gap == SAST_MISSING_REASON else gap
-            for gap in coverage.gaps
-        )
-    return coverage.gaps
 
 
 def evaluate_coverage(signal_pack: SignalPack) -> Coverage:
