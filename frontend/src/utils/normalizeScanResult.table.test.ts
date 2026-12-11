@@ -119,6 +119,17 @@ describe('layer lists and bands', () => {
     expect([scores.security.band, scores.privacy.band, scores.governance.band]).toEqual(['BAD', 'WARN', 'GOOD']);
   });
 
+  it('shows a layer it could not analyze as not assessed, and one analyzed in part never as good', () => {
+    const raw = tableReport([]);
+    (raw.decision_table as { assessments: object[] }).assessments = [
+      { dimension: 'security', level: 'none', coverage: 'none', deciding: [], missing: ['SAST did not run'] },
+      { dimension: 'privacy', level: 'note', coverage: 'partial', deciding: [], missing: [] },
+      { dimension: 'governance', level: 'concern', coverage: 'partial', deciding: [], missing: [] },
+    ];
+    const { scores } = normalizeScanResult(raw);
+    expect([scores.security.band, scores.privacy.band, scores.governance.band]).toEqual(['NA', 'WARN', 'WARN']);
+  });
+
   it('shows a layer without an assessment as not assessed, never low', () => {
     const { scores } = normalizeScanResult({
       extension_id: 'noassessmentnoassessmentnoassess',

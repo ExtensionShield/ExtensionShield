@@ -937,6 +937,19 @@ export function tableKeyFindings(raw: RawScanResult | null | undefined): KeyFind
     .map(({ finding }: { finding: KeyFindingVM }) => finding);
 }
 
+/**
+ * The title of the violation that decided a table block, or null. Only a
+ * deciding finding counts; a rule's own reason names a rulepack decision.
+ */
+export function tableDecidingViolation(raw: RawScanResult | null | undefined): string | null {
+  const table = readDecisionTable(raw);
+  if (!table) return null;
+  const deciding = new Set(table.assessments.flatMap((a: { deciding: string[] }) => a.deciding));
+  const finding = table.findings.find((f: { id: string; claim: string; level: string }) =>
+    f.level === 'violation' && deciding.has(f.id) && !f.claim.startsWith('rulepack.'));
+  return finding ? CLAIM_TITLE[finding.claim] ?? claimLabel(finding.claim) : null;
+}
+
 function buildCoverageKeyFindings(raw: RawScanResult): KeyFindingVM[] {
   const anyRaw = (raw || {}) as {
     governance_bundle?: { signal_pack?: Record<string, any> };
@@ -1251,13 +1264,16 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const limitations = readScanLimitations(raw);
 
   // The API no longer serves a score (7.7): each layer's band is the decision
-  // table's level for that dimension, and a dimension it did not assess shows
-  // as not assessed ('NA'), never as low.
+  // table's level for that dimension. A dimension it did not assess, or could
+  // not analyze at all, shows as not assessed ('NA'), never as low; one it
+  // analyzed only in part is never shown as good.
   const table = readDecisionTable(raw);
   const LEVEL_BAND: Record<string, ScoreBand> = { none: 'GOOD', note: 'GOOD', concern: 'WARN', violation: 'BAD' };
   const layerBand = (dimension: 'security' | 'privacy' | 'governance'): ScoreBand => {
     const assessment = table?.assessments.find((a: { dimension: string }) => a.dimension === dimension);
-    return assessment ? LEVEL_BAND[assessment.level] ?? 'NA' : 'NA';
+    if (!assessment || assessment.coverage === 'none') return 'NA';
+    const band = LEVEL_BAND[assessment.level] ?? 'NA';
+    return assessment.coverage === 'partial' && band === 'GOOD' ? 'WARN' : band;
   };
 
   // The headline band reflects the authoritative verdict: the served risk

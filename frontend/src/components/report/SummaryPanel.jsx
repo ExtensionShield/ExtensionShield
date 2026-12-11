@@ -1,7 +1,7 @@
 import React from 'react';
 import './SummaryPanel.scss';
 import { readScanLimitations } from '../../utils/scanDecision';
-import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus } from '../../utils/normalizeScanResult';
+import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus, tableDecidingViolation } from '../../utils/normalizeScanResult';
 import {
   resolveDecisionAuthorityDisplay,
   resolveVerdictDisplay,
@@ -57,10 +57,10 @@ const SummaryPanel = ({
   // deciding findings, not from the weighted chain's evidence.
   const tableDecides = isTableDecision(decisionAuthority);
   const tableRule = tableDecides ? tableDecidingRule(rawScanResult?.decision_table) : null;
-  // The deciding violation, when the table blocks on one (the engine's gates
-  // are not served).
+  // The table's own deciding violation, when it blocks on one (the engine's
+  // gates are not served).
   const tableViolation = tableDecides && decisionAuthority === 'table_violation'
-    ? (keyFindings || []).find((f) => f?.severity === 'high' && f?.evidence?.kind !== 'coverage')?.title || null
+    ? tableDecidingViolation(rawScanResult)
     : null;
   const authorityDisplay = resolveDecisionAuthorityDisplay(decisionAuthority, tableDecides ? {
     ruleId: tableRule,

@@ -241,8 +241,20 @@ describe('SummaryPanel', () => {
           decisionAuthority: 'table_violation',
           reasons: ['Sends credentials or secrets out'],
         }}
-        keyFindings={[{ title: 'Sends credentials or secrets out', severity: 'high', layer: 'privacy', evidence: { kind: 'sast' } }]}
-        rawScanResult={{ decision_table: { assessments: [] } }}
+        // A non-deciding high finding listed first is not the deciding one.
+        keyFindings={[{ title: 'Known malicious behavior', severity: 'high', layer: 'security', evidence: { kind: 'sast' } }]}
+        rawScanResult={{ decision_table: {
+          verdict: 'BLOCK',
+          assessments: [
+            { dimension: 'security', level: 'violation', coverage: 'complete', deciding: [], missing: [] },
+            { dimension: 'privacy', level: 'violation', coverage: 'complete', deciding: ['v#2'], missing: [] },
+            { dimension: 'governance', level: 'none', coverage: 'complete', deciding: [], missing: [] },
+          ],
+          findings: [
+            { id: 'v#1', claim: 'malicious_behavior_confirmed', dimension: 'security', level: 'violation' },
+            { id: 'v#2', claim: 'secret_sent_out', dimension: 'privacy', level: 'violation' },
+          ],
+        } }}
       />
     );
     expect(
