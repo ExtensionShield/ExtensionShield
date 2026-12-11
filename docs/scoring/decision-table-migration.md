@@ -1246,8 +1246,10 @@ are fixed freshness stamps (`2.4.20`, `v2`) so stored reports stay current.
   differ (timestamps of the store status aside), so no verdict, authority,
   reason, assessment, `insufficient_data`, `overall_risk` or `risk_level`
   changes.
-- Frozen sets `cohort96` and `trusted60` (replay, table, serve): identical to
-  7.7; bundle verification passes.
+- Frozen sets `cohort96` and `trusted60` (replay, table, serve): statuses
+  identical to 7.7; bundle verification passes. Each replay's
+  `replay_sha256` changes, because the replayed record no longer carries the
+  score fields.
 - Governance node on 156 inputs: identical verdicts, authorities, reasons,
   coverage reasons, assessments and rule results; differences are the removed
   fields above, the `null` facts placeholders and the declared risk-level change.
