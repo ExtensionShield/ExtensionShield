@@ -1002,7 +1002,8 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
 - **Rows 1 and 2:** closed by #363. One coverage sentence still uses the
   engine's wording (§4.8, below the table).
 - **Row 3:** closed by #371. Reports saved before 2026-12-07 in an older
-  evidence format still go to review (owner decision pending: accept or rescan).
+  evidence format cannot be decided by the table; since #383 they are served
+  with their baseline verdict and "Rescan needed" (phase 7 runbook, below).
 - **Row 5:** closed by #368.
 - **Row 7:** deprecated by #369; removal not before 2026-12-17, in phase 7.
 - **Row 8:** closed by #373 (verdict and assessments) and #374 (coverage lines
@@ -1015,10 +1016,11 @@ modes. After #374 and #375 the 80 checked production verdicts were unchanged.
 - **Row 9, layer details:** closed by #378. Each section's text
   (security, privacy, governance) is worded from that section's assessment and
   its findings, by the model or deterministically; the model is given no score
-  and is not called without the table's assessments. Reports without them (an
-  organization's own decision, a replayed or rollback decision) keep the
-  earlier deterministic text, which `humanize` builds from layer scores, until
-  phase 7 removes it with `explain`.
+  and is not called without the table's assessments. Since #384 (step 7.3)
+  sections without assessments no longer use layer scores: an older report's
+  section reads "Assessment unavailable. Rescan needed." and keeps its saved
+  gate findings, and an organization's own decision states the request facts
+  only. `explain` now feeds only the engine and its deprecated fields.
 - **Row 12, website:** closed by #379 (step 4, D5). The scan list
   and history chips show each dimension's assessment, and the Risk column
   sorts by verdict. The section popup shows the assessment, and the results
@@ -1118,11 +1120,11 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 
 | §4.8 row | Reader | Next step |
 |---|---|---|
-| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format still go to review (366 of the latest 500) | Owner decision: accept those records, or rescan |
-| 4 | `resolve()` thresholds, kept for the old rollback path | Phase 7 |
+| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; the numeric replay code is still present | Delete `_rescore` and `_NUMERIC_SCORES` (rest of 7.2); rescans held for the owner |
+| 4 | `resolve()` thresholds, the low-confidence rung and score caps; since #383 no served verdict uses them, but the scan-time practice decision still calls the score mode | Rest of 7.1 |
 | 6 | Scan history writes `score` and `scoring_version` | Phase 7 |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-17 |
-| 8, 9 | Closed for reports the table decided: PDF (#373, #374), executive summary (#377), section texts (#378). `humanize` words the section texts only for reports without assessments, and `explain` feeds only deprecated fields | Phase 7 |
+| 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` goes with the engine (7.6) |
 | 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
 | 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
 
@@ -1152,35 +1154,64 @@ current production reports gives identical verdicts. After each deploy: `/health
 back to the tagged build. Monitoring continues daily through 2026-12-23. The
 allow floor is never lowered.
 
-| Step | Change | Code | §4.8 row |
-|---|---|---|---|
-| 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 |
-| 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 |
-| 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 |
-| 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py` | 6 |
-| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py`, `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers | 2 (wording), 13 |
-| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 |
-| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — |
+| Step | Change | Code | §4.8 row | Status (c425ea0) |
+|---|---|---|---|---|
+| 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 | Serving shipped in #383 (`0027e90`): served verdicts no longer use scores. Code removal not started |
+| 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 | Serving shipped in #383 (`0027e90`): stored reports are decided without placeholder scores. `_rescore` and `_NUMERIC_SCORES` still present |
+| 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
+| 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py` | 6 | Not started |
+| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Not started |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py`, `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers | 2 (wording), 13 | Not started; not before 2026-12-17, with 7.7 |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 | Not started; not before 2026-12-17 (D10) |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
 
 Reports saved before 2026-12-07 in the older evidence format cannot be replayed
-by the table. The owner decided on 2026-12-10: they are not served, they are kept
-in an archive, and they are rescanned.
+by the table. The owner first decided on 2026-12-10 that they would not be
+served and would be rescanned; later the same day the owner amended this: they
+stay served with their baseline verdict, and production rescans are held.
 
 - Archive: `scan_results_archive_20261210`, a copy of `scan_results` taken on
   2026-12-10 before any rescan (1,785 rows; row-level security on, no access for
   `anon` or `authenticated`). Rescans overwrite rows in `scan_results`, so this
   copy is the reference for the older reports.
-- Hiding: PR #383 (7.1 serving and 7.2). A report the table cannot replay gets
-  no verdict from saved scores or gates; every route treats it as not scanned,
-  and a scan request rescans it without using the user's credit.
+- Serving: PR #383 (7.1 serving and 7.2, `0027e90`). Without assessments or
+  scores, `resolve()` decides an older report from the organization, governance
+  and gate rungs only. A report blocked by a saved gate or rule stays `BLOCK`
+  with its saved reasons (`hard_gate` or `baseline_governance`). Anything else
+  is `NEEDS_REVIEW` with authority `rescan_required` and "Rescan needed" as its
+  first reason; an older report is never `ALLOW`. Report rows carry
+  `"rescan_needed": true` (`api-score-fields-migration.md`). Since #384 the
+  report builder words their sections "Assessment unavailable. Rescan needed."
+  and keeps saved gate findings; a stored report without section text shows the
+  website's own "Assessments unavailable" note.
+- Rescan hold: no site route rescans an older report, whatever its age or a
+  failed earlier scan (#383); the "Rescan now" request for outdated coverage
+  answers 409 for them (#356, `2b8da60`). Only a request with a valid admin
+  rescan token rescans one.
 - Rescan: 1,471 completed reports were in the older format on 2026-12-10 (407
-  saved BLOCK, 241 ALLOW, 823 NEEDS_REVIEW). They are rescanned on production
-  in that order; extensions no longer in the store stay hidden.
-- Rollback target before #383: `table-led-4177174` (Railway deployment
-  `c1cf78e3-d806-478c-8bba-667c59536a74`).
+  saved BLOCK, 241 ALLOW, 823 NEEDS_REVIEW). Their production rescans are held
+  until the owner decides, after phase 7.
+- Rollback targets (D6 as amended): `table-led-4177174` (before #383, Railway
+  `c1cf78e3-d806-478c-8bba-667c59536a74`), `table-led-8ebaca3` (before #384, Railway
+  `bfe63b86-3391-481f-9344-b86f28ddda50`),
+  `table-led-2b8da60` (before #387, Railway
+  `abd2c358-2625-450f-87ac-ede172073aa3`). The live build is `c425ea0` (#387,
+  Railway `a6bf2376-1eb9-4887-bc69-25454f14ef50`); tag it `table-led-c425ea0`
+  before the next code merge. To roll back, use Railway Rollback to the tagged
+  build's deployment while its image is retained, otherwise rebuild the tagged
+  commit (procedure in "Rollback drill", above).
 
 Step 7.7 is bound by D10: the published Sunset header and notice say
 2026-12-17. Removing the fields earlier needs the owner to shorten D10 and
 update the notice.
 
+#### Track S record (as of c425ea0)
+
+Fixes outside phase 7, each its own PR; none changes a finding, coverage or a
+verdict, so the frozen bundles stay valid.
+
+| PR | Commit | Change |
+|---|---|---|
+| #385 | `13cd735` | Two 500 responses (file read, upload save) return a generic message with a reference; the exception is logged |
+| #386 | `735db3d` | `pip-audit` exceptions for orjson `PYSEC-2026-4403`, `PYSEC-2026-4405` and `PYSEC-2026-4406`, which no release fixes yet. They expire on 2027-01-10, when both audits fail again: review them then |
+| #387 | `c425ea0` | Failed scans store and return one of a fixed set of messages; outage-type failures keep the standard message with error code 503 |
