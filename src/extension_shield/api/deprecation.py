@@ -11,7 +11,7 @@ from email.utils import format_datetime
 from typing import Dict
 
 PUBLISHED = datetime(2026, 12, 10, tzinfo=timezone.utc)
-REMOVAL = datetime(2026, 12, 17, tzinfo=timezone.utc)
+REMOVAL = datetime(2026, 12, 12, tzinfo=timezone.utc)
 NOTICE_URL = (
     "https://github.com/ExtensionShield/ExtensionShield/blob/master/"
     "docs/scoring/api-score-fields-migration.md"

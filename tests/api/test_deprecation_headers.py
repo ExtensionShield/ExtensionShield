@@ -37,7 +37,8 @@ def test_header_values():
     h = deprecation.HEADERS
     assert h["Deprecation"] == "@1796860800"  # 2026-12-10T00:00:00Z
     assert parsedate_to_datetime(h["Sunset"]) == deprecation.REMOVAL
-    assert (deprecation.REMOVAL - deprecation.PUBLISHED).days == 7
+    assert h["Sunset"] == "Sat, 12 Dec 2026 00:00:00 GMT"
+    assert (deprecation.REMOVAL - deprecation.PUBLISHED).days == 2
     assert deprecation.NOTICE_URL in h["Link"] and 'rel="deprecation"' in h["Link"]
 
 

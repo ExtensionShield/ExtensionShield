@@ -1,13 +1,13 @@
 # Notice: numeric score fields are deprecated
 
-Published 2026-12-10. Removal not before 2026-12-17 (owner decision D10 in the [migration plan](decision-table-migration.md)).
+Published 2026-12-10. Removal not before 2026-12-12 (owner decision D10 in the [migration plan](decision-table-migration.md); shortened on 2026-12-11 from 2026-12-17).
 
 ## Summary
 
 ExtensionShield decides every verdict from its findings and its coverage, through the decision table (ADR 0006). The 0 to 100 scores and the risk levels derived from them remain in API responses only as a summary, and they will be removed. If you read a score or a risk level, switch to the verdict and the assessments now.
 
 - **Deprecated from:** 2026-12-10.
-- **Removal:** not before 2026-12-17.
+- **Removal:** not before 2026-12-12 (moved forward on 2026-12-11 from 2026-12-17).
 - **Removed together, in one release**, named in this notice when it ships. Removing these fields changes no verdict.
 - **Kept for now:** `overall_risk` and `risk_level` are deprecated but are not part of that release. Installed copies of the ExtensionShield browser extension read them, and they stay until a release of the extension that reads `final_verdict` has reached its users.
 
@@ -118,7 +118,7 @@ An `ALLOW` from the scanner requires `complete` coverage on every dimension, and
 1. **This notice.** Changes to the dates or the field list are added here.
 2. **Response headers on the affected endpoints:**
    - `Deprecation: @1796860800` (2026-12-10, RFC 9745);
-   - `Sunset: Thu, 17 Dec 2026 00:00:00 GMT` (RFC 8594);
+   - `Sunset: Sat, 12 Dec 2026 00:00:00 GMT` (RFC 8594; `Thu, 17 Dec 2026` until 2026-12-11);
    - `Link: <this notice>; rel="deprecation"`.
 
 ## Before and after
