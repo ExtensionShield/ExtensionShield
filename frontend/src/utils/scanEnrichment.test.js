@@ -17,35 +17,26 @@ const makeRawScan = () => ({
     permissions: [],
     host_permissions: [],
   },
-  scoring_v2: {
-    overall_score: 71,
-    security_score: 66,
-    privacy_score: 81,
-    governance_score: 65,
-    decision: 'NEEDS_REVIEW',
-    security_layer: {
-      score: 66,
-      factors: [
-        { name: 'Code Safety', severity: 0.9, contribution: 12 },
-        { name: 'External network requests detected', severity: 0.8, contribution: 10 },
-        { name: 'Dynamic Dom Hook', severity: 0.5, contribution: 5 },
-        { name: 'May hide data in images', severity: 0.5, contribution: 4 },
-      ],
-    },
-    privacy_layer: {
-      score: 81,
-      factors: [
-        { name: 'Data access review', severity: 0.45, contribution: 4 },
-        { name: 'Host access review', severity: 0.45, contribution: 3 },
-      ],
-    },
-    governance_layer: {
-      score: 65,
-      factors: [
-        { name: "Behavior doesn't match stated purpose", severity: 0.9, contribution: 12 },
-        { name: 'Disclosure review', severity: 0.45, contribution: 4 },
-      ],
-    },
+  scoring_v2: { decision: 'NEEDS_REVIEW' },
+  decision_table: {
+    verdict: 'NEEDS_REVIEW',
+    assessments: [
+      { dimension: 'security', level: 'concern', coverage: 'complete', deciding: ['a#1'], missing: [] },
+      { dimension: 'privacy', level: 'concern', coverage: 'complete', deciding: [], missing: [] },
+      { dimension: 'governance', level: 'concern', coverage: 'complete', deciding: [], missing: [] },
+    ],
+    findings: [
+      { id: 'a#1', claim: 'network_send', dimension: 'security', level: 'concern' },
+      { id: 'a#2', claim: 'key_capture', dimension: 'security', level: 'concern' },
+      { id: 'a#3', claim: 'secret_read', dimension: 'security', level: 'concern' },
+      { id: 'a#4', claim: 'malicious_behavior_pattern', dimension: 'security', level: 'concern' },
+      { id: 'a#5', claim: 'undisclosed_data_exposure', dimension: 'privacy', level: 'concern' },
+      { id: 'a#6', claim: 'sensitive_common_capability', dimension: 'privacy', level: 'concern' },
+      { id: 'a#7', claim: 'restricted_permission', dimension: 'governance', level: 'concern' },
+      { id: 'a#8', claim: 'disclosure_review', dimension: 'governance', level: 'concern' },
+      // A note is context, not a finding to count.
+      { id: 'a#9', claim: 'network_permission', dimension: 'governance', level: 'note' },
+    ],
   },
 });
 
@@ -77,10 +68,8 @@ describe('scanEnrichment report finding count', () => {
 
   it('uses the full report count when recent row data is stale', async () => {
     const recentRow = makeRawScan();
-    recentRow.scoring_v2.security_layer.factors.push({
-      name: 'Stale recent-only finding',
-      severity: 0.5,
-      contribution: 2,
+    recentRow.decision_table.findings.push({
+      id: 'a#10', claim: 'stale_recent_only_finding', dimension: 'security', level: 'concern',
     });
 
     vi.spyOn(databaseService, 'getScanResult').mockResolvedValue(makeRawScan());

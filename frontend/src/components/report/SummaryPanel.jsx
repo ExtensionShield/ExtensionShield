@@ -1,6 +1,7 @@
 import React from 'react';
 import './SummaryPanel.scss';
-import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus } from '../../utils/normalizeScanResult';
+import { readScanLimitations } from '../../utils/scanDecision';
+import { normalizeHighlights, resolveCoverage, resolveProvenance, resolveAnalyzerStatus, tableDecidingViolation } from '../../utils/normalizeScanResult';
 import {
   resolveDecisionAuthorityDisplay,
   resolveVerdictDisplay,
@@ -49,7 +50,6 @@ const SummaryPanel = ({
   // limited coverage / score), derived from data the payload already carries.
   // A reputation/maintenance signal is never an authority in the chain, so it
   // can never surface here as the decision basis.
-  const authorityScoringV2 = rawScanResult?.scoring_v2 || rawScanResult?.governance_bundle?.scoring_v2 || {};
   const authorityGovFinding = (keyFindings || []).find(
     (f) => f?.evidence?.kind === 'governance' && (f.evidence.ruleId || f.evidence.rulepack)
   );
@@ -57,16 +57,19 @@ const SummaryPanel = ({
   // deciding findings, not from the weighted chain's evidence.
   const tableDecides = isTableDecision(decisionAuthority);
   const tableRule = tableDecides ? tableDecidingRule(rawScanResult?.decision_table) : null;
+  // The table's own deciding violation, when it blocks on one (the engine's
+  // gates are not served).
+  const tableViolation = tableDecides && decisionAuthority === 'table_violation'
+    ? tableDecidingViolation(rawScanResult)
+    : null;
   const authorityDisplay = resolveDecisionAuthorityDisplay(decisionAuthority, tableDecides ? {
     ruleId: tableRule,
-    gate: decisionAuthority === 'table_violation' && Array.isArray(authorityScoringV2.hard_gates_triggered)
-      ? authorityScoringV2.hard_gates_triggered[0] || null
-      : null,
+    gate: tableViolation,
   } : {
-    coverageCapApplied: Boolean(authorityScoringV2.coverage_cap_applied),
+    coverageCapApplied: readScanLimitations(rawScanResult).coverageLimited,
     rulepack: authorityGovFinding?.evidence?.rulepack || null,
     ruleId: authorityGovFinding?.evidence?.ruleId || null,
-    gate: Array.isArray(authorityScoringV2.hard_gates_triggered) ? authorityScoringV2.hard_gates_triggered[0] : null,
+    gate: null,
   });
   const scoreLabel = resolveScoreLabel(decisionAuthority);
 

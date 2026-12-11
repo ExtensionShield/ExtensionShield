@@ -3,14 +3,16 @@ import fixtures from '../../../tests/fixtures/consumer_verdicts.json';
 import { normalizeScanResult, resolveCoverage } from './normalizeScanResult';
 import example from '../pages/research/methodologyExample.json';
 import { resolveVerdictDisplay } from './reportDisplay';
+import { displayReason } from './scanDecision';
 
 describe('shared API consumer verdict examples', () => {
   it.each(fixtures)('keeps the selected decision tuple for $id', ({ payload, expected, coverage }) => {
     const { scores } = normalizeScanResult(payload);
-    expect(scores.overall.score).toBe(expected.score);
+    // The page shows no score, whatever the payload carries (7.7).
+    expect(scores.overall.score).toBeNull();
     expect(scores.decision).toBe(expected.verdict === 'NEEDS_REVIEW' ? 'WARN' : expected.verdict);
     expect(scores.decisionAuthority).toBe(expected.authority);
-    expect(scores.reasons).toEqual(expected.reasons);
+    expect(scores.reasons).toEqual(expected.reasons.map(displayReason));
     if (coverage) expect(resolveCoverage(payload).level).toBe(coverage);
   });
 

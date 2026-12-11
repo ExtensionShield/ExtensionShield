@@ -14,8 +14,6 @@ import {
   normalizeScanResult,
   normalizeScanResultSafe,
   createEmptyReportViewModel,
-  hasScoring,
-  hasScoringV2,
   coherentRiskLevel,
   extractFindingsByLayer,
   toRelativeEvidencePath,
@@ -236,6 +234,7 @@ const blockedRawResult: RawScanResult = {
     overall_confidence: 0.95,
     decision: 'BLOCK',
     decision_reasons: ['Dangerous code pattern found'],
+    reasons: ['Dangerous code pattern found'],
     hard_gates_triggered: ['CRITICAL_SAST'],
     risk_level: 'critical',
   },
@@ -254,7 +253,7 @@ describe('normalizeScanResult', () => {
       expect(result.scores.decision).toBeNull();
     });
 
-    it('should normalize a complete raw result with scoring_v2', () => {
+    it('should normalize a complete raw result that still carries scoring_v2', () => {
       const result = normalizeScanResult(completeRawResult);
 
       // Meta
@@ -264,19 +263,14 @@ describe('normalizeScanResult', () => {
       expect(result.meta.users).toBe(70000);
       expect(result.meta.rating).toBe(4.6);
 
-      // Scores
-      expect(result.scores.security.score).toBe(75);
-      expect(result.scores.privacy.score).toBe(70);
-      expect(result.scores.governance.score).toBe(80);
-      expect(result.scores.overall.score).toBe(74);
-      expect(result.scores.overall.confidence).toBe(0.85);
+      // No score is shown, even though this payload still carries one (7.7).
+      expect(result.scores.security.score).toBeNull();
+      expect(result.scores.overall.score).toBeNull();
+      expect(result.scores.overall.confidence).toBeNull();
       expect(result.scores.decision).toBe('ALLOW');
-      // Score 74 in 50-74, so band is WARN (score-based, not decision-based)
-      expect(result.scores.overall.band).toBe('WARN');
-
-      // Factors
-      expect(result.factorsByLayer.security.length).toBeGreaterThan(0);
-      expect(result.factorsByLayer.privacy.length).toBeGreaterThan(0);
+      expect(result.scores.overall.band).toBe('GOOD');
+      // The engine's factors are not shown either.
+      expect(result.factorsByLayer).toEqual({ security: [], privacy: [], governance: [] });
 
       // Evidence
       expect(Object.keys(result.evidenceIndex).length).toBe(2);
@@ -331,7 +325,7 @@ describe('normalizeScanResult', () => {
       expect(result.scores.overall.band).toBe('WARN');
     });
 
-    it('high-scoring ALLOW keeps its score band (no verdict downgrade)', () => {
+    it('an allowed report shows a good overall band', () => {
       const raw: RawScanResult = {
         extension_id: 'allowhigh',
         extension_name: 'High Score Allow',
@@ -354,22 +348,23 @@ describe('normalizeScanResult', () => {
       const result = normalizeScanResult(legacyRawResult);
 
       expect(result.meta.extensionId).toBe('legacy123');
-      expect(result.scores.overall.score).toBe(65);
-      expect(result.scores.security.score).toBe(65); // Falls back to overall
-      expect(result.scores.privacy.score).toBeNull();
+      // The legacy score is not shown.
+      expect(result.scores.overall.score).toBeNull();
+      expect(result.scores.security.score).toBeNull();
       expect(result.scores.decision).toBeNull();
 
       // Should pick up legacy key_findings
       expect(result.keyFindings.length).toBeGreaterThan(0);
     });
 
-    it('should handle blocked extension with hard gates', () => {
+    it('should handle a blocked extension without reading its hard gates', () => {
       const result = normalizeScanResult(blockedRawResult);
 
       expect(result.scores.decision).toBe('BLOCK');
       expect(result.scores.overall.band).toBe('BAD');
-      expect(result.keyFindings.some(f => f.title === 'Dangerous code pattern detected')).toBe(true);
-      expect(result.keyFindings[0].severity).toBe('high');
+      // The engine's gate is not read; the served reason is shown instead.
+      expect(result.keyFindings.some(f => f.title === 'Dangerous code pattern detected')).toBe(false);
+      expect(result.keyFindings.map(f => f.title)).toEqual(['Dangerous code pattern found']);
     });
 
     it('should normalize publisher_disclosures with NON_TRADER and links', () => {
@@ -448,12 +443,12 @@ describe('normalizeScanResult', () => {
 
   describe('band calculation', () => {
     it('overall band reflects the authoritative verdict (Fix #3)', () => {
-      // ALLOW does not downgrade: score 40 is already BAD by score.
+      // The score is not read: an allowed report is good whatever its number.
       const allowResult = normalizeScanResult({
         extension_id: 'test',
         scoring_v2: { decision: 'ALLOW', overall_score: 40 },
       });
-      expect(allowResult.scores.overall.band).toBe('BAD');
+      expect(allowResult.scores.overall.band).toBe('GOOD');
       expect(allowResult.scores.decision).toBe('ALLOW');
 
       // NEEDS_REVIEW with a mid score stays WARN.
@@ -472,25 +467,6 @@ describe('normalizeScanResult', () => {
       expect(blockResult.scores.overall.band).toBe('BAD');
     });
 
-    it('should use score-based bands when no decision exists', () => {
-      const result90 = normalizeScanResult({
-        extension_id: 'test',
-        overall_security_score: 90,
-      });
-      expect(result90.scores.overall.band).toBe('GOOD');
-
-      const result70 = normalizeScanResult({
-        extension_id: 'test',
-        overall_security_score: 70,
-      });
-      expect(result70.scores.overall.band).toBe('WARN');
-
-      const result40 = normalizeScanResult({
-        extension_id: 'test',
-        overall_security_score: 40,
-      });
-      expect(result40.scores.overall.band).toBe('BAD');
-    });
   });
 
   describe('helper functions', () => {
@@ -502,112 +478,15 @@ describe('normalizeScanResult', () => {
       expect(empty.keyFindings).toEqual([]);
     });
 
-    it('hasScoring should detect presence of scores', () => {
-      const withScore = normalizeScanResult(completeRawResult);
-      const withoutScore = createEmptyReportViewModel();
-
-      expect(hasScoring(withScore)).toBe(true);
-      expect(hasScoring(withoutScore)).toBe(false);
-    });
-
-    it('hasScoringV2 should detect v2 scoring data', () => {
-      const v2Result = normalizeScanResult(completeRawResult);
-      const legacyResult = normalizeScanResult(legacyRawResult);
-
-      expect(hasScoringV2(v2Result)).toBe(true);
-      expect(hasScoringV2(legacyResult)).toBe(false);
-    });
   });
 
   describe('key findings extraction', () => {
-    it('should prioritize hard gates as high severity', () => {
-      const result = normalizeScanResult(blockedRawResult);
-      const hardGateFinding = result.keyFindings.find(f => f.title === 'Dangerous code pattern detected');
-
-      expect(hardGateFinding).toBeDefined();
-      expect(hardGateFinding?.severity).toBe('high');
-      expect(hardGateFinding?.layer).toBe('security');
-    });
-
-    it('should extract top factors by contribution', () => {
-      // Create result with high-severity factors
-      const result = normalizeScanResult({
-        extension_id: 'test',
-        scoring_v2: {
-          decision: 'WARN',
-          security_layer: {
-            factors: [
-              { name: 'Low', severity: 0.1, confidence: 0.9, contribution: 0.01 },
-              { name: 'High', severity: 0.8, confidence: 0.9, contribution: 0.5 },
-              { name: 'Medium', severity: 0.5, confidence: 0.9, contribution: 0.2 },
-            ],
-          },
-          privacy_layer: { factors: [] },
-          governance_layer: { factors: [] },
-        },
-      });
-
-      // High severity factor should be in findings
-      expect(result.keyFindings.some(f => f.title === 'High')).toBe(true);
-      // Low severity factor should not be (severity < 0.4)
-      expect(result.keyFindings.some(f => f.title === 'Low')).toBe(false);
-    });
-
-    it('should map gates to correct layers (SENSITIVE_EXFIL -> privacy)', () => {
-      const result = normalizeScanResult({
-        extension_id: 'test',
-        scoring_v2: {
-          decision: 'WARN',
-          hard_gates_triggered: ['SENSITIVE_EXFIL'],
-          security_layer: { factors: [] },
-          privacy_layer: { factors: [] },
-          governance_layer: { factors: [] },
-        },
-      });
-
-      const sensitiveExfilFinding = result.keyFindings.find(f => f.title === 'Requests permissions that could send data externally');
-      expect(sensitiveExfilFinding).toBeDefined();
-      expect(sensitiveExfilFinding?.layer).toBe('privacy');
-      // Capability wording must not imply confirmed exfiltration.
-      expect(result.keyFindings.some(f => /may send your data to external servers/i.test(f.title))).toBe(false);
-    });
-
-    it('should apply gate-based band override to layer tiles (CRITICAL_SAST -> Security tile becomes BAD)', () => {
-      const result = normalizeScanResult({
-        extension_id: 'test',
-        scoring_v2: {
-          decision: 'BLOCK',
-          security_score: 75, // Score would normally be GOOD (75+)
-          security_layer: {
-            score: 75,
-            risk_level: 'low', // Aligned with 75+ = green
-            factors: [],
-          },
-          privacy_layer: { factors: [] },
-          governance_layer: { factors: [] },
-          gate_results: [
-            {
-              gate_id: 'CRITICAL_SAST',
-              decision: 'BLOCK',
-              triggered: true,
-              confidence: 0.9,
-              reasons: ['Critical SAST finding detected'],
-            },
-          ],
-        },
-      });
-
-      // Security tile should be BAD (from gate) even though score is 75 (GOOD)
-      expect(result.scores.security.score).toBe(75); // Numeric score unchanged
-      expect(result.scores.security.band).toBe('BAD'); // Band overridden by gate
-    });
-
-    it('should fallback to decision_reasons when no factors', () => {
+    it('should fall back to the served reasons when there are no findings', () => {
       const result = normalizeScanResult({
         extension_id: 'test',
         scoring_v2: {
           decision: 'ALLOW',
-          decision_reasons: ['Extension passes all checks'],
+          reasons: ['Extension passes all checks'],
           security_layer: { factors: [] },
           privacy_layer: { factors: [] },
           governance_layer: { factors: [] },
@@ -756,81 +635,6 @@ describe('normalizeScanResult - decision authority consistency', () => {
 // finding-count both use.
 // =============================================================================
 
-describe('normalizeScanResult - layer band issue consistency', () => {
-  it('a privacy layer with an ISSUE-level factor is not GOOD/Safe', () => {
-    const raw: RawScanResult = {
-      extension_id: 'privacy-issue',
-      scoring_v2: {
-        decision: 'ALLOW',
-        overall_score: 90,
-        privacy_score: 80,
-        privacy_layer: {
-          layer_name: 'privacy',
-          score: 80,
-          risk_level: 'low', // GOOD by score/risk alone
-          factors: [
-            // e.g. Screen Capture flagged but layer score still high
-            { name: 'CaptureSignals', severity: 0.6, confidence: 0.8, weight: 0.15, contribution: 0.072 },
-          ],
-        },
-        security_layer: { factors: [] },
-        governance_layer: { factors: [] },
-      },
-    };
-    const result = normalizeScanResult(raw);
-    expect(result.scores.privacy.band).toBe('WARN');
-  });
-
-  it('a layer with only sub-threshold factors keeps its GOOD score band', () => {
-    const raw: RawScanResult = {
-      extension_id: 'privacy-clean',
-      scoring_v2: {
-        decision: 'ALLOW',
-        overall_score: 90,
-        privacy_score: 80,
-        privacy_layer: {
-          layer_name: 'privacy',
-          score: 80,
-          risk_level: 'low',
-          factors: [
-            { name: 'CaptureSignals', severity: 0.1, confidence: 0.8, weight: 0.15, contribution: 0.012 },
-          ],
-        },
-        security_layer: { factors: [] },
-        governance_layer: { factors: [] },
-      },
-    };
-    const result = normalizeScanResult(raw);
-    expect(result.scores.privacy.band).toBe('GOOD');
-  });
-
-  it('a BLOCK gate on a layer still wins over the issue bump (BAD, not WARN)', () => {
-    const raw: RawScanResult = {
-      extension_id: 'privacy-gate',
-      scoring_v2: {
-        decision: 'BLOCK',
-        overall_score: 80,
-        privacy_score: 80,
-        privacy_layer: {
-          layer_name: 'privacy',
-          score: 80,
-          risk_level: 'low',
-          factors: [
-            { name: 'CaptureSignals', severity: 0.6, confidence: 0.8, weight: 0.15, contribution: 0.072 },
-          ],
-        },
-        security_layer: { factors: [] },
-        governance_layer: { factors: [] },
-        gate_results: [
-          { gate_id: 'SENSITIVE_EXFIL', decision: 'BLOCK', triggered: true, confidence: 0.9, reasons: ['exfil'] },
-        ],
-      },
-    };
-    const result = normalizeScanResult(raw);
-    expect(result.scores.privacy.band).toBe('BAD');
-  });
-});
-
 // =============================================================================
 // RUNTIME ASSERTIONS (can be run independently)
 // =============================================================================
@@ -900,65 +704,14 @@ if (typeof window !== 'undefined') {
 // NARROW REPORTING/COVERAGE FIX TESTS (audit follow-up)
 // =============================================================================
 
-describe('Publisher update age (Maintenance) presentation', () => {
-  it('publisher age >365 days alone does NOT create a standalone HIGH key finding', () => {
-    const raw: RawScanResult = {
-      extension_id: 'staleonly1234567890abcdefghijklmn',
-      extension_name: 'Old But Clean',
-      scoring_v2: {
-        overall_score: 88,
-        security_score: 84,
-        privacy_score: 100,
-        governance_score: 100,
-        decision: 'NEEDS_REVIEW',
-        risk_level: 'low',
-        hard_gates_triggered: [],
-        security_layer: {
-          layer_name: 'security', score: 84, risk: 0.16, confidence: 0.9,
-          factors: [
-            { name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072, flags: ['stale_extension'] },
-          ],
-        },
-        privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-    } as unknown as RawScanResult;
-
-    const vm = normalizeScanResult(raw);
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint).toBeDefined();
-    expect(maint!.severity).toBe('medium'); // advisory, NOT high
-    // No HIGH key finding at all (nothing corroborates the staleness).
-    expect(vm.keyFindings.some((f) => f.severity === 'high')).toBe(false);
-    // Renamed label — "Update Freshness" must not appear.
-    expect(vm.keyFindings.some((f) => /Update Freshness/i.test(f.title))).toBe(false);
-  });
-
-  it('publisher age CAN stay high when corroborated by a triggered gate', () => {
-    const raw: RawScanResult = {
-      extension_id: 'stalegate1234567890abcdefghijklmn',
-      scoring_v2: {
-        overall_score: 60, decision: 'BLOCK', risk_level: 'medium',
-        hard_gates_triggered: ['SENSITIVE_EXFIL'],
-        security_layer: { layer_name: 'security', score: 70, risk: 0.3, confidence: 0.9,
-          factors: [{ name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072 }] },
-        privacy_layer: { layer_name: 'privacy', score: 40, risk: 0.6, confidence: 0.9, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint!.severity).toBe('high'); // corroborated by the SENSITIVE_EXFIL gate
-  });
-});
-
 describe('Coverage-cap reasons are promoted into Key Findings', () => {
-  it('coverage_cap_applied + Maintenance 0.8 surfaces the coverage reason FIRST (no-code)', () => {
+  it('partial coverage surfaces the coverage reason FIRST (no-code)', () => {
     const raw: RawScanResult = {
       extension_id: 'nocode1234567890abcdefghijklmnop',
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       scoring_v2: {
         overall_score: 80, decision: 'NEEDS_REVIEW', risk_level: 'low',
-        coverage_cap_applied: true,
+
         coverage_cap_reason: 'SAST coverage missing; score capped at 80',
         hard_gates_triggered: [],
         security_layer: { layer_name: 'security', score: 85, risk: 0.15, confidence: 0.9,
@@ -974,14 +727,13 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     // The PRIMARY key finding explains the real reason, not publisher update age.
     expect(vm.keyFindings[0].title).toBe('No analyzable code scanned');
     expect(vm.keyFindings[0].severity).toBe('medium');
-    // Publisher update age is still present but demoted to advisory.
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint!.severity).toBe('medium');
+    // The engine's publisher-age factor is not read (7.7).
+    expect(vm.keyFindings.some((f) => f.title === 'Publisher update age')).toBe(false);
   });
 
   it('names missing network assessment in coverage findings', () => {
     const vm = normalizeScanResult({
-      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      extension_id: 'synthetic', decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       governance_bundle: { signal_pack: { sast: { files_scanned: 5 } } },
     } as RawScanResult);
     expect(vm.keyFindings.some((item) => item.title === 'Network behavior not assessed')).toBe(true);
@@ -989,7 +741,7 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
 
   it('names partial code coverage in coverage findings', () => {
     const vm = normalizeScanResult({
-      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      extension_id: 'synthetic', decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       governance_bundle: { signal_pack: { sast: {
         files_scanned: 5, coverage_state: 'partial', code_files: 8, unanalyzed_files: 3,
       } } },
@@ -1000,7 +752,7 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
 
   it('asks for a rescan when complete coverage came from an older code inventory', () => {
     const vm = normalizeScanResult({
-      extension_id: 'synthetic', scoring_v2: { coverage_cap_applied: true },
+      extension_id: 'synthetic', decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       code_coverage: { status: 'outdated', current: false },
       governance_bundle: { signal_pack: { sast: {
         files_scanned: 5, coverage_state: 'complete', code_files: 5, unanalyzed_files: 0,
@@ -1018,14 +770,15 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     expect(titles(coverageReports.partial)).not.toContain('Rescan needed');
   });
 
-  it('SAST-failure cap surfaces "Limited code coverage" as primary, not "Update Freshness HIGH"', () => {
+  it('SAST failure surfaces "Limited code coverage" as primary', () => {
     const raw: RawScanResult = {
       extension_id: 'defenderlike1234567890abcdefghij',
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       extension_name: 'Microsoft Defender-like',
       metadata: { last_updated: 'February 15, 2025' },
       scoring_v2: {
         overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium',
-        coverage_cap_applied: true,
+
         coverage_cap_reason: 'SAST scan failed or was incomplete; cannot clear as safe without code-analysis coverage',
         hard_gates_triggered: [],
         security_layer: { layer_name: 'security', score: 84, risk: 0.16, confidence: 0.9,
@@ -1039,10 +792,7 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
 
     const vm = normalizeScanResult(raw);
     expect(vm.keyFindings[0].title).toBe('Limited code coverage');
-    // "Update Freshness" wording is gone; publisher update age is NOT the HIGH driver.
-    expect(vm.keyFindings.some((f) => /Update Freshness/i.test(f.title))).toBe(false);
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint!.severity).toBe('medium');
+    expect(vm.keyFindings.some((f) => /Update Freshness|Publisher update age/i.test(f.title))).toBe(false);
   });
 });
 
@@ -1115,75 +865,18 @@ describe('Governance review reason is promoted; publisher update age is context'
     const vm = normalizeScanResult(raw);
     expect(vm.scores.decision).toBe('WARN'); // NEEDS_REVIEW
     expect(/clipboard/i.test(vm.keyFindings[0].title)).toBe(true);
-    // 134-day publisher update age is NOT a Key Finding (kept as layer detail).
+    // Publisher update age is not a Key Finding, and the engine's factors are not read.
     expect(vm.keyFindings.some((f) => f.title === 'Publisher update age')).toBe(false);
-    // ...but it IS still present in the layer detail.
-    expect(vm.factorsByLayer.security.some((f) => f.name === 'Maintenance')).toBe(true);
+    expect(vm.factorsByLayer.security).toEqual([]);
   });
 
-  it('134-day publisher update age alone: no Key Finding and no review escalation', () => {
-    const raw: RawScanResult = {
-      extension_id: 'age134days1234567890abcdefghijklm',
-      metadata: { last_updated: 'February 24, 2026' },
-      scoring_v2: {
-        overall_score: 94, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 92, risk: 0.08, confidence: 0.9,
-          factors: [{ name: 'Maintenance', severity: 0.4, confidence: 0.9, weight: 0.1, contribution: 0.036, flags: ['needs_update'] }] },
-        privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm.keyFindings.some((f) => f.title === 'Publisher update age')).toBe(false);
-    expect(vm.scores.decision).toBe('ALLOW');
-  });
-
-  it('>365-day publisher update age alone: advisory (medium), never HIGH, not a standalone review', () => {
-    const raw: RawScanResult = {
-      extension_id: 'agestale1234567890abcdefghijklmno',
-      metadata: { last_updated: 'January 1, 2024' },
-      scoring_v2: {
-        overall_score: 88, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 84, risk: 0.16, confidence: 0.9,
-          factors: [{ name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072, flags: ['stale_extension'] }] },
-        privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint).toBeDefined();
-    expect(maint!.severity).toBe('medium');
-    expect(vm.keyFindings.some((f) => f.severity === 'high')).toBe(false);
-    expect(vm.scores.decision).toBe('ALLOW');
-  });
-
-  it('publisher update age WITH a corroborating gate: review is still shown and driven by the real risk', () => {
-    const raw: RawScanResult = {
-      extension_id: 'agecorrob1234567890abcdefghijklmn',
-      metadata: { last_updated: 'January 1, 2024' },
-      scoring_v2: {
-        overall_score: 60, decision: 'BLOCK', risk_level: 'medium',
-        hard_gates_triggered: ['SENSITIVE_EXFIL'],
-        security_layer: { layer_name: 'security', score: 70, risk: 0.3, confidence: 0.9,
-          factors: [{ name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072 }] },
-        privacy_layer: { layer_name: 'privacy', score: 40, risk: 0.6, confidence: 0.9, factors: [] },
-        governance_layer: { layer_name: 'governance', score: 100, risk: 0, confidence: 1, factors: [] },
-      },
-      governance_bundle: { decision: { final_verdict: 'BLOCK', final_reasons: ['Sends data to external servers — review destinations'] } },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm.scores.decision).toBe('BLOCK');
-    // A real corroborating risk (the gate) is present, not just publisher age.
-    expect(vm.keyFindings.some((f) => f.title !== 'Publisher update age' && f.severity === 'high')).toBe(true);
-  });
-
-  it('coverage-cap findings still appear before governance reasons and factor findings', () => {
+  it('coverage findings still appear before governance reasons', () => {
     const raw: RawScanResult = {
       extension_id: 'covfirst1234567890abcdefghijklmno',
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       scoring_v2: {
         overall_score: 80, decision: 'NEEDS_REVIEW', risk_level: 'low',
-        coverage_cap_applied: true, hard_gates_triggered: [],
+ hard_gates_triggered: [],
         security_layer: { layer_name: 'security', score: 85, risk: 0.15, confidence: 0.9,
           factors: [{ name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072 }] },
         privacy_layer: { layer_name: 'privacy', score: 100, risk: 0, confidence: 1, factors: [] },
@@ -1197,8 +890,6 @@ describe('Governance review reason is promoted; publisher update age is context'
     expect(vm.keyFindings[0].title).toBe('No analyzable code scanned');
     // governance reason present, publisher age still not shown as HIGH
     expect(vm.keyFindings.some((f) => /clipboard/i.test(f.title))).toBe(true);
-    const maint = vm.keyFindings.find((f) => f.title === 'Publisher update age');
-    expect(maint!.severity).toBe('medium');
   });
 });
 
@@ -1207,28 +898,6 @@ describe('Governance review reason is promoted; publisher update age is context'
 // =============================================================================
 
 describe('Key Findings evidence links', () => {
-  it('SAST finding includes file path, line, and snippet when present', () => {
-    const raw = {
-      extension_id: 'sastev1234567890abcdefghijklmnop',
-      final_verdict: 'ALLOW',
-      scoring_v2: {
-        overall_score: 82, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 82, risk: 0.18, confidence: 0.9,
-          factors: [{ name: 'SAST', severity: 0.5, confidence: 0.9, weight: 0.4, contribution: 0.1, evidence_ids: ['ev1'] }] },
-      },
-      governance_bundle: { signal_pack: { evidence: [
-        { evidence_id: 'ev1', file_path: 'js/content.js', line_start: 12, line_end: 14, snippet: 'eval(userInput)', tool_name: 'sast' },
-      ] } },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const f = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'sast' && k.evidence.available);
-    expect(f).toBeDefined();
-    expect(f!.evidence!.filePath).toBe('js/content.js');
-    expect(f!.evidence!.lineStart).toBe(12);
-    expect(f!.evidence!.snippet).toContain('eval');
-    expect(f!.evidence!.sourceViewerPath).toBe('js/content.js');
-  });
-
   it('governance finding includes rulepack, rule, and reason when present', () => {
     const raw = {
       extension_id: 'govev12345678901abcdefghijklmnop',
@@ -1249,94 +918,12 @@ describe('Key Findings evidence links', () => {
     expect(f!.evidence!.finalReason).toContain('clipboard');
   });
 
-  it('manifest/permission finding includes a permission reference', () => {
-    const raw = {
-      extension_id: 'manifev123456789abcdefghijklmnop',
-      final_verdict: 'ALLOW',
-      manifest: { permissions: ['tabs', 'cookies'], host_permissions: ['<all_urls>'] },
-      scoring_v2: {
-        overall_score: 78, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        privacy_layer: { layer_name: 'privacy', score: 70, risk: 0.3, confidence: 0.8,
-          factors: [{ name: 'PermissionsBaseline', severity: 0.5, confidence: 0.9, weight: 0.4, contribution: 0.1, evidence_ids: [], details: { description: 'Broad permissions requested' } }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const f = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'manifest');
-    expect(f).toBeDefined();
-    expect(f!.evidence!.permission).toBe('tabs');
-    expect(f!.evidence!.hostPermission).toBe('<all_urls>');
-  });
-
-  it('permission risk summary names concrete permissions instead of generic moderate-findings text', () => {
-    const raw = {
-      extension_id: 'permsummary123456789abcdefghijk',
-      final_verdict: 'NEEDS_REVIEW',
-      manifest: { permissions: ['storage', 'debugger', 'tabCapture'], host_permissions: ['*://*/*'] },
-      scoring_v2: {
-        overall_score: 57, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [],
-        privacy_layer: { layer_name: 'privacy', score: 41, risk: 0.59, confidence: 0.8,
-          factors: [{ name: 'PermissionsBaseline', severity: 0.62, confidence: 0.9, weight: 0.4, contribution: 0.2,
-            evidence_ids: ['perm:high_risk:debugger', 'perm:high_risk:tabCapture'],
-            details: { high_risk_permissions: ['debugger', 'tabCapture'], total_permissions: 3 } }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const perm = vm.keyFindings.find((k) => k.title === 'Permission Risk');
-    expect(perm).toBeDefined();
-    expect(perm!.summary).toContain('debugger');
-    expect(perm!.summary).toContain('tabCapture');
-    expect(perm!.summary).not.toMatch(/Moderate findings in/i);
-    expect(perm!.evidence!.label).toContain('debugger');
-  });
-
-  it('dangerous-combo evidence shows the actual combination and broad-access signal', () => {
-    const raw = {
-      extension_id: 'combosummary123456789abcdefghi',
-      final_verdict: 'NEEDS_REVIEW',
-      manifest: { permissions: ['debugger', 'tabs'], host_permissions: ['*://*/*'] },
-      scoring_v2: {
-        overall_score: 57, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [],
-        privacy_layer: { layer_name: 'privacy', score: 41, risk: 0.59, confidence: 0.8,
-          factors: [{ name: 'PermissionCombos', severity: 0.7, confidence: 1, weight: 0.25, contribution: 0.175,
-            evidence_ids: ['combo:debugger+tabs', 'combo:broad_host_access'],
-            details: { triggered_combos: ['debugger+tabs', 'broad_host_access'] } }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const combo = vm.keyFindings.find((k) => k.title === 'Dangerous Combos');
-    expect(combo).toBeDefined();
-    expect(combo!.summary).toContain('debugger + tabs');
-    expect(combo!.summary).toContain('broad host access');
-    expect(combo!.summary).toMatch(/capability signal, not proof of abuse/i);
-    expect(combo!.evidence!.label).toContain('debugger + tabs');
-  });
-
-  it('potential policy issues are not worded as confirmed Chrome Web Store violations', () => {
-    const raw = {
-      extension_id: 'policysummary123456789abcdefg',
-      final_verdict: 'NEEDS_REVIEW',
-      scoring_v2: {
-        overall_score: 57, decision: 'NEEDS_REVIEW', risk_level: 'medium',
-        hard_gates_triggered: ['TOS_VIOLATION'],
-        governance_layer: { layer_name: 'governance', score: 49, risk: 0.51, confidence: 0.8,
-          factors: [{ name: 'ToSViolations', severity: 0.5, confidence: 0.9, weight: 0.5, contribution: 0.25,
-            evidence_ids: ['tos:prohibited_perm:debugger'],
-            details: { violations: ['prohibited_perm:debugger'] } }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm.keyFindings.some((k) => k.title === 'Potential Chrome Web Store policy issue')).toBe(true);
-    const policy = vm.keyFindings.find((k) => k.title === 'Potential Policy Issue');
-    expect(policy).toBeDefined();
-    expect(policy!.summary).toMatch(/Potential policy issue/i);
-    expect(policy!.summary).not.toMatch(/Chrome Web Store policy violation/i);
-  });
-
-  it('coverage-cap finding includes analyzer and coverage reason', () => {
+  it('coverage finding includes analyzer and coverage reason', () => {
     const raw = {
       extension_id: 'covev123456789012abcdefghijklmno',
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       final_verdict: 'NEEDS_REVIEW',
-      scoring_v2: { overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [], coverage_cap_applied: true },
+      scoring_v2: { overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [] },
       sast_results: { scan_error: true, files_scanned: 0, sast_findings: {} },
       virustotal_analysis: { enabled: true, files_found_in_vt: 5 },
     } as unknown as RawScanResult;
@@ -1345,22 +932,6 @@ describe('Key Findings evidence links', () => {
     expect(vm.keyFindings[0].evidence!.kind).toBe('coverage');
     expect(vm.keyFindings[0].evidence!.analyzer).toBe('SAST');
     expect(vm.keyFindings[0].evidence!.reason).toContain('SAST');
-  });
-
-  it('a finding without resolvable evidence is marked summary-only and does not crash', () => {
-    const raw = {
-      extension_id: 'noevid123456789abcdefghijklmnop1',
-      final_verdict: 'ALLOW',
-      scoring_v2: {
-        overall_score: 80, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 80, risk: 0.2, confidence: 0.9,
-          factors: [{ name: 'SAST', severity: 0.5, confidence: 0.9, weight: 0.4, contribution: 0.1, evidence_ids: [] }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm).toBeDefined();
-    const f = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'sast');
-    expect(f!.evidence!.available).toBe(false);
   });
 
   it('old payloads without evidence still normalize safely (legacy summary.key_findings)', () => {
@@ -1373,13 +944,14 @@ describe('Key Findings evidence links', () => {
     });
   });
 
-  it('preserves ordering: coverage first, governance reason before ordinary factors', () => {
+  it('preserves ordering: coverage first, then the governance reason', () => {
     const raw = {
       extension_id: 'orderev12345678abcdefghijklmnop1',
+      decision_table: { assessments: [{ dimension: 'security', level: 'none', coverage: 'partial' }] },
       final_verdict: 'NEEDS_REVIEW',
       metadata: { last_updated: 'January 1, 2024' },
       scoring_v2: {
-        overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [], coverage_cap_applied: true,
+        overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [],
         security_layer: { layer_name: 'security', score: 65, risk: 0.35, confidence: 0.9,
           factors: [{ name: 'Maintenance', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.072 }] },
       },
@@ -1399,19 +971,6 @@ describe('Key Findings evidence links', () => {
     if (maintIdx >= 0) expect(maintIdx).toBeGreaterThan(govIdx);
   });
 
-  it('publisher update age under threshold (severity <= 0.4) stays out of Key Findings', () => {
-    const raw = {
-      extension_id: 'maintlow12345678abcdefghijklmnop',
-      final_verdict: 'ALLOW',
-      scoring_v2: {
-        overall_score: 90, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 90, risk: 0.1, confidence: 0.9,
-          factors: [{ name: 'Maintenance', severity: 0.4, confidence: 0.9, weight: 0.1, contribution: 0.036 }] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm.keyFindings.some((k) => k.title === 'Publisher update age')).toBe(false);
-  });
 });
 
 // =============================================================================
@@ -1441,102 +1000,6 @@ describe('Key Findings synthetic evidence resolution', () => {
     expect(coded!.evidence!.kind).toBe('sast');
   });
 
-  it('entropy/hidden-code factor (uBlock Lite style) maps to file path via signal_pack', () => {
-    const raw = {
-      extension_id: 'ublockev1234567890abcdefghijklmn',
-      final_verdict: 'ALLOW',
-      scoring_v2: {
-        overall_score: 86, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 82, risk: 0.18, confidence: 0.9, factors: [
-          { name: 'Obfuscation', severity: 0.99, confidence: 0.9, weight: 0.1, contribution: 0.2,
-            evidence_ids: ['entropy:file:js/jsonpath.js', 'entropy:file:rulesets/x.js'] },
-        ] },
-      },
-      governance_bundle: { signal_pack: { evidence: [
-        { evidence_id: 'tool:entropy:6572', tool_name: 'entropy', file_path: 'js/jsonpath.js' },
-      ] } },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const hidden = vm.keyFindings.find((k) => k.title === 'Hidden Code');
-    expect(hidden).toBeDefined();
-    expect(hidden!.evidence!.available).toBe(true);
-    expect(hidden!.evidence!.filePath).toBe('js/jsonpath.js');
-  });
-
-  it('permission factor surfaces the specific permission from the synthetic id', () => {
-    const raw = {
-      extension_id: 'permev12345678901abcdefghijklmno',
-      final_verdict: 'ALLOW',
-      manifest: { permissions: ['storage', 'cookies'], host_permissions: ['<all_urls>'] },
-      scoring_v2: {
-        overall_score: 70, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        privacy_layer: { layer_name: 'privacy', score: 60, risk: 0.4, confidence: 0.9, factors: [
-          { name: 'PermissionsBaseline', severity: 0.67, confidence: 0.9, weight: 0.4, contribution: 0.2,
-            evidence_ids: ['perm:high_risk:desktopCapture', 'perm:high_risk:cookies'] },
-        ] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const perm = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'manifest');
-    expect(perm).toBeDefined();
-    expect(perm!.evidence!.permission).toBe('desktopCapture');
-  });
-
-  it('manifest factor surfaces the specific manifest issue from the synthetic id', () => {
-    const raw = {
-      extension_id: 'maniev123456789012abcdefghijklmn',
-      final_verdict: 'ALLOW',
-      manifest: { permissions: ['storage'], host_permissions: ['<all_urls>'] },
-      scoring_v2: {
-        overall_score: 80, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 78, risk: 0.22, confidence: 0.9, factors: [
-          { name: 'Manifest', severity: 0.6, confidence: 0.9, weight: 0.2, contribution: 0.12,
-            evidence_ids: ['manifest:issue:missing_csp', 'manifest:issue:broad_host_access'] },
-        ] },
-      },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const mani = vm.keyFindings.find((k) => k.evidence && k.evidence.kind === 'manifest');
-    expect(mani).toBeDefined();
-    expect(mani!.evidence!.manifestField).toBe('missing_csp');
-  });
-
-  it('a factor whose synthetic evidence has no matching signal_pack file stays summary-only', () => {
-    const raw = {
-      extension_id: 'noevmatch123456789abcdefghijklmn',
-      final_verdict: 'ALLOW',
-      scoring_v2: {
-        overall_score: 80, decision: 'ALLOW', risk_level: 'low', hard_gates_triggered: [],
-        security_layer: { layer_name: 'security', score: 80, risk: 0.2, confidence: 0.9, factors: [
-          { name: 'Obfuscation', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.1,
-            evidence_ids: ['entropy:file:js/absent.js'] },
-        ] },
-      },
-      governance_bundle: { signal_pack: { evidence: [] } },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    const hidden = vm.keyFindings.find((k) => k.title === 'Hidden Code');
-    expect(hidden).toBeDefined();
-    expect(hidden!.evidence!.available).toBe(false);
-  });
-
-  it('coverage-cap ordering is preserved (coverage first) with evidence attached', () => {
-    const raw = {
-      extension_id: 'ordev1234567890123abcdefghijklmn',
-      final_verdict: 'NEEDS_REVIEW',
-      scoring_v2: {
-        overall_score: 65, decision: 'NEEDS_REVIEW', risk_level: 'medium', hard_gates_triggered: [], coverage_cap_applied: true,
-        security_layer: { layer_name: 'security', score: 65, risk: 0.35, confidence: 0.9, factors: [
-          { name: 'Obfuscation', severity: 0.8, confidence: 0.9, weight: 0.1, contribution: 0.1, evidence_ids: ['entropy:file:js/x.js'] },
-        ] },
-      },
-      sast_results: { scan_error: true, files_scanned: 0, sast_findings: {} },
-      virustotal_analysis: { enabled: true, files_found_in_vt: 5 },
-    } as unknown as RawScanResult;
-    const vm = normalizeScanResult(raw);
-    expect(vm.keyFindings[0].title).toBe('Limited code coverage');
-    expect(vm.keyFindings[0].evidence!.analyzer).toBe('SAST');
-  });
 });
 
 // =============================================================================
