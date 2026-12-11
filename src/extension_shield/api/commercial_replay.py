@@ -314,7 +314,6 @@ def replay_independent_scan(
     decision = replay_final_decision(
         tuple(bundles),
         legacy_scoring=gate_evidence,
-        qualified=True,
         provider_review_reason=INDEPENDENT_REVIEW,
         manual_review_reasons=tuple(coverage),
         scan_id=scan_id,

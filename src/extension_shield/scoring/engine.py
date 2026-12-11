@@ -23,7 +23,7 @@ Where:
 import logging
 import json
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.scoring.gates import (
@@ -66,9 +66,9 @@ from extension_shield.scoring.coverage import (
     evaluate_coverage,
 )
 from extension_shield.scoring.decision import (
-    DecisionPolicy,
-    OrgPolicy,
-    resolve as resolve_decision,
+    ALLOW_SCOPE_NOTE,
+    FinalDecision,
+    _gate_reasons,
 )
 
 
@@ -86,6 +86,115 @@ INSUFFICIENT_DATA_SCORE_CAP = 65
 _BEHAVIOR_SECURITY_FACTORS = frozenset(
     {SecurityFactors.SAST, SecurityFactors.OBFUSCATION, SecurityFactors.MANIFEST}
 )
+
+
+# =============================================================================
+# DEPRECATED WEIGHTED DECISION
+# =============================================================================
+# The score-threshold chain that decided verdicts before the decision table
+# (ADR 0006). It no longer decides any served verdict: it fills the deprecated
+# `decision`, `reasons` and `decision_authority` fields of the scoring result,
+# and the evidence-bundle tooling uses it to replay bundles captured while it
+# decided. It goes with the engine (phase 7.6).
+
+
+class DecisionPolicy:
+    """Thresholds of the deprecated weighted decision."""
+
+    # Score below which the security or overall score forces BLOCK.
+    BLOCK_SCORE: int = 30
+    # Score below which the security or overall score forces NEEDS_REVIEW.
+    REVIEW_SCORE: int = 75
+    # Overall confidence below which an otherwise-ALLOW is downgraded to review.
+    LOW_CONFIDENCE: float = 0.5
+
+
+def _weighted_decision(
+    *,
+    overall_score: int,
+    security_score: int,
+    blocking_gates: Sequence[Any] = (),
+    warning_gates: Sequence[Any] = (),
+    overall_confidence: float = 1.0,
+    insufficient_data: bool = False,
+    extra_review_reasons: Optional[Sequence[str]] = None,
+    baseline_block_reasons: Optional[Sequence[str]] = None,
+    baseline_review_reasons: Optional[Sequence[str]] = None,
+    policy: type[DecisionPolicy] = DecisionPolicy,
+) -> FinalDecision:
+    """The weighted-score chain, as resolve() ran it before phase 7.1.
+
+    Rungs: baseline governance block, hard gate block, score thresholds (with
+    warning gates and review reasons), insufficient data, low confidence, pass.
+    The engine passes no rule results; the baseline rungs are for the tooling.
+    """
+    if baseline_block_reasons:
+        return FinalDecision(
+            verdict=Decision.BLOCK,
+            authority="baseline_governance",
+            reasons=list(baseline_block_reasons)[:4],
+        )
+    if blocking_gates:
+        return FinalDecision(
+            verdict=Decision.BLOCK,
+            authority="hard_gate",
+            reasons=_gate_reasons(blocking_gates) or ["Hard security/privacy gate triggered"],
+        )
+    if security_score < policy.BLOCK_SCORE:
+        return FinalDecision(
+            verdict=Decision.BLOCK,
+            authority="score_threshold",
+            reasons=[f"Security score {security_score}/100 critically low"],
+        )
+    if overall_score < policy.BLOCK_SCORE:
+        return FinalDecision(
+            verdict=Decision.BLOCK,
+            authority="score_threshold",
+            reasons=[f"Overall score {overall_score}/100 critically low"],
+        )
+
+    review_reasons: List[str] = []
+    review_reasons.extend(_gate_reasons(warning_gates))
+    if baseline_review_reasons:
+        review_reasons.extend(list(baseline_review_reasons))
+    if extra_review_reasons:
+        review_reasons.extend(list(extra_review_reasons))
+    if security_score < policy.REVIEW_SCORE:
+        review_reasons.append(f"Security score {security_score}/100 below threshold")
+    if overall_score < policy.REVIEW_SCORE:
+        review_reasons.append(f"Overall score {overall_score}/100 below threshold")
+    if review_reasons:
+        return FinalDecision(
+            verdict=Decision.NEEDS_REVIEW,
+            authority="score_threshold",
+            reasons=review_reasons,
+        )
+
+    if insufficient_data:
+        return FinalDecision(
+            verdict=Decision.NEEDS_REVIEW,
+            authority="insufficient_data",
+            reasons=["Insufficient analysis coverage to clear this extension as safe"],
+            insufficient_data=True,
+        )
+    if overall_confidence < policy.LOW_CONFIDENCE:
+        return FinalDecision(
+            verdict=Decision.NEEDS_REVIEW,
+            authority="low_confidence",
+            reasons=[
+                f"Low scoring confidence ({overall_confidence:.0%}); manual review recommended"
+            ],
+            insufficient_data=True,
+        )
+
+    return FinalDecision(
+        verdict=Decision.ALLOW,
+        authority="score_pass",
+        reasons=[
+            f"No blocking issue in the checks performed. Overall score: {overall_score}/100",
+            ALLOW_SCOPE_NOTE,
+        ],
+    )
 
 
 # =============================================================================
@@ -471,17 +580,13 @@ class ScoringEngine:
             )
 
         # =====================================================================
-        # STEP 6: Final verdict via the single Decision Authority
-        # (scoring rungs only here; org/baseline-governance rungs are applied by
-        #  the governance node, which has rulepack results. Same precedence fn.)
+        # STEP 6: Deprecated weighted decision. Fills the scoring result's
+        # deprecated decision fields; the decision table decides the verdict.
         # =====================================================================
 
-        final = resolve_decision(
-            extension_id=extension_id,
+        final = _weighted_decision(
             overall_score=overall_score,
             security_score=security_score,
-            privacy_score=privacy_score,
-            governance_score=governance_score,
             blocking_gates=blocking_gates,
             warning_gates=warning_gates,
             overall_confidence=overall_confidence,

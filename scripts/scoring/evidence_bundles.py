@@ -482,15 +482,16 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
     """Rebuild what governance_node had in hand when it decided, from the bundle alone.
 
     Rebuilds the signal pack, rescores it, re-runs the rules engine on the saved
-    facts, signals, listing and context, then calls resolve() with the same
-    arguments the workflow uses (workflow/governance_nodes.py). Returns the
-    objects, for replay_record() and for policy comparison.
+    facts, signals, listing and context, then runs the weighted-score chain with
+    the arguments the workflow passed while that chain decided. Every frozen
+    bundle was captured then; the chain now lives in the engine, which keeps it
+    for the deprecated score fields (phase 7.1). Returns the objects, for
+    replay_record() and for policy comparison.
     """
     from extension_shield.governance.rules_engine import RulesEngine
     from extension_shield.governance.signal_pack import SignalPack
     from extension_shield.scoring.coverage import evaluate_coverage
-    from extension_shield.scoring.decision import resolve as resolve_decision
-    from extension_shield.scoring.engine import ScoringEngine
+    from extension_shield.scoring.engine import ScoringEngine, _weighted_decision
     from extension_shield.scoring.gates import HardGates
 
     bundle = record["governance_bundle"]
@@ -535,12 +536,9 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
         for r in rules.rule_results
         if r.verdict == "NEEDS_REVIEW" and not getattr(r, "advisory", False)
     ]
-    decision = resolve_decision(
-        extension_id=result.extension_id or "",
+    decision = _weighted_decision(
         overall_score=result.overall_score,
         security_score=result.security_score,
-        privacy_score=result.privacy_score,
-        governance_score=result.governance_score,
         blocking_gates=blocking,
         warning_gates=warning,
         overall_confidence=result.overall_confidence,
@@ -577,7 +575,7 @@ def replay_record(
     """
     from extension_shield.scoring import decision_table
     from extension_shield.scoring.coverage import worded_gaps
-    from extension_shield.scoring.shadow import evaluate_shadow
+    from extension_shield.scoring.shadow import _summary, evaluate_shadow
 
     evidence = evidence or replay_evidence(record)
     result, gates, rules, weighted = (
@@ -609,12 +607,7 @@ def replay_record(
     shadow = evaluate_shadow(
         scoring_result=result,
         live_decision=decision,
-        weighted_decision=weighted,
         table_summary=summary,
-        blocking_gates=evidence["blocking"],
-        warning_gates=evidence["warning"],
-        baseline_block_reasons=evidence["block_reasons"],
-        baseline_review_reasons=evidence["review_reasons"],
         gate_results=gates,
         rule_results=rules.rule_results,
         sast_findings=evidence["pack"].sast.deduped_findings,
@@ -638,6 +631,16 @@ def replay_record(
             **decision_table.decision_fields(summary),
         },
         "weighted_decision": fields(weighted),
+        # The practice record dropped `weighted_score` in 0.5.0. A bundle captured
+        # while the weighted chain decided stored it as `current`; compare() pairs
+        # the two.
+        "weighted_shadow": _summary(
+            weighted,
+            overall=result.overall_score,
+            security=result.security_score,
+            privacy=result.privacy_score,
+            governance=result.governance_score,
+        ),
         "shadow": shadow,
         # Not compared with the bundle: read by the phase 2 check.
         "evidence": {
@@ -686,9 +689,9 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
             b = replayed.get("weighted_decision")
         if group == "shadow" and _shadow_versions_differ(a, b):
             # A newer practice-mode build: compare the models both versions have.
-            a, b = a["models"], b["models"]
+            a, b = a["models"], {**b["models"], "weighted_score": replayed.get("weighted_shadow")}
             pairs = {key: key for key in set(a) & set(b)}
-            if captured_weighted and "weighted_score" in b and "weighted_score" not in a:
+            if captured_weighted and "weighted_score" not in a:
                 pairs["current"] = "weighted_score"
             for key, other in sorted(pairs.items()):
                 x, y = a[key], b[other]

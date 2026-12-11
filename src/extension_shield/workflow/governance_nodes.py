@@ -42,7 +42,6 @@ from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
-from extension_shield.scoring.decision import resolve as resolve_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.workflow.node_types import SUMMARY_GENERATION_NODE
 
@@ -344,47 +343,8 @@ def governance_node(state: dict) -> Command:
         # =====================================================================
         # SINGLE DECISION AUTHORITY (final verdict)
         # =====================================================================
-        # One precedence chain reconciles org policy + baseline governance rules
-        # + hard gates + scores + confidence. This is THE final verdict; the
-        # rules-engine report and scoring decision are retained as detail/audit.
         gate_results = scoring_v2_gate_results or []
-        blocking_gates = [g for g in gate_results if g.triggered and g.decision == "BLOCK"]
-        warning_gates = [g for g in gate_results if g.triggered and g.decision == "WARN"]
 
-        # Only EVIDENCE-BACKED governance rules may escalate the final verdict
-        # above the V2 (behavior/evidence-based) decision. Advisory policy-hygiene
-        # rules — broad host access, minification/obfuscation, generic
-        # manifest/permission warnings, missing-policy — are surfaced as review
-        # notes in rule_results but must not, on their own, make the verdict
-        # stricter than V2. This keeps a clean V2 ALLOW from being downgraded by
-        # vague signals while preserving genuine threat-intel / dataflow blocks.
-        baseline_block_reasons = [
-            (r.recommended_action or r.explanation)
-            for r in rule_results.rule_results
-            if r.verdict == "BLOCK" and not getattr(r, "advisory", False)
-        ]
-        baseline_review_reasons = [
-            (r.recommended_action or r.explanation)
-            for r in rule_results.rule_results
-            if r.verdict == "NEEDS_REVIEW" and not getattr(r, "advisory", False)
-        ]
-
-        # Persist a baseline result. An authorized caller can evaluate its own
-        # policy separately against the baseline evidence and extension identity.
-        weighted_decision = resolve_decision(
-            extension_id=scoring_result.extension_id or "",
-            overall_score=scoring_result.overall_score,
-            security_score=scoring_result.security_score,
-            privacy_score=scoring_result.privacy_score,
-            governance_score=scoring_result.governance_score,
-            blocking_gates=blocking_gates,
-            warning_gates=warning_gates,
-            overall_confidence=scoring_result.overall_confidence,
-            insufficient_data=scoring_result.insufficient_data,
-            extra_review_reasons=scoring_result.coverage_review_reasons,
-            baseline_block_reasons=baseline_block_reasons,
-            baseline_review_reasons=baseline_review_reasons,
-        )
         # The decision table (ADR 0006) reads the same gate results, rule results
         # and code findings, and decides the verdict. A failure here fails the
         # scan: there is no verdict without it.
@@ -409,12 +369,7 @@ def governance_node(state: dict) -> Command:
         shadow_decisions = evaluate_shadow(
             scoring_result=scoring_result,
             live_decision=final_decision,
-            weighted_decision=weighted_decision,
             table_summary=table_summary,
-            blocking_gates=blocking_gates,
-            warning_gates=warning_gates,
-            baseline_block_reasons=baseline_block_reasons,
-            baseline_review_reasons=baseline_review_reasons,
             gate_results=gate_results,
             rule_results=rule_results.rule_results,
             sast_findings=signal_pack.sast.deduped_findings,

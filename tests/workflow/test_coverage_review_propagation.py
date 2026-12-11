@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from extension_shield.scoring.decision import RESCAN_NEEDED
 from extension_shield.governance.decision_refresh import DECISION_VERSION, recompute_final_decision
 from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import (
@@ -72,12 +73,17 @@ def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflo
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_reasons"] == scoring["coverage_review_reasons"]
     assert decision["decision_version"] == DECISION_VERSION
-    # The weighted-score chain (recomputed directly, whatever the mode) agrees on
-    # the verdict and reasons.
-    weighted = recompute_final_decision(bundle)
-    assert weighted["final_authority"] == "score_threshold"
-    for key in ("final_verdict", "final_reasons", "decision_version"):
-        assert weighted[key] == decision[key]
+    # A replay without the table (resolve()'s baseline mode) reviews it too and
+    # keeps the coverage reasons, after "Rescan needed".
+    replayed = recompute_final_decision(bundle)
+    assert (replayed["final_verdict"], replayed["final_authority"]) == (
+        "NEEDS_REVIEW",
+        "rescan_required",
+    )
+    assert replayed["final_reasons"][0] == RESCAN_NEEDED
+    assert [r for r in replayed["final_reasons"] if r in decision["final_reasons"]] == (
+        decision["final_reasons"]
+    )
 
 
 def test_fresh_workflow_publishes_baseline_without_using_policy_claims_in_state(
@@ -116,9 +122,12 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
         for reason in scoring["coverage_review_reasons"]
     )
     assert bundle["decision"]["final_verdict"] == "NEEDS_REVIEW"
-    weighted = recompute_final_decision(bundle)
-    # The weighted-score chain adds its own score line to the same reasons.
-    assert weighted["final_reasons"][:2] == scoring["coverage_review_reasons"]
+    replayed = recompute_final_decision(bundle)
+    # A replay without the table keeps both, in order, after "Rescan needed".
+    assert replayed["final_reasons"][0] == RESCAN_NEEDED
+    assert [
+        r for r in replayed["final_reasons"] if r in scoring["coverage_review_reasons"]
+    ] == scoring["coverage_review_reasons"]
     assert bundle["decision"]["final_reasons"] == scoring["coverage_review_reasons"]
 
 

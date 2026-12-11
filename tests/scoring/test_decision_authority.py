@@ -1,15 +1,12 @@
 """
-Tests for the single Decision Authority (scoring.decision.resolve) and its
-integration with the scoring engine.
+Tests for the single Decision Authority (scoring.decision.resolve), and for the
+deprecated weighted decision the scoring engine keeps for its score fields.
 
-Covers audit fixes:
-- P1.1 one precedence chain
-- P1.2 overall_confidence never defaults to 1.0
-- P1.3 insufficient-data behavior
-- P1.4 single threshold policy (DecisionPolicy)
+resolve() has two modes: table mode (tests/scoring/test_decision_table.py) and
+baseline mode, below and in tests/scoring/test_resolve_baseline_mode.py. Neither
+reads a score. The weighted-score chain (thresholds, insufficient data, low
+confidence) now lives in scoring/engine.py and decides no served verdict.
 """
-
-import pytest
 
 from extension_shield.governance.signal_pack import (
     NetworkSignalPack, SastSignalPack,
@@ -17,12 +14,12 @@ from extension_shield.governance.signal_pack import (
 
 )
 from extension_shield.scoring.decision import (
-    DecisionPolicy,
+    RESCAN_NEEDED,
     FinalDecision,
     OrgPolicy,
     resolve,
 )
-from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.engine import DecisionPolicy, ScoringEngine, _weighted_decision
 from extension_shield.scoring.models import Decision
 
 
@@ -33,49 +30,37 @@ class _Gate:
         self.reasons = list(reasons)
 
 
+EXT = "abcdefghijklmnopqrstuvwxyzabcdef"
+
+
 # =============================================================================
-# Precedence chain (unit) - P1.1 / P1.4
+# resolve(): organization rows and baseline mode
 # =============================================================================
 
 class TestPrecedenceChain:
-    EXT = "abcdefghijklmnopqrstuvwxyzabcdef"
-
-    def _clean_kwargs(self):
-        return dict(
-            extension_id=self.EXT,
-            overall_score=95,
-            security_score=95,
-            privacy_score=95,
-            governance_score=95,
-            overall_confidence=0.9,
-        )
-
     def test_org_block_wins_over_everything(self):
         final = resolve(
-            **{**self._clean_kwargs()},
+            extension_id=EXT,
             blocking_gates=[],
-            org_policy=OrgPolicy(block_ids={self.EXT}),
+            org_policy=OrgPolicy(block_ids={EXT}),
         )
         assert final.verdict == Decision.BLOCK
         assert final.authority == "org_block"
 
-    def test_org_allow_exception_overrides_gates_and_scores(self):
-        # Even with a blocking gate and a bad score, an explicit org allow wins.
+    def test_org_allow_exception_overrides_gates_and_rules(self):
+        # Even with a blocking gate and a rule block, an explicit org allow wins.
         final = resolve(
-            extension_id=self.EXT,
-            overall_score=10,
-            security_score=10,
+            extension_id=EXT,
             blocking_gates=[_Gate("malware")],
             baseline_block_reasons=["governance block"],
-            overall_confidence=0.9,
-            org_policy=OrgPolicy(allow_ids={self.EXT}),
+            org_policy=OrgPolicy(allow_ids={EXT}),
         )
         assert final.verdict == Decision.ALLOW
         assert final.authority == "org_allow_exception"
 
     def test_baseline_governance_block(self):
         final = resolve(
-            **self._clean_kwargs(),
+            extension_id=EXT,
             blocking_gates=[],
             baseline_block_reasons=["Undisclosed data exfiltration"],
         )
@@ -83,62 +68,76 @@ class TestPrecedenceChain:
         assert final.authority == "baseline_governance"
 
     def test_hard_gate_block(self):
-        final = resolve(
-            **self._clean_kwargs(),
-            blocking_gates=[_Gate("VT malware 9/70")],
-        )
+        final = resolve(extension_id=EXT, blocking_gates=[_Gate("VT malware 9/70")])
         assert final.verdict == Decision.BLOCK
         assert final.authority == "hard_gate"
         assert "VT malware 9/70" in final.reasons
 
-    def test_score_threshold_block_uses_policy(self):
+    def test_warning_gate_needs_review_and_a_rescan(self):
         final = resolve(
-            extension_id=self.EXT,
-            overall_score=20,
-            security_score=20,
-            overall_confidence=0.9,
-            blocking_gates=[],
-        )
-        assert final.verdict == Decision.BLOCK
-        assert final.authority == "score_threshold"
-
-    def test_warning_gate_needs_review(self):
-        final = resolve(
-            **self._clean_kwargs(),
+            extension_id=EXT,
             blocking_gates=[],
             warning_gates=[_Gate("sensitive exfil risk")],
         )
         assert final.verdict == Decision.NEEDS_REVIEW
+        assert final.authority == "rescan_required"
+        assert final.reasons[:2] == [RESCAN_NEEDED, "sensitive exfil risk"]
+
+    def test_nothing_found_is_never_an_allow(self):
+        final = resolve(extension_id=EXT)
+        assert isinstance(final, FinalDecision)
+        assert final.verdict == Decision.NEEDS_REVIEW
+        assert final.authority == "rescan_required"
+        assert final.insufficient_data is False
+
+
+# =============================================================================
+# The engine's deprecated weighted decision (fills the deprecated score fields)
+# =============================================================================
+
+class TestWeightedDecision:
+    CLEAN = dict(overall_score=95, security_score=95, overall_confidence=0.9)
+
+    def test_baseline_governance_block(self):
+        final = _weighted_decision(**self.CLEAN, baseline_block_reasons=["Rule"])
+        assert (final.verdict, final.authority) == (Decision.BLOCK, "baseline_governance")
+
+    def test_hard_gate_block(self):
+        final = _weighted_decision(**self.CLEAN, blocking_gates=[_Gate("VT malware 9/70")])
+        assert (final.verdict, final.authority) == (Decision.BLOCK, "hard_gate")
+        assert "VT malware 9/70" in final.reasons
+
+    def test_score_threshold_block_uses_policy(self):
+        final = _weighted_decision(overall_score=20, security_score=20, overall_confidence=0.9)
+        assert final.verdict == Decision.BLOCK
+        assert final.authority == "score_threshold"
+
+    def test_warning_gate_needs_review(self):
+        final = _weighted_decision(**self.CLEAN, warning_gates=[_Gate("sensitive exfil risk")])
+        assert final.verdict == Decision.NEEDS_REVIEW
         assert final.authority == "score_threshold"
 
     def test_low_confidence_downgrades_allow(self):
-        final = resolve(
-            **{**self._clean_kwargs(), "overall_confidence": 0.3},
-            blocking_gates=[],
-        )
+        final = _weighted_decision(**{**self.CLEAN, "overall_confidence": 0.3})
         assert final.verdict == Decision.NEEDS_REVIEW
         assert final.authority == "low_confidence"
         assert final.insufficient_data is True
 
     def test_insufficient_data_downgrades_allow(self):
-        final = resolve(
-            **self._clean_kwargs(),
-            blocking_gates=[],
-            insufficient_data=True,
-        )
+        final = _weighted_decision(**self.CLEAN, insufficient_data=True)
         assert final.verdict == Decision.NEEDS_REVIEW
         assert final.authority == "insufficient_data"
+        assert final.insufficient_data is True
 
     def test_clean_high_confidence_allows(self):
-        final = resolve(**self._clean_kwargs(), blocking_gates=[])
+        final = _weighted_decision(**self.CLEAN)
         assert final.verdict == Decision.ALLOW
         assert final.authority == "score_pass"
 
-    def test_thresholds_are_single_source(self):
-        # Guard against reintroducing divergent thresholds.
+    def test_thresholds_are_unchanged(self):
         assert DecisionPolicy.BLOCK_SCORE == 30
         assert DecisionPolicy.REVIEW_SCORE == 75
-        assert 0.0 < DecisionPolicy.LOW_CONFIDENCE < 1.0
+        assert DecisionPolicy.LOW_CONFIDENCE == 0.5
 
 
 # =============================================================================

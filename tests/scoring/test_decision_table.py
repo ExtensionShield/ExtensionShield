@@ -389,6 +389,11 @@ def test_table_mode_takes_no_number_and_no_gate():
         dict(privacy_score=50),
         dict(overall_confidence=0.1),
         dict(insufficient_data=True),
+    ):
+        # resolve() has no score, confidence or insufficient-data input at all.
+        with pytest.raises(TypeError):
+            resolve(assessments=assessments(("none",) * 3), **extra)
+    for extra in (
         dict(blocking_gates=[gate("CRITICAL_SAST", "BLOCK")]),
         dict(baseline_review_reasons=["x"]),
     ):

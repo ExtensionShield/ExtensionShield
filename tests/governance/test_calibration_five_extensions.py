@@ -1,7 +1,8 @@
 """End-to-end calibration regression for the five local-SQLite calibration cases.
 
-Runs the REAL rules engine + rulepacks + the final decision resolver (mirroring
-governance_nodes) to lock the audited verdicts:
+Runs the REAL rules engine + rulepacks + the engine's deprecated weighted decision
+(the chain governance_nodes ran before the decision table decided) to lock the
+audited verdicts:
 
   - Sweezy Cursors  : V2 ALLOW  + only advisory hygiene signals -> stays ALLOW
   - Bulk Image      : V2 REVIEW + dataflow/endpoint (no declaration) -> REVIEW, NOT BLOCK
@@ -11,12 +12,13 @@ governance_nodes) to lock the audited verdicts:
 
 Guards two prior fixes: CWS_LIMITED_USE::R4 must be NEEDS_REVIEW (not BLOCK), and
 advisory policy-hygiene rules (broad host / obfuscation-minification) must never
-escalate a clean V2 ALLOW.
+escalate a clean V2 ALLOW. The rulepack checks are what still matter: the table
+reads the same rule results.
 """
 from pathlib import Path
 
 from extension_shield.governance.rules_engine import RulesEngine
-from extension_shield.scoring.decision import resolve as resolve_decision
+from extension_shield.scoring.engine import _weighted_decision
 
 RULEPACKS_DIR = Path(__file__).resolve().parents[2] / "src" / "extension_shield" / "governance" / "rulepacks"
 
@@ -47,10 +49,8 @@ def _run(signals, declared_parties=None, declared_categories=None, *, v2_overall
                       for r in rr.rule_results if r.verdict == "BLOCK" and not r.advisory]
     baseline_review = [r.recommended_action or r.explanation
                        for r in rr.rule_results if r.verdict == "NEEDS_REVIEW" and not r.advisory]
-    fd = resolve_decision(
-        extension_id="calib",
+    fd = _weighted_decision(
         overall_score=v2_overall, security_score=v2_security,
-        privacy_score=v2_privacy, governance_score=v2_governance,
         blocking_gates=list(blocking_gates), warning_gates=list(warning_gates),
         overall_confidence=v2_confidence, insufficient_data=False,
         baseline_block_reasons=baseline_block, baseline_review_reasons=baseline_review,
