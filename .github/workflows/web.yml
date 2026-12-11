@@ -1,0 +1,57 @@
+# Next.js public frontend (web/). Runs only when web/ or the published content
+# it is exported from changes. It does not build or deploy the scanner.
+name: Web (Next.js)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "web/**"
+      - "frontend/src/data/articles/**"
+      - "frontend/public/sitemap.xml"
+      - ".github/workflows/web.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "web/**"
+      - "frontend/src/data/articles/**"
+      - "frontend/public/sitemap.xml"
+      - ".github/workflows/web.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: web
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  web:
+    name: Lint, typecheck, test, build, raw-HTML check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: node scripts/export-fixture.mjs --check
+      - run: npm run build
+
+      - name: Serve the production build and check raw HTML
+        run: |
+          npx next start -p 3100 > /tmp/next.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3100/guides/audit-crx-zip-before-release > /dev/null && break; sleep 1; done
+          BASE=http://localhost:3100 npm run check:html

@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+
+# The repo root ignores package.json and package-lock.json for local tooling;
+# this app needs both tracked.
+!package.json
+!package-lock.json
