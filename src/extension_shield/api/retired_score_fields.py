@@ -4,9 +4,10 @@ The fields are listed in docs/scoring/api-score-fields-migration.md. Reports kee
 them in storage until the engine goes (phase 7.6); only what is served changes.
 
 Kept for now, beside ``overall_risk`` and ``risk_level``: the verdict copies in
-``scoring_v2`` (``decision``, ``decision_reasons``, ``reasons`` and
-``decision_authority``). They repeat the served decision, and installed copies of
-the browser extension before 1.2.0 may read them when nothing else is present.
+``scoring_v2`` (``decision``, ``reasons`` and ``decision_authority``). They repeat
+the served decision, and installed copies of the browser extension before 1.2.0
+may read them when nothing else is present. ``decision_reasons`` is not one: it
+holds the score's own reasons.
 """
 
 from typing import Any, Dict, Iterable
@@ -20,7 +21,7 @@ REPORT_FIELDS = (
     "overall_confidence",
 )
 # What stays of a `scoring_v2` block: the served decision, nothing numeric.
-SCORING_KEPT = ("decision", "decision_reasons", "reasons", "decision_authority")
+SCORING_KEPT = ("decision", "reasons", "decision_authority")
 SCORECARD_FIELDS = ("score", "score_label", "confidence", "one_liner")
 EXECUTIVE_SUMMARY_FIELDS = (
     "score",

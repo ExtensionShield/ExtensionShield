@@ -65,6 +65,9 @@ def test_the_detail_response_carries_no_score(state):
     # The verdict copies stay, equal to the served decision.
     assert served["scoring_v2"]["decision"] == served["final_verdict"]
     assert served["scoring_v2"]["decision_authority"] == served["final_authority"]
+    assert served["scoring_v2"]["reasons"] == served["final_reasons"]
+    # The score's own reasons are not a copy of the served reasons; they go.
+    assert "decision_reasons" not in served["scoring_v2"]
 
 
 @pytest.mark.parametrize("route", LIST_ROUTES)
