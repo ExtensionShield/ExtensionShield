@@ -38,6 +38,8 @@ select jsonb_pretty(jsonb_build_object(
 -- 2. Practice results: does the decision table agree with the live verdict?
 --    Run only if check 1 shows scan_records_table and shadow_column are true.
 --    To limit the window, change the date on the line marked WINDOW.
+--    Scan records written after phase 7.4 have `score` and `scoring_version`
+--    null, so `by_version` shows them with a null scoring_version.
 -- ---------------------------------------------------------------------------
 with r as (
     select

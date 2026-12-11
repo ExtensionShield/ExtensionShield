@@ -1,5 +1,6 @@
 """Scans are appended, never replaced, and one ordered pointer names the current report."""
 
+import json
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -320,6 +321,25 @@ def test_mismatch_is_reported_when_the_legacy_row_was_overwritten_by_an_older_sc
     assert mismatch["legacy"]["verdict"] == "NEEDS_REVIEW"
 
 
+def test_a_different_score_is_not_a_mismatch(db, history):
+    """Phase 7.4: scan records store no score, so only the verdict is compared."""
+    db.save_scan_result(_result("NEEDS_REVIEW", score=12))
+    db.record_scan(_result("NEEDS_REVIEW", score=90), scan_id="a", started_at=T0)
+    assert history.pointer_mismatches() == []
+
+
+def test_scan_records_store_no_score_or_scoring_version(db, history):
+    """Phase 7.4: the columns stay as history; new rows leave them empty and keep
+    the verdict and the versions."""
+    db.record_scan(_result("BLOCK", score=40), scan_id="a", started_at=T0)
+    [record] = history.list_scan_records(f"cws:{EXT}")
+    assert record["score"] is None and record["scoring_version"] is None
+    assert record["verdict"] == "BLOCK"
+    assert record["decision_version"] == DECISION_VERSION
+    assert record["coverage_version"] == CODE_INVENTORY_VERSION
+    assert record["pointer_outcome"] == POINTER_ADVANCED
+
+
 def test_history_tables_are_separate_from_scan_results(db, history):
     result = _result("NEEDS_REVIEW")
     db.save_scan_result(result)
@@ -389,6 +409,12 @@ def test_supabase_sends_one_record_scan_call_with_the_same_fields():
     assert payload["artifact"]["artifact_id"] == artifact["artifact_id"]
     assert payload["artifact_version"] == "1.0.0"
     assert payload["result"]["extension_id"] == EXT
+    # Phase 7.4: no score is written. The keys stay, null, so the SQL function's
+    # `(p ->> 'score')::integer` reads NULL.
+    assert "score" in payload and payload["score"] is None
+    assert "scoring_version" in payload and payload["scoring_version"] is None
+    sent = json.loads(json.dumps(params))["p"]
+    assert sent["score"] is None and sent["scoring_version"] is None
 
 
 def test_supabase_asks_for_this_builds_floor_once():
