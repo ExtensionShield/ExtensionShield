@@ -6,6 +6,8 @@ and retrieve results.
 """
 
 import asyncio
+import copy
+import functools
 import base64
 import mimetypes
 import os
@@ -2021,6 +2023,43 @@ def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
     return files
 
 
+from extension_shield.api import retired_score_fields  # noqa: E402
+
+
+def _without_score_fields(strip):
+    """Serve a route's response without the retired score fields (phase 7.7)."""
+
+    def decorate(route):
+        @functools.wraps(route)
+        async def serve(*args, **kwargs):
+            response = await route(*args, **kwargs)
+            if not isinstance(response, (dict, list)):
+                return response
+            # A copy: a route may return a cached report that later reads still use.
+            return strip(copy.deepcopy(response))
+
+        return serve
+
+    return decorate
+
+
+def _strip_rows(key):
+    def strip(response):
+        if isinstance(response, dict):
+            for row in response.get(key) or ():
+                retired_score_fields.strip_report(row)
+        return response
+
+    return strip
+
+
+def _strip_batch(response):
+    if isinstance(response, dict):
+        for row in response.values():
+            retired_score_fields.strip_report(row)
+    return response
+
+
 # Finding counts (used by the scan-result builder below).
 from extension_shield.api.finding_counts import (  # noqa: E402
     count_total_findings,
@@ -3037,6 +3076,7 @@ def _read_persisted_scan_file(path: Path) -> Dict[str, Any]:
 
 
 @app.get("/api/scan/results/{identifier}")
+@_without_score_fields(retired_score_fields.strip_report)
 async def get_scan_results(identifier: str, http_request: Request):
     """
     Get the results of a completed scan.
@@ -3250,6 +3290,7 @@ def _lookup_scan_result(
 
 @app.post("/api/scan/batch-results")
 @_rate_limit("30/minute")
+@_without_score_fields(_strip_batch)
 async def batch_scan_results(req: BatchResultsRequest, request: Request):
     """
     Batch lookup of scan results for multiple extensions.
@@ -3320,6 +3361,7 @@ async def batch_scan_status(req: BatchStatusRequest, request: Request):
 
 
 @app.get("/api/scan/enforcement_bundle/{extension_id}")
+@_without_score_fields(retired_score_fields.strip_enforcement)
 async def get_enforcement_bundle(extension_id: str, http_request: Request):
     """
     Get the governance enforcement bundle for an analyzed extension.
@@ -3605,6 +3647,7 @@ async def get_file_content(
 
 
 @app.get("/api/statistics")
+@_without_score_fields(retired_score_fields.strip_statistics)
 async def get_statistics():
     """
     Get aggregated statistics.
@@ -3728,6 +3771,7 @@ HISTORY_MAX_LIMIT = 100
 
 
 @app.get("/api/history", dependencies=[require_cloud_dep("history")])
+@_without_score_fields(_strip_rows("history"))
 async def get_history(http_request: Request, limit: int = 50):
     """
     Get scan history.
@@ -3752,6 +3796,7 @@ async def get_history(http_request: Request, limit: int = 50):
 
 
 @app.get("/api/history/private", dependencies=[require_cloud_dep("history")])
+@_without_score_fields(_strip_rows("history"))
 async def get_private_history(http_request: Request, limit: int = 50):
     """
     Get user's private scan history (uploaded CRX/ZIP builds only).
@@ -3796,6 +3841,7 @@ RECENT_SCANS_MAX_LIMIT = 60
 
 @app.get("/api/recent")
 @app.get("/api/recent/")  # Allow trailing slash (proxies/CDNs sometimes add it)
+@_without_score_fields(_strip_rows("recent"))
 async def get_recent_scans(limit: int = 10, search: str = None):
     """
     Get recent scans with summary info including risk and signals mapping.
