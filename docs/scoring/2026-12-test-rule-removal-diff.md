@@ -62,6 +62,9 @@ Such a report is corrected by scanning the package again:
   change. The next `POST /api/scan/trigger` for the extension then rescans it
   instead of serving the saved report. An operator can also send `force: true`
   with the `X-Admin-Rescan-Token` header to rescan one extension at once.
+  Since #383 (2026-12-10) a report without a saved signal pack is an older
+  report: it is served with its baseline verdict and rescans of it are held,
+  so only the admin-token request rescans it.
 - **Uploaded package:** upload it again.
 
 Production reports were not inspected for this record, so how many saved rows
