@@ -1020,7 +1020,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         # D2: detect a genuine Semgrep execution failure (distinct from a clean
         # scan that found nothing). A failed scan must NOT be reported as clean;
         # strip the sentinel here and propagate scan_error downstream so the
-        # scoring engine forces NEEDS_REVIEW instead of clearing as safe.
+        # coverage reports the failure and the scan needs review instead of clearing.
         if isinstance(all_findings, dict) and "__sast_error__" in all_findings:
             err = all_findings.pop("__sast_error__")
             if isinstance(err, list) and err and isinstance(err[0], dict):

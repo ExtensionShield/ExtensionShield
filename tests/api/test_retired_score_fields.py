@@ -56,7 +56,7 @@ def _assert_no_score(report):
 @pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
 def test_the_detail_response_carries_no_score(state):
     row = _row(state)
-    assert row["scoring_v2"]["overall_score"] is not None  # stored as before
+    assert "decision" in row["scoring_v2"]  # stored as before (no score since 7.6)
     response, _ = _request("results", row)
     served = response.json()
     _assert_no_score(served)
@@ -92,7 +92,7 @@ def test_a_cached_report_keeps_its_fields_after_it_is_served():
     row = _row()
     cached = {EXTENSION_ID: deepcopy(row)}
     _, cache = _request("results", row, cached=cached)
-    assert cache[EXTENSION_ID]["scoring_v2"]["overall_score"] == row["scoring_v2"]["overall_score"]
+    assert cache[EXTENSION_ID]["scoring_v2"] == row["scoring_v2"]
 
 
 def test_statistics_carry_no_score_figures():

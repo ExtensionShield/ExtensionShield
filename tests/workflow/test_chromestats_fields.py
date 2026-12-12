@@ -1,10 +1,9 @@
-"""ChromeStats: only the provider's risk assessment is scored, tied to a version."""
+"""ChromeStats: only the provider's risk assessment is kept, tied to a version."""
 
 import pytest
 
 from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
 from extension_shield.governance.tool_adapters import ChromeStatsAdapter
-from extension_shield.scoring.normalizers import normalize_chromestats
 from tests.scoring.utils import make_min_signal_pack
 
 RISK = {
@@ -38,10 +37,10 @@ def _analyze(monkeypatch, response, manifest=None):
     return analyzer.analyze("unused", manifest=manifest, metadata={"extension_id": "synthetic"})
 
 
-def _factor(raw):
+def _adapted(raw):
     pack = make_min_signal_pack()
     ChromeStatsAdapter().adapt({"chromestats_analysis": raw}, pack)
-    return pack.chromestats, normalize_chromestats(pack.chromestats)
+    return pack.chromestats
 
 
 def test_unsupported_fields_do_not_change_the_result(monkeypatch):
@@ -54,9 +53,7 @@ def test_unsupported_fields_do_not_change_the_result(monkeypatch):
 def test_unsupported_fields_alone_are_not_evidence(monkeypatch):
     raw = _analyze(monkeypatch, {"version": "1.0", **UNSUPPORTED})
     assert raw["enabled"] is False
-    pack, factor = _factor(raw)
-    assert pack.enabled is False
-    assert factor.confidence == 0
+    assert _adapted(raw).enabled is False
 
 
 def test_install_region_is_never_a_risk_indicator(monkeypatch):
@@ -72,33 +69,23 @@ def test_removed_sections_are_not_reported(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "provider, scanned, match, confidence",
+    "provider, scanned, match",
     [
-        ("2.1.0", "2.1.0", True, 0.8),
-        (" 2.1.0 ", "2.1.0", True, 0.8),
-        ("2.2.0", "2.1.0", False, 0.4),
-        (None, "2.1.0", None, 0.6),
-        ("2.1.0", None, None, 0.6),
+        ("2.1.0", "2.1.0", True),
+        (" 2.1.0 ", "2.1.0", True),
+        ("2.2.0", "2.1.0", False),
+        (None, "2.1.0", None),
+        ("2.1.0", None, None),
     ],
 )
-def test_assessment_is_tied_to_the_scanned_version(monkeypatch, provider, scanned, match, confidence):
+def test_assessment_is_tied_to_the_scanned_version(monkeypatch, provider, scanned, match):
     response = {"risk": RISK}
     if provider is not None:
         response["version"] = provider
     manifest = {"version": scanned} if scanned is not None else None
     raw = _analyze(monkeypatch, response, manifest)
     assert raw["version_match"] is match
-    pack, factor = _factor(raw)
-    assert pack.version_match is match
-    assert factor.confidence == confidence
-    assert ("chromestats_other_version" in factor.flags) is (match is False)
-    assert factor.details["provider_version"] == (provider.strip() if provider else None)
-
-
-def test_severity_does_not_depend_on_the_version(monkeypatch):
-    same = _factor(_analyze(monkeypatch, {"risk": RISK, "version": "1.0"}, {"version": "1.0"}))[1]
-    other = _factor(_analyze(monkeypatch, {"risk": RISK, "version": "2.0"}, {"version": "1.0"}))[1]
-    assert same.severity == other.severity > 0
+    assert _adapted(raw).version_match is match
 
 
 def test_packs_saved_before_this_change_still_load():
@@ -108,4 +95,3 @@ def test_packs_saved_before_this_change_still_load():
         {"enabled": True, "total_risk_score": 4, "install_trends": {"risk_score": 2}}
     )
     assert pack.version_match is None
-    assert normalize_chromestats(pack).confidence == 0.6

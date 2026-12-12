@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.governance.tool_adapters import SignalPackBuilder
-from scripts.scoring.compare_scoring_corpus import CorpusError, validate_entry
+from scripts.scoring.corpus import CorpusError, validate_entry
 
 # Fixture analyzer-section keys that the adapters read from ``analysis_results``
 # under the SAME name (identity mapping).
@@ -437,10 +437,11 @@ def _assert_anon_safe(
         entry — the residual sweep already removed them from non-scoring fields,
         so a survivor is inside a PRESERVED scoring field (host pattern / domain /
         content_scripts match). Refuse rather than rewrite a scored value.
-    (2) NEUTRALITY SELF-CHECK: score the original vs anonymized signal_pack (pure/
-        offline) with each side's own manifest/user_count; refuse on any score or
-        verdict drift. This enforces neutrality for Consistency and any other
-        scored free-text without enumerating every normalizer's keywords.
+    (2) NEUTRALITY SELF-CHECK: evaluate the hard gates and coverage on the
+        original vs anonymized signal_pack (pure/offline), each with its own
+        manifest; refuse on any drift. The gates read the free text a decision
+        uses (name, description, hosts), so this enforces neutrality without
+        enumerating every keyword list.
     Both messages are sanitized — never the PII value.
     """
     # Check string VALUES only (via _find_paths), never a json.dumps() blob:
@@ -457,21 +458,26 @@ def _assert_anon_safe(
                 f"{sorted(set(paths))[:3]}; refusing to emit anonymized entry."
             )
 
-    from extension_shield.scoring.engine import ScoringEngine  # offline, pure
-
-    def _score(e: Dict[str, Any]):
-        inp = e["inputs"]
-        r = ScoringEngine(weights_version="v1").calculate_scores(
-            SignalPack.model_validate(inp["signal_pack"]),
-            manifest=inp.get("manifest"),
-            user_count=inp.get("user_count"),
-        )
-        return (r.overall_score, r.decision.value)
-
-    if _score(original_entry) != _score(anon_entry):
+    if decision_evidence(original_entry["inputs"]) != decision_evidence(anon_entry["inputs"]):
         raise AnonymizationNotSafe(
-            "anonymization changed score/verdict (neutrality drift); refusing to emit."
+            "anonymization changed the gates or coverage (neutrality drift); refusing to emit."
         )
+
+
+def decision_evidence(inputs: Dict[str, Any]) -> Tuple:
+    """What a decision reads from a corpus entry's inputs: every hard gate's
+    outcome and conditions, and the coverage gaps. Pure and offline."""
+    from extension_shield.scoring.coverage import evaluate_coverage
+    from extension_shield.scoring.gates import HardGates
+
+    pack = SignalPack.model_validate(inputs["signal_pack"])
+    gates = HardGates().evaluate_all(pack, inputs.get("manifest"))
+    return (
+        tuple(
+            (g.gate_id, g.decision, g.triggered, tuple(sorted(g.conditions))) for g in gates
+        ),
+        evaluate_coverage(pack).gaps,
+    )
 
 
 def anonymize_entry(

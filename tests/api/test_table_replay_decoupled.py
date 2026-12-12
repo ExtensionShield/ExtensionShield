@@ -19,26 +19,21 @@ def _served(payload, detail=True):
     return payload
 
 
-def _engine_breaks(monkeypatch):
-    def boom(*_, **__):
-        raise ValueError("engine broke")
-
-    monkeypatch.setattr(commercial_replay.ScoringEngine, "calculate_scores", boom)
-
-
 @STATES
-def test_the_table_verdict_does_not_need_the_engine(monkeypatch, state):
-    row = _row(state)
-    expected = _served(row)
-    _engine_breaks(monkeypatch)
-    served = _served(row)
+def test_the_table_verdict_needs_no_engine(state):
+    """The engine was removed in phase 7.6; the stored report is still decided."""
+    assert not hasattr(commercial_replay, "ScoringEngine")
+    with pytest.raises(ModuleNotFoundError):
+        __import__("extension_shield.scoring.engine")
+    served = _served(_row(state))
     decision = served["governance_bundle"]["decision"]
-    assert {k: served[k] for k in VERDICT_FIELDS} == {k: expected[k] for k in VERDICT_FIELDS}
     assert decision["decision_version"] == DECISION_VERSION
     assert "replay_status" not in decision
-    assert decision["deciding_row"] == expected["governance_bundle"]["decision"]["deciding_row"]
-    assert served["decision_table"]["verdict"] == expected["decision_table"]["verdict"]
-    assert served["governance_bundle"]["scoring_v2"].get("overall_score") is None
+    assert decision["deciding_row"]
+    assert served["decision_table"]["verdict"] == served["final_verdict"]
+    assert "overall_score" not in served["governance_bundle"]["scoring_v2"]
+
+
 @STATES
 def test_a_rule_that_could_not_be_replayed_sends_the_scan_to_review(monkeypatch, state):
     row = _row(state)

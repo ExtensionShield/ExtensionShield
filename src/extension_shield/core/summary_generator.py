@@ -9,7 +9,7 @@ import os
 import re
 import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -109,41 +109,8 @@ def decision_context(
     }
 
 
-def legacy_score(governance_bundle: Optional[Dict[str, Any]]) -> Tuple[int, str]:
-    """The engine score and label for the deprecated summary fields only.
-
-    Read from the verdict step's own scoring; never shown to the model.
-    """
-    scoring = _mapping(_mapping(governance_bundle).get("scoring_v2"))
-    score = scoring.get("overall_score")
-    if type(score) is not int:
-        # No score: the label errs toward caution, as before.
-        return 0, "MEDIUM RISK"
-    return score, SummaryGenerator._map_risk_label(scoring.get("risk_level"))
-
-
 class SummaryGenerator:
     """Generates executive summaries from all analysis results."""
-
-    @staticmethod
-    def _map_risk_label(risk_level: str) -> str:
-        """Map internal risk level to prompt label."""
-        risk_level = (risk_level or "").lower()
-        if risk_level in ("critical", "high"):
-            return "HIGH RISK"
-        if risk_level == "medium":
-            return "MEDIUM RISK"
-        return "LOW RISK"
-
-    @staticmethod
-    def _normalize_label_to_level(score_label: str) -> str:
-        """Map prompt label to legacy risk level."""
-        label = (score_label or "").upper()
-        if label.startswith("HIGH"):
-            return "high"
-        if label.startswith("MEDIUM"):
-            return "medium"
-        return "low"
 
     @staticmethod
     def _json_block(value: Optional[Dict]) -> str:
@@ -321,7 +288,6 @@ class SummaryGenerator:
         scan_id: Optional[str] = None,
         extension_id: Optional[str] = None,
         decision: Optional[Dict[str, Any]] = None,
-        legacy_score: Optional[Tuple[int, str]] = None,
     ) -> Optional[Dict]:
         """
         Write the executive summary for the served verdict.
@@ -334,12 +300,10 @@ class SummaryGenerator:
             extension_id: Extension ID (optional)
             decision: The served decision, as ``decision_context`` returns it.
                 Without a verdict no summary is written.
-            legacy_score: (score, label) for the deprecated score fields only;
-                never shown to the model.
 
         Returns:
             Dict with one_liner, why_this_score and what_to_watch, plus the legacy
-            summary/key_findings/recommendations and the deprecated score fields.
+            summary/key_findings/recommendations. No score fields (phase 7.6).
             None when no summary could be written.
         """
         if not analysis_results:
@@ -355,7 +319,6 @@ class SummaryGenerator:
             logger.info("No served verdict; not writing an executive summary")
             return None
 
-        score, score_label = legacy_score or (0, "MEDIUM RISK")
         reasons = without_score_text(decision.get("reasons"))
         decision = {**decision, "reasons": reasons}
 
@@ -377,8 +340,6 @@ class SummaryGenerator:
         from extension_shield.core.report_view_model import _fallback_executive_summary
 
         fallback = _fallback_executive_summary(
-            score=score,
-            score_label=score_label,
             host_scope_label=host_scope_label,
             verdict=verdict,
             reasons=reasons,
@@ -451,11 +412,6 @@ class SummaryGenerator:
             "summary": one_liner,
             "key_findings": why_this_score,
             "recommendations": what_to_watch,
-            # Deprecated score fields: from the verdict step's scoring, never the model.
-            "score": score,
-            "score_label": score_label,
-            "overall_security_score": score,
-            "overall_risk_level": self._normalize_label_to_level(score_label),
         }
 
         validation = validate_summary(

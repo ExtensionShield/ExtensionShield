@@ -11,7 +11,9 @@ The backend scoring stack has completed its "ready-now, non-weight" cleanup and
 its calibration **tooling**, but not its calibration **data**:
 
 - **#274** — corpus schema + offline before/after harness
-  (`scripts/scoring/compare_scoring_corpus.py`, `docs/scoring/corpus.md`).
+  (`scripts/scoring/compare_scoring_corpus.py`, `docs/scoring/corpus.md`; the
+  harness was removed with the scoring engine in phase 7.6, the schema kept in
+  `scripts/scoring/corpus.py`).
 - **#275** — signal-pack extraction utility (`scripts/scoring/extract_signal_pack.py`)
   that converts scan-output fixtures into `inputs.signal_pack` corpus entries.
 - **#276** — a small **synthetic** labeled seed

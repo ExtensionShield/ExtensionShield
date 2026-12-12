@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from extension_shield.governance.signal_pack import SignalPack
-from scripts.scoring.compare_scoring_corpus import (
+from scripts.scoring.corpus import (
     CorpusError,
     REQUIRED_FIELDS,
     VALID_LABELS,

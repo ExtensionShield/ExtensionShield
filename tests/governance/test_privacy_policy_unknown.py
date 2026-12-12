@@ -10,7 +10,6 @@ from extension_shield.governance.signal_pack import (
     WebstoreStatsSignalPack,
 )
 from extension_shield.governance.store_listing_extractor import StoreListingExtractor
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
 from tests.scoring.utils import add_permissions, make_min_signal_pack, make_test_manifest
 
@@ -54,24 +53,6 @@ def test_store_listing_uses_the_captured_link():
         }
     )
     assert listing.privacy_policy_url == "https://example.com/privacy"
-
-
-def _disclosure(has_privacy_policy):
-    pack = make_min_signal_pack(scan_id="policy")
-    add_permissions(pack, api_permissions=["cookies", "history"], has_broad_host_access=True)
-    pack.webstore_stats = WebstoreStatsSignalPack(has_privacy_policy=has_privacy_policy)
-    result = ScoringEngine().calculate_scores(pack, make_test_manifest())
-    return next(f for f in result.governance_layer.factors if f.name == "DisclosureAlignment")
-
-
-def test_disclosure_penalises_a_missing_policy_but_not_an_unknown_one():
-    assert _disclosure(False).severity > 0
-    assert _disclosure(True).severity == 0
-    unknown = _disclosure(None)
-    assert unknown.severity == 0
-    assert unknown.flags == ["signal_unavailable"]
-    assert unknown.details["has_privacy_policy"] is None
-    assert unknown.confidence < _disclosure(True).confidence
 
 
 def _exfil_gate(has_privacy_policy, *, broad):

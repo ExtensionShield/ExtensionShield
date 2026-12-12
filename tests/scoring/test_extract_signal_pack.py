@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from extension_shield.governance.signal_pack import SignalPack
-from extension_shield.scoring.engine import ScoringEngine
-from scripts.scoring.compare_scoring_corpus import CorpusError, validate_entry
+from tests.scoring.decide_pack import decide_pack
+from scripts.scoring.corpus import CorpusError, validate_entry
 from scripts.scoring.extract_signal_pack import (
     _CORPUS_DIR_GUARD,
     AnonymizationNotSafe,
@@ -27,6 +27,7 @@ from scripts.scoring.extract_signal_pack import (
     _redaction_for,
     _scrub_manifest_pii,
     anonymize_entry,
+    decision_evidence,
     extract_entries,
     extract_entry,
     main,
@@ -61,10 +62,9 @@ def _pii_needles(fixture, entry):
 
 
 def _score(sp_dict, manifest, user_count):
-    r = ScoringEngine(weights_version="v1").calculate_scores(
-        SignalPack.model_validate(sp_dict), manifest=manifest, user_count=user_count
-    )
-    return (r.overall_score, r.decision.value)
+    """What a decision reads and decides: the gates, coverage and the table's verdict."""
+    r = decide_pack(SignalPack.model_validate(sp_dict), manifest)
+    return (decision_evidence({"signal_pack": sp_dict, "manifest": manifest}), r.verdict, r.reasons)
 
 
 def test_golden_fixtures_present():
@@ -265,7 +265,7 @@ def test_full_entry_leak_test_runtime_needles(path):
 
 
 @pytest.mark.parametrize("path", GOLDEN, ids=lambda p: p.name)
-def test_score_and_verdict_neutrality(path):
+def test_decision_neutrality(path):
     fixture = _load(path)
     original, _ = extract_entry(fixture, source_path=str(path))
     anon, _ = extract_entry(
@@ -376,19 +376,13 @@ def test_anonymization_neutral_when_pii_token_contains_threat_keyword():
     assert "CovertGrab" not in json.dumps(anon)  # gone everywhere
 
 
-def _capture_factor_severity(entry):
+def _capture_decision(entry):
     inp = entry["inputs"]
-    r = ScoringEngine(weights_version="v1").calculate_scores(
-        SignalPack.model_validate(inp["signal_pack"]),
-        manifest=inp["manifest"],
-        user_count=inp["user_count"],
-    )
-    factors = r.privacy_layer.factors if r.privacy_layer else []
-    sev = next((f.severity for f in factors if f.name == "CaptureSignals"), None)
-    return (r.overall_score, r.decision.value, round(sev, 4) if sev is not None else None)
+    r = decide_pack(SignalPack.model_validate(inp["signal_pack"]), inp["manifest"])
+    return (_score(inp["signal_pack"], inp["manifest"], inp["user_count"]), r.hard_gates_triggered)
 
 
-def test_manifest_capture_keyword_redaction_is_score_neutral():
+def test_manifest_capture_keyword_redaction_is_decision_neutral():
     # Regression for the MEDIUM gap: manifest.name/description are scored by the
     # capture-signals heuristic. A capture signal is present (tabCapture + broad
     # host) so the branch is actually exercised; anonymization must remove the
@@ -427,11 +421,9 @@ def test_manifest_capture_keyword_redaction_is_score_neutral():
         },
     }
     anon = anonymize_entry(entry, salt="s", redact_name=True)
-    # capture branch is engaged (non-zero severity) -> the gap would show here
-    orig_sev = _capture_factor_severity(entry)
-    anon_sev = _capture_factor_severity(anon)
-    assert orig_sev[2] not in (None, 0.0), "test must exercise the capture branch"
-    assert orig_sev == anon_sev  # overall score + verdict + capture severity identical
+    # The capture heuristic that scored the manifest name went with the normalizers
+    # (phase 7.6); the gates, coverage and verdict must still be identical.
+    assert _capture_decision(entry) == _capture_decision(anon)
     # brand token gone, capture keyword preserved
     blob = json.dumps(anon)
     assert "BrandCam" not in blob
@@ -540,18 +532,13 @@ def test_C_manifest_name_consistency_keyword_is_neutral():
     )
     anon = anonymize_entry(entry, salt="s", redact_name=True)
 
-    def consistency(e):
-        r = ScoringEngine(weights_version="v1").calculate_scores(
-            SignalPack.model_validate(e["inputs"]["signal_pack"]),
-            manifest=e["inputs"]["manifest"], user_count=e["inputs"]["user_count"])
-        cs = next((f.severity for L in (r.governance_layer,) if L for f in L.factors if f.name == "Consistency"), None)
-        return (r.overall_score, r.decision.value, cs)
+    def decided(e):
+        inp = e["inputs"]
+        return _score(inp["signal_pack"], inp["manifest"], inp["user_count"])
 
-    orig_c = consistency(entry)
-    assert orig_c[2] and orig_c[2] > 0.0, "test must exercise a non-zero Consistency factor"
     assert "BrandX" not in json.dumps(anon)                       # brand gone
     assert "new tab" in anon["inputs"]["manifest"]["name"].lower()  # keyword preserved
-    assert orig_c == consistency(anon)                           # score+verdict+Consistency identical
+    assert decided(entry) == decided(anon)                       # gates, coverage, verdict identical
     _assert_anon_safe(entry, anon, redact_name=True)             # guard passes (neutral, leak-free)
 
 

@@ -13,8 +13,9 @@ compared with it:
 `local_only` (a weighted score from package factors only) was retired in 0.4.0:
 it answered its question and rebuilt layer scores the table does not read.
 `weighted_score` (the weighted-score chain) was retired in 0.5.0, when resolve()
-stopped reading scores (phase 7.1). Stored practice results from earlier versions
-keep them.
+stopped reading scores (phase 7.1). In 0.6.0 `current` stopped carrying the
+engine's scores, when the engine was removed (phase 7.6). Stored practice results
+from earlier versions keep them.
 
 The output is stored beside the scan record and is never part of a report. A model
 that fails is left out; it never affects the scan or the other models.
@@ -26,24 +27,24 @@ import logging
 from typing import Any, Dict, Optional, Sequence
 
 from extension_shield.scoring import decision_table
-from extension_shield.scoring.models import ScoringResult
+from extension_shield.scoring.coverage import Coverage
 
 logger = logging.getLogger(__name__)
 
-SHADOW_VERSION = "0.5.0"
+SHADOW_VERSION = "0.6.0"
 
-def _summary(decision: Any, **scores: Any) -> Dict[str, Any]:
+def _summary(decision: Any) -> Dict[str, Any]:
     return {
         "verdict": decision.verdict.value,
         "authority": decision.authority,
         "reasons": list(decision.reasons)[:4],
-        **scores,
     }
 
 
 def evaluate_shadow(
     *,
-    scoring_result: ScoringResult,
+    extension_id: str,
+    coverage: Coverage,
     live_decision: Any,
     gate_results: Optional[Sequence[Any]] = None,
     rule_results: Optional[Sequence[Any]] = None,
@@ -58,26 +59,20 @@ def evaluate_shadow(
     A caller that has already evaluated the table passes its `table_summary`.
     """
     try:
-        live_scores = dict(
-            overall=scoring_result.overall_score,
-            security=scoring_result.security_score,
-            privacy=scoring_result.privacy_score,
-            governance=scoring_result.governance_score,
-        )
-        models: Dict[str, Dict[str, Any]] = {"current": _summary(live_decision, **live_scores)}
+        models: Dict[str, Dict[str, Any]] = {"current": _summary(live_decision)}
 
         if table_summary is not None:
             models["decision_table"] = table_summary
         elif gate_results is not None and rule_results is not None:
             try:
                 decision, findings, observations = decision_table.evaluate(
-                    extension_id=scoring_result.extension_id or "",
+                    extension_id=extension_id,
                     gate_results=gate_results,
                     rule_results=rule_results,
                     sast_findings=sast_findings or (),
                     subject_id=subject_id,
-                    coverage_gaps=list(scoring_result.coverage_review_reasons or []),
-                    analyzed=not scoring_result.insufficient_data,
+                    coverage_gaps=list(coverage.gaps),
+                    analyzed=coverage.analyzed,
                 )
                 models["decision_table"] = decision_table.summarize(
                     decision, findings, observations

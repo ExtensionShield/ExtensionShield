@@ -18,7 +18,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy_policy_state
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.models import RiskLevel
 from extension_shield.core.summary_generator import SummaryGenerator, without_score_text
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
@@ -30,7 +29,7 @@ from extension_shield.core.layer_text import (
     section_facts,
 )
 from extension_shield.scoring.humanize import LayerHumanizer
-from extension_shield.utils.verdict_risk import is_organization_authority
+from extension_shield.utils.verdict_risk import is_organization_authority, verdict_risk_level
 from extension_shield.llm.validators import summary_text_problems
 
 # Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
@@ -105,6 +104,21 @@ def _build_what_it_can_do(
 
 logger = logging.getLogger(__name__)
 
+# Domains the consumer scenarios treat as known CDNs and services, and as
+# analytics. They were kept with the score's network factor until the engine
+# was removed (phase 7.6); only these scenarios read them.
+KNOWN_GOOD_DOMAINS = frozenset({
+    "googleapis.com", "google.com", "gstatic.com",
+    "cloudflare.com", "cdnjs.cloudflare.com",
+    "unpkg.com", "jsdelivr.net",
+    "chrome.google.com",
+})
+ANALYTICS_DOMAINS = frozenset({
+    "google-analytics.com", "googletagmanager.com",
+    "analytics.google.com", "mixpanel.com",
+    "segment.io", "amplitude.com", "hotjar.com",
+})
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -138,20 +152,6 @@ def _normalize_verdict(decision: Any) -> str:
     return "UNKNOWN"
 
 
-_VERDICT_SEVERITY = {"BLOCK": 3, "NEEDS_REVIEW": 2, "ALLOW": 1, "UNKNOWN": 0}
-
-
-def _escalate_verdict(primary: str, other: str) -> str:
-    """Return the MORE severe of two verdict buckets (escalate-only merge).
-
-    Used to reconcile the engine's scoring verdict with the authoritative
-    governance verdict (which includes org-policy and baseline-governance
-    BLOCK/REVIEW rungs the engine omits). This only ever raises severity — it
-    never downgrades an engine BLOCK/NEEDS_REVIEW.
-    """
-    if _VERDICT_SEVERITY.get(other, 0) > _VERDICT_SEVERITY.get(primary, 0):
-        return other
-    return primary
 
 
 def _reconcile_score_label(score_label: str, verdict: str) -> str:
@@ -243,8 +243,6 @@ def _verdict_executive_summary(
 
 
 def _fallback_executive_summary(
-    score: int,
-    score_label: str,
     host_scope_label: str,
     verdict: Optional[str] = None,
     reasons: Optional[List[str]] = None,
@@ -253,23 +251,18 @@ def _fallback_executive_summary(
     Deterministic executive summary fallback (no LLM).
 
     With a served verdict (ALLOW, NEEDS_REVIEW, BLOCK) the text follows the
-    verdict and its reasons. Without one it states the access facts only. The
-    score is never read for the text: ``score`` and ``score_label`` only fill the
-    deprecated fields.
+    verdict and its reasons. Without one it states the access facts only. It
+    carries no score fields (phase 7.6).
     """
     if verdict in _VERDICT_ONE_LINERS:
         text = _verdict_executive_summary(verdict, host_scope_label, reasons)
         return {
             **text,
             "confidence": "MEDIUM",
-            "score": int(score),
-            "score_label": score_label,
             # Legacy-compat fields (used elsewhere)
             "summary": text["one_liner"],
             "key_findings": text["why_this_score"],
             "recommendations": text["what_to_watch"],
-            "overall_risk_level": "unknown",
-            "overall_security_score": int(score),
         }
 
     # No served verdict (an organization's own decision, or none recorded): the
@@ -291,14 +284,10 @@ def _fallback_executive_summary(
         "why_this_score": why_this_score,
         "what_to_watch": _ensure_max_len(what_to_watch, 2),
         "confidence": "MEDIUM",
-        "score": int(score),
-        "score_label": score_label,
         # Legacy-compat fields (used elsewhere)
         "summary": one_liner,
         "key_findings": why_this_score,
         "recommendations": _ensure_max_len(what_to_watch, 2),
-        "overall_risk_level": "unknown",
-        "overall_security_score": int(score),
     }
 
 
@@ -667,9 +656,17 @@ def build_unified_consumer_summary(
 
 
 def reconcile_cached_report_decision(
-    report_view_model: Dict[str, Any], verdict: str, authority: Optional[str]
+    report_view_model: Dict[str, Any],
+    verdict: str,
+    authority: Optional[str],
+    scored: Optional[bool] = None,
 ) -> None:
-    """Update cached verdict copy from existing report facts and the selected decision."""
+    """Update cached verdict copy from existing report facts and the selected decision.
+
+    `scored` says whether the report was decided from its full evidence (the
+    executive one-liner) or only from a baseline (the baseline one-liner). When
+    it is not given, a cached scorecard score says so, as before phase 7.6.
+    """
     scorecard = report_view_model.get("scorecard")
     if not isinstance(scorecard, dict):
         scorecard = report_view_model["scorecard"] = {}
@@ -681,6 +678,8 @@ def reconcile_cached_report_decision(
         score_label = _map_score_label_from_risk_level(RiskLevel.from_score(score).value)
     score_label = _reconcile_score_label(score_label, verdict)
     scorecard["score_label"] = score_label
+    if scored is not None:
+        has_score = scored
     if _organization_exception(verdict, authority):
         scorecard["one_liner"] = _ORG_ALLOW_HEADLINE
     elif not has_score:
@@ -1015,6 +1014,44 @@ def _extract_context(
     return host_access_summary, capability_flags, external_domains, network_evidence
 
 
+_UPDATE_DATE_FORMATS = ("%Y-%m-%d", "%B %d, %Y", "%d %B %Y", "%m/%d/%Y")
+
+
+def listing_and_code_facts(signal_pack: Any, *, as_of: Optional[datetime] = None) -> Dict[str, Any]:
+    """Obfuscation, update age and listing trust, read from the signal pack.
+
+    These facts fed the removed score factors (Obfuscation, Maintenance and
+    Webstore). They are read here directly, with the same rules, so the safety
+    labels and scenarios keep them without a score (phase 7.6).
+    """
+    entropy = getattr(signal_pack, "entropy", None)
+    obfuscated = getattr(entropy, "obfuscated_count", 0) or 0
+    suspicious = getattr(entropy, "suspicious_count", 0) or 0
+    suspected = [f for f in (getattr(entropy, "suspected_obfuscation_files", None) or []) if isinstance(f, str)]
+    stats = getattr(signal_pack, "webstore_stats", None)
+    days_since_update: Optional[int] = None
+    last_updated = getattr(stats, "last_updated", None)
+    if isinstance(last_updated, str) and last_updated:
+        reference = as_of if as_of is not None else datetime.now(timezone.utc)
+        for fmt in _UPDATE_DATE_FORMATS:
+            try:
+                updated = datetime.strptime(last_updated, fmt).replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            days_since_update = (reference - updated).days
+            break
+    rating = getattr(stats, "rating_avg", None)
+    installs = getattr(stats, "installs", None)
+    return {
+        "obfuscation_present": (2 * obfuscated + suspicious) > 0 or bool(suspected[:5]),
+        "obfuscation_evidence": [f"entropy:file:{f}" for f in suspected[:5]],
+        "days_since_update": days_since_update,
+        "update_evidence": [f"maintenance:days:{days_since_update}"] if days_since_update else [],
+        # A very low rating with few or unknown installs (the listing-trust rule).
+        "low_trust": rating is not None and rating < 2.0 and (installs is None or installs < 50),
+    }
+
+
 def build_consumer_insights(
     scoring_v2: Optional[Dict[str, Any]],
     capability_flags: Optional[Dict[str, Any]],
@@ -1023,9 +1060,13 @@ def build_consumer_insights(
     webstore_metadata: Optional[Dict[str, Any]],
     network_evidence: Optional[List[Dict[str, Any]]],
     external_domains: Optional[List[str]],
+    facts: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Build a deterministic, consumer-friendly aggregation payload for the UI.
+
+    ``facts`` (from ``listing_and_code_facts``) gives obfuscation, update age and
+    listing trust when no score factors exist (phase 7.6).
 
     Constraints:
     - Deterministic only (LLM outputs must not introduce new facts).
@@ -1192,14 +1233,19 @@ def build_consumer_insights(
     maintenance_factor = _find_factor("Maintenance")
     webstore_factor = _find_factor("Webstore")
 
+    facts = facts if isinstance(facts, dict) else None
     obfusc_present = False
-    if isinstance(obfusc_factor, dict):
+    if facts is not None:
+        obfusc_present = bool(facts.get("obfuscation_present"))
+    elif isinstance(obfusc_factor, dict):
         obfusc_present = _to_float(obfusc_factor.get("severity")) > 0.0 or bool(
             obfusc_factor.get("evidence_ids")
         )
 
     days_since_update: Optional[int] = None
-    if isinstance(maintenance_factor, dict):
+    if facts is not None:
+        days_since_update = facts.get("days_since_update")
+    elif isinstance(maintenance_factor, dict):
         details = maintenance_factor.get("details") or {}
         if isinstance(details, dict) and details.get("days_since_update") is not None:
             try:
@@ -1215,7 +1261,9 @@ def build_consumer_insights(
 
     # Low trust = notable webstore factor severity (heuristic, deterministic)
     low_trust = False
-    if isinstance(webstore_factor, dict):
+    if facts is not None:
+        low_trust = bool(facts.get("low_trust"))
+    elif isinstance(webstore_factor, dict):
         low_trust = _to_float(webstore_factor.get("severity")) >= 0.4
 
     stale = False
@@ -1384,7 +1432,7 @@ def build_consumer_insights(
     )
 
     # Obfuscation
-    if scoring_v2 is None or obfusc_factor is None:
+    if facts is None and (scoring_v2 is None or obfusc_factor is None):
         ob_value = "UNKNOWN"
         ob_sev = "MEDIUM"
         ob_why = "Obfuscation signal was not available."
@@ -1397,7 +1445,11 @@ def build_consumer_insights(
             if ob_value == "YES"
             else "No obfuscation signals were detected."
         )
-        ob_ev = _evidence_from_factors(["Obfuscation"])
+        ob_ev = (
+            _dedupe_strs(facts.get("obfuscation_evidence") or [], max_len=20)
+            if facts is not None
+            else _evidence_from_factors(["Obfuscation"])
+        )
     safety_label.append(
         {
             "id": "obfuscation",
@@ -1444,8 +1496,12 @@ def build_consumer_insights(
     else:
         ru_sev = "MEDIUM"
         ru_why = "Update recency was not available."
-    ru_ev = _evidence_from_factors(
-        ["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"]
+    ru_ev = (
+        _dedupe_strs(facts.get("update_evidence") or [], max_len=20)
+        if facts is not None
+        else _evidence_from_factors(
+            ["Maintenance"], contains_any=["maintenance:days", "stale", "aging", "needs_update"]
+        )
     )
     safety_label.append(
         {
@@ -1467,17 +1523,9 @@ def build_consumer_insights(
     # ---------------------------------------------------------------------
     scenarios: List[Dict[str, Any]] = []
 
-    # Domain classification: reuse the same sets as scoring normalizers when available
-    analytics_set: Any = set()
-    known_good_set: Any = set()
-    try:
-        from extension_shield.scoring.normalizers import ANALYTICS_DOMAINS, KNOWN_GOOD_DOMAINS
-
-        analytics_set = ANALYTICS_DOMAINS
-        known_good_set = KNOWN_GOOD_DOMAINS
-    except Exception:
-        analytics_set = set()
-        known_good_set = set()
+    # Domain classification for the scenarios below.
+    analytics_set = ANALYTICS_DOMAINS
+    known_good_set = KNOWN_GOOD_DOMAINS
 
     analytics_domains = [d for d in domains if _domain_matches(d, analytics_set)]
     unknown_domains = [
@@ -1654,44 +1702,10 @@ def build_report_view_model(
     analysis_results = _coerce_dict(analysis_results)
     metadata = _coerce_dict(metadata)
 
-    # -------------------------------------------------------------------------
-    # Layer 0 + Scoring (deterministic)
-    # -------------------------------------------------------------------------
-    signal_pack_builder = SignalPackBuilder()
-    signal_pack = signal_pack_builder.build(
-        scan_id=scan_id or extension_id,
-        analysis_results=analysis_results,
-        metadata=metadata,
-        manifest=manifest,
-        extension_id=extension_id,
-    )
-
-    user_count = (
-        metadata.get("user_count") or metadata.get("users") or signal_pack.webstore_stats.installs
-    )
-    scoring_engine = ScoringEngine()
-    scoring_result = scoring_engine.calculate_scores(
-        signal_pack=signal_pack,
-        manifest=manifest,
-        user_count=user_count if isinstance(user_count, int) else None,
-        permissions_analysis=analysis_results.get("permissions_analysis"),
-    )
-
-    score = int(getattr(scoring_result, "overall_score", 0) or 0)
-    score_label = _map_score_label_from_risk_level(
-        getattr(scoring_result, "risk_level", None).value
-        if getattr(scoring_result, "risk_level", None)
-        else ""
-    )
-
-    engine_verdict = _normalize_verdict(getattr(scoring_result, "decision", None))
-    final_verdict = _normalize_verdict(governance_verdict)
-    if governance_authority and final_verdict != "UNKNOWN":
-        verdict = final_verdict
-    else:
-        # Older callers can supply a verdict without a Decision Authority source.
-        verdict = _escalate_verdict(engine_verdict, final_verdict)
-    score_label = _reconcile_score_label(score_label, verdict)
+    # The served verdict decides the report. No score is computed (phase 7.6):
+    # the deprecated scorecard label follows the verdict (never served, 7.7).
+    verdict = _normalize_verdict(governance_verdict)
+    score_label = _map_score_label_from_risk_level(verdict_risk_level(verdict))
     # The summary text follows the served verdict. An organization's own policy
     # decision keeps the earlier text: its findings may disagree with its verdict.
     summary_verdict = (
@@ -1739,7 +1753,6 @@ def build_report_view_model(
                     if summary_verdict
                     else None
                 ),
-                legacy_score=(score, score_label),
             )
         except Exception:
             executive_summary_raw = None
@@ -1748,8 +1761,6 @@ def build_report_view_model(
         executive_summary_raw
         if isinstance(executive_summary_raw, dict) and executive_summary_raw
         else _fallback_executive_summary(
-            score=score,
-            score_label=score_label,
             host_scope_label=host_scope_label,
             verdict=summary_verdict,
             reasons=summary_reasons,
@@ -1784,8 +1795,6 @@ def build_report_view_model(
                 "; ".join(problems)[:200],
             )
             executive_summary = _fallback_executive_summary(
-                score=score,
-                score_label=score_label,
                 host_scope_label=host_scope_label,
                 verdict=summary_verdict,
                 reasons=summary_reasons,
@@ -1913,15 +1922,19 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # Consumer insights (deterministic aggregation; safe fallbacks)
     # -------------------------------------------------------------------------
-    scoring_v2_for_insights: Optional[Dict[str, Any]] = None
-    try:
-        # Includes layer factor contributions + evidence IDs
-        scoring_v2_for_insights = scoring_result.model_dump_for_api() if scoring_result else None
-    except Exception:
-        scoring_v2_for_insights = None
-    # Use the report's selected verdict for downstream projections.
-    if isinstance(scoring_v2_for_insights, dict):
-        scoring_v2_for_insights["decision"] = verdict
+    # The report's verdict; no score factors exist to rank (phase 7.6), so
+    # top_drivers is empty. Obfuscation, update age and listing trust are read
+    # from the signal pack instead of the removed factors.
+    scoring_v2_for_insights: Dict[str, Any] = {"decision": verdict}
+    insight_facts = listing_and_code_facts(
+        SignalPackBuilder().build(
+            scan_id=scan_id or extension_id,
+            analysis_results=analysis_results,
+            metadata=metadata,
+            manifest=manifest,
+            extension_id=extension_id,
+        )
+    )
 
     consumer_insights = build_consumer_insights(
         scoring_v2=scoring_v2_for_insights,
@@ -1931,6 +1944,7 @@ def build_report_view_model(
         webstore_metadata=metadata,
         network_evidence=network_evidence,
         external_domains=external_domains,
+        facts=insight_facts,
     )
 
     # -------------------------------------------------------------------------
@@ -1998,7 +2012,7 @@ def build_report_view_model(
             "host_scope_label": host_scope_label,
         },
         "scorecard": {
-            "score": score,
+            "score": None,
             "score_label": score_label,
             "confidence": str(executive_summary.get("confidence") or "LOW"),
             "one_liner": (
@@ -2057,15 +2071,11 @@ def build_report_view_model(
     # Consumer Summary (clean, ranked facts — not taxonomy)
     # Verdict + 2-3 reasons + access + action, <= 80 words total
     # -------------------------------------------------------------------------
-    scoring_v2_for_summary: Optional[Dict[str, Any]] = None
-    try:
-        scoring_v2_for_summary = scoring_result.model_dump_for_api() if scoring_result else None
-    except Exception:
-        scoring_v2_for_summary = None
     # Feed the same verdict and authority into both summary builders.
-    if isinstance(scoring_v2_for_summary, dict):
-        scoring_v2_for_summary["decision"] = verdict
-        scoring_v2_for_summary["decision_authority"] = governance_authority
+    scoring_v2_for_summary: Dict[str, Any] = {
+        "decision": verdict,
+        "decision_authority": governance_authority,
+    }
 
     report_view_model["consumer_summary"] = build_consumer_summary(
         report_view_model=report_view_model,

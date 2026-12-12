@@ -8,7 +8,6 @@ from extension_shield.api.database import Database
 from extension_shield.api.scan_history import summarize_shadow
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SastSignalPack
 from extension_shield.scoring import shadow
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import (
     add_webstore_stats,
@@ -95,7 +94,8 @@ def test_current_model_copies_the_live_verdict(scan):
     current = update["shadow_decisions"]["models"]["current"]
     assert current["verdict"] == live["final_verdict"] == update["governance_verdict"]
     assert current["authority"] == live["final_authority"]
-    assert current["overall"] == update["governance_bundle"]["scoring_v2"]["overall_score"]
+    # No score is recorded since 0.6.0 (the score was removed in phase 7.6).
+    assert "overall" not in current
 
 
 def test_update_age_does_not_decide(scan):
@@ -172,11 +172,6 @@ def test_the_table_records_its_row_policy_and_evidence(scan):
 def test_listing_reputation_never_moves_the_table(scan):
     good = scan(_pack(warnings=5))
     bad = scan(_pack(warnings=5, rating_avg=1.2, last_updated="2022-01-01"))
-    # The listing still moves the deprecated scores...
-    assert (
-        good["governance_bundle"]["scoring_v2"]["overall_score"]
-        != bad["governance_bundle"]["scoring_v2"]["overall_score"]
-    )
     good, bad = good["shadow_decisions"]["models"], bad["shadow_decisions"]["models"]
     assert good["decision_table"] == bad["decision_table"]
     # The live verdict does not follow the listing.
@@ -250,9 +245,10 @@ def test_summary_counts_agreement_too():
 
 def test_local_only_and_weighted_score_are_retired(scan):
     """local_only rebuilt layer scores the table never reads (0.4.0); weighted_score
-    was the weighted chain resolve() no longer has (0.5.0)."""
+    was the weighted chain resolve() no longer has (0.5.0); the score itself was
+    removed in 0.6.0."""
     record = scan(_pack(warnings=3))["shadow_decisions"]
-    assert record["shadow_version"] == "0.5.0"
+    assert record["shadow_version"] == "0.6.0"
     assert "local_only" not in record["models"]
     assert "weighted_score" not in record["models"]
     assert not hasattr(shadow, "_local_only_scores")

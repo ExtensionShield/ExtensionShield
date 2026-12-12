@@ -112,6 +112,42 @@ def coherent_risk_level(final_verdict: Any, risk_level: Any) -> Any:
     return risk_level
 
 
+VERDICT_RISK_LEVELS = {
+    Decision.ALLOW.value: "low",
+    Decision.NEEDS_REVIEW.value: "medium",
+    Decision.BLOCK.value: "high",
+}
+
+
+def verdict_risk_level(final_verdict: Any) -> str:
+    """The risk level a verdict implies, for reports scanned without a score.
+
+    Since the weighted score was removed (phase 7.6), new scans take their
+    `overall_risk` and `risk_level` from the verdict alone. Reports scanned
+    earlier keep the level they were saved with.
+    """
+    return VERDICT_RISK_LEVELS.get(str(final_verdict or "").upper(), "unknown")
+
+
+_RISK_LEVELS = frozenset({"critical", "high", "medium", "low", "none"})
+
+
+def stored_risk_level(payload: Mapping[str, Any] | None) -> str | None:
+    """The risk level a report was saved with, from its stored `scoring_v2` block."""
+    payload = _mapping(payload)
+    summary = _mapping(payload.get("summary"))
+    for source in (
+        payload,
+        _mapping(payload.get("governance_bundle")),
+        summary,
+        _mapping(summary.get("governance_bundle")),
+    ):
+        level = _mapping(source.get("scoring_v2")).get("risk_level")
+        if isinstance(level, str) and level.lower() in _RISK_LEVELS:
+            return level.lower()
+    return None
+
+
 def coherent_risk_level_for_payload(payload: Mapping[str, Any] | None, risk_level: Any) -> Any:
     """Resolve verdict from a payload and return the coherent risk label."""
     return coherent_risk_level(resolve_authoritative_verdict(payload), risk_level)

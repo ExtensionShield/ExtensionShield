@@ -160,10 +160,10 @@ def decide_all(record: Dict[str, Any], candidates: Dict[str, Dict[str, Any]]) ->
     evidence = eb.replay_evidence(record)
     replayed = eb.replay_record(record, evidence)
     live = replayed["decision"]
-    result = evidence["result"]
+    coverage = evidence["coverage"]
     out: Dict[str, Any] = {
         "live_matches_bundle": not eb.compare(eb.stored_view(record), replayed),
-        "cause": eb.live_cause(replayed),
+        "cause": eb.live_cause(record["governance_bundle"].get("decision") or {}, replayed),
         "models": {
             "current": {
                 "verdict": live["final_verdict"],
@@ -176,13 +176,13 @@ def decide_all(record: Dict[str, Any], candidates: Dict[str, Dict[str, Any]]) ->
     }
     for name, policy in candidates.items():
         decision, findings, observations = dt.evaluate(
-            extension_id=result.extension_id or "",
+            extension_id=evidence["pack"].extension_id or "",
             gate_results=evidence["gates"],
             rule_results=evidence["rules"].rule_results,
             sast_findings=evidence["pack"].sast.deduped_findings,
             subject_id=evidence["subject_id"],
-            coverage_gaps=list(result.coverage_review_reasons or []),
-            analyzed=not result.insufficient_data,
+            coverage_gaps=list(coverage.gaps),
+            analyzed=coverage.analyzed,
             policy=policy,
         )
         model = dt.summarize(decision, findings, observations, policy)

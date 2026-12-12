@@ -13,8 +13,8 @@ from extension_shield.core import extension_analyzer
 from extension_shield.governance import tool_adapters
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.weights import get_weight_preset
+from extension_shield.scoring.gates import HardGates
+from tests.scoring.decide_pack import decide_pack
 from extension_shield.utils.mode import reset_feature_flags_cache
 from extension_shield.workflow.governance_nodes import governance_node
 from tests.scoring.utils import add_sast_findings, make_min_signal_pack, make_test_manifest
@@ -63,7 +63,7 @@ def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_pat
     {"enabled": True, "file_results": [], "total_malicious": 0},
     {"enabled": True, "total_malicious": 20, "total_suspicious": 12, "summary": {"threat_level": "malicious"}},
 ])
-def test_workflow_scores_ignore_retired_analyzer_input(monkeypatch, archived):
+def test_workflow_decision_ignores_retired_analyzer_input(monkeypatch, archived):
     monkeypatch.setattr(
         tool_adapters, "SignalPack", lambda **kwargs: SignalPack(created_at=FIXED_TIME, **kwargs),
     )
@@ -79,11 +79,8 @@ def test_workflow_scores_ignore_retired_analyzer_input(monkeypatch, archived):
 
     assert observed["signal_pack"] == control["signal_pack"]
     assert "virustotal" not in observed["signal_pack"]
-    assert observed["scoring_v2"]["overall_score"] == control["scoring_v2"]["overall_score"] == 65
-    for key in (
-        "security_score", "privacy_score", "governance_score", "overall_confidence",
-        "decision", "gate_results", "coverage_review_reasons",
-    ):
+    assert "overall_score" not in observed["scoring_v2"]
+    for key in ("decision", "risk_level", "gate_results", "coverage_review_reasons"):
         assert observed["scoring_v2"][key] == control["scoring_v2"][key]
     assert observed["decision"] == control["decision"]
 
@@ -117,33 +114,31 @@ UNRECORDED = "SAST coverage was not recorded"
 
 
 @pytest.mark.parametrize(
-    "case, options, expected_score, expected_verdict, expected_reason",
+    "case, options, expected_verdict, expected_reason",
     [
-        ("zero completed", {}, 65, "NEEDS_REVIEW", UNRECORDED),
-        ("completed clean", {"stats": {"undetected": 50}}, 65, "NEEDS_REVIEW", UNRECORDED),
+        ("zero completed", {}, "NEEDS_REVIEW", UNRECORDED),
+        ("completed clean", {"stats": {"undetected": 50}}, "NEEDS_REVIEW", UNRECORDED),
         # Network evidence alone no longer clears a scan; code coverage must be recorded.
-        ("network covered", {"independent_network": True}, 65, "NEEDS_REVIEW", UNRECORDED),
+        ("network covered", {"independent_network": True}, "NEEDS_REVIEW", UNRECORDED),
         (
             "VirusTotal gate",
             {"stats": {"malicious": 5, "undetected": 45}, "independent_network": True},
-            65,
             "NEEDS_REVIEW",
             UNRECORDED,
         ),
-        ("complete code coverage", {"complete_coverage": True}, 100, "ALLOW", "Limited to the checks performed"),
+        ("complete code coverage", {"complete_coverage": True}, "ALLOW", "Limited to the checks performed"),
         # Accepted regression (ADR 0002, 2026-12 exception): a block that only the
         # retired provider supported becomes ALLOW once code coverage is complete.
         (
             "VirusTotal-only block with complete code coverage",
             {"stats": {"malicious": 5, "undetected": 45}, "complete_coverage": True},
-            100,
             "ALLOW",
             "Limited to the checks performed",
         ),
     ],
 )
 def test_fixed_time_commercial_replay_goldens(
-    monkeypatch, mode, case, options, expected_score, expected_verdict, expected_reason
+    monkeypatch, mode, case, options, expected_verdict, expected_reason
 ):
     report = saved_report(monkeypatch, mode, **options)
     if case == "zero completed":
@@ -156,7 +151,8 @@ def test_fixed_time_commercial_replay_goldens(
     mode("cloud")
     refresh_governance_decision(report)
     scoring = report["scoring_v2"]
-    assert scoring["overall_score"] == expected_score
+    # No score is computed on replay (7.6); the saved one is not carried over.
+    assert "overall_score" not in scoring
     res = decision(report)
     assert res["final_verdict"] == expected_verdict
     assert res["decision_version"] == DECISION_VERSION
@@ -166,7 +162,9 @@ def test_fixed_time_commercial_replay_goldens(
     assert "virustotal_analysis" not in report
     assert "virustotal" not in report["governance_bundle"]["signal_pack"]
     assert "VT_MALWARE" not in [gate["gate_id"] for gate in scoring["gate_results"]]
-    assert "VirusTotal" not in [factor["name"] for factor in scoring["security_layer"]["factors"]]
+    assert "VirusTotal" not in [
+        factor["name"] for factor in scoring.get("security_layer", {}).get("factors", [])
+    ]
     assert scoring["scoring_version"] == "2.4.20"
     assert scoring["weights_version"] == "v2"
     refresh_governance_decision(report)
@@ -196,9 +194,9 @@ def test_unverified_independent_inputs_have_no_current_score(monkeypatch, mode, 
         assert decision(report)["final_verdict"] == "NEEDS_REVIEW"
         assert decision(report)["replay_status"] == "incomplete"
         assert INDEPENDENT_REVIEW in decision(report)["final_reasons"]
-        assert report["scoring_v2"]["overall_score"] is None
-        assert report["overall_security_score"] is None
-        assert report["report_view_model"]["scorecard"]["score"] is None
+        assert "overall_score" not in report["scoring_v2"]
+        assert "overall_security_score" not in report
+        assert report["report_view_model"]["scorecard"].get("score") is None
         assert "total_risk_score" not in report
         assert "security_score" not in report["scoring_v2"]
 
@@ -223,36 +221,21 @@ def test_retired_provider_block_has_same_replay_as_control(monkeypatch, mode):
         assert "virustotalAnalysis" not in blocked
 
 
-def test_weights_and_independent_coverage_controls(monkeypatch, mode):
+def test_independent_coverage_controls(monkeypatch, mode):
     report = saved_report(monkeypatch, mode, independent_network=True)
     pack = SignalPack.model_validate(report["governance_bundle"]["signal_pack"])
     pack.permissions.has_broad_host_access = True
     mode("cloud")
-    engine = ScoringEngine()
-    assert engine.weights.layer_weights == {"security": 0.34, "privacy": 0.33, "governance": 0.33}
-    assert engine.weights.version == "2.0.0"
-    assert get_weight_preset("v1") == engine.weights
-    assert engine.weights.security_weights == pytest.approx(
-        {
-            name: weight / 0.85
-            for name, weight in {
-                "SAST": 0.30, "Obfuscation": 0.15, "Manifest": 0.10,
-                "ChromeStats": 0.10, "Webstore": 0.10, "Maintenance": 0.10,
-            }.items()
-        }
-    )
     pack.sast.files_scanned = 0
-    first = engine.calculate_scores(pack, report["manifest"], as_of=FIXED_TIME)
-    assert first.overall_score == 80
-    assert first.decision.value == "NEEDS_REVIEW"
-    assert first.coverage_review_reasons == ["SAST coverage missing; score capped at 80"]
+    first = decide_pack(pack, report["manifest"])
+    assert first.verdict == "NEEDS_REVIEW"
+    assert list(first.coverage.gaps) == ["SAST coverage missing; code was not analyzed"]
     pack = SignalPack.model_validate({**pack.model_dump(), "virustotal": {"malicious_count": 9}})
-    clean = engine.calculate_scores(pack, report["manifest"], as_of=FIXED_TIME)
-    first_snapshot = first.model_dump_for_api()
-    clean_snapshot = clean.model_dump_for_api()
-    first_snapshot.pop("created_at")
-    clean_snapshot.pop("created_at")
-    assert first_snapshot == clean_snapshot
+    clean = decide_pack(pack, report["manifest"])
+    assert (clean.verdict, clean.authority, clean.reasons, clean.coverage.gaps) == (
+        first.verdict, first.authority, first.reasons, first.coverage.gaps
+    )
+    assert [g.__dict__ for g in clean.gates] == [g.__dict__ for g in first.gates]
 
 
 @pytest.mark.parametrize("missing_pack, retired_reason", [(False, False), (True, False), (True, True)])
@@ -263,10 +246,10 @@ def test_independent_hard_block_is_never_cleared_by_unverified_inputs(
     bundle = report["governance_bundle"]
     pack = SignalPack.model_validate(bundle["signal_pack"])
     add_sast_findings(pack, n=3, severity="CRITICAL")
-    engine = ScoringEngine()
-    engine.calculate_scores(pack, report["manifest"], as_of=FIXED_TIME)
     independent_gate = next(
-        gate for gate in engine.get_gate_results() if gate.gate_id == "CRITICAL_SAST"
+        gate
+        for gate in HardGates().evaluate_all(pack, report["manifest"])
+        if gate.gate_id == "CRITICAL_SAST"
     )
     assert independent_gate.decision == "BLOCK"
     saved_reasons = independent_gate.reasons
@@ -299,7 +282,7 @@ def test_independent_hard_block_is_never_cleared_by_unverified_inputs(
             assert result["final_authority"] == "hard_gate"
             assert expected_reason in result["final_reasons"]
             assert not needs_rescan(report) and report["rescan_needed"] is True
-            assert report["scoring_v2"]["overall_score"] is None
+            assert "overall_score" not in report["scoring_v2"]
         else:
             assert result["final_verdict"] == "BLOCK"
             assert result["final_authority"] == "table_violation"
@@ -396,7 +379,6 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     assert "filename*=UTF-8" in response.headers["content-disposition"]
     pdf_input = generate.call_args.args[0]
 
-    expected_score = None if ambiguous else 65
     expected_decision = decision(detail)
     assert expected_decision["final_verdict"] == "NEEDS_REVIEW"
     assert (expected_decision.get("replay_status") == "incomplete") is ambiguous
@@ -404,8 +386,8 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
         assert decision(view) == expected_decision
         assert view["final_reasons"] == expected_decision["final_reasons"]
         assert "virustotal_analysis" not in view
-    # The PDF is built from the stored report; the served views carry no score (7.7).
-    assert pdf_input["scoring_v2"]["overall_score"] == expected_score
+    # No view carries a score: none is served (7.7) or computed (7.6).
+    assert "overall_score" not in pdf_input["scoring_v2"]
     assert enforcement["bundle"]["decision"] == expected_decision
     assert "scoring_v2" not in enforcement["bundle"]
     for view in (detail, warm_detail, recent, batch.json()[extension_id]):
@@ -552,7 +534,7 @@ def test_pack_saved_before_coverage_recording_replays_completely_in_review(monke
     res = decision(report)
     assert "replay_status" not in res
     assert res["final_verdict"] == "NEEDS_REVIEW"
-    assert report["scoring_v2"]["overall_score"] == 65
+    assert "overall_score" not in report["scoring_v2"]
     assert any(UNRECORDED in reason for reason in res["final_reasons"])
 
 
@@ -565,5 +547,5 @@ def test_allow_from_an_older_code_inventory_replays_in_review(monkeypatch, mode)
     refresh_governance_decision(report)
     res = decision(report)
     assert res["final_verdict"] == "NEEDS_REVIEW"
-    assert report["scoring_v2"]["overall_score"] == 65
+    assert "overall_score" not in report["scoring_v2"]
     assert any("older code inventory" in reason for reason in res["final_reasons"])

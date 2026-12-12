@@ -9,7 +9,7 @@ from extension_shield.api.payload_helpers import needs_rescan, refresh_governanc
 from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.governance.signal_pack import SastFindingNormalized, SignalPack
-from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring.gates import PM_REMOTE_CODE_REASON
 from tests.workflow.test_commercial_provider_removal import (  # noqa: F401  (mode is a fixture)
     FIXED_TIME, decision, mode, saved_report,
@@ -26,8 +26,8 @@ def _finding(check_id, severity="INFO"):
     )
 
 
-def _gate(engine, gate_id):
-    return next(gate for gate in engine.get_gate_results() if gate.gate_id == gate_id)
+def _gate(gates, gate_id):
+    return next(gate for gate in gates if gate.gate_id == gate_id)
 
 
 def _report_with(monkeypatch, mode, check_ids, saved_reasons=(PM_REMOTE_CODE_REASON,)):
@@ -59,9 +59,7 @@ def test_purpose_mismatch_ignores_the_retired_rule(monkeypatch, mode, check_id, 
     report = saved_report(monkeypatch, mode, complete_coverage=True)
     pack = SignalPack.model_validate(report["governance_bundle"]["signal_pack"])
     pack.sast.deduped_findings = [_finding(check_id)]
-    engine = ScoringEngine()
-    engine.calculate_scores(pack, report["manifest"], as_of=FIXED_TIME)
-    gate = _gate(engine, "PURPOSE_MISMATCH")
+    gate = _gate(HardGates().evaluate_all(pack, report["manifest"]), "PURPOSE_MISMATCH")
     assert (gate.decision == "BLOCK") is blocks
     assert (PM_REMOTE_CODE_REASON in gate.reasons) is blocks
 

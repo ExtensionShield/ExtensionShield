@@ -19,7 +19,7 @@ Commands, run from the repository root with ``src`` on the path:
 
     replay <bundle_dir> [--report <file>]
         Re-decide every bundle from its saved evidence through the production
-        scoring engine, rules engine, resolve() and practice models, and
+        gates, coverage, rules engine, decision table and practice models, and
         compare each result with what the bundle stored. Exit status 1 when any
         bundle disagrees or fails.
 
@@ -73,13 +73,10 @@ LISTINGS_INDEX = "listings.json"
 MANIFEST_FILE = "MANIFEST.json"
 
 # Fields compared on replay. Each group is a statement the bundle makes about
-# the scan; replay must reproduce every one of them exactly.
+# the scan; replay must reproduce every one of them exactly. The four scores and
+# the confidence a bundle stores are not compared: the score that made them was
+# removed in phase 7.6.
 SCORE_FIELDS = (
-    "security_score",
-    "privacy_score",
-    "governance_score",
-    "overall_score",
-    "overall_confidence",
     "insufficient_data",
     "coverage_review_reasons",
     "hard_gates_triggered",
@@ -141,8 +138,8 @@ def source_description() -> Dict[str, Any]:
     from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH
     from extension_shield.governance.decision_refresh import DECISION_VERSION
     from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
-    from extension_shield.scoring.engine import ScoringEngine
     from extension_shield.scoring.shadow import SHADOW_VERSION
+    from extension_shield.scoring.stored_block import SCORING_VERSION
 
     src = Path(extension_shield.__file__).resolve().parent.parent
     commit, src_tree, dirty = None, None, None
@@ -165,7 +162,7 @@ def source_description() -> Dict[str, Any]:
         "commit": commit,
         "src_tree": src_tree,
         "dirty": dirty,
-        "scoring_version": ScoringEngine.VERSION,
+        "scoring_version": SCORING_VERSION,
         "decision_version": DECISION_VERSION,
         "inventory_version": INVENTORY_VERSION,
         "required_inventory_version": CODE_INVENTORY_VERSION,
@@ -481,17 +478,14 @@ def _rule_rows(rule_results: Iterable[Dict[str, Any]]) -> List[Tuple]:
 def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
     """Rebuild what governance_node had in hand when it decided, from the bundle alone.
 
-    Rebuilds the signal pack, rescores it, re-runs the rules engine on the saved
-    facts, signals, listing and context, then runs the weighted-score chain with
-    the arguments the workflow passed while that chain decided. Every frozen
-    bundle was captured then; the chain now lives in the engine, which keeps it
-    for the deprecated score fields (phase 7.1). Returns the objects, for
-    replay_record() and for policy comparison.
+    Rebuilds the signal pack, re-runs the gates, coverage and the rules engine
+    on the saved facts, signals, listing and context. Returns the objects, for
+    replay_record() and for policy comparison. The weighted score is not
+    rebuilt: it was removed in phase 7.6.
     """
     from extension_shield.governance.rules_engine import RulesEngine
     from extension_shield.governance.signal_pack import SignalPack
     from extension_shield.scoring.coverage import evaluate_coverage
-    from extension_shield.scoring.engine import ScoringEngine, _weighted_decision
     from extension_shield.scoring.gates import HardGates
 
     bundle = record["governance_bundle"]
@@ -503,14 +497,6 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
     manifest = record.get("manifest")
     gates = HardGates().evaluate_all(pack, manifest if manifest else None)
     coverage = evaluate_coverage(pack)
-    engine = ScoringEngine()
-    result = engine.calculate_scores(
-        signal_pack=pack,
-        manifest=manifest if manifest else None,
-        user_count=pack.webstore_stats.installs,
-        as_of=pack.created_at,
-        gate_results=gates,
-    )
 
     import extension_shield.workflow.governance_nodes as nodes
 
@@ -536,20 +522,8 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
         for r in rules.rule_results
         if r.verdict == "NEEDS_REVIEW" and not getattr(r, "advisory", False)
     ]
-    decision = _weighted_decision(
-        overall_score=result.overall_score,
-        security_score=result.security_score,
-        blocking_gates=blocking,
-        warning_gates=warning,
-        overall_confidence=result.overall_confidence,
-        insufficient_data=result.insufficient_data,
-        extra_review_reasons=result.coverage_review_reasons,
-        baseline_block_reasons=block_reasons,
-        baseline_review_reasons=review_reasons,
-    )
     return {
         "pack": pack,
-        "result": result,
         "gates": gates,
         "coverage": coverage,
         "blocking": blocking,
@@ -557,7 +531,6 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
         "rules": rules,
         "block_reasons": block_reasons,
         "review_reasons": review_reasons,
-        "decision": decision,
         "subject_id": (bundle.get("facts") or {}).get("artifact_hash"),
     }
 
@@ -569,78 +542,55 @@ def replay_record(
 
     Reads only the bundle. Returns the recomputed values, including the
     practice models. `evidence` is a replay_evidence() result for this record,
-    when the caller already has one. `decision` is the live verdict, from the
-    decision table while it decides; `weighted_decision` is always the
-    weighted-score chain's.
+    when the caller already has one. `decision` is the decision table's verdict.
     """
     from extension_shield.scoring import decision_table
-    from extension_shield.scoring.coverage import worded_gaps
-    from extension_shield.scoring.shadow import _summary, evaluate_shadow
+    from extension_shield.scoring.shadow import evaluate_shadow
 
     evidence = evidence or replay_evidence(record)
-    result, gates, rules, weighted = (
-        evidence["result"],
+    pack, gates, rules, coverage = (
+        evidence["pack"],
         evidence["gates"],
         evidence["rules"],
-        evidence["decision"],
+        evidence["coverage"],
     )
     table = decision_table.evaluate(
-        extension_id=result.extension_id or "",
+        extension_id=pack.extension_id or "",
         gate_results=gates,
         rule_results=rules.rule_results,
-        sast_findings=evidence["pack"].sast.deduped_findings,
+        sast_findings=pack.sast.deduped_findings,
         subject_id=evidence["subject_id"],
-        coverage_gaps=list(worded_gaps(evidence["coverage"], result.coverage_review_reasons)),
-        analyzed=evidence["coverage"].analyzed,
+        coverage_gaps=list(coverage.gaps),
+        analyzed=coverage.analyzed,
     )
     summary = decision_table.summarize(*table)
     decision = table[0]
 
-    def fields(final) -> Dict[str, Any]:
-        return {
-            "final_verdict": final.verdict.value,
-            "final_authority": final.authority,
-            "final_reasons": final.reasons,
-            "insufficient_data": final.insufficient_data,
-        }
-
     shadow = evaluate_shadow(
-        scoring_result=result,
+        extension_id=pack.extension_id or "",
+        coverage=coverage,
         live_decision=decision,
         table_summary=summary,
         gate_results=gates,
         rule_results=rules.rule_results,
-        sast_findings=evidence["pack"].sast.deduped_findings,
+        sast_findings=pack.sast.deduped_findings,
         subject_id=evidence["subject_id"],
     )
     return {
         "scoring": {
-            "security_score": result.security_score,
-            "privacy_score": result.privacy_score,
-            "governance_score": result.governance_score,
-            "overall_score": result.overall_score,
-            "overall_confidence": result.overall_confidence,
-            "insufficient_data": result.insufficient_data,
-            "coverage_review_reasons": result.coverage_review_reasons,
-            "hard_gates_triggered": result.hard_gates_triggered,
+            "insufficient_data": coverage.insufficient_data,
+            "coverage_review_reasons": list(coverage.gaps),
+            "hard_gates_triggered": [g.gate_id for g in evidence["blocking"] + evidence["warning"]],
             "gate_results": _gate_dicts(gates),
         },
         "rules": _rule_rows(r.model_dump(mode="json") for r in rules.rule_results),
         "decision": {
-            **fields(decision),
+            "final_verdict": decision.verdict.value,
+            "final_authority": decision.authority,
+            "final_reasons": decision.reasons,
+            "insufficient_data": decision.insufficient_data,
             **decision_table.decision_fields(summary),
         },
-        "weighted_decision": fields(weighted),
-        # The practice record dropped `weighted_score` in 0.5.0. A bundle captured
-        # while the weighted chain decided stored it as `current`; compare() pairs
-        # the two.
-        "weighted_shadow": _summary(
-            weighted,
-            overall=result.overall_score,
-            security=result.security_score,
-            privacy=result.privacy_score,
-            governance=result.governance_score,
-        ),
         "shadow": shadow,
         # Not compared with the bundle: read by the phase 2 check.
         "evidence": {
@@ -671,30 +621,57 @@ def _normalise(value: Any) -> Any:
     return json.loads(canonical(value))
 
 
+# The one coverage reason whose wording changed when the score was removed
+# (phase 7.6); a bundle captured before stores the old text.
+_RETIRED_WORDING = {
+    "SAST coverage missing; score capped at 80": "SAST coverage missing; code was not analyzed",
+}
+
+
+def _current_wording(scoring: Any) -> Any:
+    if isinstance(scoring, dict) and isinstance(scoring.get("coverage_review_reasons"), list):
+        scoring = {
+            **scoring,
+            "coverage_review_reasons": [
+                _RETIRED_WORDING.get(r, r) for r in scoring["coverage_review_reasons"]
+            ],
+        }
+    return scoring
+
+
+def captured_weighted(stored: Dict[str, Any]) -> bool:
+    """A bundle captured while the weighted score decided (before phase 5)."""
+    return "deciding_row" not in (stored.get("decision") or {})
+
+
 def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
     """Where a replay differs from what the bundle stored.
 
-    A bundle captured while the weighted score decided is compared with the
-    replayed weighted-score chain, whichever chain is live now: that chain must
-    keep reproducing its own decisions until it is deleted. Whether the live
-    verdict is still the stored one is a separate question (`replay`, `table`).
+    The weighted-score chain was removed in phase 7.6, so a bundle captured
+    while it decided has no chain to reproduce its authority and reasons: its
+    decision group is not compared here. Whether the decision table's verdict is
+    still the stored one is checked by the caller (`replay`, `table`). Every
+    other group is compared as stored, apart from the one coverage wording that
+    changed with the score.
     """
     differences = []
     stored, replayed = _normalise(stored), _normalise(replayed)
-    captured_weighted = "deciding_row" not in (stored.get("decision") or {})
-    replayed_table = "deciding_row" in (replayed.get("decision") or {})
+    weighted = captured_weighted(stored)
     for group in ("scoring", "rules", "decision", "shadow"):
         a, b = stored.get(group), replayed.get(group)
-        if group == "decision" and captured_weighted and replayed_table:
-            b = replayed.get("weighted_decision")
+        if group == "decision" and weighted:
+            continue
+        if group == "scoring":
+            a = _current_wording(a)
         if group == "shadow" and _shadow_versions_differ(a, b):
             # A newer practice-mode build: compare the models both versions have.
-            a, b = a["models"], {**b["models"], "weighted_score": replayed.get("weighted_shadow")}
-            pairs = {key: key for key in set(a) & set(b)}
-            if captured_weighted and "weighted_score" not in a:
-                pairs["current"] = "weighted_score"
-            for key, other in sorted(pairs.items()):
-                x, y = a[key], b[other]
+            a, b = a["models"], b["models"]
+            shared = set(a) & set(b)
+            if weighted:
+                # `current` was the weighted chain's own decision: not applicable.
+                shared.discard("current")
+            for key in sorted(shared):
+                x, y = a[key], b[key]
                 if key == "decision_table":
                     # Reasons were ids before the table decided; they are sentences now.
                     x, y = ({k: v for k, v in m.items() if k != "reasons"} for m in (x, y))
@@ -794,20 +771,25 @@ def verify(bundle_dir: Path) -> List[str]:
 
 # --- phase 2: the decision table against the acceptance criteria --------------
 
-# Live authorities that rest on organization policy, a rulepack block or a gate.
-_RULE_OR_GATE_AUTHORITIES = {"org_block", "org_allow_exception", "baseline_governance", "hard_gate"}
+# Live authorities that rest on organization policy, a rulepack block or a gate,
+# or on a finding the decision table graded (a bundle captured after phase 5).
+_RULE_OR_GATE_AUTHORITIES = {
+    "org_block", "org_allow_exception", "baseline_governance", "hard_gate",
+    "table_violation", "table_concern",
+}
 # Conditions the table does not join on by design (ADR 0006 section 4 rule 2).
 _UNPLACED = {"secret_sent_unplaced", "keys_sent_unplaced"}
 
 
-def live_cause(replayed: Dict[str, Any]) -> str:
-    """What decided the weighted-score verdict: rule_or_gate, coverage, threshold or
-    low_confidence."""
-    decision, scoring = replayed["weighted_decision"], replayed["scoring"]
+def live_cause(decision: Dict[str, Any], replayed: Dict[str, Any]) -> str:
+    """What decided the stored verdict: rule_or_gate, coverage, threshold or
+    low_confidence. `decision` is the bundle's stored decision; `threshold` also
+    covers the table's pass."""
+    scoring = replayed["scoring"]
     authority, verdict = decision["final_authority"], decision["final_verdict"]
     if authority in _RULE_OR_GATE_AUTHORITIES:
         return "rule_or_gate"
-    if authority == "insufficient_data":
+    if authority in ("insufficient_data", "table_coverage"):
         return "coverage"
     if authority == "low_confidence":
         return "low_confidence"
@@ -879,16 +861,18 @@ def table_check(bundle_dir: Path, passes: int = 2) -> Dict[str, Any]:
             replayed = outputs[0]
             hashes = {sha256_bytes(canonical(_normalise(o))) for o in outputs}
             model = (replayed["shadow"] or {}).get("models", {}).get("decision_table")
-            # "live" in this check is the weighted-score chain, the verdict the
-            # bundle was captured under; the table is compared with it.
-            live = replayed["weighted_decision"]["final_verdict"]
+            # "live" in this check is the verdict the bundle was captured under,
+            # as it stored it; the table is compared with it. (Until phase 7.6
+            # the weighted chain was replayed here and reproduced it exactly.)
+            stored_decision = record["governance_bundle"].get("decision") or {}
+            live = stored_decision.get("final_verdict")
             row.update(
                 status="checked",
                 live_unchanged=not compare(stored_view(record), replayed),
                 deterministic=len(hashes) == 1,
                 live=live,
-                live_authority=replayed["weighted_decision"]["final_authority"],
-                cause=live_cause(replayed),
+                live_authority=stored_decision.get("final_authority"),
+                cause=live_cause(stored_decision, replayed),
                 subject=(record["governance_bundle"].get("facts") or {}).get("artifact_hash"),
             )
             if model is None:

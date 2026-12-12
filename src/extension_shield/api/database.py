@@ -19,12 +19,8 @@ from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
 
 from extension_shield.core.config import get_settings
-from extension_shield.governance.decision_refresh import (
-    DECISION_VERSION,
-    has_current_scoring_version,
-    valid_score,
-)
-from extension_shield.scoring.models import Decision, RiskLevel
+from extension_shield.governance.decision_refresh import DECISION_VERSION
+from extension_shield.scoring.models import Decision
 from extension_shield.api.scan_attempts import SqliteScanAttempts, SupabaseScanAttempts
 from extension_shield.api.scan_history import (
     SqliteScanHistory,
@@ -32,32 +28,27 @@ from extension_shield.api.scan_history import (
     scan_record_payload,
 )
 from extension_shield.utils.json_encoder import safe_json_dumps
-from extension_shield.utils.verdict_risk import coherent_risk_level, is_organization_authority
+from extension_shield.utils.verdict_risk import is_organization_authority
 
 logger = logging.getLogger(__name__)
 
 # Only read the scalar fields needed for aggregates, even for very large reports.
 _STATISTICS_PATHS = {
-    "overall_score": "scoring_v2.overall_score",
-    "scoring_version": "scoring_v2.scoring_version",
-    "weights_version": "scoring_v2.weights_version",
     "final_verdict": "decision.final_verdict",
     "final_authority": "decision.final_authority",
     "decision_version": "decision.decision_version",
 }
-# 2.2.0 was the first version whose fresh decisions were based on independent evidence.
-_INDEPENDENT_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.2.5", "2.2.6", "2.2.7", DECISION_VERSION)
 
 
 def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
-    distribution = {"high": 0, "medium": 0, "low": 0}
+    # No score is computed or served (phases 7.6 and 7.7): the score average and
+    # the score-based risk distribution went with it.
     verdict_counts = {Decision.ALLOW.value: 0, Decision.NEEDS_REVIEW.value: 0, Decision.BLOCK.value: 0}
-    scans = files = findings = score_total = scored = 0
+    scans = files = findings = 0
     for row in rows:
         scans += 1
         files += row.get("total_files") or 0
         findings += row.get("total_findings") or 0
-        score = row.get("overall_score")
         verdict = row.get("final_verdict")
         # A stored decision of the current version is the verdict a read serves:
         # replay is deterministic within a decision version. Older reports are
@@ -68,30 +59,10 @@ def _summarize_scan_statistics(rows: Iterable[dict]) -> dict:
             and not is_organization_authority(row.get("final_authority"))
         ):
             verdict_counts[verdict] += 1
-        if (
-            not has_current_scoring_version(row)
-            or row.get("decision_version") not in _INDEPENDENT_DECISION_VERSIONS
-            or verdict not in (Decision.ALLOW, Decision.NEEDS_REVIEW, Decision.BLOCK)
-            or is_organization_authority(row.get("final_authority"))
-            or not valid_score(score)
-        ):
-            continue
-        scored += 1
-        score_total += score
-        level = coherent_risk_level(verdict, RiskLevel.from_score(score).value)
-        if level in ("critical", "high"):
-            distribution["high"] += 1
-        elif level == "medium":
-            distribution["medium"] += 1
-        else:
-            distribution["low"] += 1
     return {
         "total_scans": scans,
-        "high_risk_extensions": distribution["high"],
         "total_files_analyzed": files,
         "total_vulnerabilities": findings,
-        "avg_security_score": score_total // scored if scored else None,
-        "risk_distribution": distribution,
         "verdict_counts": verdict_counts,
     }
 
@@ -974,8 +945,6 @@ class Database:
             print(f"Error getting statistics: {e}")
             return _summarize_scan_statistics(())
 
-    def get_risk_distribution(self) -> Dict[str, int]:
-        return self.get_statistics()["risk_distribution"]
 
     def get_recent_scans(
         self, limit: int = 10, search: Optional[str] = None, include_all: bool = False
@@ -1191,8 +1160,7 @@ class Database:
                 [
                     (stats[metric], now, metric)
                     for metric in (
-                        "total_scans", "high_risk_extensions",
-                        "total_files_analyzed", "total_vulnerabilities",
+                        "total_scans", "total_files_analyzed", "total_vulnerabilities",
                     )
                 ],
             )
@@ -2009,8 +1977,6 @@ class SupabaseDatabase:
             print(f"Error delete_scans_before (Supabase): {e}")
             return 0
 
-    def get_risk_distribution(self) -> Dict[str, int]:
-        return self.get_statistics()["risk_distribution"]
 
     def _statistics_rows(self) -> Iterator[dict]:
         score_fields = [

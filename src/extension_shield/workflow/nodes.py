@@ -25,7 +25,6 @@ from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.summary_generator import (
     SummaryGenerator,
     decision_context,
-    legacy_score,
 )
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
@@ -470,7 +469,6 @@ def summary_generation_node(state: WorkflowState) -> Command:
             scan_id=scan_id,
             extension_id=extension_id,
             decision=decision,
-            legacy_score=legacy_score(governance_bundle),
         )
     except Exception as exc:
         # LLM failures are non-fatal - generators return None and callers use fallbacks
