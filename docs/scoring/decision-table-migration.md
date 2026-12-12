@@ -189,7 +189,7 @@ successful migration).
 | Website copy | `MethodologyPage.jsx`, `ExtensionRiskScorePage.jsx`, `IsThisChromeExtensionSafePage.jsx`, `ExtensionGovernancePage.jsx`, `seoLongFormContent.js`, `HomePage.jsx`, `AboutUsPage.jsx`, `README.md` | Redesign | Rewritten at promotion, not before | Promotion |
 | Extension decision | `packages/extension/src/scan-decision.js` | Reuse | Reads the added fields | Not removed |
 | Extension popup | `popup.js:329` (score line), `popup.js:630-633` (sort) | Redesign | Shows worst assessment; sorts by verdict then level | Needs a store release; sets the earliest date the API number can go |
-| Command line | `cli/main.py` | Reuse | Prints decision and assessments | Not removed |
+| Command line | `cli/main.py` | Removed | The command-line tool and the MCP server were removed in 7.8 | Removed |
 
 ### 4.6 Tests, fixtures and tooling
 

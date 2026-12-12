@@ -16,7 +16,7 @@
 
 ExtensionShield is a Chrome extension security scanner and governance workflow.
 The public repo runs locally in **OSS mode** with SQLite by default, and the scanner,
-CLI, and report UI do not require Supabase or a cloud account.
+local API, and report UI do not require Supabase or a cloud account.
 
 It can scan extensions from the **Chrome Web Store** or from local **CRX/ZIP files**.
 Each scan can include manifest/permission review, Semgrep SAST findings,
@@ -81,14 +81,14 @@ history, telemetry dashboards, and community review queue are part of
 
 | Area | What is implemented | Repo evidence |
 |------|---------------------|---------------|
-| **Local run** | `make api`, `make frontend`, `make analyze`, and `make analyze-file` default to SQLite (`ExtensionShield.db`) | [`Makefile`](Makefile) |
+| **Local run** | `make api` and `make frontend` default to SQLite (`ExtensionShield.db`) | [`Makefile`](Makefile) |
 | **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
 | **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
-| **Scoring** | 0-100 Security, Privacy, and Governance layer scores with hard gates for high-confidence threats | [`src/extension_shield/scoring/engine.py`](src/extension_shield/scoring/engine.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
+| **Verdicts** | A decision table turns graded evidence into Allow, Needs review or Block, with a reason for each; hard gates cover high-confidence threats | [`src/extension_shield/scoring/decision_table.py`](src/extension_shield/scoring/decision_table.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
 | **Reports** | Frontend report views for scan results, evidence, summaries, and layer details | [`frontend/src/pages/scanner/ScanResultsPageV2.jsx`](frontend/src/pages/scanner/ScanResultsPageV2.jsx), [`frontend/src/components/report/`](frontend/src/components/report/) |
-| **Open-core boundary** | OSS mode runs scanner, CLI, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |
+| **Open-core boundary** | OSS mode runs scanner, local API, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |
 
-In **OSS mode**, you get the scanner, CLI, local SQLite storage, and report UI.
+In **OSS mode**, you get the scanner, local API, local SQLite storage, and report UI.
 In **Cloud mode**, hosted ExtensionShield adds auth, user history, telemetry/admin
 features, and community/enterprise workflows.
 
@@ -98,7 +98,7 @@ features, and community/enterprise workflows.
 
 | Document | Description |
 |----------|-------------|
-| <a href="docs/GET_STARTED.md" style="color:#2ea043;">GET_STARTED.md</a> | Setup, config, Docker, CLI, OSS vs Cloud, and Make commands |
+| <a href="docs/GET_STARTED.md" style="color:#2ea043;">GET_STARTED.md</a> | Setup, config, Docker, local scans, OSS vs Cloud, and Make commands |
 | <a href="scripts/README.md" style="color:#2ea043;">scripts/README.md</a> | What each script does and when to run it |
 | <a href="docs/OPEN_CORE_BOUNDARIES.md" style="color:#2ea043;">OPEN_CORE_BOUNDARIES.md</a> | OSS vs Cloud, enforcement, and configuration |
 | <a href="docs/CONTRIBUTING.md" style="color:#2ea043;">CONTRIBUTING.md</a> | How to contribute |
@@ -112,7 +112,7 @@ features, and community/enterprise workflows.
 
 ## **License & attribution**
 
-- **Core** (scanner, CLI, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
+- **Core** (scanner, local API, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
 - **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>  
 
 **Acknowledgments & attribution**
@@ -120,7 +120,7 @@ features, and community/enterprise workflows.
 ExtensionShield was originally inspired by
 <a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>.
 It retains scanner code and data from ThreatXtension, whose README declares MIT
-licensing. ExtensionShield adds its own three-layer scoring engine, governance
+licensing. ExtensionShield adds its own decision table, governance
 checks, Cloud features, Chrome extension, and redesigned frontend. See
 <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for file-level provenance
 and licensing details.
