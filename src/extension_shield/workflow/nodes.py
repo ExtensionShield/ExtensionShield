@@ -1,15 +1,32 @@
-"""
-Workflow Node Implementations
+"""The scan workflow's steps.
 
-This module contains the node functions for the extension analysis workflow.
+Each step takes the workflow state and returns a langgraph Command naming the
+next step and the state it changes. The order is:
+
+    route → (store page → package) | chrome-stats package | local package
+          → manifest → analyzers → impact → privacy → governance → summary → cleanup
+
+A step that cannot go on sends the scan to cleanup as failed, with a message
+safe to show the user. The model-backed steps (impact, privacy, summary) never
+fail a scan: their result is None instead.
 """
 
 import logging
+import os
 from datetime import datetime
-from typing import Optional
+from typing import Any, Callable, Dict, Optional
+
 from langgraph.graph import END
 from langgraph.types import Command
-from extension_shield.workflow.state import WorkflowState, WorkflowStatus
+
+# Called through their modules so the bundle harness can answer them from disk.
+from extension_shield.core import store_download, store_page
+from extension_shield.core.chrome_stats import ChromeStatsClient
+from extension_shield.core.extension_analyzer import ExtensionAnalyzer
+from extension_shield.core.impact_analyzer import ImpactAnalyzer
+from extension_shield.core.manifest_reader import read_manifest
+from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
+from extension_shield.core.summary_generator import SummaryGenerator, decision_context
 from extension_shield.utils.client_errors import (
     ANALYSIS_FAILED_MESSAGE,
     ARCHIVE_UNREADABLE_MESSAGE,
@@ -18,201 +35,46 @@ from extension_shield.utils.client_errors import (
     RATE_LIMITED_MESSAGE,
     failure_message,
 )
-# Called through their modules so the bundle harness can answer them from disk.
-from extension_shield.core import store_download, store_page
-from extension_shield.core.manifest_reader import read_manifest
-from extension_shield.core.extension_analyzer import ExtensionAnalyzer
-from extension_shield.core.summary_generator import (
-    SummaryGenerator,
-    decision_context,
-)
-from extension_shield.core.impact_analyzer import ImpactAnalyzer
-from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.utils.extension import (
-    extract_extension_crx,
-    resolve_extension_root,
     cleanup_downloaded_crx,
+    extract_extension_crx,
+    extract_extension_id_by_url,
+    is_chrome_extension_id,
     is_chrome_extension_store_url,
     is_local_extension_crx_file,
-    is_chrome_extension_id,
+    resolve_extension_root,
 )
-from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.workflow.node_types import (
-    EXTENSION_METADATA_NODE,
-    EXTENSION_DOWNLOADER_NODE,
-    MANIFEST_PARSER_NODE,
-    EXTENSION_ANALYZER_NODE,
-    IMPACT_ANALYSIS_NODE,
-    PRIVACY_COMPLIANCE_NODE,
-    GOVERNANCE_NODE,
+    CHROMESTATS_DOWNLOADER_NODE,
     CLEANUP_NODE,
+    EXTENSION_ANALYZER_NODE,
+    EXTENSION_DOWNLOADER_NODE,
+    EXTENSION_METADATA_NODE,
+    GOVERNANCE_NODE,
+    IMPACT_ANALYSIS_NODE,
+    MANIFEST_PARSER_NODE,
+    PRIVACY_COMPLIANCE_NODE,
 )
-
+from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 
 logger = logging.getLogger(__name__)
 
+FAILED = WorkflowStatus.FAILED.value
 
-def extension_path_routing_node(state: WorkflowState) -> Command:
-    """Node that routes to the appropriate next node based on Chrome extension path."""
-    chrome_extension_path = state.get("chrome_extension_path")
-    if not chrome_extension_path:
-        raise ValueError("No Chrome extension path provided in the workflow state.")
 
-    # Check if it's an extension ID (32-character string)
-    if is_chrome_extension_id(chrome_extension_path):
-        logger.info("Detected Chrome extension ID: %s", chrome_extension_path)
-        return Command(goto="chromestats_downloader_node")
+def _required(state: WorkflowState, key: str, what: str) -> str:
+    value = state.get(key)
+    if not value:
+        raise ValueError(f"No {what} provided in the workflow state.")
+    return value
 
-    # Check if it's a Chrome Web Store URL
-    if is_chrome_extension_store_url(chrome_extension_path):
-        return Command(goto=EXTENSION_METADATA_NODE)
 
-    # Check if it's a local CRX/ZIP file
-    if is_local_extension_crx_file(chrome_extension_path):
-        return Command(goto=EXTENSION_DOWNLOADER_NODE)
-
+def _fail(exc: Exception, fallback_message: str, **update: Any) -> Command:
+    """Send the scan to cleanup as failed."""
     return Command(
-        goto=END,
-        update={
-            "status": WorkflowStatus.FAILED.value,
-            "error": INVALID_INPUT_MESSAGE,
-        },
+        goto=CLEANUP_NODE,
+        update={**update, "status": FAILED, "error": failure_message(exc, fallback_message)},
     )
-
-
-def extension_metadata_node(state: WorkflowState) -> Command:
-    """
-    Node that performs the Chrome extension metadata extraction operation.
-
-    Args:
-        state (PipelineState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    chrome_extension_url = state.get("chrome_extension_path")
-    if not chrome_extension_url:
-        raise ValueError("No Chrome extension path provided in the workflow state.")
-
-    metadata = None
-
-    try:
-        logger.info("Extracting metadata for extension URL: %s", chrome_extension_url)
-        metadata = store_page.read_listing(chrome_extension_url)
-
-        # The store page carries no extension_id on URL-based Web
-        # Store scans; derive it from the workflow id (authoritative) so the
-        # chrome-stats fetch below actually runs instead of silently skipping.
-        if metadata is not None and not metadata.get("extension_id"):
-            wf_id = state.get("workflow_id")
-            if wf_id and is_chrome_extension_id(wf_id):
-                metadata["extension_id"] = wf_id
-
-        # Also fetch chrome-stats metadata if we have an extension ID
-        if metadata and metadata.get("extension_id"):
-            try:
-                logger.info("Fetching chrome-stats metadata for extension ID: %s", metadata["extension_id"])
-                chromestats_details = ChromeStatsClient().details(metadata["extension_id"])
-                
-                if chromestats_details:
-                    # Add chrome_stats field to metadata
-                    metadata["chrome_stats"] = chromestats_details
-                    logger.info("Successfully fetched chrome-stats metadata")
-                else:
-                    logger.warning("No chrome-stats metadata available for extension ID: %s", metadata["extension_id"])
-            except Exception as chromestats_exc:
-                logger.warning("Failed to fetch chrome-stats metadata: %s", chromestats_exc)
-                # Don't fail the whole workflow if chrome-stats fetch fails
-                
-    except Exception as exc:
-        logger.exception("Extension metadata extraction failed: %s", str(exc))
-
-    return Command(
-        goto=EXTENSION_DOWNLOADER_NODE,
-        update={
-            "extension_metadata": metadata,
-        },
-    )
-
-
-def chromestats_downloader_node(state: WorkflowState) -> Command:
-    """
-    Node that downloads extension from chrome-stats.com using extension ID.
-    
-    Args:
-        state (WorkflowState): The current state of the workflow.
-        
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    chrome_extension_path = state.get("chrome_extension_path")
-    if not chrome_extension_path:
-        raise ValueError("No Chrome extension ID provided in the workflow state.")
-    
-    extension_id = chrome_extension_path.strip().lower()
-    downloaded_crx_path = None
-    extension_dir = None
-    metadata = None
-    
-    try:
-        logger.info("Downloading extension from chrome-stats.com: %s", extension_id)
-        file_path, metadata = ChromeStatsClient().download(extension_id, file_format="ZIP")
-        
-        if not file_path or not metadata:
-            raise RuntimeError("Failed to download extension from chrome-stats.com")
-        
-        logger.info("Successfully downloaded extension: %s", file_path)
-        downloaded_crx_path = file_path
-        
-        # Extract the downloaded file
-        extension_dir = extract_extension_crx(file_path)
-        if not extension_dir:
-            raise RuntimeError("Failed to extract downloaded extension")
-        
-        logger.info("Successfully extracted extension to: %s", extension_dir)
-        
-    except Exception as exc:
-        logger.exception("Chrome Stats download/extract failed")
-        return Command(
-            goto=CLEANUP_NODE,
-            update={
-                "extension_dir": extension_dir,
-                "downloaded_crx_path": downloaded_crx_path,
-                "extension_metadata": metadata if metadata else None,
-                "status": WorkflowStatus.FAILED.value,
-                "error": failure_message(exc, DOWNLOAD_FAILED_MESSAGE),
-            },
-        )
-    
-    return Command(
-        goto=MANIFEST_PARSER_NODE,
-        update={
-            "extension_dir": extension_dir,
-            "downloaded_crx_path": downloaded_crx_path,
-            "artifact_identity": _artifact_identity(downloaded_crx_path),
-            "extension_metadata": metadata,
-        },
-    )
-
-
-def _try_chromestats_fallback(extension_id: str):
-    """
-    Fallback: download extension when primary download fails.
-    Returns (file_path, metadata) or (None, None).
-    """
-    try:
-        downloader = ChromeStatsClient()
-        if not downloader.enabled:
-            logger.warning("Fallback download unavailable (CHROMESTATS_API_KEY not set)")
-            return None, None
-        logger.info("Attempting fallback download for %s", extension_id)
-        file_path, metadata = downloader.download(extension_id, file_format="ZIP")
-        if file_path:
-            logger.info("Fallback download succeeded: %s", file_path)
-        return file_path, metadata
-    except Exception as fallback_exc:
-        logger.warning("Fallback download failed: %s", fallback_exc)
-        return None, None
 
 
 def _artifact_identity(path: Optional[str]) -> Optional[dict]:
@@ -229,415 +91,333 @@ def _artifact_identity(path: Optional[str]) -> Optional[dict]:
         return None
 
 
-def extension_downloader_node(state: WorkflowState) -> Command:
-    """
-    Node that performs the Chrome extension downloading or extraction operation.
-    Falls back to alternate download when primary download fails (e.g. on cloud servers).
-
-    Args:
-        state (PipelineState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    chrome_extension_path = state.get("chrome_extension_path")
-    if not chrome_extension_path:
-        raise ValueError("No Chrome extension path provided in the workflow state.")
-
-    downloaded_crx_path = None  # Track downloaded files for cleanup
-    metadata_update = {}
-
+def _without_model(step: str, produce: Callable[[], Any]) -> Any:
+    """Run a model-backed step; on any failure log it and return None."""
     try:
-        if is_local_extension_crx_file(chrome_extension_path):
-            logger.info("Processing local extension file: %s", chrome_extension_path)
-            extension_dir = extract_extension_crx(chrome_extension_path)
-            if not extension_dir:
-                raise RuntimeError("Failed to extract extension file.")
-        else:
-            # Try Google CRX download first
-            extension_info = store_download.download_from_store(chrome_extension_path)
-
-            if not extension_info or "file_path" not in extension_info:
-                # Primary download failed — try fallback
-                from extension_shield.utils.extension import extract_extension_id_by_url
-                ext_id = extract_extension_id_by_url(chrome_extension_path)
-                if ext_id:
-                    logger.warning(
-                        "Primary download failed for %s, trying fallback", ext_id
-                    )
-                    fallback_path, fallback_meta = _try_chromestats_fallback(ext_id)
-                    if fallback_path:
-                        downloaded_crx_path = fallback_path
-                        extension_dir = extract_extension_crx(fallback_path)
-                        if not extension_dir:
-                            raise RuntimeError("Failed to extract extension package.")
-                        # Only set metadata if not already populated by extension_metadata_node
-                        existing_meta = state.get("extension_metadata")
-                        if fallback_meta and not existing_meta:
-                            metadata_update["extension_metadata"] = fallback_meta
-                        elif fallback_meta and existing_meta:
-                            # Merge: keep existing Web Store metadata, add fallback extras
-                            merged = dict(existing_meta)
-                            merged["chrome_stats"] = fallback_meta
-                            metadata_update["extension_metadata"] = merged
-                    else:
-                        raise RuntimeError(
-                            "Extension download returned no file. "
-                            "All download sources failed."
-                        )
-                else:
-                    raise RuntimeError("Extension download returned no file.")
-            else:
-                downloaded_crx_path = extension_info["file_path"]
-                extension_dir = extract_extension_crx(downloaded_crx_path)
-                if not extension_dir:
-                    raise RuntimeError("Failed to extract extension file.")
-
+        return produce()
     except Exception as exc:
-        logger.exception("Extension download/extract failed")
-        return Command(
-            goto=CLEANUP_NODE,
-            update={
-                "extension_dir": extension_dir if "extension_dir" in locals() else None,
-                "downloaded_crx_path": downloaded_crx_path,
-                "status": WorkflowStatus.FAILED.value,
-                "error": failure_message(exc, DOWNLOAD_FAILED_MESSAGE),
-            },
-        )
+        from extension_shield.llm.clients.fallback import LLMFallbackError
 
-    update = {
-        "extension_dir": extension_dir,
-        "downloaded_crx_path": downloaded_crx_path,
-        "artifact_identity": _artifact_identity(downloaded_crx_path or chrome_extension_path),
-    }
-    update.update(metadata_update)
+        if isinstance(exc, LLMFallbackError):
+            logger.warning("No model answered for %s; continuing without it: %s", step, exc)
+        else:
+            logger.warning("%s failed; continuing without it: %s", step, exc)
+        return None
+
+
+# --- input ------------------------------------------------------------------------
+
+
+def extension_path_routing_node(state: WorkflowState) -> Command:
+    """An extension id, a store URL or a local .crx/.zip; anything else is refused."""
+    path = _required(state, "chrome_extension_path", "Chrome extension path")
+    if is_chrome_extension_id(path):
+        logger.info("Scanning extension id %s", path)
+        return Command(goto=CHROMESTATS_DOWNLOADER_NODE)
+    if is_chrome_extension_store_url(path):
+        return Command(goto=EXTENSION_METADATA_NODE)
+    if is_local_extension_crx_file(path):
+        return Command(goto=EXTENSION_DOWNLOADER_NODE)
+    return Command(goto=END, update={"status": FAILED, "error": INVALID_INPUT_MESSAGE})
+
+
+def extension_metadata_node(state: WorkflowState) -> Command:
+    """Read the store listing, plus chrome-stats.com's record when there is an id."""
+    url = _required(state, "chrome_extension_path", "Chrome extension path")
+    metadata = None
+    try:
+        logger.info("Reading the store listing for %s", url)
+        metadata = store_page.read_listing(url)
+
+        # The store page carries no extension_id; on store scans the workflow id
+        # is the extension id, so the chrome-stats.com lookup below can run.
+        if metadata is not None and not metadata.get("extension_id"):
+            workflow_id = state.get("workflow_id")
+            if workflow_id and is_chrome_extension_id(workflow_id):
+                metadata["extension_id"] = workflow_id
+
+        if metadata and metadata.get("extension_id"):
+            try:
+                record = ChromeStatsClient().details(metadata["extension_id"])
+                if record:
+                    metadata["chrome_stats"] = record
+                else:
+                    logger.warning("No chrome-stats.com record for %s", metadata["extension_id"])
+            except Exception as exc:
+                logger.warning("chrome-stats.com lookup failed: %s", exc)
+    except Exception as exc:
+        logger.exception("Reading the store listing failed: %s", exc)
+
+    return Command(goto=EXTENSION_DOWNLOADER_NODE, update={"extension_metadata": metadata})
+
+
+def chromestats_downloader_node(state: WorkflowState) -> Command:
+    """Scan by bare extension id: the package comes from chrome-stats.com."""
+    extension_id = _required(state, "chrome_extension_path", "Chrome extension ID").strip().lower()
+    package = extension_dir = metadata = None
+    try:
+        saved, metadata = ChromeStatsClient().download(extension_id, file_format="ZIP")
+        if not saved or not metadata:
+            raise RuntimeError("Failed to download extension from chrome-stats.com")
+        package = saved
+        extension_dir = extract_extension_crx(package)
+        if not extension_dir:
+            raise RuntimeError("Failed to extract downloaded extension")
+    except Exception as exc:
+        logger.exception("chrome-stats.com download or unpacking failed")
+        return _fail(
+            exc,
+            DOWNLOAD_FAILED_MESSAGE,
+            extension_dir=extension_dir,
+            downloaded_crx_path=package,
+            extension_metadata=metadata if metadata else None,
+        )
 
     return Command(
         goto=MANIFEST_PARSER_NODE,
-        update=update,
+        update={
+            "extension_dir": extension_dir,
+            "downloaded_crx_path": package,
+            "artifact_identity": _artifact_identity(package),
+            "extension_metadata": metadata,
+        },
     )
+
+
+def _try_chromestats_fallback(extension_id: str):
+    """(file path, metadata) from chrome-stats.com when the store download fails, else (None, None)."""
+    try:
+        client = ChromeStatsClient()
+        if not client.enabled:
+            logger.warning("No fallback download: CHROMESTATS_API_KEY is not set")
+            return None, None
+        path, metadata = client.download(extension_id, file_format="ZIP")
+        if path:
+            logger.info("Fallback download saved %s", path)
+        return path, metadata
+    except Exception as exc:
+        logger.warning("Fallback download failed: %s", exc)
+        return None, None
+
+
+def _with_fallback_metadata(existing: Optional[Dict], fallback: Optional[Dict]) -> Optional[Dict]:
+    """Store-page metadata wins; chrome-stats.com metadata fills in or rides along."""
+    if not fallback:
+        return None
+    if not existing:
+        return fallback
+    return {**existing, "chrome_stats": fallback}
+
+
+def extension_downloader_node(state: WorkflowState) -> Command:
+    """Unpack a local package, or download the store package (chrome-stats.com as fallback)."""
+    path = _required(state, "chrome_extension_path", "Chrome extension path")
+    package = extension_dir = None
+    extra: Dict[str, Any] = {}
+    try:
+        if is_local_extension_crx_file(path):
+            logger.info("Unpacking local package %s", path)
+            extension_dir = extract_extension_crx(path)
+            if not extension_dir:
+                raise RuntimeError("Failed to extract extension file.")
+        else:
+            saved = store_download.download_from_store(path)
+            if saved and "file_path" in saved:
+                package = saved["file_path"]
+                extension_dir = extract_extension_crx(package)
+                if not extension_dir:
+                    raise RuntimeError("Failed to extract extension file.")
+            else:
+                extension_id = extract_extension_id_by_url(path)
+                if not extension_id:
+                    raise RuntimeError("Extension download returned no file.")
+                logger.warning("Store download failed for %s; trying chrome-stats.com", extension_id)
+                package, fallback_metadata = _try_chromestats_fallback(extension_id)
+                if not package:
+                    raise RuntimeError("Extension download returned no file. All download sources failed.")
+                extension_dir = extract_extension_crx(package)
+                if not extension_dir:
+                    raise RuntimeError("Failed to extract extension package.")
+                merged = _with_fallback_metadata(state.get("extension_metadata"), fallback_metadata)
+                if merged is not None:
+                    extra["extension_metadata"] = merged
+    except Exception as exc:
+        logger.exception("Extension download or unpacking failed")
+        return _fail(exc, DOWNLOAD_FAILED_MESSAGE, extension_dir=extension_dir, downloaded_crx_path=package)
+
+    return Command(
+        goto=MANIFEST_PARSER_NODE,
+        update={
+            "extension_dir": extension_dir,
+            "downloaded_crx_path": package,
+            "artifact_identity": _artifact_identity(package or path),
+            **extra,
+        },
+    )
+
+
+# --- analysis ---------------------------------------------------------------------
 
 
 def manifest_parser_node(state: WorkflowState) -> Command:
-    """
-    Node that performs the manifest parsing operation.
-
-    Args:
-        state (PipelineState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    extension_dir = state.get("extension_dir")
-    if not extension_dir:
-        raise ValueError("No extension directory provided in the workflow state.")
-
-    # Resolve to the dir that actually contains manifest.json (handles zips with
-    # a top-level folder, e.g. when zipping from Chrome's Extensions folder).
-    resolved = resolve_extension_root(extension_dir)
-    if resolved:
-        extension_dir = resolved
-
+    """Read manifest.json, from the folder that holds it when the package nests one."""
+    extension_dir = _required(state, "extension_dir", "extension directory")
+    extension_dir = resolve_extension_root(extension_dir) or extension_dir
     try:
-        logger.info("Parsing manifest in extension directory: %s", extension_dir)
-        manifest_data = read_manifest(extension_dir)
-        if not manifest_data:
+        manifest = read_manifest(extension_dir)
+        if not manifest:
             raise RuntimeError("Manifest parsing returned no data.")
-
     except Exception as exc:
-        logger.exception("Manifest parsing failed")
-        return Command(
-            goto=CLEANUP_NODE,
-            update={
-                "status": WorkflowStatus.FAILED.value,
-                "error": failure_message(exc, ARCHIVE_UNREADABLE_MESSAGE),
-            },
-        )
+        logger.exception("Reading the manifest failed")
+        return _fail(exc, ARCHIVE_UNREADABLE_MESSAGE)
+    return Command(goto=EXTENSION_ANALYZER_NODE, update={"manifest_data": manifest, "extension_dir": extension_dir})
 
-    return Command(
-        goto=EXTENSION_ANALYZER_NODE,
-        update={"manifest_data": manifest_data, "extension_dir": extension_dir},
-    )
+
+def _is_rate_limit(exc: Exception) -> bool:
+    text = str(exc)
+    lowered = text.lower()
+    return "429" in text or "rate_limit" in lowered or "rate limit" in lowered
 
 
 def extension_analyzer_node(state: WorkflowState) -> Command:
-    """
-    Node that performs the Chrome extension analysis operation.
-
-    Args:
-        state (PipelineState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    extension_dir = state.get("extension_dir")
-    if not extension_dir:
-        raise ValueError("No extension directory provided in the workflow state.")
-
+    """Run the analyzers. A provider rate limit leaves empty results instead of failing."""
+    extension_dir = _required(state, "extension_dir", "extension directory")
     manifest = state.get("manifest_data")
     metadata = state.get("extension_metadata")
 
-    # Ensure the extension id reaches the analyzers (ChromeStats requires it and
-    # otherwise logs "Extension ID not provided" even for Web Store scans). The id
-    # is carried in the state as `workflow_id` (set by run_analysis_workflow) —
-    # earlier code read a never-populated "extension_id" key, so ChromeStats was
-    # always skipped.
-    state_extension_id = state.get("extension_id") or state.get("workflow_id")
-    if state_extension_id and is_chrome_extension_id(state_extension_id):
+    # The workflow id is the extension id on store scans; chrome-stats.com needs it.
+    extension_id = state.get("extension_id") or state.get("workflow_id")
+    if extension_id and is_chrome_extension_id(extension_id):
         metadata = dict(metadata or {})
-        metadata.setdefault("extension_id", state_extension_id)
+        metadata.setdefault("extension_id", extension_id)
 
     try:
-        logger.info("Analyzing extension directory: %s", extension_dir)
-        analyzer = ExtensionAnalyzer(
-            extension_dir=extension_dir, manifest=manifest, metadata=metadata
-        )
-        analysis_results = analyzer.analyze()
-
+        results = ExtensionAnalyzer(extension_dir=extension_dir, manifest=manifest, metadata=metadata).analyze()
     except Exception as exc:
-        error_str = str(exc).lower()
-        # Check if this is a rate limit error - continue with empty results instead of failing
-        if "429" in str(exc) or "rate_limit" in error_str or "rate limit" in error_str:
-            logger.warning("Extension analysis hit rate limit, continuing with partial results: %s", exc)
-            analysis_results = {
-                "permissions_analysis": None,
-                "permissions_details": None,
-                "sast_analysis": None,
-                "webstore_analysis": None,
-                "error": RATE_LIMITED_MESSAGE,
-            }
-        else:
+        if not _is_rate_limit(exc):
             logger.exception("Extension analysis failed")
-            return Command(
-                goto=CLEANUP_NODE,
-                update={
-                    "status": WorkflowStatus.FAILED.value,
-                    "error": failure_message(exc, ANALYSIS_FAILED_MESSAGE),
-                },
-            )
-
-    return Command(
-        goto=IMPACT_ANALYSIS_NODE,
-        update={"analysis_results": analysis_results},
-    )
-
-
-def summary_generation_node(state: WorkflowState) -> Command:
-    """
-    Node that writes the executive summary for the served verdict.
-
-    Runs after the governance node, so the summary is written from the verdict,
-    its reasons and the decision table's assessments and findings. The score only
-    fills the summary's deprecated fields and is never shown to the model.
-
-    Args:
-        state (WorkflowState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    analysis_results = state.get("analysis_results")
-    manifest = state.get("manifest_data")
-    metadata = state.get("extension_metadata")
-    scan_id = state.get("workflow_id")
-    extension_id = state.get("extension_id") or scan_id
-    governance_bundle = state.get("governance_bundle")
-    decision = decision_context(governance_bundle, state.get("governance_verdict"))
-
-    if not analysis_results or decision is None:
-        logger.info("No analysis results or served verdict; skipping the executive summary")
-        return Command(goto=CLEANUP_NODE, update={"executive_summary": None})
-
-    try:
-        logger.info("Generating executive summary")
-        executive_summary = SummaryGenerator().generate(
-            analysis_results=analysis_results,
-            manifest=manifest,
-            metadata=metadata,
-            scan_id=scan_id,
-            extension_id=extension_id,
-            decision=decision,
-        )
-    except Exception as exc:
-        # LLM failures are non-fatal - generators return None and callers use fallbacks
-        # Only log as warning to avoid noisy stack traces
-        from extension_shield.llm.clients.fallback import LLMFallbackError
-        if isinstance(exc, LLMFallbackError):
-            logger.warning("LLM providers failed for summary generation, using fallback: %s", exc)
-        else:
-            logger.warning("Summary generation failed, using fallback: %s", exc)
-        executive_summary = None
-
-    return Command(
-        goto=CLEANUP_NODE,
-        update={"executive_summary": executive_summary},
-    )
+            return _fail(exc, ANALYSIS_FAILED_MESSAGE)
+        logger.warning("Rate limited during analysis; continuing with empty results: %s", exc)
+        results = {
+            "permissions_analysis": None,
+            "permissions_details": None,
+            "sast_analysis": None,
+            "webstore_analysis": None,
+            "error": RATE_LIMITED_MESSAGE,
+        }
+    return Command(goto=IMPACT_ANALYSIS_NODE, update={"analysis_results": results})
 
 
 def impact_analysis_node(state: WorkflowState) -> Command:
-    """
-    Node that generates impact analysis buckets from capabilities and scope.
-
-    Args:
-        state (WorkflowState): The current state of the workflow.
-
-    Returns:
-        Command: A command indicating the next step in the workflow.
-    """
-    analysis_results = state.get("analysis_results") or {}
+    """User-facing impact buckets from capabilities and scope."""
+    results = state.get("analysis_results") or {}
     manifest = state.get("manifest_data") or {}
-    scan_id = state.get("workflow_id")
-    extension_id = state.get("extension_id") or scan_id
-
     if not manifest:
-        logger.warning("No manifest data available for impact analysis")
-        return Command(
-            goto=GOVERNANCE_NODE,
-            update={"analysis_results": analysis_results},
-        )
+        logger.warning("No manifest; skipping impact and privacy")
+        return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
-    try:
-        logger.info("Generating impact analysis")
-        analyzer = ImpactAnalyzer()
-        impact_analysis = analyzer.generate(
-            analysis_results=analysis_results,
-            manifest=manifest,
-            extension_id=extension_id,
-        )
-    except Exception as exc:
-        # LLM failures are non-fatal - generators return None and callers use fallbacks
-        # Only log as warning to avoid noisy stack traces
-        from extension_shield.llm.clients.fallback import LLMFallbackError
-        if isinstance(exc, LLMFallbackError):
-            logger.warning("LLM providers failed for impact analysis, using fallback: %s", exc)
-        else:
-            logger.warning("Impact analysis failed, using fallback: %s", exc)
-        impact_analysis = None
-
-    updated_results = dict(analysis_results)
-    updated_results["impact_analysis"] = impact_analysis
-
+    extension_id = state.get("extension_id") or state.get("workflow_id")
+    impact = _without_model(
+        "Impact analysis",
+        lambda: ImpactAnalyzer().generate(analysis_results=results, manifest=manifest, extension_id=extension_id),
+    )
     return Command(
         goto=PRIVACY_COMPLIANCE_NODE,
-        update={
-            "analysis_results": updated_results,
-            "impact_analysis": impact_analysis,
-        },
+        update={"analysis_results": {**results, "impact_analysis": impact}, "impact_analysis": impact},
     )
 
 
 def privacy_compliance_node(state: WorkflowState) -> Command:
-    """
-    Node that generates privacy + compliance snapshot for UI tiles.
-    """
-    analysis_results = state.get("analysis_results") or {}
+    """Privacy and compliance snapshot for the report tiles."""
+    results = state.get("analysis_results") or {}
     manifest = state.get("manifest_data") or {}
-    metadata = state.get("extension_metadata") or {}
-    extension_dir = state.get("extension_dir")
-
     if not manifest:
-        logger.warning("No manifest data available for privacy compliance")
-        return Command(
-            goto=GOVERNANCE_NODE,
-            update={"analysis_results": analysis_results},
-        )
+        logger.warning("No manifest; skipping privacy")
+        return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
-    try:
-        logger.info("Generating privacy + compliance snapshot")
-        analyzer = PrivacyComplianceAnalyzer()
-        privacy_compliance = analyzer.generate(
-            analysis_results=analysis_results,
+    metadata = state.get("extension_metadata") or {}
+    privacy = _without_model(
+        "Privacy compliance",
+        lambda: PrivacyComplianceAnalyzer().generate(
+            analysis_results=results,
             manifest=manifest,
-            extension_dir=extension_dir,
+            extension_dir=state.get("extension_dir"),
             webstore_metadata=metadata or {},
-        )
-    except Exception as exc:
-        # LLM failures are non-fatal - analyzer returns fallback result
-        # Only log as warning to avoid noisy stack traces
-        from extension_shield.llm.clients.fallback import LLMFallbackError
-        if isinstance(exc, LLMFallbackError):
-            logger.warning("LLM providers failed for privacy compliance, using fallback: %s", exc)
-        else:
-            logger.warning("Privacy compliance analysis failed, using fallback: %s", exc)
-        privacy_compliance = None
-
-    updated_results = dict(analysis_results)
-    updated_results["privacy_compliance"] = privacy_compliance
-
+        ),
+    )
     return Command(
         goto=GOVERNANCE_NODE,
-        update={
-            "analysis_results": updated_results,
-            "privacy_compliance": privacy_compliance,
-        },
+        update={"analysis_results": {**results, "privacy_compliance": privacy}, "privacy_compliance": privacy},
     )
+
+
+def summary_generation_node(state: WorkflowState) -> Command:
+    """Executive summary, written after governance from the served verdict and its reasons."""
+    results = state.get("analysis_results")
+    decision = decision_context(state.get("governance_bundle"), state.get("governance_verdict"))
+    if not results or decision is None:
+        logger.info("No analysis results or served verdict; no executive summary")
+        return Command(goto=CLEANUP_NODE, update={"executive_summary": None})
+
+    scan_id = state.get("workflow_id")
+    summary = _without_model(
+        "Summary generation",
+        lambda: SummaryGenerator().generate(
+            analysis_results=results,
+            manifest=state.get("manifest_data"),
+            metadata=state.get("extension_metadata"),
+            scan_id=scan_id,
+            extension_id=state.get("extension_id") or scan_id,
+            decision=decision,
+        ),
+    )
+    return Command(goto=CLEANUP_NODE, update={"executive_summary": summary})
+
+
+# --- end --------------------------------------------------------------------------
+
+
+def _list_files(extension_dir: str, known):
+    """Relative paths of every unpacked file, for the file viewer; ``known`` if unreadable."""
+    try:
+        if not os.path.exists(extension_dir):
+            return known
+        files = [
+            os.path.relpath(os.path.join(root, name), extension_dir)
+            for root, _, names in os.walk(extension_dir)
+            for name in names
+        ]
+        logger.info("Listed %d unpacked files", len(files))
+        return files
+    except Exception as exc:
+        logger.warning("Could not list unpacked files: %s", exc)
+        return known
 
 
 def cleanup_node(state: WorkflowState) -> Command:
-    """
-    Node that performs cleanup operations after the workflow is completed.
-    Collects file list but KEEPS extracted directory for file viewing.
-    Only removes downloaded CRX files.
+    """Delete a package the scan downloaded and finish the scan.
 
-    Args:
-        state (PipelineState): The current state of the workflow.
-    Returns:
-        Command: A command indicating the next step in the workflow.
+    The unpacked folder is kept so the report's file viewer can open it.
+    A failed scan stays failed; anything else is completed.
     """
-    cleanup_errors = []
-
-    # Collect file list (if not already collected)
     extension_dir = state.get("extension_dir")
-    extracted_files = state.get("extracted_files", [])
+    files = state.get("extracted_files", [])
+    if extension_dir and not files:
+        files = _list_files(extension_dir, files)
 
-    if extension_dir and not extracted_files:
+    package = state.get("downloaded_crx_path")
+    if package:
         try:
-            import os
-
-            files = []
-            if os.path.exists(extension_dir):
-                for root, _, filenames in os.walk(extension_dir):
-                    for filename in filenames:
-                        file_path = os.path.join(root, filename)
-                        rel_path = os.path.relpath(file_path, extension_dir)
-                        files.append(rel_path)
-                extracted_files = files
-                logger.info("Collected %d files for viewing", len(files))
+            cleanup_downloaded_crx(package)
         except Exception as exc:
-            logger.warning("Failed to collect file list: %s", exc)
+            logger.warning("Could not delete downloaded package %s: %s", package, exc)
 
-    # KEEP extracted directory for file viewing - don't clean it up
-    # Users can view files through the web UI after analysis
-    if extension_dir:
-        logger.info("Keeping extension directory for file viewing: %s", extension_dir)
-
-    # Clean up downloaded CRX file (only if downloaded by the tool)
-    downloaded_crx_path = state.get("downloaded_crx_path")
-    if downloaded_crx_path:
-        try:
-            logger.info("Cleaning up downloaded CRX file: %s", downloaded_crx_path)
-            cleanup_downloaded_crx(downloaded_crx_path)
-        except Exception as exc:
-            logger.warning("Failed to cleanup CRX file %s: %s", downloaded_crx_path, exc)
-            cleanup_errors.append(f"Failed to cleanup CRX file: {exc}")
-
-    # Log warnings but don't fail the workflow
-    if cleanup_errors:
-        logger.warning("Cleanup completed with warnings: %s", "; ".join(cleanup_errors))
-
-    # Preserve FAILED status if already set, otherwise mark as COMPLETED
-    current_status = state.get("status")
-    final_status = (
-        current_status
-        if current_status == WorkflowStatus.FAILED.value
-        else WorkflowStatus.COMPLETED.value
-    )
-
+    status = state.get("status")
     return Command(
         goto=END,
         update={
-            "status": final_status,
+            "status": status if status == FAILED else WorkflowStatus.COMPLETED.value,
             "end_time": datetime.now().isoformat(),
-            "extracted_files": extracted_files,
+            "extracted_files": files,
         },
     )

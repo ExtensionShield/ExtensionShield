@@ -34,13 +34,12 @@ below describe what was carried over and on what license basis.
     * Data/config reproduced verbatim or near-verbatim:
         - src/extension_shield/config/sensitive_domains.json
         - src/extension_shield/config/sast_config.json
-        - src/extension_shield/llm/prompts/sast_analysis.yaml
 
       The retired src/extension_shield/config/virustotal_config.json also
       came from ThreatXtension.
 
     * Core modules carried over, then locally modified:
-        - the api and workflow layers
+        - the api layer
 
       The command-line tool (src/extension_shield/cli/main.py) and the MCP
       server (src/extension_shield/mcp_server/) also came from ThreatXtension;
@@ -59,7 +58,12 @@ below describe what was carried over and on what license basis.
       downloader (core/analyzers/chromestats.py,
       core/chromestats_downloader.py) were rewritten too, as
       core/analyzers/chromestats.py and core/chrome_stats.py, with the same
-      output.
+      output. The workflow (src/extension_shield/workflow/), the analyzer
+      runner and base class, the store-listing analyzer
+      (core/analyzers/webstore.py), the model client factory
+      (llm/clients/) and the prompt loader were rewritten in the same way,
+      and the permission, store-listing and Semgrep-summary prompts
+      (llm/prompts/) were written anew.
 
       Some carried-over source files include in-file provenance headers pointing
       back to ThreatXtension and to this NOTICE; the verbatim JSON data files
