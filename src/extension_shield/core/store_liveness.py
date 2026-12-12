@@ -72,7 +72,7 @@ def _now_iso() -> str:
 
 
 def _update_url(extension_id: str) -> str:
-    """Same update2/crx endpoint the downloader uses (core/extension_downloader.py),
+    """Same update2/crx endpoint the downloader uses (core/store_download.py),
     built here so the probe stays independent of the download machinery."""
     chrome_version = os.getenv("CHROME_VERSION", "131.0.0.0")
     return (

@@ -145,11 +145,9 @@ class StoreListingExtractor:
             return self._create_skipped_listing(f"Invalid CWS URL: {store_url}")
         
         try:
-            # Use existing ExtensionMetadata class
-            from extension_shield.core.extension_metadata import ExtensionMetadata
-            
-            metadata_fetcher = ExtensionMetadata(store_url)
-            metadata = metadata_fetcher.fetch_metadata()
+            from extension_shield.core.store_page import read_listing
+
+            metadata = read_listing(store_url)
             
             if not metadata:
                 return self._create_failed_listing("Failed to fetch CWS page")
@@ -157,7 +155,7 @@ class StoreListingExtractor:
             return self._build_store_listing(metadata, store_url)
             
         except ImportError:
-            logger.warning("ExtensionMetadata not available, using fallback")
+            logger.warning("Store page reader not available, using fallback")
             return self._extract_fallback(store_url)
         except Exception as e:
             logger.error("Error extracting store listing: %s", e)
@@ -189,7 +187,7 @@ class StoreListingExtractor:
         Build store listing from already-fetched metadata.
         
         Args:
-            metadata: Metadata dictionary (from ExtensionMetadata.fetch_metadata())
+            metadata: Metadata dictionary (from store_page.read_listing())
             store_url: Optional store URL for reference
             
         Returns:

@@ -151,16 +151,15 @@ def test_no_network_refuses_and_records():
 
 
 def test_recorded_store_serves_saved_page_and_a_copy_of_the_package(tmp_path):
-    from extension_shield.core.extension_downloader import ExtensionDownloader
-    from extension_shield.core.extension_metadata import ExtensionMetadata
+    from extension_shield.core import store_download, store_page
 
     package = tmp_path / "pkg.zip"
     package.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
     work = tmp_path / "work"
     work.mkdir()
     with eb.recorded_store(package, "<html><h1>Saved</h1></html>", work):
-        assert ExtensionMetadata(extension_url=STORE).fetch_metadata()["title"] == "Saved"
-        downloaded = ExtensionDownloader().download_extension(STORE)
+        assert store_page.read_listing(STORE)["title"] == "Saved"
+        downloaded = store_download.download_from_store(STORE)
     assert downloaded["file_path"] != str(package)
     assert open(downloaded["file_path"], "rb").read() == package.read_bytes()
 

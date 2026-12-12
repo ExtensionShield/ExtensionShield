@@ -75,17 +75,13 @@ def _chromestats(exc):
 
 
 def _downloader(exc):
-    downloader = MagicMock()
-    downloader.download_extension.side_effect = exc
-    with patch.object(nodes, "ExtensionDownloader", return_value=downloader):
+    with patch.object(nodes.store_download, "download_from_store", side_effect=exc):
         return nodes.extension_downloader_node({"chrome_extension_path": STORE_URL})
 
 
 def _manifest(exc, tmp_path):
-    parser = MagicMock()
-    parser.parse.side_effect = exc
     with patch.object(nodes, "resolve_extension_root", return_value=None), \
-         patch.object(nodes, "ManifestParser", return_value=parser):
+         patch.object(nodes, "read_manifest", side_effect=exc):
         return nodes.manifest_parser_node({"extension_dir": str(tmp_path)})
 
 

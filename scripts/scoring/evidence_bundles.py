@@ -195,7 +195,7 @@ def fetch_listings(
     out_dir: Path, extension_ids: Iterable[str], pause: float = 1.0
 ) -> Dict[str, Any]:
     """Save the public store page for each id, raw, with its hash and fetch time."""
-    from extension_shield.core.extension_metadata import ExtensionMetadata
+    from extension_shield.core.store_page import fetch_listing_page, parse_listing
     from extension_shield.utils.extension import is_chrome_extension_id
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -207,7 +207,7 @@ def fetch_listings(
             continue
         url = STORE_URL.format(extension_id)
         fetched_at = now_iso()
-        html = ExtensionMetadata(extension_url=url)._fetch_page()
+        html = fetch_listing_page(url)
         entry: Dict[str, Any] = {"url": url, "fetched_at": fetched_at}
         if html:
             data = html.encode("utf-8")
@@ -217,9 +217,7 @@ def fetch_listings(
                 gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as handle,
             ):
                 handle.write(data)
-            parsed = ExtensionMetadata(extension_url=url)
-            parsed._fetch_page = lambda page=html: page  # parse the saved page, no second request
-            metadata = parsed.fetch_metadata() or {}
+            metadata = parse_listing(html) or {}  # the saved page, no second request
             entry.update(
                 status="captured",
                 file=name,
@@ -295,14 +293,13 @@ def recorded_store(package: Path, listing_html: Optional[str], work_dir: Path):
     exactly as a failed fetch). The package download returns a copy of the
     local package, so the workflow's cleanup can delete it.
     """
+    from extension_shield.core import store_download, store_page
     from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
-    from extension_shield.core.extension_downloader import ExtensionDownloader
-    from extension_shield.core.extension_metadata import ExtensionMetadata
 
-    def page(self):
+    def page(store_url):
         return listing_html
 
-    def download(self, extension_url):
+    def download(store_url):
         target = work_dir / package.name
         shutil.copyfile(package, target)
         return {"file_path": str(target), "file_hash": sha256_file(target)}
@@ -311,8 +308,8 @@ def recorded_store(package: Path, listing_html: Optional[str], work_dir: Path):
         return None
 
     with (
-        mock.patch.object(ExtensionMetadata, "_fetch_page", page),
-        mock.patch.object(ExtensionDownloader, "download_extension", download),
+        mock.patch.object(store_page, "fetch_listing_page", page),
+        mock.patch.object(store_download, "download_from_store", download),
         mock.patch.object(ChromeStatsDownloader, "_get_extension_details", no_details),
     ):
         yield

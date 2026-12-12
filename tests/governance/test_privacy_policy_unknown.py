@@ -3,7 +3,7 @@
 import pytest
 from bs4 import BeautifulSoup
 
-from extension_shield.core.extension_metadata import ExtensionMetadata
+from extension_shield.core.store_page import privacy_policy_link
 from extension_shield.governance.signal_pack import (
     PermissionsSignalPack,
     SastSignalPack,
@@ -29,7 +29,7 @@ def _soup(link):
 
 def test_scraper_keeps_the_policy_link():
     soup = _soup('<a href="https://example.com/privacy">privacy policy</a>')
-    assert ExtensionMetadata._extract_privacy_policy_url(soup) == "https://example.com/privacy"
+    assert privacy_policy_link(soup) == "https://example.com/privacy"
 
 
 @pytest.mark.parametrize(
@@ -37,12 +37,12 @@ def test_scraper_keeps_the_policy_link():
     ["privacy policy", '<a href="javascript:void(0)">privacy policy</a>', '<a href="/p">privacy policy</a>'],
 )
 def test_scraper_returns_nothing_without_a_web_link(link):
-    assert ExtensionMetadata._extract_privacy_policy_url(_soup(link)) is None
+    assert privacy_policy_link(_soup(link)) is None
 
 
 def test_scraper_handles_a_page_without_the_section():
     soup = BeautifulSoup("<html><body><h1>Title</h1></body></html>", "html.parser")
-    assert ExtensionMetadata._extract_privacy_policy_url(soup) is None
+    assert privacy_policy_link(soup) is None
 
 
 def test_store_listing_uses_the_captured_link():

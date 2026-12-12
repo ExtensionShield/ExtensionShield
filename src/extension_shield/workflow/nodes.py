@@ -18,9 +18,9 @@ from extension_shield.utils.client_errors import (
     RATE_LIMITED_MESSAGE,
     failure_message,
 )
-from extension_shield.core.extension_metadata import ExtensionMetadata
-from extension_shield.core.extension_downloader import ExtensionDownloader
-from extension_shield.core.manifest_parser import ManifestParser
+# Called through their modules so the bundle harness can answer them from disk.
+from extension_shield.core import store_download, store_page
+from extension_shield.core.manifest_reader import read_manifest
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.summary_generator import (
     SummaryGenerator,
@@ -98,10 +98,9 @@ def extension_metadata_node(state: WorkflowState) -> Command:
 
     try:
         logger.info("Extracting metadata for extension URL: %s", chrome_extension_url)
-        metadata_extractor = ExtensionMetadata(extension_url=chrome_extension_url)
-        metadata = metadata_extractor.fetch_metadata()
+        metadata = store_page.read_listing(chrome_extension_url)
 
-        # fetch_metadata() often doesn't populate extension_id on URL-based Web
+        # The store page carries no extension_id on URL-based Web
         # Store scans; derive it from the workflow id (authoritative) so the
         # chrome-stats fetch below actually runs instead of silently skipping.
         if metadata is not None and not metadata.get("extension_id"):
@@ -265,8 +264,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
                 raise RuntimeError("Failed to extract extension file.")
         else:
             # Try Google CRX download first
-            downloader = ExtensionDownloader()
-            extension_info = downloader.download_extension(extension_url=chrome_extension_path)
+            extension_info = store_download.download_from_store(chrome_extension_path)
 
             if not extension_info or "file_path" not in extension_info:
                 # Primary download failed — try fallback
@@ -351,8 +349,7 @@ def manifest_parser_node(state: WorkflowState) -> Command:
 
     try:
         logger.info("Parsing manifest in extension directory: %s", extension_dir)
-        manifest_parser = ManifestParser(extension_dir=extension_dir)
-        manifest_data = manifest_parser.parse()
+        manifest_data = read_manifest(extension_dir)
         if not manifest_data:
             raise RuntimeError("Manifest parsing returned no data.")
 

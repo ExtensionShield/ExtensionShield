@@ -1,8 +1,4 @@
-"""
-Chrome Extension Utilities
-
-This module provides utilities for extracting, analyzing, and managing Chrome extensions.
-"""
+"""Extension ids, package hashing, and unpacking CRX and ZIP files into extension storage."""
 
 import zipfile
 import tempfile
@@ -56,47 +52,36 @@ def _check_zip_bomb_limits(
 
 
 def extract_extension_id_by_url(url):
-    """Extract extension ID from Chrome Web Store URL. Returns only if it matches ^[a-z]{32}$."""
-    try:
-        if not url or not isinstance(url, str):
-            return None
-        candidate = None
-        # Handle different URL formats
-        if "/detail/" in url:
-            parts = url.split("/detail/")
-            if len(parts) > 1:
-                extension_part = parts[1]
-                candidate = extension_part.split("/")[-1].split("?")[0].rstrip("/").strip().lower()
-        elif "id=" in url:
-            match = re.search(r"id=([^&]+)", url)
-            if match:
-                candidate = match.group(1).strip().lower()
+    """The extension id in a store URL (``.../detail/<slug>/<id>``) or an ``id=`` query.
 
-        if candidate and CHROME_EXTENSION_ID_PATTERN.match(candidate):
-            return candidate
-        if candidate:
-            logger.warning(
-                "Extracted ID from URL did not match Chrome ID format [a-z]{32}: %s", candidate[:50]
-            )
-        else:
-            logger.warning("Could not extract extension ID from URL")
+    Returns the id only when it is 32 lowercase letters; otherwise None.
+    """
+    if not url or not isinstance(url, str):
         return None
+    candidate = None
+    if "/detail/" in url:
+        last_segment = url.split("/detail/")[1].split("/")[-1]
+        candidate = last_segment.split("?")[0].strip().lower()
+    elif "id=" in url:
+        query = re.search(r"id=([^&]+)", url)
+        candidate = query.group(1).strip().lower() if query else None
 
-    except Exception as exc:
-        logger.error("Error extracting extension ID: %s", exc)
-        return None
+    if candidate and CHROME_EXTENSION_ID_PATTERN.match(candidate):
+        return candidate
+    if candidate:
+        logger.warning("Not a Chrome extension id: %s", candidate[:50])
+    else:
+        logger.warning("No extension id in URL")
+    return None
 
 
 def calculate_file_hash(file_path: str) -> Optional[str]:
-    """Calculate SHA256 hash of downloaded file"""
+    """SHA-256 of a file as hex, or None when it cannot be read."""
     try:
-        sha256_hash = hashlib.sha256()
-        with open(file_path, "rb") as f:
-            for chunk in iter(lambda: f.read(4096), b""):
-                sha256_hash.update(chunk)
-        return sha256_hash.hexdigest()
+        with open(file_path, "rb") as handle:
+            return hashlib.file_digest(handle, "sha256").hexdigest()
     except Exception as exc:
-        logger.error("Error calculating file hash: %s", exc)
+        logger.error("Could not hash %s: %s", file_path, exc)
         return None
 
 
@@ -285,73 +270,32 @@ def extract_extension_crx(file_path: str) -> Optional[str]:
 
 
 def cleanup_downloaded_crx(crx_file_path: str):
-    """
-    Remove a downloaded CRX file with safety checks.
-
-    Only deletes files within the extensions_storage directory.
-    Logs warning if file doesn't exist (idempotent).
-
-    Args:
-        crx_file_path (str): Path to the CRX file to remove.
-
-    Raises:
-        ValueError: If file path is outside extensions_storage directory.
-        OSError: If file deletion fails.
-    """
+    """Delete a downloaded package. A missing file is not an error; a path
+    outside extension storage raises ValueError and is never deleted."""
     try:
         if not os.path.exists(crx_file_path):
-            logger.warning("CRX file does not exist (already cleaned?): %s", crx_file_path)
+            logger.warning("Package already gone: %s", crx_file_path)
             return
-
-        # Safety: Only delete files within storage directory
-        abs_crx_path = os.path.realpath(crx_file_path)
-        abs_storage_path = os.path.realpath(get_settings().extension_storage_path)
-
-        if os.path.commonpath((abs_storage_path, abs_crx_path)) != abs_storage_path:
-            logger.warning(
-                "Refusing to delete CRX file outside storage directory: %s",
-                abs_crx_path,
-            )
-            raise ValueError(f"CRX file path outside storage directory: {abs_crx_path}")
-
+        target = os.path.realpath(crx_file_path)
+        storage = os.path.realpath(get_settings().extension_storage_path)
+        if os.path.commonpath((storage, target)) != storage:
+            logger.warning("Not deleting a file outside extension storage: %s", target)
+            raise ValueError(f"CRX file path outside storage directory: {target}")
         os.remove(crx_file_path)
-        logger.info("Cleaned up CRX file: %s", crx_file_path)
-
+        logger.info("Deleted package %s", crx_file_path)
     except Exception as exc:
-        logger.error("Error cleaning up CRX file %s: %s", crx_file_path, exc)
+        logger.error("Could not delete package %s: %s", crx_file_path, exc)
         raise
 
 
 def is_chrome_extension_store_url(path: str) -> bool:
-    """
-    Check if the provided path is a valid Chrome Web Store URL
-
-    Example:
-        - "https://chromewebstore.google.com/detail/
-          fantasypros-win-your-fant/gfbepnlhpkbgbkcebjnfhgjckibfdfkc"
-
-    Args:
-        path (str): The URL to check.
-
-    Returns:
-        bool: True if the URL matches the Chrome Web Store pattern, False otherwise.
-    """
+    """Whether ``path`` is a Chrome Web Store detail page URL."""
     return path.startswith("https://chromewebstore.google.com/detail/")
 
 
 def is_local_extension_crx_file(path: str) -> bool:
-    """
-    Check if the provided path is a local CRX or ZIP file
-
-    Args:
-        path (str): The file path to check.
-
-    Returns:
-        bool: True if the path is a local .crx or .zip file, False otherwise.
-    """
-    if not path:
-        return False
-    return os.path.isfile(path) and (path.lower().endswith(".crx") or path.lower().endswith(".zip"))
+    """Whether ``path`` is an existing .crx or .zip file."""
+    return bool(path) and os.path.isfile(path) and path.lower().endswith((".crx", ".zip"))
 
 
 def is_chrome_extension_id(path: str) -> bool:

@@ -29,7 +29,7 @@ class WorkflowState(TypedDict):
             if available.
         downloaded_crx_path (Optional[str]): Path to the CRX file downloaded by the tool
             (not user-provided). This file will be cleaned up after analysis. Only set
-            when ExtensionDownloader downloads a file from Chrome Web Store.
+            when store_download fetches a package from the Chrome Web Store.
         extension_metadata (Optional[Dict]): Metadata extracted from the extension,
             if available.
         manifest_data (Optional[Dict]): Parsed manifest.json data of the extension.
