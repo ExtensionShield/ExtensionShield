@@ -75,7 +75,7 @@ def evaluate_shadow(
                     analyzed=coverage.analyzed,
                 )
                 models["decision_table"] = decision_table.summarize(
-                    decision, findings, observations
+                    decision, findings, observations, rule_results=rule_results
                 )
             except Exception:
                 logger.warning("Decision table practice model failed", exc_info=True)

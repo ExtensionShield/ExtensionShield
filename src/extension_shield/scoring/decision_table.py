@@ -731,13 +731,52 @@ def plain_reasons(
     return list(dict.fromkeys(reasons)) or list(decision.reasons)
 
 
+# Where a manifest or listing fact came from, as a report names it.
+_FACT_SOURCE = {"manifest_fact": "manifest", "listing_fact": "store listing"}
+MAX_FACTS = 8
+
+
+def _facts(
+    finding: Finding,
+    observations: Dict[str, Observation],
+    matched: Dict[str, List[str]],
+) -> List[Dict[str, str]]:
+    """What a finding rests on besides code locations: the permission, host or
+    listing fact a gate saw, or what a policy rule's condition matched.
+
+    A rulepack observation's item is the rule id, which names the rule and not the
+    fact, so a rule's facts come from its result instead.
+    """
+    if finding.claim_id.startswith("rulepack."):
+        rule_id = finding.claim_id.split(":", 1)[1]
+        return [{"source": "policy rule", "item": m} for m in matched.get(rule_id, [])][:MAX_FACTS]
+    seen = sorted(
+        {
+            (observations[i].kind, observations[i].item)
+            for i in finding.observation_ids
+            if i in observations and observations[i].kind in _FACT_SOURCE
+        }
+    )
+    return [{"source": _FACT_SOURCE[kind], "item": item} for kind, item in seen][:MAX_FACTS]
+
+
 def summarize(
     decision: Any,
     findings: Sequence[Finding],
     observations: Dict[str, Observation],
     policy: Dict[str, Any] = POLICY,
+    rule_results: Iterable[Any] = (),
 ) -> Dict[str, Any]:
-    """The stored practice-mode record for one scan."""
+    """The stored practice-mode record for one scan.
+
+    `rule_results` gives a rulepack finding what its rule matched. Facts and
+    examples describe a finding; they never change an id, a level or the verdict.
+    """
+    matched = {
+        r.rule_id: list(getattr(r, "matched", None) or [])
+        for r in rule_results or []
+        if getattr(r, "rule_id", None)
+    }
     rows = []
     for f in findings:
         level, granted = grade(f.claim_id, f.basis, policy)
@@ -759,6 +798,7 @@ def summarize(
                 "rule": f.derivation_rule,
                 "observations": len(f.observation_ids),
                 "examples": sorted(set(located))[:3],
+                "facts": _facts(f, observations, matched),
             }
         )
     return {
