@@ -811,8 +811,14 @@ class RulesEngine:
                 if condition_met
                 else f"Condition not matched. Verdict: ALLOW"
             )
-            # What satisfied the condition, so a finding can name its facts.
-            matched = self.evaluator.explain(condition, eval_context) if condition_met else []
+            # What satisfied the condition, so a finding can name its facts. It only
+            # describes the result: a failure here must never change the verdict.
+            matched = []
+            if condition_met:
+                try:
+                    matched = self.evaluator.explain(condition, eval_context)
+                except Exception:
+                    logger.warning("Could not describe the match of rule %s", rule_id, exc_info=True)
             if matched:
                 explanation = f"Matched: {'; '.join(matched)}. Verdict: {verdict}"
 

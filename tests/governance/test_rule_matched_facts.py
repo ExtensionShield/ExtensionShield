@@ -63,6 +63,22 @@ def _rule(condition, rule_id="T::R1"):
     return {"rule_id": rule_id, "condition": condition, "verdict": "NEEDS_REVIEW", "recommended_action": "x"}
 
 
+def test_a_failing_description_never_changes_the_verdict(monkeypatch):
+    engine = RulesEngine.__new__(RulesEngine)
+    engine.evaluator = ConditionEvaluator()
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("cannot describe")
+
+    monkeypatch.setattr(engine.evaluator, "explain", broken)
+    rule = {**_rule('signals contains type="SENSITIVE_API"'), "verdict": "BLOCK"}
+    result = engine._evaluate_rule(rule, CONTEXT, "T")
+
+    assert result.verdict == "BLOCK"
+    assert result.matched == []
+    assert result.explanation == "Condition matched. Verdict: BLOCK"
+
+
 def test_rule_result_carries_matched_facts():
     engine = RulesEngine.__new__(RulesEngine)
     engine.evaluator = ConditionEvaluator()
