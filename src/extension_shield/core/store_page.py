@@ -97,9 +97,19 @@ def _title(soup: BeautifulSoup) -> Optional[str]:
     return heading.get_text(strip=True) if heading else None
 
 
+_SCALE = {"": 1, "K": 1_000, "M": 1_000_000, "B": 1_000_000_000}
+
+
+def _count(number: str, suffix: str) -> int:
+    """'5.2' and 'K' -> 5200; '9,000,000' -> 9000000."""
+    return int(round(float(number.replace(",", "")) * _SCALE[suffix.upper()]))
+
+
 def _user_count(text: str) -> Optional[int]:
-    found = re.search(r"([\d,]+)\+?\s*users?", text, re.IGNORECASE)
-    return int(found.group(1).replace(",", "")) if found else None
+    # The store writes "100K users", "5Musers" (no space once tags are removed)
+    # or "9,000,000+ users".
+    found = re.search(r"(\d[\d.,]*)\s*([KMB]?)\+?\s*users?(?![a-z])", text)
+    return _count(found.group(1), found.group(2)) if found else None
 
 
 def _rating(soup: BeautifulSoup) -> Optional[float]:
@@ -111,11 +121,11 @@ def _rating(soup: BeautifulSoup) -> Optional[float]:
 
 
 def _ratings_count(text: str) -> Optional[int]:
-    found = re.search(r"([\d.,]+)([KM]?)\s*ratings?", text, re.IGNORECASE)
-    if not found:
-        return None
-    scale = {"K": 1_000, "M": 1_000_000}.get(found.group(2).upper(), 1)
-    return int(float(found.group(1).replace(",", "")) * scale)
+    # "374 ratings" or "5.2K ratings". The average comes just before
+    # "Ratings are ...", as "4.0Ratings are", and must not be read as a count:
+    # the count is lower case and separated by a space.
+    found = re.search(r"(\d[\d.,]*)\s*([KMB]?)\s+ratings?(?![a-z])", text)
+    return _count(found.group(1), found.group(2)) if found else None
 
 
 # --- label/value pairs ----------------------------------------------------------
