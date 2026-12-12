@@ -32,7 +32,6 @@ below describe what was carried over and on what license basis.
   remain present in this codebase:
 
     * Data/config reproduced verbatim or near-verbatim:
-        - src/extension_shield/data/permissions_db.json
         - src/extension_shield/config/sensitive_domains.json
         - src/extension_shield/config/sast_config.json
         - src/extension_shield/llm/prompts/sast_analysis.yaml
@@ -41,7 +40,6 @@ below describe what was carried over and on what license basis.
       came from ThreatXtension.
 
     * Core modules carried over, then locally modified:
-        - src/extension_shield/core/analyzers/entropy.py
         - src/extension_shield/core/analyzers/chromestats.py
         - src/extension_shield/core/chromestats_downloader.py
         - the api and workflow layers
@@ -54,7 +52,12 @@ below describe what was carried over and on what license basis.
       (core/extension_downloader.py) came from ThreatXtension too; in December
       2026 they were replaced by rewritten modules (core/store_page.py,
       core/manifest_reader.py, core/store_download.py) that give the same
-      output.
+      output. In the same month the entropy and permissions analyzers
+      (core/analyzers/entropy.py, core/analyzers/permissions.py) were
+      rewritten with the same output, and the permission descriptions
+      (data/permissions_db.json) were replaced by permission notes written
+      for ExtensionShield from Chrome's API reference
+      (data/permission_notes.json).
 
       Some carried-over source files include in-file provenance headers pointing
       back to ThreatXtension and to this NOTICE; the verbatim JSON data files

@@ -20,7 +20,7 @@ from extension_shield.governance.tool_adapters import PermissionsAdapter
 
 def test_failed_permission_analysis_is_unavailable_not_reasonable(monkeypatch):
     analyzer = PermissionsAnalyzer()
-    analyzer.permissions_db = {"cookies": {"description": "x", "risk_level": "high"}}
+    analyzer.permission_notes = {"cookies": {"does": "x", "grants": []}}
 
     def boom(*a, **k):
         raise RuntimeError("LLM provider unavailable")
