@@ -1346,6 +1346,22 @@ flags still differ in one field and are left apart.
 import and name checks over `src`, `scripts` and `tests`). Dead-code and
 duplicate passes were repeated until one found nothing.
 
+**Rewrites of carried-over code.** Code that came from ThreatXtension is
+replaced module by module, one commit per stage, each giving the same output
+as the code it replaces:
+
+| Stage | Replaced | Checked against the old module |
+|---|---|---|
+| A | manifest parser, store-page reader, package downloader (`core/manifest_reader.py`, `core/store_page.py`, `core/store_download.py`) | stored manifests, listings and download responses |
+| B | entropy, permissions and chrome-stats.com analyzers and client; permission notes replace `permissions_db.json` | 354 package folders, 3,195 manifests, 4,000 provider cases |
+| C | workflow, analyzer runner, store-listing analyzer, model clients, prompts; Semgrep analyzer; rule messages (patterns unchanged); SAST settings and domain list; PDF report | 5,000 listings, 3,000 provider settings, stored extensions through both Semgrep analyzers, 1,500 PDFs byte for byte |
+| D | website scan and database clients, file viewer, status banner, settings page | frontend tests and build |
+
+The settings page loses its "security engine mode" choice, which was saved in
+the browser and read by nothing. `docs/NOTICE` records what was rewritten; the
+API layer (`api/main.py`, `api/database.py`) and the Semgrep rule patterns
+still carry upstream code.
+
 #### Track S record (as of c425ea0)
 
 Fixes outside phase 7, each its own PR; none changes a finding, coverage or a
