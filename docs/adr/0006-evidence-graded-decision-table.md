@@ -1,6 +1,6 @@
 # ADR 0006: Evidence-Graded Decision Table
 
-- **Status:** Accepted (owner sign-off 2026-12-09 08:30 UTC; proposed 2026-12-08). Takes effect with `DECISION_VERSION` 2.3.0, when the promotion PR merges; this record does not authorize the merge
+- **Status:** Accepted (owner sign-off 2026-12-09 08:30 UTC; proposed 2026-12-08). In effect since `DECISION_VERSION` 2.3.0 (2026-12-09). The legacy cleanup is complete (2026-12-12, #392, #394, #396, #398): the decision table is the only decision path. Production runs policy version 0; policy calibration (Track R) has not started
 - **Date:** 2026-12-08
 - **Area:** Evidence records (`governance/signal_pack.py`, `governance/schemas.py`), gates and rules (`scoring/gates.py`, `governance/rulepacks/`), decision (`scoring/decision.py`), practice mode (`scoring/shadow.py`), replay (`governance/decision_refresh.py`, `api/commercial_replay.py`)
 - **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (layer ownership, §5 static-only ALLOW), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0005](0005-scan-evidence-model.md) (evidence, coverage and replay contract)
@@ -311,7 +311,7 @@ changes shape.
   mathematics, weights, penalties, caps, thresholds, the legacy points scorecard
   and pre-V2 scoring are deleted in the order the plan gives. No redundant
   scoring code is kept permanently. Stored historical reports keep their values
-  and are never recomputed.
+  and are never recomputed. Done 2026-12-12 (migration steps 7.1 to 7.8).
 
 ## Consequences
 

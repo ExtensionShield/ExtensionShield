@@ -232,6 +232,13 @@ def evaluate_saved_rules(bundle: dict, scan_id: str) -> Tuple[Any, List[str]]:
     return result, load_errors
 
 
+def _rule_reason(rule) -> str:
+    """What a rule found, else its action, else its explanation."""
+    return (
+        getattr(rule, "finding", "") or rule.recommended_action or rule.explanation
+    )
+
+
 def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], bool]:
     rules_complete = _saved_rule_inputs(bundle) is not None
     baseline_block_reasons: List[str] = []
@@ -247,9 +254,9 @@ def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], 
                     rules_complete = False
                 if not getattr(rule, "advisory", False):
                     if rule.verdict == "BLOCK":
-                        baseline_block_reasons.append(rule.recommended_action or rule.explanation)
+                        baseline_block_reasons.append(_rule_reason(rule))
                     elif rule.verdict == "NEEDS_REVIEW":
-                        baseline_review_reasons.append(rule.recommended_action or rule.explanation)
+                        baseline_review_reasons.append(_rule_reason(rule))
         except Exception:
             logger.warning("Could not replay persisted governance policy inputs")
             rules_complete = False

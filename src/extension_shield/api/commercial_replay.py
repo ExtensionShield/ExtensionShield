@@ -160,7 +160,9 @@ def _table_decision(
             coverage_gaps=list(coverage.gaps),
             analyzed=coverage.analyzed,
         )
-        return decision, decision_table.summarize(decision, findings, observations)
+        return decision, decision_table.summarize(
+            decision, findings, observations, rule_results=rules.rule_results
+        )
     except Exception:
         logger.warning("Could not replay the decision table for a saved scan", exc_info=True)
         return None

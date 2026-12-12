@@ -274,8 +274,12 @@ function extractGovernanceRows(raw) {
       ruleId: cleanText(rule.rule_id || rule.id || 'Rule'),
       verdict: cleanText(rule.verdict || 'Review'),
       reason: cleanText(rule.explanation || rule.reason || ''),
+      matched: String(rule.verdict || '').toUpperCase() !== 'ALLOW',
       action: cleanText(rule.recommended_action || rule.action_required || ''),
     }));
+
+  // Rules that matched first; the rest are listed as evaluated.
+  rows.sort((a, b) => Number(b.matched) - Number(a.matched));
 
   const decision = readScanDecision(raw);
   if (!rows.length && decision) {
@@ -286,6 +290,7 @@ function extractGovernanceRows(raw) {
       verdict: decision.verdict,
       reason: cleanText(decision.reasons.join(' · ')),
       action: '',
+      matched: true,
     });
   }
   return rows;
@@ -297,7 +302,8 @@ function buildCounts(data) {
     manifest: data.manifest.filter((row) => row.value && row.value !== 'Not declared').length,
     code: data.code.length,
     network: data.network.length,
-    governance: data.governance.length,
+    // Rules that matched, not every rule evaluated.
+    governance: data.governance.filter((row) => row.matched).length,
     coverage: data.coverage.length,
   };
 }
@@ -371,7 +377,7 @@ function PermissionsPanel({ rows }) {
   return (
     <div className="etd-table etd-permissions" role="table" aria-label="Declared permissions">
       <div className="etd-row etd-row-head" role="row">
-        <span role="columnheader">Permission</span><span role="columnheader">Type</span><span role="columnheader">Risk</span><span role="columnheader">Why it matters</span><span role="columnheader">Source</span>
+        <span role="columnheader">Permission</span><span role="columnheader">Type</span><span role="columnheader">Sensitivity</span><span role="columnheader">Why it matters</span><span role="columnheader">Source</span>
       </div>
       {rows.map((row) => (
         <div className="etd-row" role="row" key={row.id}>

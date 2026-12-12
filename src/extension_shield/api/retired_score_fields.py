@@ -12,6 +12,8 @@ holds the score's own reasons.
 
 from typing import Any, Callable, Dict, Iterable
 
+from extension_shield.api.served_errors import scrub as _scrub_provider_errors
+
 # Top-level fields of a report row (detail, batch, list and history).
 REPORT_FIELDS = (
     "overall_security_score",
@@ -115,9 +117,10 @@ def _strip_summary(summary: Any) -> Any:
 
 
 def strip_report(payload: Any) -> Any:
-    """One served report row, stripped."""
+    """One served report row, stripped, without provider errors."""
     if not isinstance(payload, dict):
         return payload
+    payload = _scrub_provider_errors(payload)
     payload = _without(payload, REPORT_FIELDS)
     payload = _strip_scoring(payload, keep_decision=True)
     payload = _with_child(
@@ -145,7 +148,9 @@ def strip_batch(response: Any) -> Any:
 
 
 def strip_enforcement(response: Any) -> Any:
-    """The enforcement bundle response: `bundle.scoring_v2` goes as a whole."""
+    """The enforcement bundle response, without provider errors: `bundle.scoring_v2`
+    goes as a whole."""
+    response = _scrub_provider_errors(response)
     return _with_child(response, "bundle", lambda b: strip_bundle(b, keep_decision=False))
 
 

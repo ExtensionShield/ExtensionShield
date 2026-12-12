@@ -1,5 +1,5 @@
 import { decisionText, displayReason, readCoverageStatus, readScanDecision, readScanLimitations } from './scanDecision';
-import { claimLabel, readDecisionTable } from './decisionTable';
+import { factsLabel, readDecisionTable } from './decisionTable';
 /**
  * normalizeScanResult - Data Mapping Layer
  *
@@ -708,29 +708,6 @@ function resolveSyntheticCodeEvidence(
   return null;
 }
 
-/**
- * Titles for the decision table's claims (ADR 0006), in plain words. A claim
- * without one is shown by its name. Rulepack claims are not listed here: their
- * rule's own reason is served in `final_reasons`.
- */
-const CLAIM_TITLE: Record<string, string> = {
-  network_send: 'Sends data to external servers',
-  network_code_pattern: 'Code that can send network requests',
-  network_permission: 'Permission to send network requests',
-  undisclosed_data_exposure: 'Data access not disclosed in the listing',
-  sensitive_common_capability: 'Uses sensitive browser capabilities',
-  sensitive_permission: 'Requests a sensitive permission',
-  restricted_permission: 'Requests a restricted permission',
-  key_capture: 'Captures key presses',
-  secret_read: 'Reads credentials or secrets',
-  secret_sent_out: 'Sends credentials or secrets out',
-  malicious_behavior_pattern: 'Code pattern matching known malicious behavior',
-  malicious_behavior_confirmed: 'Known malicious behavior',
-  'unclassified_code_finding.error': 'Code analysis finding',
-  'unclassified_code_finding.warning': 'Code analysis note',
-  no_privacy_policy: 'No privacy policy',
-};
-
 /** The reason the API gives a saved report whose analysis cannot be re-checked. */
 const UNVERIFIED_REPORT_REASON = 'Saved independent analysis could not be verified';
 
@@ -738,36 +715,55 @@ const TABLE_SEVERITY: Record<string, FindingSeverity> = { violation: 'high', con
 
 /**
  * The decision table's findings at concern level or above, as key findings, most
- * severe first and deciding findings before the rest. These replace the score
- * engine's gates and factors, which are no longer served.
+ * severe first and deciding findings before the rest. Each is filed under its own
+ * layer and carries what it rests on: a code location, the manifest or listing
+ * facts, or what a policy rule matched. Two rules that matched the same facts
+ * are shown once.
  */
 export function tableKeyFindings(raw: RawScanResult | null | undefined): KeyFindingVM[] {
   const table = readDecisionTable(raw);
   if (!table) return [];
   const deciding = new Set(table.assessments.flatMap((a: { deciding: string[] }) => a.deciding));
+  const shown = new Set<string>();
+  type TableFinding = {
+    id: string; claim: string; label: string; level: string; dimension: string | null;
+    examples: string[]; facts: { source: string; item: string }[];
+  };
   return table.findings
-    .filter((f: { claim: string; level: string }) => TABLE_SEVERITY[f.level] && !f.claim.startsWith('rulepack.'))
-    .map((f: { id: string; claim: string; level: string; dimension: string | null; examples: string[] }, index: number) => {
-      const title = CLAIM_TITLE[f.claim] ?? claimLabel(f.claim);
+    .filter((f: TableFinding) => TABLE_SEVERITY[f.level])
+    .map((f: TableFinding, index: number) => {
+      const title = f.label;
       const where = /^(.+):(\d+)$/.exec(f.examples[0] ?? '');
-      const evidence: KeyFindingEvidence = where
-        ? {
-            kind: 'sast', available: true, filePath: toRelativeEvidencePath(where[1]),
-            lineStart: Number(where[2]), lineEnd: null, sourceViewerPath: where[1],
-            label: codeEvidenceLabel(where[1], Number(where[2])), evidenceIds: [],
-          }
-        : { kind: 'summary', available: false };
+      const facts = factsLabel(f.facts);
+      const rule = f.claim.startsWith('rulepack.') ? f.claim.slice(f.claim.indexOf(':') + 1) : null;
+      const [rulepack, ruleId] = rule ? rule.split('::') : [undefined, undefined];
+      let evidence: KeyFindingEvidence;
+      if (where) {
+        evidence = {
+          kind: 'sast', available: true, filePath: toRelativeEvidencePath(where[1]),
+          lineStart: Number(where[2]), lineEnd: null, sourceViewerPath: where[1],
+          label: codeEvidenceLabel(where[1], Number(where[2])), evidenceIds: [],
+        };
+      } else if (facts) {
+        evidence = rule
+          ? { kind: 'governance', available: true, label: facts, rulepack, ruleId }
+          : { kind: 'manifest', available: true, label: facts };
+      } else {
+        evidence = { kind: 'summary', available: false };
+      }
+      const detail = f.examples.length ? f.examples.slice(0, 3).join(', ') : facts;
       const finding: KeyFindingVM = {
         title,
         severity: TABLE_SEVERITY[f.level],
         layer: (f.dimension ?? 'security') as 'security' | 'privacy' | 'governance',
-        summary: f.examples.length ? `${title}: ${f.examples.slice(0, 3).join(', ')}` : title,
+        summary: detail ? `${title}: ${detail}` : title,
         evidenceIds: [],
         evidence,
       };
-      return { finding, rank: (f.level === 'violation' ? 0 : 2) + (deciding.has(f.id) ? 0 : 1), index };
+      return { finding, key: `${f.dimension}|${title}|${detail ?? ''}`, rank: (f.level === 'violation' ? 0 : 2) + (deciding.has(f.id) ? 0 : 1), index };
     })
     .sort((a: { rank: number; index: number }, b: { rank: number; index: number }) => a.rank - b.rank || a.index - b.index)
+    .filter(({ key }: { key: string }) => (shown.has(key) ? false : (shown.add(key), true)))
     .map(({ finding }: { finding: KeyFindingVM }) => finding);
 }
 
@@ -851,8 +847,9 @@ function buildCoverageKeyFindings(raw: RawScanResult): KeyFindingVM[] {
  * only fires when no gate did — the exact case where the real reason is hidden.
  */
 function buildGovernanceReasonKeyFindings(raw: RawScanResult): KeyFindingVM[] {
-  // A violation already has its own prominent key finding.
-  if (tableKeyFindings(raw).some((finding) => finding.severity === 'high')) return [];
+  // The decision table's record names every rule finding with its facts and
+  // layer; these reason-only rows are for reports without one.
+  if (readDecisionTable(raw)) return [];
 
   const decision = readScanDecision(raw);
   if (!decision || (decision.verdict !== 'NEEDS_REVIEW' && decision.verdict !== 'BLOCK')) return [];

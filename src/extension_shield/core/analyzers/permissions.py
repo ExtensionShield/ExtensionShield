@@ -35,6 +35,8 @@ SENSITIVE_DOMAINS_PATH = _PACKAGE / "config" / "sensitive_domains.json"
 
 # Pause between model calls: some providers allow 2 requests a second.
 _MODEL_CALL_GAP_SECONDS = 0.6
+# What a report says when the model gave no answer for a permission.
+UNAVAILABLE_TEXT = "Analysis unavailable."
 
 ALL_SITES = {
     "<all_urls>": "Access to ALL websites and local files",
@@ -124,10 +126,12 @@ class PermissionsAnalyzer(BaseAnalyzer):
                     time.sleep(_MODEL_CALL_GAP_SECONDS)
             except Exception as exc:
                 logger.warning("No answer for permission %s: %s", permission, exc)
+                # The provider's error stays in the log: reports are public, and
+                # its text can carry account or billing details.
                 verdicts[permission] = {
                     "is_reasonable": None,
                     "status": "unavailable",
-                    "justification_reasoning": f"Analysis unavailable: {str(exc)[:100]}",
+                    "justification_reasoning": UNAVAILABLE_TEXT,
                 }
         return describe_permission_review(permissions, verdicts), verdicts
 

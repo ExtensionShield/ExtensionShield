@@ -117,11 +117,12 @@ features, and community/enterprise workflows.
 
 **Acknowledgments & attribution**
 
-ExtensionShield was originally inspired by
-<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>.
-It retains scanner code and data from ThreatXtension, whose README declares MIT
-licensing. ExtensionShield adds its own decision table, governance
-checks, Cloud features, Chrome extension, and redesigned frontend. See
+ExtensionShield started from
+<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>,
+whose README declares MIT licensing. Most of that code has since been replaced
+with ExtensionShield's own; the API layer and the Semgrep rule patterns still
+come from it. ExtensionShield adds its own decision table, governance checks,
+Cloud features, Chrome extension, and redesigned frontend. See
 <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for file-level provenance
 and licensing details.
 

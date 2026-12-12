@@ -256,7 +256,10 @@ def governance_node(state: dict) -> Command:
             analyzed=coverage.analyzed,
         )
         table_summary = decision_table.summarize(
-            table_decision, table_findings, table_observations
+            table_decision,
+            table_findings,
+            table_observations,
+            rule_results=rule_results.rule_results,
         )
         final_decision = table_decision
         final_verdict = final_decision.verdict.value

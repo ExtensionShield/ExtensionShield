@@ -329,6 +329,10 @@ class RuleResult(BaseModel):
     citations: List[str] = Field(default_factory=list, description="Citation IDs for policies/standards")
     explanation: str = Field(description="Why rule was triggered and verdict rendered")
     recommended_action: str = Field(description="Action to take based on verdict")
+    finding: str = Field(
+        default="",
+        description="What the rule found, as a report states it; the action stays in recommended_action",
+    )
     advisory: bool = Field(
         default=False,
         description=(
@@ -338,6 +342,10 @@ class RuleResult(BaseModel):
             "permission warnings, missing-policy). Non-advisory rules are "
             "evidence-backed and may escalate."
         ),
+    )
+    matched: List[str] = Field(
+        default_factory=list,
+        description="What satisfied the condition, one line per fact; empty when it did not hold",
     )
     triggered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="When rule was evaluated")
 

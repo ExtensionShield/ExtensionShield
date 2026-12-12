@@ -10,6 +10,7 @@ rules:
   
   - rule_id: "CWS_LIMITED_USE::R1"
     name: "Excessive Host Permissions"
+    finding: "Can access every website"
     description: "Wildcard host permissions require strong justification under CWS Limited Use policy"
     condition: |
       facts.host_access_patterns contains "<all_urls>" OR
@@ -23,6 +24,7 @@ rules:
 
   - rule_id: "CWS_LIMITED_USE::R2"
     name: "PII Collection Without Declaration"
+    finding: "Uses a sensitive browser API, and the listing declares no data categories"
     description: |
       Extension collects sensitive PII (location, payment info, credentials, etc.)
       but store listing does not declare data categories
@@ -41,6 +43,7 @@ rules:
 
   - rule_id: "CWS_LIMITED_USE::R3"
     name: "Data Sale Prohibition"
+    finding: "Sends data out, and the listing declares third parties that receive it"
     description: |
       Extension shows patterns consistent with data harvesting/selling behavior.
       Limited Use policy prohibits selling user data.
@@ -56,6 +59,7 @@ rules:
 
   - rule_id: "CWS_LIMITED_USE::R4"
     name: "Third-Party Data Sharing Without Consent"
+    finding: "Sends data out, and the listing declares no third parties"
     description: |
       Extension transfers data to third parties but store listing 
       does not declare third-party sharing
@@ -78,6 +82,7 @@ rules:
   
   - rule_id: "CWS_LIMITED_USE::R5"
     name: "Clipboard Access Scope"
+    finding: "Can read or write the clipboard"
     description: "Clipboard permission should only be used for user-initiated actions"
     condition: |
       manifest.permissions contains "clipboardRead" OR
@@ -90,6 +95,7 @@ rules:
 
   - rule_id: "CWS_LIMITED_USE::R6"
     name: "Unlimted Storage Permission"
+    finding: "Asks for unlimited storage"
     description: "Unlimited storage should have explicit justification"
     condition: |
       manifest.permissions contains "unlimitedStorage"
@@ -105,6 +111,7 @@ rules:
   
   - rule_id: "CWS_LIMITED_USE::R7"
     name: "Content Scripts on Sensitive Sites"
+    finding: "Runs on banking, payment or health sites and uses a sensitive browser API"
     description: |
       Content scripts run on sensitive domains (banking, payment, healthcare)
       but extension purpose does not justify access
@@ -125,6 +132,7 @@ rules:
   
   - rule_id: "CWS_LIMITED_USE::R8"
     name: "External Endpoints Not Disclosed"
+    finding: "Contacts external servers, and the listing declares no third parties"
     description: "Extension communicates with external servers not listed in store disclosure"
     condition: |
       extraction.status == "ok" AND
@@ -138,6 +146,7 @@ rules:
 
   - rule_id: "CWS_LIMITED_USE::R9"
     name: "Undisclosed Use of webRequest API"
+    finding: "Uses a sensitive browser API"
     description: |
       Extension uses webRequest or declarativeNetRequest API but does not
       disclose network interception in store listing

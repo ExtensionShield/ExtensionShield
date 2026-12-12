@@ -120,10 +120,14 @@ export function buildReportLead(raw) {
       reasons: [],
       coverageNote: coverageNote(raw, table.assessments),
       tiles: table.assessments.map((a) => {
-        const top = table.findings
-          .filter((f) => f.dimension === a.dimension && RANK[f.level] >= RANK.concern)
-          .slice(0, 2)
-          .map((f) => f.label);
+        // Two rules on the same fact share a title: name it once.
+        const top = [
+          ...new Set(
+            table.findings
+              .filter((f) => f.dimension === a.dimension && RANK[f.level] >= RANK.concern)
+              .map((f) => f.label)
+          ),
+        ].slice(0, 2);
         return {
           dimension: a.dimension,
           title: DIMENSION_LABEL[a.dimension],
