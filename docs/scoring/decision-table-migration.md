@@ -8,6 +8,18 @@ migration-impact matrix, the roadmap with each phase's acceptance criteria and
 stopping conditions, the cleanup plan, owner decisions and the phase records.
 When the two disagree, the ADR wins and this document is corrected.
 
+**Status, 2026-12-12: complete.** The last step, 7.8, merged as #398
+(`98ea2bd`). Every verdict now comes from the decision table. The weighted
+score, its engine, weights, thresholds, legacy scorecard and the retired API
+score fields are gone, and the modules carried over from the original
+open-source base are replaced, apart from the API layer and the Semgrep rule
+patterns (see `docs/NOTICE`). Production runs policy version 0, the
+provisional parity policy. Calibrating the policy is a separate research track
+(Track R) and has not started: no policy version 1 exists yet, and ADR 0003's
+labeled set is not signed off. The rest of this document is the record of how
+the migration was carried out; its status lines are as of the step they
+describe.
+
 - **Approved:** 2026-12-08, by the owner, as the single target architecture for
   controlled evaluation. That approves a direction. It does not claim the table
   is more accurate, and it does not authorize promotion or legacy deletion.
@@ -501,17 +513,17 @@ trusted reviews. Phase 3 shows which rows produce them.
 
 | Document | Change | When | Status |
 |---|---|---|---|
-| ADR 0006 | New, Proposed; §9 and §12 amended for D7, D8 and D12 | Phase 0; 2026-12-08 | Drafted |
+| ADR 0006 | New, Proposed; §9 and §12 amended for D7, D8 and D12 | Phase 0; 2026-12-08 | Accepted 2026-12-09; in effect from `DECISION_VERSION` 2.3.0 |
 | ADR 0005 | Revision 4: basis names replace `inferred_flow`; proximity rule; the §2.1 conflict recorded; the P1 definition moves to ADR 0006 | Phase 0 | Drafted |
 | ADR 0003 | Amendment 1: report content, promotion gate, labels apart from expected verdicts | Phase 0 | Drafted |
-| ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Not started; not yet authorized |
-| ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Not started |
+| ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Done in 7.8: superseded 2026-12-12 |
+| ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Done: superseded in part, amended 2026-12-12 |
 | ADR 0004 | None | | |
 | `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Done |
 | `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
 | `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Done |
 | `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Done |
-| Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | Not started |
+| Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | README done in 7.8. Some marketing pages still mention a 0-100 risk score (home page description, glossary, risk-score landing page) |
 
 No public or committed document describes an unfixed scanner weakness.
 
@@ -1163,7 +1175,7 @@ allow floor is never lowered.
 | 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Merged 2026-12-12 as #392 (`4a5decc`); rollback tag `table-led-62283b4` |
 | 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Merged 2026-12-12 as #396 (`522eff6`); rollback tag `table-led-1c8dd75`. See "Step 7.6 record" |
 | 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | Merged 2026-12-12 as #394 (`1c8dd75`); rollback tag `table-led-4a5decc`. `overall_risk` and `risk_level` are still served for extension 1.0.1 |
-| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | In review: see "Step 7.8 record" |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Merged 2026-12-12 as #398 (`98ea2bd`), with the replacement of the carried-over modules. See "Step 7.8 record" |
 
 
 #### Step 7.6 record
