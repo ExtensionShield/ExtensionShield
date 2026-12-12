@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, Optional, List, Any
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnableParallel, RunnableSequence
+from langchain_core.runnables import RunnableSequence
 from langchain_core.output_parsers import JsonOutputParser
 from extension_shield.core.analyzers import BaseAnalyzer
 from extension_shield.llm.prompts import get_prompts

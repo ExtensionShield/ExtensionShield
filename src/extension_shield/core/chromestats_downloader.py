@@ -12,7 +12,6 @@ import os
 import logging
 import requests
 from typing import Optional, Dict, Tuple
-from pathlib import Path
 from dotenv import load_dotenv
 from extension_shield.core.config import get_settings
 from extension_shield.utils.http_safety import safe_get
@@ -241,21 +240,5 @@ class ChromeStatsDownloader:
             logger.error("Error downloading extension: %s", e)
             return None, None
     
-    def get_available_versions(self, extension_id: str) -> Optional[list]:
-        """
-        Get list of available versions for an extension.
-        
-        Args:
-            extension_id: Chrome extension ID
-            
-        Returns:
-            List of version strings or None if unavailable
-        """
-        details = self._get_extension_details(extension_id)
-        if details:
-            # Check if API provides version history
-            return details.get("version_history", [details.get("version")])
-        return None
-
 # Made with Bob
 

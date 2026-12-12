@@ -12,11 +12,9 @@ governance decisions (ALLOW/BLOCK/NEEDS_REVIEW).
 """
 
 import logging
-from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional
 
-from langgraph.graph import END
 from langgraph.types import Command
 
 from extension_shield.governance import (
@@ -29,9 +27,7 @@ from extension_shield.governance import (
     ReportGenerator,
     link_evidence_to_signals,
     get_context_for_rules_engine,
-    # Layer 0: Signal Pack
     SignalPackBuilder,
-    SignalPack,
 )
 from extension_shield.scoring.coverage import evaluate_coverage
 from extension_shield.scoring.gates import HardGates
@@ -79,7 +75,6 @@ def governance_node(state: dict) -> Command:
     analysis_results = state.get("analysis_results", {})
     extension_metadata = state.get("extension_metadata", {})
     extracted_files = state.get("extracted_files", [])
-    extension_dir = state.get("extension_dir")
     chrome_extension_path = state.get("chrome_extension_path", "")
     extension_id = _extract_extension_id(chrome_extension_path)
     if extension_id is None:

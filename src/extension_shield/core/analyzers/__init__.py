@@ -45,10 +45,6 @@ class BaseAnalyzer(ABC):
             Exception: If analysis fails
         """
 
-    def get_name(self) -> str:
-        """Get the analyzer name."""
-        return self.name
-
     def __repr__(self) -> str:
         """String representation of the analyzer."""
         return f"{self.__class__.__name__}(name='{self.name}')"

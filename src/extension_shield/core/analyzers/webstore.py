@@ -13,7 +13,6 @@ from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
 from extension_shield.core.analyzers import BaseAnalyzer
 from extension_shield.governance.tool_adapters import privacy_policy_state
-from extension_shield.llm.clients import get_chat_llm_client
 from extension_shield.llm.prompts import get_prompts
 
 load_dotenv()

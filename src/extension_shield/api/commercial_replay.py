@@ -18,7 +18,6 @@ from extension_shield.governance.retired_evidence import (
 )
 from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
 from extension_shield.scoring import decision_table
-from extension_shield.scoring.decision import RESCAN_NEEDED  # noqa: F401  (re-exported)
 from extension_shield.scoring.coverage import evaluate_coverage
 from extension_shield.scoring.stored_block import gate_result_records, scoring_block
 from extension_shield.scoring.gates import (

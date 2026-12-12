@@ -126,43 +126,6 @@ def _is_retryable_error(error: Exception) -> bool:
     return False
 
 
-def get_chat_llm_client_with_fallback(
-    model_name: str,
-    model_parameters: Optional[Dict] = None,
-    provider_override: Optional[LLMProviderType] = None,
-) -> BaseChatModel:
-    """Get a chat LLM client with fallback support.
-
-    This function returns a client for the first provider in the fallback chain.
-    For actual fallback behavior, use invoke_with_fallback().
-
-    Args:
-        model_name: The name of the model to use.
-        model_parameters: Optional model parameters.
-        provider_override: Optional provider to use instead of env config.
-
-    Returns:
-        The LLM client instance for the primary provider.
-    """
-    if provider_override:
-        # Temporarily override provider by passing it to get_chat_llm_client
-        # We'll need to modify get_chat_llm_client to accept this
-        return get_chat_llm_client(
-            model_name=model_name,
-            model_parameters=model_parameters,
-            provider_override=provider_override,
-        )
-
-    fallback_chain = _parse_fallback_chain()
-    primary_provider = fallback_chain[0] if fallback_chain else LLMProviderType.WATSONX
-
-    return get_chat_llm_client(
-        model_name=model_name,
-        model_parameters=model_parameters,
-        provider_override=primary_provider,
-    )
-
-
 def _get_provider_model_name(provider: LLMProviderType, model_name: str) -> str:
     """Get provider-specific model name.
     

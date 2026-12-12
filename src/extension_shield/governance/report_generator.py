@@ -16,7 +16,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, List, Optional
 
 from .schemas import (
     GovernanceReport,
@@ -119,35 +119,6 @@ class ReportGenerator:
         )
         
         return report
-    
-    def generate_from_dicts(
-        self,
-        scan_id: str,
-        rule_results_dict: Dict[str, Any],
-        facts_dict: Optional[Dict[str, Any]] = None,
-        **kwargs
-    ) -> GovernanceReport:
-        """
-        Generate report from dictionary inputs.
-        
-        Args:
-            scan_id: Unique scan identifier
-            rule_results_dict: Rule results as dictionary
-            facts_dict: Facts as dictionary (optional)
-            **kwargs: Additional arguments
-            
-        Returns:
-            GovernanceReport
-        """
-        rule_results = RuleResults(**rule_results_dict)
-        facts = Facts(**facts_dict) if facts_dict else None
-        
-        return self.generate(
-            scan_id=scan_id,
-            rule_results=rule_results,
-            facts=facts,
-            **kwargs
-        )
     
     def _aggregate_decision(self, rule_results: List[RuleResult]) -> GovernanceDecision:
         """
@@ -273,30 +244,6 @@ class ReportGenerator:
             json.dump(report.model_dump(mode="json"), f, indent=2, default=str)
         
         logger.info("Report saved to %s", output_path)
-    
-    def generate_html(
-        self,
-        report: GovernanceReport,
-        output_path: str,
-        include_evidence: bool = True,
-    ) -> None:
-        """
-        Generate an HTML visualization of the report.
-        
-        Args:
-            report: The GovernanceReport object
-            output_path: Path to save the report.html file
-            include_evidence: Whether to include evidence details
-        """
-        html = self._render_html(report, include_evidence)
-        
-        output = Path(output_path)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        
-        with open(output, "w", encoding="utf-8") as f:
-            f.write(html)
-        
-        logger.info("HTML report saved to %s", output_path)
     
     def _render_html(self, report: GovernanceReport, include_evidence: bool) -> str:
         """Render report as HTML."""

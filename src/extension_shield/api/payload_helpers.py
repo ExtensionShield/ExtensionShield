@@ -9,11 +9,8 @@ import math
 import re
 from typing import Any, Dict, List, Optional
 
-from extension_shield.api.commercial_replay import (
-    INDEPENDENT_REVIEW,
-    RESCAN_NEEDED,
-    replay_independent_scan,
-)
+from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW, replay_independent_scan
+from extension_shield.scoring.decision import RESCAN_NEEDED
 from extension_shield.core.report_view_model import (
     build_consumer_insights,
     build_report_view_model,

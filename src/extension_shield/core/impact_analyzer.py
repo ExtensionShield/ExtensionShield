@@ -5,10 +5,11 @@ Generates user-facing impact buckets based on extension capabilities.
 """
 
 import os
-import json
 import logging
 import re
-from typing import Dict, Optional, Any, List, Tuple
+from typing import Dict, Optional, Any, List
+
+from extension_shield.core.prompt_helpers import extract_host_permissions, is_url_pattern, json_block
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
@@ -34,31 +35,6 @@ class ImpactAnalyzer:
     ]
 
     @staticmethod
-    def _json_block(value: Any) -> str:
-        """Serialize a value to a stable JSON block for prompt injection."""
-        try:
-            return json.dumps(value or {}, indent=2, sort_keys=True, ensure_ascii=True)
-        except (TypeError, ValueError):
-            return json.dumps(str(value), ensure_ascii=True)
-
-    @staticmethod
-    def _is_url_pattern(permission: str) -> bool:
-        """Check if permission is a URL pattern."""
-        if not isinstance(permission, str):
-            return False
-        url_indicators = ["://", "*://", "http://", "https://", "file://", "ftp://", "<all_urls>"]
-        return any(indicator in permission for indicator in url_indicators)
-
-    @staticmethod
-    def _extract_host_permissions(manifest: Dict[str, Any]) -> List[str]:
-        """Extract host permissions from manifest (MV2/MV3)."""
-        host_permissions = manifest.get("host_permissions", []) or []
-        if not host_permissions:
-            permissions = manifest.get("permissions", []) or []
-            host_permissions = [p for p in permissions if ImpactAnalyzer._is_url_pattern(p)]
-        return [p for p in host_permissions if isinstance(p, str)]
-
-    @staticmethod
     def _classify_host_access_scope(manifest: Dict[str, Any]) -> Dict[str, Any]:
         """Classify host access scope for authoritative prompt input."""
         broad_patterns = [
@@ -69,7 +45,7 @@ class ImpactAnalyzer:
             "file:///*",
         ]
 
-        host_permissions = ImpactAnalyzer._extract_host_permissions(manifest)
+        host_permissions = extract_host_permissions(manifest)
         if not host_permissions:
             return {
                 "host_scope_label": "NONE",
@@ -220,9 +196,8 @@ class ImpactAnalyzer:
         permissions = manifest.get("permissions", []) or []
         api_permissions = [
             p for p in permissions
-            if isinstance(p, str) and not self._is_url_pattern(p)
+            if isinstance(p, str) and not is_url_pattern(p)
         ]
-        host_permissions = self._extract_host_permissions(manifest)
         host_scope_label = host_access_summary.get("host_scope_label", "NONE")
 
         content_scripts = manifest.get("content_scripts", []) or []
@@ -329,12 +304,12 @@ class ImpactAnalyzer:
             extension_id=extension_id or "unknown",
             extension_name=extension_name,
             extension_description=extension_description,
-            host_access_summary_json=self._json_block(host_access_summary),
-            capability_flags_json=self._json_block(capability_flags),
-            external_domains_json=self._json_block(external_domains),
-            network_evidence_json=self._json_block(network_evidence),
-            content_scripts_json=self._json_block(manifest.get("content_scripts", []) or []),
-            web_accessible_resources_json=self._json_block(
+            host_access_summary_json=json_block(host_access_summary),
+            capability_flags_json=json_block(capability_flags),
+            external_domains_json=json_block(external_domains),
+            network_evidence_json=json_block(network_evidence),
+            content_scripts_json=json_block(manifest.get("content_scripts", []) or []),
+            web_accessible_resources_json=json_block(
                 manifest.get("web_accessible_resources", []) or []
             ),
         )

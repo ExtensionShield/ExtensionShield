@@ -433,7 +433,6 @@ class StoreListingExtractor:
             StoreListing (may be partial)
         """
         try:
-            import requests
             from bs4 import BeautifulSoup
             from extension_shield.utils.http_safety import safe_get
             

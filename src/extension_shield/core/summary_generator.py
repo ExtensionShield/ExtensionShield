@@ -7,9 +7,10 @@ analysis results. The model never sees the score.
 
 import os
 import re
-import json
 import logging
 from typing import Any, Dict, List, Optional
+
+from extension_shield.core.prompt_helpers import json_block
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -111,14 +112,6 @@ def decision_context(
 
 class SummaryGenerator:
     """Generates executive summaries from all analysis results."""
-
-    @staticmethod
-    def _json_block(value: Optional[Dict]) -> str:
-        """Serialize a dict to a stable JSON block for prompt injection."""
-        try:
-            return json.dumps(value or {}, indent=2, sort_keys=True, ensure_ascii=True)
-        except (TypeError, ValueError):
-            return json.dumps(str(value), ensure_ascii=True)
 
     @staticmethod
     def _classify_host_access_scope(manifest: Dict) -> Dict[str, Any]:
@@ -266,8 +259,8 @@ class SummaryGenerator:
         if not template_str:
             return None
 
-        facts_pack_json = self._json_block(facts_pack)
-        draft_summary_json = self._json_block(draft_summary)
+        facts_pack_json = json_block(facts_pack)
+        draft_summary_json = json_block(draft_summary)
 
         template = PromptTemplate(
             input_variables=["facts_pack_json", "draft_summary_json"],

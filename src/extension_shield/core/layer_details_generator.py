@@ -12,6 +12,8 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
+from extension_shield.core.prompt_helpers import json_block
+
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -69,14 +71,6 @@ def _string_list(value: Any, limit: int) -> Optional[List[str]]:
 
 class LayerDetailsGenerator:
     """Writes the section texts from the section assessments."""
-
-    @staticmethod
-    def _json_block(value: Any) -> str:
-        """Serialize a value to a stable JSON block for the prompt."""
-        try:
-            return json.dumps(value or {}, indent=2, sort_keys=True, ensure_ascii=True)
-        except (TypeError, ValueError):
-            return json.dumps(str(value), ensure_ascii=True)
 
     @staticmethod
     def _section_gates(gates: Any, dimension: str) -> List[Dict[str, Any]]:
@@ -169,20 +163,20 @@ class LayerDetailsGenerator:
 
         blocks = self._section_blocks(sections, gates)
         variables = {
-            "security_json": self._json_block(blocks["security"]),
-            "privacy_json": self._json_block(blocks["privacy"]),
-            "governance_json": self._json_block(blocks["governance"]),
-            "permissions_summary_json": self._json_block(
+            "security_json": json_block(blocks["security"]),
+            "privacy_json": json_block(blocks["privacy"]),
+            "governance_json": json_block(blocks["governance"]),
+            "permissions_summary_json": json_block(
                 analysis_results.get("permissions_analysis", {})
             ),
-            "host_access_summary_json": self._json_block(
+            "host_access_summary_json": json_block(
                 self._classify_host_access_scope(manifest)
             ),
-            "sast_result_json": self._json_block(analysis_results.get("javascript_analysis", {})),
-            "network_evidence_json": self._json_block(
+            "sast_result_json": json_block(analysis_results.get("javascript_analysis", {})),
+            "network_evidence_json": json_block(
                 self._extract_network_evidence(analysis_results)
             ),
-            "manifest_json": self._json_block(manifest),
+            "manifest_json": json_block(manifest),
         }
         return PromptTemplate(
             input_variables=list(variables),
