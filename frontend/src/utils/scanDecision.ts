@@ -78,7 +78,7 @@ function sources(raw: unknown) {
     bundles,
     decisions: bundles.map((bundle) => record(bundle.decision)),
     // Only the verdict copies of `scoring_v2` are read: decision, reasons and
-    // decision_authority. Its other fields are not served (7.7).
+    // decision_authority. Its other fields are not served.
     scoring: [payload, ...bundles, summary].map((source) => record(source.scoring_v2)),
   };
 }

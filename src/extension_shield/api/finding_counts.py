@@ -1,7 +1,7 @@
 """Finding counts served as `total_findings` and `total_risk_score`.
 
 These count analyzer findings; they are not the retired 0 to 100 score and decide
-nothing. Moved unchanged from the removed pre-V2 scoring module (phase 7.5).
+nothing. Moved unchanged from the removed pre-V2 scoring module.
 """
 
 from __future__ import annotations

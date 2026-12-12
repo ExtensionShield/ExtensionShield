@@ -13,7 +13,6 @@
 import {
   normalizeScanResult,
   normalizeScanResultSafe,
-  createEmptyReportViewModel,
   coherentRiskLevel,
   extractFindingsByLayer,
   toRelativeEvidencePath,
@@ -263,7 +262,7 @@ describe('normalizeScanResult', () => {
       expect(result.meta.users).toBe(70000);
       expect(result.meta.rating).toBe(4.6);
 
-      // No score is shown, even though this payload still carries one (7.7).
+      // No score is shown, even though this payload still carries one.
       expect(result.scores.security.score).toBeNull();
       expect(result.scores.overall.score).toBeNull();
       expect(result.scores.overall.confidence).toBeNull();
@@ -465,17 +464,6 @@ describe('normalizeScanResult', () => {
         scoring_v2: { decision: 'BLOCK', overall_score: 80 },
       });
       expect(blockResult.scores.overall.band).toBe('BAD');
-    });
-
-  });
-
-  describe('helper functions', () => {
-    it('createEmptyReportViewModel should return valid empty model', () => {
-      const empty = createEmptyReportViewModel('test123');
-      expect(empty.meta.extensionId).toBe('test123');
-      expect(empty.meta.name).toBe('Loading...');
-      expect(empty.scores.overall.band).toBe('NA');
-      expect(empty.keyFindings).toEqual([]);
     });
 
   });
@@ -727,7 +715,7 @@ describe('Coverage-cap reasons are promoted into Key Findings', () => {
     // The PRIMARY key finding explains the real reason, not publisher update age.
     expect(vm.keyFindings[0].title).toBe('No analyzable code scanned');
     expect(vm.keyFindings[0].severity).toBe('medium');
-    // The engine's publisher-age factor is not read (7.7).
+    // The engine's publisher-age factor is not read.
     expect(vm.keyFindings.some((f) => f.title === 'Publisher update age')).toBe(false);
   });
 

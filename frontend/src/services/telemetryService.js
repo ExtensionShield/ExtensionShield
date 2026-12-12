@@ -33,20 +33,3 @@ export async function trackPageView(pathname) {
   }
 }
 
-/**
- * Log a custom event (e.g. a scanner UI interaction).
- * No PII; fails silently.
- */
-export async function trackEvent(eventName) {
-  if (!eventName || typeof eventName !== "string") return;
-  try {
-    await fetch(`${getApiBase()}/telemetry/event`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event: eventName.trim() }),
-      keepalive: true,
-    });
-  } catch {
-    // Fail silently
-  }
-}

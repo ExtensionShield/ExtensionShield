@@ -1630,7 +1630,7 @@ async def run_analysis_workflow(
 
             # The decision table decided in the governance step, which stored the
             # scoring block: the decision copies, the verdict's risk level and
-            # coverage. No score is computed (phase 7.6). Without that block there
+            # coverage. No score is computed. Without that block there
             # is no verdict, and the scan fails.
             scoring_v2_payload = (final_state.get("governance_bundle") or {}).get("scoring_v2")
             if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
@@ -1928,7 +1928,7 @@ from extension_shield.api import retired_score_fields  # noqa: E402
 
 
 def _without_score_fields(strip):
-    """Serve a route's response without the retired score fields (phase 7.7)."""
+    """Serve a route's response without the retired score fields."""
 
     def decorate(route):
         @functools.wraps(route)

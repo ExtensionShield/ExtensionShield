@@ -1,5 +1,5 @@
 /**
- * What the top of a report shows (phase 6): the served verdict, one
+ * What the top of a report shows: the served verdict, one
  * plain-language sentence, and one tile per dimension. It never reads the
  * numeric score.
  *

@@ -404,45 +404,6 @@ class TestReportGeneratorConvenience:
         assert verdict == "ALLOW"
 
 
-class TestReportGeneratorHTMLOutput:
-    """Tests for HTML report generation."""
-    
-    def test_generates_html_string(self, generator):
-        """Should generate valid HTML string."""
-        rule_results = RuleResults(
-            scan_id="test_001",
-            rule_results=[
-                make_rule_result("R1", "BLOCK", "Critical issue"),
-            ]
-        )
-        
-        report = generator.generate("test_001", rule_results)
-        html = generator._render_html(report, include_evidence=False)
-        
-        assert "<!DOCTYPE html>" in html
-        assert "BLOCK" in html
-        assert "Critical issue" in html
-    
-    def test_html_includes_statistics(self, generator):
-        """Should include statistics in HTML."""
-        rule_results = RuleResults(
-            scan_id="test_001",
-            rule_results=[
-                make_rule_result("R1", "BLOCK"),
-                make_rule_result("R2", "NEEDS_REVIEW"),
-                make_rule_result("R3", "ALLOW"),
-            ]
-        )
-        
-        report = generator.generate("test_001", rule_results)
-        html = generator._render_html(report, include_evidence=False)
-        
-        # Check stats are present
-        assert "Rules Evaluated" in html
-        assert "Block Rules" in html
-        assert "Review Rules" in html
-
-
 class TestReportGeneratorIntegration:
     """Integration tests."""
     

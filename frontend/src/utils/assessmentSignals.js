@@ -1,6 +1,6 @@
 /**
  * Per-dimension signals for list rows and the section popup, from the served
- * assessments (phase 6, D5). Never from a score.
+ * assessments. Never from a score.
  *
  * The API serves `assessments` on a row only when the decision table decided
  * its public verdict (not an organization's own decision). Without them a row

@@ -9,7 +9,11 @@ import logging
 import re
 from typing import Dict, Optional, Any, List
 
-from extension_shield.core.prompt_helpers import extract_host_permissions, is_url_pattern, json_block
+from extension_shield.core.prompt_helpers import (
+    classify_host_access_scope,
+    is_url_pattern,
+    json_block,
+)
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
@@ -33,61 +37,6 @@ class ImpactAnalyzer:
         "third_party_api_analysis",
         "urls_analysis",
     ]
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict[str, Any]) -> Dict[str, Any]:
-        """Classify host access scope for authoritative prompt input."""
-        broad_patterns = [
-            "<all_urls>",
-            "*://*/*",
-            "http://*/*",
-            "https://*/*",
-            "file:///*",
-        ]
-
-        host_permissions = extract_host_permissions(manifest)
-        if not host_permissions:
-            return {
-                "host_scope_label": "NONE",
-                "patterns_count": 0,
-                "domains": [],
-                "has_all_urls": False,
-            }
-
-        has_all_urls = "<all_urls>" in host_permissions
-        has_broad = any(pattern in host_permissions for pattern in broad_patterns)
-        if has_broad:
-            return {
-                "host_scope_label": "ALL_WEBSITES",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-
-        import re
-        domains = set()
-        for pattern in host_permissions:
-            match = re.search(
-                r"(?:https?://)?(?:\*\.)?([a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+)",
-                pattern,
-            )
-            if match:
-                domains.add(match.group(1).lower())
-
-        top_domains = sorted(domains)[:10]
-        if len(domains) == 1:
-            return {
-                "host_scope_label": "SINGLE_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": top_domains,
-                "has_all_urls": has_all_urls,
-            }
-        return {
-            "host_scope_label": "MULTI_DOMAIN",
-            "patterns_count": len(host_permissions),
-            "domains": top_domains,
-            "has_all_urls": has_all_urls,
-        }
 
     def _extract_external_domains(self, analysis_results: Dict[str, Any]) -> List[str]:
         """Extract external domains from any available network analysis payload."""
@@ -270,7 +219,7 @@ class ImpactAnalyzer:
         if not template_str:
             raise ValueError("Impact analysis prompt template not found")
 
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
         external_domains = self._extract_external_domains(analysis_results)
         network_evidence = self._extract_network_evidence_from_sast(
             analysis_results.get("javascript_analysis")
@@ -353,7 +302,7 @@ class ImpactAnalyzer:
             impact = parser.parse(response.content if hasattr(response, "content") else str(response))
             
             # Validate against authoritative signals
-            host_access_summary = self._classify_host_access_scope(manifest)
+            host_access_summary = classify_host_access_scope(manifest)
             external_domains = self._extract_external_domains(analysis_results)
             network_evidence = self._extract_network_evidence_from_sast(
                 analysis_results.get("javascript_analysis")

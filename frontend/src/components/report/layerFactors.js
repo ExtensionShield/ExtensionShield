@@ -476,23 +476,6 @@ export function domainForFactor(factorOrName) {
   return REPORT_DOMAIN_BY_ID[id];
 }
 
-/**
- * Group scoring factors into the ordered report domains for a concept-first
- * presentation. Returns only the domains that actually have factors. Pure
- * display grouping — factors and their scores are passed through untouched.
- */
-export function groupFactorsByDomain(factors = []) {
-  const buckets = new Map();
-  (Array.isArray(factors) ? factors : []).forEach((factor) => {
-    const domain = domainForFactor(factor);
-    if (!buckets.has(domain.id)) buckets.set(domain.id, []);
-    buckets.get(domain.id).push(factor);
-  });
-  return REPORT_DOMAINS
-    .filter((domain) => buckets.has(domain.id))
-    .map((domain) => ({ domain, factors: buckets.get(domain.id) }));
-}
-
 // Which shared coverage/evidence source (from resolveEvidenceAvailability) each
 // factor depends on. When that source is unavailable the factor could not have
 // been evaluated, so it reads "Not analyzed", never "Clear". Presentation only;

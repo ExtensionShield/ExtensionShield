@@ -29,15 +29,6 @@ export function generateSlug(name) {
 }
 
 /**
- * Check if a string looks like a Chrome extension ID (32 lowercase letters).
- * @param {string} str
- * @returns {boolean}
- */
-export function isExtensionId(str) {
-  return /^[a-z]{32}$/.test(str);
-}
-
-/**
  * Build the scan results route. Prefers slug when extension name is available.
  * @param {string} extensionId - Chrome extension ID (required for fallback)
  * @param {string} [extensionName] - Extension name (used to generate slug when present)

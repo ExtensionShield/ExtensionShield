@@ -54,22 +54,3 @@ export function normalizeExtensionId(input) {
   return match ? match[0] : '';
 }
 
-/**
- * Validates if a string is a valid extension ID format (Chrome ID or UUID)
- * @param {string} id - Extension ID to validate
- * @returns {boolean} - True if valid format (Chrome extension ID or UUID)
- */
-export function isValidExtensionId(id) {
-  if (typeof id !== 'string') return false;
-  return /^[a-p]{32}$/.test(id) || isUUID(id);
-}
-
-/**
- * Checks if the ID is a Chrome Web Store extension ID (not a UUID)
- * @param {string} id - ID to check
- * @returns {boolean} - True if Chrome extension ID format
- */
-export function isChromeExtensionId(id) {
-  return typeof id === 'string' && /^[a-p]{32}$/.test(id);
-}
-

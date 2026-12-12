@@ -296,7 +296,7 @@ class SummaryGenerator:
 
         Returns:
             Dict with one_liner, why_this_score and what_to_watch, plus the legacy
-            summary/key_findings/recommendations. No score fields (phase 7.6).
+            summary/key_findings/recommendations. No score fields.
             None when no summary could be written.
         """
         if not analysis_results:

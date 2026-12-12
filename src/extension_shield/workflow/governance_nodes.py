@@ -104,7 +104,7 @@ def governance_node(state: dict) -> Command:
 
         # Hard gates and coverage read only the signal pack and the manifest;
         # the decision table reads them directly. No score is computed (the
-        # weighted-score engine was removed in phase 7.6).
+        # weighted-score engine was removed).
         manifest_for_gates = manifest_data if manifest_data else None
         evaluated_gates = HardGates().evaluate_all(signal_pack, manifest_for_gates)
         coverage = evaluate_coverage(signal_pack)

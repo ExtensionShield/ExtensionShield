@@ -21,6 +21,7 @@ from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy
 from extension_shield.scoring.models import RiskLevel
 from extension_shield.core.summary_generator import SummaryGenerator, without_score_text
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
+from extension_shield.core.prompt_helpers import classify_host_access_scope
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
 from extension_shield.core.layer_text import (
@@ -106,7 +107,7 @@ logger = logging.getLogger(__name__)
 
 # Domains the consumer scenarios treat as known CDNs and services, and as
 # analytics. They were kept with the score's network factor until the engine
-# was removed (phase 7.6); only these scenarios read them.
+# was removed; only these scenarios read them.
 KNOWN_GOOD_DOMAINS = frozenset({
     "googleapis.com", "google.com", "gstatic.com",
     "cloudflare.com", "cdnjs.cloudflare.com",
@@ -252,7 +253,7 @@ def _fallback_executive_summary(
 
     With a served verdict (ALLOW, NEEDS_REVIEW, BLOCK) the text follows the
     verdict and its reasons. Without one it states the access facts only. It
-    carries no score fields (phase 7.6).
+    carries no score fields.
     """
     if verdict in _VERDICT_ONE_LINERS:
         text = _verdict_executive_summary(verdict, host_scope_label, reasons)
@@ -665,7 +666,7 @@ def reconcile_cached_report_decision(
 
     `scored` says whether the report was decided from its full evidence (the
     executive one-liner) or only from a baseline (the baseline one-liner). When
-    it is not given, a cached scorecard score says so, as before phase 7.6.
+    it is not given, a cached scorecard score says so.
     """
     scorecard = report_view_model.get("scorecard")
     if not isinstance(scorecard, dict):
@@ -1000,7 +1001,7 @@ def _extract_context(
     analysis_results: Dict[str, Any],
 ) -> Tuple[Dict[str, Any], Dict[str, Any], List[str], List[Dict[str, Any]]]:
     impact_analyzer = ImpactAnalyzer()
-    host_access_summary = impact_analyzer._classify_host_access_scope(manifest)
+    host_access_summary = classify_host_access_scope(manifest)
     external_domains = impact_analyzer._extract_external_domains(analysis_results)
     javascript_analysis = analysis_results.get("javascript_analysis", {}) or {}
     network_evidence = ImpactAnalyzer._extract_network_evidence_from_sast(javascript_analysis)
@@ -1022,7 +1023,7 @@ def listing_and_code_facts(signal_pack: Any, *, as_of: Optional[datetime] = None
 
     These facts fed the removed score factors (Obfuscation, Maintenance and
     Webstore). They are read here directly, with the same rules, so the safety
-    labels and scenarios keep them without a score (phase 7.6).
+    labels and scenarios keep them without a score.
     """
     entropy = getattr(signal_pack, "entropy", None)
     obfuscated = getattr(entropy, "obfuscated_count", 0) or 0
@@ -1066,7 +1067,7 @@ def build_consumer_insights(
     Build a deterministic, consumer-friendly aggregation payload for the UI.
 
     ``facts`` (from ``listing_and_code_facts``) gives obfuscation, update age and
-    listing trust when no score factors exist (phase 7.6).
+    listing trust when no score factors exist.
 
     Constraints:
     - Deterministic only (LLM outputs must not introduce new facts).
@@ -1702,7 +1703,7 @@ def build_report_view_model(
     analysis_results = _coerce_dict(analysis_results)
     metadata = _coerce_dict(metadata)
 
-    # The served verdict decides the report. No score is computed (phase 7.6):
+    # The served verdict decides the report. No score is computed:
     # the deprecated scorecard label follows the verdict (never served, 7.7).
     verdict = _normalize_verdict(governance_verdict)
     score_label = _map_score_label_from_risk_level(verdict_risk_level(verdict))
@@ -1922,7 +1923,7 @@ def build_report_view_model(
     # -------------------------------------------------------------------------
     # Consumer insights (deterministic aggregation; safe fallbacks)
     # -------------------------------------------------------------------------
-    # The report's verdict; no score factors exist to rank (phase 7.6), so
+    # The report's verdict; no score factors exist to rank, so
     # top_drivers is empty. Obfuscation, update age and listing trust are read
     # from the signal pack instead of the removed factors.
     scoring_v2_for_insights: Dict[str, Any] = {"decision": verdict}

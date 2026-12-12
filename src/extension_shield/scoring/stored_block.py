@@ -1,6 +1,6 @@
 """The `scoring_v2` block a scan stores, now that no score is computed.
 
-The weighted-score engine was removed in phase 7.6. A scan still stores a
+The weighted-score engine was removed. A scan still stores a
 `scoring_v2` block, because stored reports and their replay read it: the served
 decision copies, the verdict-implied risk level, the coverage reasons and the gate
 results with the ids of the triggered ones. It carries no score, weight, factor or confidence. The API serves only

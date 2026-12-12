@@ -448,14 +448,6 @@ export function resolveIssueOverview(findings) {
   return { ...counts, total: counts.high + counts.medium + counts.low + counts.info };
 }
 
-/**
- * Labels that keep the numeric governance-layer SCORE distinct from the
- * governance rulepack POLICY DECISION — they are separate concepts and can
- * disagree (a high governance score can still carry a policy review/block).
- */
-export const GOVERNANCE_SCORE_LABEL = 'Governance score';
-export const POLICY_DECISION_LABEL = 'Policy decision';
-
 /** Title-case an unknown authority token as a readable fallback. */
 function humanizeAuthorityToken(authority) {
   return String(authority || '')
@@ -545,11 +537,6 @@ export function resolveDecisionAuthorityDisplay(authority, context = {}) {
   };
 }
 
-/** True when the evidence-graded decision table decided the verdict (ADR 0006). */
-export function isTableDecision(authority) {
-  return typeof authority === 'string' && authority.startsWith('table_');
-}
-
 /**
  * The 0-100 number, once the table decides, is a descriptive index: it
  * summarizes the scan but no threshold on it sets the verdict.
@@ -558,22 +545,3 @@ export const SCORE_INDEX_LABEL = 'Risk index';
 export const SCORE_INDEX_NOTE =
   'The risk index summarizes the scan on a 0 to 100 scale. It does not set the verdict: the findings do.';
 
-/** Label for the overall number: "Risk index" when the table decides, else "Score". */
-export function resolveScoreLabel(authority) {
-  return isTableDecision(authority) ? SCORE_INDEX_LABEL : 'Score';
-}
-
-/**
- * The governance rule among the table's deciding findings, as "PACK::Rn", or
- * null. Used to name the rule and tag a table review as a policy decision.
- */
-export function tableDecidingRule(rawDecisionTable) {
-  const assessments = Array.isArray(rawDecisionTable?.assessments) ? rawDecisionTable.assessments : [];
-  for (const a of assessments) {
-    for (const id of Array.isArray(a?.deciding) ? a.deciding : []) {
-      const m = /^rulepack\.(?:review|block):([^#]+)/.exec(String(id));
-      if (m) return m[1];
-    }
-  }
-  return null;
-}

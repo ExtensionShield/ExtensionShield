@@ -13,7 +13,12 @@ import re
 from pathlib import Path
 from typing import Dict, Optional, Any, List, Tuple
 
-from extension_shield.core.prompt_helpers import extract_host_permissions, is_url_pattern, json_block
+from extension_shield.core.prompt_helpers import (
+    classify_host_access_scope,
+    extract_host_permissions,
+    is_url_pattern,
+    json_block,
+)
 
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
@@ -36,59 +41,6 @@ class PrivacyComplianceAnalyzer:
         "third_party_api_analysis",
         "urls_analysis",
     ]
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict[str, Any]) -> Dict[str, Any]:
-        broad_patterns = [
-            "<all_urls>",
-            "*://*/*",
-            "http://*/*",
-            "https://*/*",
-            "file:///*",
-        ]
-
-        host_permissions = extract_host_permissions(manifest)
-        if not host_permissions:
-            return {
-                "host_scope_label": "NONE",
-                "patterns_count": 0,
-                "domains": [],
-                "has_all_urls": False,
-            }
-
-        has_all_urls = "<all_urls>" in host_permissions
-        has_broad = any(pattern in host_permissions for pattern in broad_patterns)
-        if has_broad:
-            return {
-                "host_scope_label": "ALL_WEBSITES",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-
-        domains = set()
-        for pattern in host_permissions:
-            match = re.search(
-                r"(?:https?://)?(?:\*\.)?([a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+)",
-                pattern,
-            )
-            if match:
-                domains.add(match.group(1).lower())
-
-        top_domains = sorted(domains)[:10]
-        if len(domains) == 1:
-            return {
-                "host_scope_label": "SINGLE_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": top_domains,
-                "has_all_urls": has_all_urls,
-            }
-        return {
-            "host_scope_label": "MULTI_DOMAIN",
-            "patterns_count": len(host_permissions),
-            "domains": top_domains,
-            "has_all_urls": has_all_urls,
-        }
 
     def _extract_external_domains_from_network_payloads(self, analysis_results: Dict[str, Any]) -> List[str]:
         """Extract external domains from any available network analysis payload."""
@@ -322,7 +274,7 @@ class PrivacyComplianceAnalyzer:
         if not template_str:
             raise ValueError("Privacy compliance prompt template not found")
 
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
 
         # Evidence: external domains + network evidence (best-effort from SAST)
         external_domains = self._extract_external_domains_from_network_payloads(analysis_results)
@@ -396,7 +348,7 @@ class PrivacyComplianceAnalyzer:
 
         Produces a minimal, capability-based snapshot that does not claim actual collection/sharing.
         """
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
 
         external_domains_net = self._extract_external_domains_from_network_payloads(analysis_results)
         sast_domains, network_evidence = self._extract_network_evidence_from_sast(
@@ -688,7 +640,7 @@ class PrivacyComplianceAnalyzer:
             
             if isinstance(result, dict):
                 # Validate against authoritative signals
-                host_access_summary = self._classify_host_access_scope(manifest)
+                host_access_summary = classify_host_access_scope(manifest)
                 host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
                 
                 external_domains_net = self._extract_external_domains_from_network_payloads(analysis_results)
@@ -793,7 +745,7 @@ class PrivacyComplianceAnalyzer:
             )
 
             # Capabilities derived from permissions_analysis if available
-            host_access_summary = PrivacyComplianceAnalyzer._classify_host_access_scope(manifest or {})
+            host_access_summary = classify_host_access_scope(manifest or {})
             capability_flags = PrivacyComplianceAnalyzer()._compute_capability_flags(
                 manifest=manifest or {},
                 analysis_results=analysis_results or {},

@@ -24,12 +24,3 @@ export const getBandFromScore = (score) => {
   return 'BAD';
 };
 
-/** Return CSS variable for band (for use in style/className). */
-export const getRiskColorVar = (band) => {
-  switch (band) {
-    case 'GOOD': return 'var(--risk-good)';
-    case 'WARN': return 'var(--risk-warn)';
-    case 'BAD': return 'var(--risk-bad)';
-    default: return 'var(--risk-neutral)';
-  }
-};

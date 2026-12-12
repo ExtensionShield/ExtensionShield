@@ -576,16 +576,4 @@ export const routes = [
   }
 ];
 
-/**
- * Get all routes that should be in the sitemap
- * Excludes dynamic routes, redirects, and non-SEO routes
- */
-export const getSitemapRoutes = () => {
-  return routes.filter(route =>
-    route.seo &&
-    !route.path.includes(":") &&
-    !route.path.includes("*")
-  );
-};
-
 export default routes;

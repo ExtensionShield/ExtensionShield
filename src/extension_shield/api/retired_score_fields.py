@@ -1,7 +1,7 @@
-"""Remove the retired score fields from API responses (phase 7.7).
+"""Remove the retired score fields from API responses.
 
 The fields are listed in docs/scoring/api-score-fields-migration.md. Reports keep
-them in storage until the engine goes (phase 7.6); only what is served changes.
+them in storage until the engine goes; only what is served changes.
 
 Kept for now, beside ``overall_risk`` and ``risk_level``: the verdict copies in
 ``scoring_v2`` (``decision``, ``reasons`` and ``decision_authority``). They repeat

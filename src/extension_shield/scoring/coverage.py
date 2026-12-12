@@ -6,7 +6,7 @@ gaps) and whether any code analysis ran. Both are facts of the signal pack, so
 they are computed here without the scoring engine (migration plan §4.8 row 2).
 
 Nothing here computes or reads a score. The weighted-score engine that once
-capped its scores on the same facts was removed in phase 7.6, and with it the
+capped its scores on the same facts was removed, and with it the
 "score capped at 80" wording of the missing-code gap.
 """
 
