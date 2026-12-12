@@ -27,7 +27,7 @@ rules:
         regex: <div[^>]*(z-index|position\s*:\s*(fixed|absolute))
 
   - id: banking.form_hijack.submit_intercept
-    message: 'A form''s submit is intercepted and the data sent or redirected elsewhere: a possible credential grab.'
+    message: 'Intercepts a form''s submission to redirect or exfiltrate it: a possible credential grab.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -47,7 +47,7 @@ rules:
           navigator.sendBeacon($URL, ...);
 
   - id: banking.cred_sniff.password_input_hooks
-    message: 'Listeners attached to password inputs: they can read what the user types.'
+    message: Listeners on password inputs can capture credentials as they are typed.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -103,7 +103,7 @@ rules:
         fetch($URL, { method: 'GET', ... });
 
   - id: banking.mobserver.dynamic_dom_hook
-    message: 'A MutationObserver adds page elements or sends data when the page changes: check what it adds or sends.'
+    message: 'A MutationObserver adds page elements or starts a network send: possibly a fake overlay or exfiltration.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -270,7 +270,7 @@ rules:
           regex: ^(password|passwd|pwd|pass)$
 
   - id: credential.theft.form_serialization
-    message: Collects a whole form's fields, which could then be sent elsewhere.
+    message: 'Form data is serialized and sent over the network: a credential exfiltration risk.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -304,7 +304,7 @@ rules:
         var $C = document.cookie;
 
   - id: cookie.theft.cookie_exfiltration
-    message: 'Cookie data is sent to a server: possible session theft.'
+    message: 'Cookie data is sent to an external server: possible session theft.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -330,7 +330,7 @@ rules:
     - pattern: chrome.cookies.getAllCookieStores(...)
 
   - id: c2.exfiltration.websocket_connection
-    message: Opens a WebSocket to a server, a channel that can carry commands and data.
+    message: Opens a WebSocket to an external server, a channel that can carry commands and data.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -398,7 +398,7 @@ rules:
         regex: https?://[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/(\?|#)?[a-zA-Z0-9+/=]{20,}
 
   - id: c2.exfiltration.image_steganography
-    message: Canvas or image data is built and sent, which can hide data inside an image.
+    message: Canvas or image data is built and sent over the network, which can hide data inside an image.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -429,7 +429,7 @@ rules:
     - pattern: document.execCommand('paste')
 
   - id: credential.theft.keylogger
-    message: Keyboard event listener. Usually a shortcut handler; it matters only if the keystrokes are stored or sent away, so look for that before calling it keylogging.
+    message: Keyboard event listener. Usually a shortcut handler; it matters only if keystrokes are stored or transmitted to an external server (exfiltration), so look for that before calling it keylogging.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -447,7 +447,7 @@ rules:
         document.addEventListener('keyup', ...)
 
   - id: c2.exfiltration.chrome_runtime_external
-    message: Messages another extension by its id, a channel that can carry commands or data.
+    message: Messages another extension by its id (external messaging), a channel that can carry commands or data.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -512,7 +512,7 @@ rules:
     - pattern: chrome.identity.launchWebAuthFlow(...)
 
   - id: c2.exfiltration.dynamic_script_loading
-    message: 'Adds a script element whose src is a remote URL: code from outside the package runs.'
+    message: 'Adds a script element whose src is an external URL: code from outside the package runs.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
@@ -575,7 +575,7 @@ rules:
     - pattern-not: $S.src = $X.getExtensionURL(...)
 
   - id: c2.infrastructure.server_list
-    message: A hard-coded list of server URLs of the kind used to reach control servers.
+    message: 'A hard-coded list of control-server domains: a sign of malware infrastructure.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
@@ -618,7 +618,7 @@ rules:
         chrome.storage.local.set({$KEY: $VALUE}, ...)
 
   - id: c2.exfiltration.url_and_userid
-    message: 'Sends the visited URL together with a user id to a server: browsing is being watched.'
+    message: 'Sends the visited URL together with a user id to an external server: browsing is being watched.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
@@ -656,7 +656,7 @@ rules:
         }
 
   - id: hijacking.dynamic_domain_mapping
-    message: Maps domains to other domains at run time to redirect chosen sites.
+    message: Maps domains to other domains at run time for URL redirection of chosen sites.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:

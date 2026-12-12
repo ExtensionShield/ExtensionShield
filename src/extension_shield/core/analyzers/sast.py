@@ -468,7 +468,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     "end": {"line": line, "col": match.end(), "offset": match.end()},
                     "extra": {
                         "severity": "ERROR",
-                        "message": f"Third-party API call: the extension sends a request to an external domain with fetch: {call[:80]}",
+                        "message": f"Third-party API call: the extension calls an external domain with fetch: {call[:80]}",
                         "metadata": {
                             "category": "third-party-api",
                             "mitre": ["T1041", "T1071"],
