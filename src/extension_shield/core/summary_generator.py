@@ -10,7 +10,7 @@ import re
 import logging
 from typing import Any, Dict, List, Optional
 
-from extension_shield.core.prompt_helpers import json_block
+from extension_shield.core.prompt_helpers import classify_host_access_scope, json_block
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -112,91 +112,6 @@ def decision_context(
 
 class SummaryGenerator:
     """Generates executive summaries from all analysis results."""
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict) -> Dict[str, Any]:
-        """
-        Classify host access scope from manifest data.
-        
-        Returns:
-            Dict with:
-            - host_scope_label: "ALL_WEBSITES" | "MULTI_DOMAIN" | "SINGLE_DOMAIN" | "NONE"
-            - patterns_count: Total number of host permission patterns
-            - domains: Top 10 unique domains (if applicable)
-            - has_all_urls: True if broad host access is present
-        """
-        # Broad patterns that indicate all websites access
-        broad_patterns = [
-            "<all_urls>",
-            "*://*/*",
-            "http://*/*",
-            "https://*/*",
-            "file:///*",
-        ]
-        
-        # Get host permissions (MV3) or from permissions array (MV2)
-        host_permissions = manifest.get("host_permissions", [])
-        if not host_permissions:
-            # Check permissions array for URL patterns (MV2)
-            permissions = manifest.get("permissions", [])
-            url_indicators = ["://", "*://", "http://", "https://", "file://", "ftp://", "<all_urls>"]
-            host_permissions = [
-                p for p in permissions
-                if isinstance(p, str) and any(ind in p for ind in url_indicators)
-            ]
-        
-        if not host_permissions:
-            return {
-                "host_scope_label": "NONE",
-                "patterns_count": 0,
-                "domains": [],
-                "has_all_urls": False,
-            }
-        
-        # Check for broad patterns
-        has_all_urls = "<all_urls>" in host_permissions
-        has_broad = any(pattern in host_permissions for pattern in broad_patterns)
-        if has_broad:
-            return {
-                "host_scope_label": "ALL_WEBSITES",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-        
-        # Extract unique domains from specific patterns
-        import re
-        domains = set()
-        for pattern in host_permissions:
-            # Extract domain from patterns like "https://*.example.com/*" or "https://example.com/*"
-            match = re.search(r"(?:https?://)?(?:\*\.)?([a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+)", pattern)
-            if match:
-                domains.add(match.group(1).lower())
-        
-        domain_count = len(domains)
-        top_domains = sorted(domains)[:10]
-        
-        if domain_count == 0:
-            # Couldn't extract domains, but has patterns - treat as multi-domain
-            return {
-                "host_scope_label": "MULTI_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-        if domain_count == 1:
-            return {
-                "host_scope_label": "SINGLE_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": top_domains,
-                "has_all_urls": has_all_urls,
-            }
-        return {
-            "host_scope_label": "MULTI_DOMAIN",
-            "patterns_count": len(host_permissions),
-            "domains": top_domains,
-            "has_all_urls": has_all_urls,
-        }
 
     def _build_facts_pack(
         self,
@@ -315,7 +230,7 @@ class SummaryGenerator:
         reasons = without_score_text(decision.get("reasons"))
         decision = {**decision, "reasons": reasons}
 
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
         host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
         impact_analyzer = ImpactAnalyzer()
         external_domains = impact_analyzer._extract_external_domains(analysis_results)
