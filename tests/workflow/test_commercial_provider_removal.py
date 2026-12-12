@@ -402,15 +402,16 @@ def test_commercial_views_share_decision_and_leave_storage_unchanged(
     assert (expected_decision.get("replay_status") == "incomplete") is ambiguous
     for view in (detail, warm_detail, recent, batch.json()[extension_id], pdf_input):
         assert decision(view) == expected_decision
-        assert view["scoring_v2"]["overall_score"] == expected_score
         assert view["final_reasons"] == expected_decision["final_reasons"]
         assert "virustotal_analysis" not in view
+    # The PDF is built from the stored report; the served views carry no score (7.7).
+    assert pdf_input["scoring_v2"]["overall_score"] == expected_score
     assert enforcement["bundle"]["decision"] == expected_decision
-    assert enforcement["bundle"]["scoring_v2"]["overall_score"] == expected_score
+    assert "scoring_v2" not in enforcement["bundle"]
     for view in (detail, warm_detail, recent, batch.json()[extension_id]):
-        assert view["risk_and_signals"]["risk"] == expected_score
-        if ambiguous:
-            assert view["risk_and_signals"]["signals"] == {}
+        assert "overall_score" not in view["scoring_v2"]
+        assert "overall_security_score" not in view
+        assert set(view["risk_and_signals"]) == {"total_findings"}
     assert db.get_scan_result(extension_id) == original
 
 

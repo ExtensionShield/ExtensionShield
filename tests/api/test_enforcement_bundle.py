@@ -215,7 +215,7 @@ class TestEnforcementBundleEndpoint:
             assert "store_listing" in bundle
             assert "context" in bundle
             assert "signal_pack" in bundle
-            assert "scoring_v2" in bundle
+            assert "scoring_v2" not in bundle  # removed with the score fields (7.7)
             assert "decision" in bundle
         finally:
             scan_results.pop(ext_id, None)

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from postgrest import SyncPostgrestClient
 
 from extension_shield.api import main as api
+from extension_shield.api.retired_score_fields import STATISTICS_FIELDS
 from extension_shield.api.database import Database, SupabaseDatabase
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.scoring.engine import ScoringEngine
@@ -26,6 +27,15 @@ def _scan(extension_id, scoring, decision):
     }
 
 
+def _served(response, db):
+    """The served statistics, plus the score-derived figures the database still
+    computes. The endpoint no longer serves those (7.7)."""
+    served = response.json()
+    assert not set(STATISTICS_FIELDS) & set(served)
+    stored = db.get_statistics()
+    return {**served, **{key: stored[key] for key in STATISTICS_FIELDS}}
+
+
 def test_statistics_preserve_historical_counts_without_using_their_scores(monkeypatch, tmp_path):
     db = Database(str(tmp_path / "statistics.db"))
     monkeypatch.setattr(api, "db", db)
@@ -38,7 +48,7 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
 
     response = client.get("/api/statistics")
     assert response.status_code == 200
-    assert response.json() == {
+    assert _served(response, db) == {
         "total_scans": 1,
         "total_files_analyzed": 1,
         "total_vulnerabilities": 2,
@@ -62,7 +72,7 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
 
     response = client.get("/api/statistics")
     assert response.status_code == 200
-    assert response.json() == {
+    assert _served(response, db) == {
         "total_scans": 5,
         "total_files_analyzed": 5,
         "total_vulnerabilities": 10,
@@ -135,7 +145,7 @@ def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, t
     assert db.save_scan_result(_scan("f" * 32, score, {**allow, "decision_version": previous}))
     assert db.save_scan_result(_scan("g" * 32, score, {**allow, "decision_version": DECISION_VERSION}))
 
-    stats = TestClient(api.app).get("/api/statistics").json()
+    stats = _served(TestClient(api.app).get("/api/statistics"), db)
     assert stats["avg_security_score"] == 98
     assert stats["risk_distribution"] == {"high": 0, "medium": 0, "low": 2}
 
@@ -169,10 +179,9 @@ def test_verdict_counts_count_the_served_verdict_of_current_reports(monkeypatch,
     stats = TestClient(api.app).get("/api/statistics").json()
     assert stats["total_scans"] == 10
     assert stats["verdict_counts"] == {"ALLOW": 2, "NEEDS_REVIEW": 2, "BLOCK": 2}
-    # The score-derived fields are unchanged until they are removed.
+    # The score-derived fields are no longer served (7.7).
     assert set(stats) == {
-        "total_scans", "high_risk_extensions", "total_files_analyzed",
-        "total_vulnerabilities", "avg_security_score", "risk_distribution", "verdict_counts",
+        "total_scans", "total_files_analyzed", "total_vulnerabilities", "verdict_counts",
     }
 
 
