@@ -1,10 +1,12 @@
 # ADR 0001: Single Decision Authority, Confidence, and Protected-Service Governance
 
-- **Status:** Accepted; superseded in part by [ADR 0006](0006-evidence-graded-decision-table.md) from decision version 2.3.0
+- **Status:** Accepted; superseded in part by [ADR 0006](0006-evidence-graded-decision-table.md) from decision version 2.3.0. Amended 2026-12-12: the weighted score is removed
 - **Date:** 2026-06-12
 - **Area:** Scoring engine (`scoring/`) and governance pipeline (`governance/`, `workflow/`)
 
-From decision version 2.3.0 the evidence-graded decision table of [ADR 0006](0006-evidence-graded-decision-table.md) decides the verdict. §1's single authority stands, with the table's rows in place of the chain below. §2 (confidence), §4 (thresholds) and §5 (layer weights) now shape only the descriptive risk index, not the verdict. A rollback build restores the chain below.
+From decision version 2.3.0 the evidence-graded decision table of [ADR 0006](0006-evidence-graded-decision-table.md) decides the verdict. §1's single authority stands, with the table's rows in place of the chain below.
+
+Amended 2026-12-12: the weighted score, its engine, thresholds, confidence and layer weights were removed (migration phase 7, `docs/scoring/decision-table-migration.md`). §2, §4 and §5 below are history: nothing computes them, and no build restores the chain. Stored reports keep the authorities the chain produced (`score_threshold`, `insufficient_data`, `low_confidence`, `score_pass`), and readers still accept them.
 
 The coverage examples below record the original decision. [ADR 0002](0002-scoring-layer-ownership.md) describes the current independent evidence model.
 
