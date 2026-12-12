@@ -1318,8 +1318,12 @@ the fields earlier needs the owner to shorten D10 again and update the notice.
 
 #### Step 7.8 record
 
-Branched from `522eff6` (7.6 live). Nothing in this step changes a verdict, a
-reason, an assessment or a served field.
+Branched from `522eff6` (7.6 live). Given the same analyzer and model output,
+nothing in this step changes a verdict, a reason, an assessment or a served
+field. The rewritten model prompts (stage C below) are the exception: a model
+can answer a reworded prompt differently, and some model answers (a permission
+judged not reasonable, for example) become governance evidence. The checks
+below replay stored or recorded model output, so they cannot show that.
 
 **Documents.** ADR 0001 and 0002 now say the weighted score is gone: 0001's
 confidence, threshold and weight sections are history; 0002 is superseded by
@@ -1348,7 +1352,10 @@ duplicate passes were repeated until one found nothing.
 
 **Rewrites of carried-over code.** Code that came from ThreatXtension is
 replaced module by module, one commit per stage, each giving the same output
-as the code it replaces:
+as the code it replaces. The prompts are the one part where that cannot be
+shown, because the model reads them. The rewritten prompts ask for the same
+answers in the same JSON shape and keep author-written text inside tags marked
+as data:
 
 | Stage | Replaced | Checked against the old module |
 |---|---|---|
