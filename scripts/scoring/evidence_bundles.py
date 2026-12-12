@@ -560,7 +560,7 @@ def replay_record(
         coverage_gaps=list(coverage.gaps),
         analyzed=coverage.analyzed,
     )
-    summary = decision_table.summarize(*table)
+    summary = decision_table.summarize(*table, rule_results=rules.rule_results)
     decision = table[0]
 
     shadow = evaluate_shadow(
@@ -660,6 +660,8 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
             continue
         if group == "scoring":
             a = _current_wording(a)
+        if group == "shadow":
+            b = _without_later_fields(a, b)
         if group == "shadow" and _shadow_versions_differ(a, b):
             # A newer practice-mode build: compare the models both versions have.
             a, b = a["models"], b["models"]
@@ -682,6 +684,31 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
         elif a != b:
             differences.append(group)
     return differences
+
+
+# Fields a decision-table finding gained after some bundles were captured. They
+# describe a finding and never decide anything, so a bundle without them is
+# compared without them.
+_LATER_FINDING_FIELDS = ("facts",)
+
+
+def _without_later_fields(stored: Any, replayed: Any) -> Any:
+    try:
+        stored_rows = stored["models"]["decision_table"]["findings"]
+        replayed_table = replayed["models"]["decision_table"]
+    except (KeyError, TypeError):
+        return replayed
+    missing = [f for f in _LATER_FINDING_FIELDS if not any(f in row for row in stored_rows)]
+    if not missing:
+        return replayed
+    table = {
+        **replayed_table,
+        "findings": [
+            {k: v for k, v in row.items() if k not in missing}
+            for row in replayed_table.get("findings", [])
+        ],
+    }
+    return {**replayed, "models": {**replayed["models"], "decision_table": table}}
 
 
 def _shadow_versions_differ(a: Any, b: Any) -> bool:

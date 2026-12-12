@@ -339,6 +339,10 @@ class RuleResult(BaseModel):
             "evidence-backed and may escalate."
         ),
     )
+    matched: List[str] = Field(
+        default_factory=list,
+        description="What satisfied the condition, one line per fact; empty when it did not hold",
+    )
     triggered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="When rule was evaluated")
 
 
