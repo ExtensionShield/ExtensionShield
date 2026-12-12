@@ -1,21 +1,28 @@
-"""Static Application Security Testing (SAST) Analyzer"""
+"""Semgrep scan of an extension's code, with a coverage record.
+
+Every script in the package is scanned with the bundled rules
+(config/custom_semgrep_rules.yaml); only files over the size limit are left
+out. The result lists findings per file, says whether the scan failed, and
+records how much of the package's code Semgrep actually read. A failed or
+partial scan is reported as such, never as a clean one.
+"""
 
 import json
 import logging
-import re
-from typing import Dict, Optional, List
-import subprocess
 import os
-import fnmatch
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Dict, List, Optional
+
 import yaml
 from dotenv import load_dotenv
+
 from extension_shield.core.analyzers import BaseAnalyzer
-from extension_shield.utils.extension import archive_anomalies
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     SCRIPT_SUFFIXES,
@@ -23,6 +30,7 @@ from extension_shield.core.analyzers.code_inventory import (
     build_inventory,
     relative,
 )
+from extension_shield.utils.extension import archive_anomalies
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -30,36 +38,59 @@ logger = logging.getLogger(__name__)
 COVERAGE_EXAMPLE_LIMIT = 20
 # Key under which a scan returns the files Semgrep was given but did not finish.
 INCOMPLETE_KEY = "__sast_incomplete__"
+# Key under which a scan returns why it failed.
+ERROR_KEY = "__sast_error__"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
 # a file handed to it is a file it reads.
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
+SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
+
+THIRD_PARTY_RULE = "banking.third_party.external_api_calls"
+# Hosts that are not a third party: a third-party finding naming one is dropped.
+LOCAL_HOSTS = ("chrome://", "chrome-extension://", "localhost", "127.0.0.1", "0.0.0.0")
+_FETCH_TO_HOST = re.compile(
+    r'fetch\s*\(\s*["\']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["\']', re.IGNORECASE
+)
+_SEVERITY_RANK = {"CRITICAL": 0, "ERROR": 1, "WARNING": 2, "INFO": 3}
+
+
+def _is_third_party(finding: Dict) -> bool:
+    check_id = finding.get("check_id", "").lower()
+    return "third_party" in check_id or "external_api" in check_id
+
+
+def _has_third_party(findings_by_file: Dict[str, List]) -> bool:
+    return any(_is_third_party(finding) for findings in findings_by_file.values() for finding in findings)
+
+
+def _not_finished(path: str, kind: str, extension_dir: str) -> Dict[str, str]:
+    return {
+        "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
+        "reason": f"Semgrep did not finish this file ({kind})",
+    }
 
 
 class JavaScriptAnalyzer(BaseAnalyzer):
-    """Analyzes JavaScript files in Chrome extensions using SAST techniques."""
+    """Scans an unpacked extension's scripts with Semgrep."""
 
     def __init__(self):
-        """Initialize the JavaScriptAnalyzer."""
         super().__init__(name="JavaScriptAnalyzer")
         self.sast_config = self._load_sast_config()
         self.semgrep_config = self._get_semgrep_config()
 
     @staticmethod
     def _load_sast_config() -> Dict:
-        """Load SAST configuration from JSON file."""
-        config_path = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
+        """Scan settings (size limit, batching); {} uses the defaults."""
         try:
-            with open(config_path, "r", encoding="utf-8") as file:
-                config = json.load(file)
-                logger.info("Loaded SAST configuration from %s", config_path)
-                return config
+            with open(SETTINGS_PATH, "r", encoding="utf-8") as handle:
+                return json.load(handle)
         except FileNotFoundError:
-            logger.warning("SAST config file not found at %s, using default settings", config_path)
-            return {"enabled": False, "exclusion_patterns": {}, "max_file_size_kb": 500}
+            logger.warning("No SAST settings at %s; using defaults", SETTINGS_PATH)
         except json.JSONDecodeError as exc:
-            logger.error("Error parsing SAST config file: %s", exc)
-            return {"enabled": False, "exclusion_patterns": {}, "max_file_size_kb": 500}
+            logger.error("SAST settings are not valid JSON: %s", exc)
+        return {}
+
 
     def _get_semgrep_config(self) -> Optional[str]:
         """Return the bundled Semgrep rules file, or None when it is missing or invalid.
@@ -88,50 +119,6 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return None
         logger.info("Using bundled Semgrep rules: %s", path)
         return str(path)
-
-    def _should_skip_file(self, file_path: str) -> tuple[bool, Optional[str]]:
-        """
-        Check if a file should be skipped based on exclusion patterns.
-
-        Returns:
-            tuple: (should_skip: bool, reason: str or None)
-        """
-        if not self.sast_config.get("enabled", True):
-            return False, None
-
-        # Extract filename and path components
-        file_name = file_path.split("/")[-1]
-        file_path_lower = file_path.lower()
-
-        exclusion_patterns = self.sast_config.get("exclusion_patterns", {})
-
-        # Check path segments (e.g., lib/, vendor/, node_modules/)
-        path_segments = exclusion_patterns.get("path_segments", [])
-        for segment in path_segments:
-            if f"/{segment}" in file_path_lower or file_path_lower.startswith(segment):
-                return True, f"path contains '{segment}'"
-
-        # Check file patterns (e.g., *.min.js, *.bundle.js, chunk-*.js)
-        file_patterns = exclusion_patterns.get("file_patterns", [])
-        for pattern in file_patterns:
-            # Use fnmatch for full glob pattern support
-            if fnmatch.fnmatch(file_name.lower(), pattern.lower()):
-                return True, f"matches pattern '{pattern}'"
-
-        # Check library names (e.g., jquery, bootstrap)
-        library_names = exclusion_patterns.get("library_names", [])
-        for lib_name in library_names:
-            if lib_name.lower() in file_name.lower():
-                return True, f"matches library name '{lib_name}'"
-
-        # Check file size if file exists
-        max_size_kb = self.sast_config.get("max_file_size_kb", 500)
-        if os.path.exists(file_path):
-            file_size_kb = os.path.getsize(file_path) / 1024
-            if file_size_kb > max_size_kb:
-                return True, f"file size ({file_size_kb:.1f}KB) exceeds threshold ({max_size_kb}KB)"
-
-        return False, None
 
     @staticmethod
     def _extract_javascript_files(extension_dir: str, manifest: Dict) -> tuple[List[str], bool]:
@@ -229,29 +216,6 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "archive_anomalies": len(inventory.archive_anomalies),
             "nested_archives": len(inventory.nested_archives),
         }
-
-    @staticmethod
-    def _is_semgrep_installed() -> bool:
-        """Check if Semgrep is installed."""
-        semgrep_bin = JavaScriptAnalyzer._resolve_semgrep_executable()
-        if not semgrep_bin:
-            logger.error(
-                "Semgrep is not installed or not reachable from the current environment. "
-                "Use the project venv (`uv run` / `make analyze`) or set SEMGREP_BIN."
-            )
-            return False
-        try:
-            subprocess.run(
-                [semgrep_bin, "--version"], capture_output=True, text=True, check=True, timeout=10
-            )
-            return True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
-            logger.error(
-                "Semgrep executable check failed for %s: %s",
-                semgrep_bin,
-                exc,
-            )
-            return False
 
     @staticmethod
     def _resolve_semgrep_executable() -> Optional[str]:
@@ -407,294 +371,6 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return {"results": findings, "scan_error": detail, "incomplete": incomplete}
 
     @staticmethod
-    def _run_semgrep_scan(
-        file_path: str, config: str = "auto", as_script=frozenset()
-    ) -> Optional[Dict]:
-        """Run Semgrep scan on a single JavaScript file."""
-        semgrep_bin = JavaScriptAnalyzer._resolve_semgrep_executable()
-        if not semgrep_bin:
-            logger.error("Semgrep executable could not be resolved for scan of %s", file_path)
-            return None
-        try:
-            logger.info("Running SAST scan on file: %s with rule %s", file_path, config)
-            with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
-                targets, aliases = JavaScriptAnalyzer._alias_targets(
-                    [file_path], alias_dir, as_script
-                )
-                cmd = [
-                    semgrep_bin,
-                    "--config",
-                    config,
-                    "--json",
-                    *SEMGREP_TARGET_ARGS,
-                    *targets,
-                ]
-                result = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=300,  # 5 minute timeout
-                    check=False,
-                )
-
-            return JavaScriptAnalyzer._decode_semgrep_result(result, [file_path], aliases)
-
-        except subprocess.TimeoutExpired:
-            logger.error("Semgrep scan timed out for file: %s", file_path)
-            return None
-        except Exception as exc:
-            logger.error("Error running Semgrep scan on file %s: %s", file_path, exc)
-            return None
-
-    @staticmethod
-    def _get_relative_path(file_path: str, base_dir: str) -> str:
-        """Get relative path from base directory."""
-        if file_path.startswith(base_dir):
-            # Remove base_dir and leading slash
-            rel_path = file_path[len(base_dir) :].lstrip("/")
-            return rel_path
-        # Fallback to just filename if path doesn't start with base_dir
-        return file_path.split("/")[-1]
-
-    @staticmethod
-    def _scan_file_for_third_party_api(file_path: str, extension_dir: str) -> Optional[Dict]:
-        """
-        Directly scan a file for third-party API calls using regex.
-
-        This is a fallback when Semgrep pattern-regex doesn't work on minified code.
-        Returns a finding dict if detected, None otherwise.
-        """
-        try:
-            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
-
-            pattern = r'fetch\s*\(\s*["\']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["\']'
-            matches = list(re.finditer(pattern, content, re.IGNORECASE))
-
-            for match in matches:
-                url = match.group(0)
-                # Exclude chrome://, chrome-extension://, localhost
-                if (
-                    "chrome://" not in url
-                    and "chrome-extension://" not in url
-                    and "localhost" not in url
-                    and "127.0.0.1" not in url
-                ):
-                    line_num = content.count("\n", 0, match.start()) + 1
-                    lines = content.split("\n")
-                    rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
-                    return {
-                        "check_id": "banking.third_party.external_api_calls",
-                        "path": rel_path,
-                        "start": {"line": line_num, "col": match.start(), "offset": match.start()},
-                        "end": {"line": line_num, "col": match.end(), "offset": match.end()},
-                        "extra": {
-                            "severity": "ERROR",
-                            "message": f"Third-party API call detected—extension communicating with external domains via fetch: {url[:80]}",
-                            "metadata": {
-                                "category": "third-party-api",
-                                "mitre": ["T1041", "T1071"],
-                                "owasp": [
-                                    "A01-Broken Access Control",
-                                    "A05-Security Misconfiguration",
-                                ],
-                            },
-                            "lines": lines[line_num - 1][:200] if line_num <= len(lines) else "",
-                        },
-                    }
-        except Exception as exc:
-            logger.debug("Error in direct third-party scan for %s: %s", file_path, exc)
-        return None
-
-    @staticmethod
-    def _run_semgrep_batch_scan(
-        file_paths: List[str],
-        extension_dir: str,
-        config: str = "auto",
-        timeout: int = 300,
-        as_script=frozenset(),
-    ) -> Dict[str, List]:
-        """Run Semgrep scan on multiple JavaScript files in a single batch."""
-        if not file_paths:
-            return {}
-
-        semgrep_bin = JavaScriptAnalyzer._resolve_semgrep_executable()
-        if not semgrep_bin:
-            logger.error("Semgrep executable could not be resolved for batch scan")
-            return {"__sast_error__": [{"detail": "semgrep executable not found"}]}
-
-        try:
-            logger.info("Running batch SAST scan on %d files with rule %s", len(file_paths), config)
-            with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
-                targets, aliases = JavaScriptAnalyzer._alias_targets(
-                    file_paths, alias_dir, as_script
-                )
-                cmd = [
-                    semgrep_bin,
-                    "--config",
-                    config,
-                    "--json",
-                    *SEMGREP_TARGET_ARGS,
-                    *targets,  # Pass all files to Semgrep
-                ]
-                result = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                    # Don't raise on non-zero exit (Semgrep returns non-zero if findings)
-                    check=False,
-                )
-
-            evidence = JavaScriptAnalyzer._decode_semgrep_result(result, file_paths, aliases)
-            # Map findings back to individual files using relative paths
-            findings_by_file = {}
-            for file_path in file_paths:
-                rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
-                findings_by_file[rel_path] = []
-
-            for finding in evidence["results"]:
-                rel_path = JavaScriptAnalyzer._get_relative_path(finding["path"], extension_dir)
-                if rel_path in findings_by_file:
-                    findings_by_file[rel_path].append(finding)
-
-            # Fallback: If no third-party API findings detected, scan files directly
-            # This handles cases where Semgrep pattern-regex doesn't work on minified code
-            third_party_found = any(
-                "third_party" in f.get("check_id", "").lower()
-                or "external_api" in f.get("check_id", "").lower()
-                for findings_list in findings_by_file.values()
-                for f in findings_list
-            )
-
-            if not third_party_found:
-                # Only add ONE finding total, not one per file
-                for file_path in file_paths:
-                    rel_path = JavaScriptAnalyzer._get_relative_path(file_path, extension_dir)
-                    finding = JavaScriptAnalyzer._scan_file_for_third_party_api(
-                        file_path, extension_dir
-                    )
-                    if finding:
-                        if rel_path not in findings_by_file:
-                            findings_by_file[rel_path] = []
-                        findings_by_file[rel_path].append(finding)
-                        logger.debug("Fallback scan found third-party API in %s", rel_path)
-                        break  # Only add ONE finding per analysis, not per file
-
-            logger.info(
-                "Batch scan completed: found findings in %d/%d files",
-                sum(1 for f in findings_by_file.values() if f),
-                len(file_paths),
-            )
-            if evidence["scan_error"]:
-                findings_by_file["__sast_error__"] = [{"detail": evidence["scan_error"]}]
-            if evidence.get("incomplete"):
-                findings_by_file[INCOMPLETE_KEY] = [
-                    {
-                        "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
-                        "reason": f"Semgrep did not finish this file ({kind})",
-                    }
-                    for path, kind in sorted(evidence["incomplete"].items())
-                ]
-            return findings_by_file
-
-        except subprocess.TimeoutExpired:
-            logger.error(
-                "Batch Semgrep scan timed out after %d seconds for %d files",
-                timeout,
-                len(file_paths),
-            )
-            return {"__sast_error__": [{"detail": f"batch scan timed out after {timeout}s"}]}
-        except Exception as exc:
-            logger.error("Error running batch Semgrep scan: %s", exc)
-            return {"__sast_error__": [{"detail": str(exc)}]}
-
-    def _run_parallel_batch_scans(
-        self,
-        file_paths: List[str],
-        extension_dir: str,
-        config: str = "auto",
-        max_workers: int = 4,
-        as_script=frozenset(),
-    ) -> Dict[str, List]:
-        """Run Semgrep scans on files in parallel batches."""
-        if not file_paths:
-            return {}
-
-        # Calculate timeout per batch based on files per batch
-        scanning_config = self.sast_config.get("scanning", {})
-        timeout_per_file = scanning_config.get("batch_timeout_per_file_seconds", 10)
-
-        # Split files into batches for parallel processing
-        batch_size = max(1, len(file_paths) // max_workers)
-        batches = [file_paths[i : i + batch_size] for i in range(0, len(file_paths), batch_size)]
-
-        logger.info(
-            "Splitting %d files into %d batches for parallel scanning",
-            len(file_paths),
-            len(batches),
-        )
-
-        all_findings = {}
-
-        # Run batches in parallel
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            # Submit all batches
-            future_to_batch = {
-                executor.submit(
-                    self._run_semgrep_batch_scan,
-                    batch,
-                    extension_dir,
-                    config,
-                    self._batch_timeout(batch, timeout_per_file),
-                    as_script,
-                ): batch
-                for batch in batches
-            }
-
-            # Collect results as they complete
-            for future in as_completed(future_to_batch):
-                batch = future_to_batch[future]
-                try:
-                    batch_findings = future.result()
-                    incomplete = batch_findings.pop(INCOMPLETE_KEY, [])
-                    all_findings.update(batch_findings)
-                    if incomplete:
-                        all_findings.setdefault(INCOMPLETE_KEY, []).extend(incomplete)
-                    logger.info("Completed parallel batch scan of %d files", len(batch))
-                except Exception as exc:
-                    logger.error(
-                        "Parallel batch scan failed for batch of %d files: %s", len(batch), exc
-                    )
-                    # Propagate as an explicit scan error so a failed batch is
-                    # never silently dropped into a clean result (D2).
-                    all_findings["__sast_error__"] = [
-                        {"detail": f"parallel batch scan failed: {exc}"}
-                    ]
-
-        # Fallback: Check if third-party API was detected, if not scan directly
-        third_party_found = any(
-            "third_party" in f.get("check_id", "").lower()
-            or "external_api" in f.get("check_id", "").lower()
-            for findings_list in all_findings.values()
-            for f in findings_list
-        )
-
-        if not third_party_found:
-            # Only add ONE finding total, not one per file
-            for file_path in file_paths:
-                rel_path = self._get_relative_path(file_path, extension_dir)
-                finding = self._scan_file_for_third_party_api(file_path, extension_dir)
-                if finding:
-                    if rel_path not in all_findings:
-                        all_findings[rel_path] = []
-                    all_findings[rel_path].append(finding)
-                    logger.debug("Fallback scan found third-party API in %s", rel_path)
-                    break  # Only add ONE finding per analysis, not per file
-
-        return all_findings
-
-    @staticmethod
     def _batch_timeout(file_paths: List[str], timeout_per_file: int) -> int:
         """Seconds allowed for one Semgrep run: per file, plus per megabyte."""
         size_mb = 0.0
@@ -716,212 +392,317 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return True, f"file size ({size_kb:.1f}KB) exceeds threshold ({max_size_kb}KB)"
         return False, None
 
-    def _filter_files(
-        self, file_paths: List[str], extension_dir: str
-    ) -> tuple[List[str], List[Dict]]:
+    @staticmethod
+    def _is_semgrep_installed() -> bool:
+        """Whether a Semgrep executable is found and answers ``--version``."""
+        semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
+        if not semgrep:
+            logger.error(
+                "Semgrep is not installed or not reachable from the current environment. "
+                "Use the project venv (`uv run`) or set SEMGREP_BIN."
+            )
+            return False
+        try:
+            subprocess.run([semgrep, "--version"], capture_output=True, text=True, check=True, timeout=10)
+            return True
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            logger.error("Semgrep at %s does not run: %s", semgrep, exc)
+            return False
+
+    @staticmethod
+    def _invoke_semgrep(semgrep: str, file_paths: List[str], config: str, timeout: int, as_script) -> Dict:
+        """Run Semgrep once over ``file_paths`` and decode its report."""
+        with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
+            targets, aliases = JavaScriptAnalyzer._alias_targets(file_paths, alias_dir, as_script)
+            result = subprocess.run(
+                [semgrep, "--config", config, "--json", *SEMGREP_TARGET_ARGS, *targets],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,  # exit status 1 means findings
+            )
+        return JavaScriptAnalyzer._decode_semgrep_result(result, file_paths, aliases)
+
+    @staticmethod
+    def _run_semgrep_scan(file_path: str, config: str = "auto", as_script=frozenset()) -> Optional[Dict]:
+        """One file on its own (used when batching is off); None when Semgrep cannot run."""
+        semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
+        if not semgrep:
+            logger.error("No Semgrep executable for %s", file_path)
+            return None
+        try:
+            return JavaScriptAnalyzer._invoke_semgrep(semgrep, [file_path], config, 300, as_script)
+        except subprocess.TimeoutExpired:
+            logger.error("Semgrep timed out on %s", file_path)
+        except Exception as exc:
+            logger.error("Semgrep failed on %s: %s", file_path, exc)
+        return None
+
+    @staticmethod
+    def _get_relative_path(file_path: str, base_dir: str) -> str:
+        """``file_path`` relative to ``base_dir``; just the file name when it lies elsewhere."""
+        if file_path.startswith(base_dir):
+            return file_path[len(base_dir):].lstrip("/")
+        return file_path.split("/")[-1]
+
+    @staticmethod
+    def _scan_file_for_third_party_api(file_path: str, extension_dir: str) -> Optional[Dict]:
+        """A third-party finding for the first fetch() to a remote host in the file, read as text.
+
+        Semgrep's text patterns can miss such calls in minified code, so this
+        stands in when the scan found none.
+        """
+        try:
+            with open(file_path, "r", encoding="utf-8", errors="ignore") as handle:
+                text = handle.read()
+            for match in _FETCH_TO_HOST.finditer(text):
+                call = match.group(0)
+                if any(host in call for host in LOCAL_HOSTS[:4]):
+                    continue
+                line = text.count("\n", 0, match.start()) + 1
+                source_lines = text.split("\n")
+                return {
+                    "check_id": THIRD_PARTY_RULE,
+                    "path": JavaScriptAnalyzer._get_relative_path(file_path, extension_dir),
+                    "start": {"line": line, "col": match.start(), "offset": match.start()},
+                    "end": {"line": line, "col": match.end(), "offset": match.end()},
+                    "extra": {
+                        "severity": "ERROR",
+                        "message": f"Third-party API call: the extension sends a request to an external domain with fetch: {call[:80]}",
+                        "metadata": {
+                            "category": "third-party-api",
+                            "mitre": ["T1041", "T1071"],
+                            "owasp": ["A01-Broken Access Control", "A05-Security Misconfiguration"],
+                        },
+                        "lines": source_lines[line - 1][:200] if line <= len(source_lines) else "",
+                    },
+                }
+        except Exception as exc:
+            logger.debug("Text check for third-party calls failed on %s: %s", file_path, exc)
+        return None
+
+    @staticmethod
+    def _run_semgrep_batch_scan(
+        file_paths: List[str],
+        extension_dir: str,
+        config: str = "auto",
+        timeout: int = 300,
+        as_script=frozenset(),
+    ) -> Dict[str, List]:
+        """One Semgrep run over a batch: relative path → findings, plus the error and incomplete keys."""
+        if not file_paths:
+            return {}
+        semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
+        if not semgrep:
+            logger.error("No Semgrep executable for the batch scan")
+            return {ERROR_KEY: [{"detail": "semgrep executable not found"}]}
+        try:
+            evidence = JavaScriptAnalyzer._invoke_semgrep(semgrep, file_paths, config, timeout, as_script)
+        except subprocess.TimeoutExpired:
+            logger.error("Semgrep timed out after %ds on %d files", timeout, len(file_paths))
+            return {ERROR_KEY: [{"detail": f"batch scan timed out after {timeout}s"}]}
+        except Exception as exc:
+            logger.error("Semgrep batch scan failed: %s", exc)
+            return {ERROR_KEY: [{"detail": str(exc)}]}
+
+        by_file: Dict[str, List] = {
+            JavaScriptAnalyzer._get_relative_path(path, extension_dir): [] for path in file_paths
+        }
+        for finding in evidence["results"]:
+            rel = JavaScriptAnalyzer._get_relative_path(finding["path"], extension_dir)
+            if rel in by_file:
+                by_file[rel].append(finding)
+        _add_third_party_from_text(by_file, file_paths, extension_dir, JavaScriptAnalyzer._scan_file_for_third_party_api)
+
+        if evidence["scan_error"]:
+            by_file[ERROR_KEY] = [{"detail": evidence["scan_error"]}]
+        if evidence.get("incomplete"):
+            by_file[INCOMPLETE_KEY] = [
+                _not_finished(path, kind, extension_dir) for path, kind in sorted(evidence["incomplete"].items())
+            ]
+        return by_file
+
+    def _run_parallel_batch_scans(
+        self,
+        file_paths: List[str],
+        extension_dir: str,
+        config: str = "auto",
+        max_workers: int = 4,
+        as_script=frozenset(),
+    ) -> Dict[str, List]:
+        """Split the files into about ``max_workers`` batches and scan them side by side."""
+        if not file_paths:
+            return {}
+        per_file = self.sast_config.get("scanning", {}).get("batch_timeout_per_file_seconds", 10)
+        size = max(1, len(file_paths) // max_workers)
+        batches = [file_paths[start:start + size] for start in range(0, len(file_paths), size)]
+        logger.info("Scanning %d files in %d batches", len(file_paths), len(batches))
+
+        merged: Dict[str, List] = {}
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            running = {
+                pool.submit(
+                    self._run_semgrep_batch_scan,
+                    batch,
+                    extension_dir,
+                    config,
+                    self._batch_timeout(batch, per_file),
+                    as_script,
+                ): batch
+                for batch in batches
+            }
+            for future in as_completed(running):
+                try:
+                    found = future.result()
+                except Exception as exc:
+                    # A lost batch is a failed scan, never a clean one.
+                    logger.error("A batch of %d files failed: %s", len(running[future]), exc)
+                    merged[ERROR_KEY] = [{"detail": f"parallel batch scan failed: {exc}"}]
+                    continue
+                unfinished = found.pop(INCOMPLETE_KEY, [])
+                merged.update(found)
+                if unfinished:
+                    merged.setdefault(INCOMPLETE_KEY, []).extend(unfinished)
+        return merged
+
+    def _filter_files(self, file_paths: List[str], extension_dir: str) -> tuple[List[str], List[Dict]]:
         """Leave out only files too large to scan.
 
         Files are not skipped by name or folder. A file called jquery.min.js or
         sitting under lib/ is whatever its author put there, and code that is
         not read cannot be cleared.
         """
-        files_to_scan = []
-        skipped_files = []
-
-        for file_path in file_paths:
-            should_skip, reason = self._too_large(file_path)
-            if should_skip:
-                rel_path = self._get_relative_path(file_path, extension_dir)
-                skipped_files.append({"file": rel_path, "reason": reason})
+        scan, skipped = [], []
+        for path in file_paths:
+            too_large, reason = self._too_large(path)
+            if too_large:
+                skipped.append({"file": self._get_relative_path(path, extension_dir), "reason": reason})
             else:
-                files_to_scan.append(file_path)
-
-        logger.info(
-            "Filtered %d JavaScript files: %d to scan, %d skipped (libraries/large files)",
-            len(file_paths),
-            len(files_to_scan),
-            len(skipped_files),
-        )
-
-        return files_to_scan, skipped_files
+                scan.append(path)
+        logger.info("%d scripts: %d to scan, %d too large", len(file_paths), len(scan), len(skipped))
+        return scan, skipped
 
     @staticmethod
     def _aggregate_findings(all_findings: Dict[str, List]) -> Dict:
-        """
-        Aggregate SAST findings by severity and count.
-
-        Also filters third-party API findings to exclude chrome://, chrome-extension://,
-        and localhost (Semgrep pattern-regex has limited regex support).
-        """
-        severity_counts = {"CRITICAL": 0, "ERROR": 0, "WARNING": 0, "INFO": 0}
-        total_findings = 0
-        files_with_findings = set()
-        excluded_patterns = [
-            "chrome://",
-            "chrome-extension://",
-            "localhost",
-            "127.0.0.1",
-            "0.0.0.0",
-        ]
-
-        for file_path, findings in all_findings.items():
+        """Counts by severity. Drops, in place, third-party findings that name a local host."""
+        counts = {"CRITICAL": 0, "ERROR": 0, "WARNING": 0, "INFO": 0}
+        total = 0
+        files = set()
+        for rel, findings in all_findings.items():
             if findings:
-                # Filter third-party API findings to remove false positives from pattern-regex
-                filtered_findings = []
-                for finding in findings:
-                    check_id = finding.get("check_id", "")
-                    if "third_party" in check_id.lower() or "external_api" in check_id.lower():
-                        # Check if this is a false positive (chrome://, localhost, etc.)
-                        message = finding.get("extra", {}).get("message", "")
-                        lines = finding.get("extra", {}).get("lines", "")
-                        should_exclude = any(
-                            pattern in message.lower() or pattern in lines.lower()
-                            for pattern in excluded_patterns
-                        )
-                        if not should_exclude:
-                            filtered_findings.append(finding)
-                    else:
-                        filtered_findings.append(finding)
-                all_findings[file_path] = filtered_findings
-                findings = filtered_findings
-
+                findings = [finding for finding in findings if not _names_local_host(finding)]
+                all_findings[rel] = findings
             if findings:
-                files_with_findings.add(file_path)
+                files.add(rel)
                 for finding in findings:
-                    total_findings += 1
+                    total += 1
                     severity = finding.get("extra", {}).get("severity", "INFO")
-                    if severity in severity_counts:
-                        severity_counts[severity] += 1
-                    else:
-                        # Handle unknown severity as WARNING
-                        severity_counts["WARNING"] += 1
-
-        return {
-            "total_findings": total_findings,
-            "by_severity": severity_counts,
-            "files_with_findings": len(files_with_findings),
-        }
+                    counts[severity if severity in counts else "WARNING"] += 1
+        return {"total_findings": total, "by_severity": counts, "files_with_findings": len(files)}
 
     @staticmethod
     def _format_findings_for_llm(all_findings: Dict[str, List], top_n: int = 10) -> str:
-        """Format top N findings for LLM prompt."""
-        # Flatten all findings with file context
-        formatted_findings = []
-
-        for file_path, findings in all_findings.items():
+        """The ``top_n`` most severe findings, one line each, for the summary prompt."""
+        rows = []
+        for rel, findings in all_findings.items():
             for finding in findings:
-                severity = finding.get("extra", {}).get("severity", "INFO")
-                message = finding.get("extra", {}).get("message", "No message")
-                line = finding.get("start", {}).get("line", "?")
-                category = finding.get("extra", {}).get("metadata", {}).get("category", "unknown")
-
-                formatted_findings.append(
-                    {
-                        "severity": severity,
-                        "file": file_path,
-                        "line": line,
-                        "message": message,
-                        "category": category,
-                    }
+                extra = finding.get("extra", {})
+                rows.append(
+                    (
+                        extra.get("severity", "INFO"),
+                        f"{rel}:{finding.get('start', {}).get('line', '?')} - "
+                        f"[{extra.get('severity', 'INFO')}] {extra.get('message', 'No message')} "
+                        f"(category: {extra.get('metadata', {}).get('category', 'unknown')})",
+                    )
                 )
-
-        # Sort by severity priority (CRITICAL > ERROR > WARNING > INFO)
-        severity_order = {"CRITICAL": 0, "ERROR": 1, "WARNING": 2, "INFO": 3}
-        formatted_findings.sort(key=lambda x: severity_order.get(x["severity"], 4))
-
-        # Take top N and format as text
-        top_findings = formatted_findings[:top_n]
-        if not top_findings:
+        rows.sort(key=lambda row: _SEVERITY_RANK.get(row[0], 4))
+        if not rows:
             return "No findings detected."
-
-        findings_text = []
-        for finding in top_findings:
-            findings_text.append(
-                f"{finding['file']}:{finding['line']} - "
-                f"[{finding['severity']}] {finding['message']} (category: {finding['category']})"
-            )
-
-        return "\n".join(findings_text)
+        return "\n".join(text for _, text in rows[:top_n])
 
     def _summarize_sast_findings(
         self, all_findings: Dict[str, List], files_scanned: int, metadata: Optional[Dict] = None
     ) -> Optional[str]:
-        """Generate LLM-based summary of SAST findings."""
-        from extension_shield.llm.prompts import get_prompts
-        from extension_shield.llm.clients.fallback import invoke_with_fallback
+        """The model's short summary of the findings; None when it cannot be had."""
         from langchain_core.prompts import PromptTemplate
 
-        try:
-            # Aggregate findings
-            stats = self._aggregate_findings(all_findings)
+        from extension_shield.llm.clients.fallback import invoke_with_fallback
+        from extension_shield.llm.prompts import get_prompts
 
-            # If no findings, return simple message
+        try:
+            stats = self._aggregate_findings(all_findings)
             if stats["total_findings"] == 0:
                 return "[RISK: LOW] No security findings detected in SAST analysis."
-
-            # Format findings for LLM
-            findings_details = self._format_findings_for_llm(all_findings, top_n=10)
-
-            # Get extension name from metadata
-            extension_name = "Unknown Extension"
-            if metadata:
-                extension_name = metadata.get("name", "Unknown Extension")
-
-            # Load prompt
-            prompts = get_prompts("sast_analysis.yaml")
-            template = PromptTemplate.from_template(prompts["sast_analysis_prompt"])
-
-            # Get LLM configuration
-            model_name = os.getenv("LLM_MODEL", "meta-llama/llama-3-3-70b-instruct")
-            model_parameters = {"max_tokens": 500, "temperature": 0.1}
-
-            # Format prompt to messages. PromptTemplate.format_prompt expects
-            # keyword arguments, not a positional dict — passing a dict raised
-            # "format_prompt() takes 1 positional argument but 2 were given" and
-            # silently failed the SAST summary. Unpack the variables.
-            formatted_prompt = template.format_prompt(
-                extension_name=extension_name,
+            prompt = PromptTemplate.from_template(get_prompts("sast_analysis.yaml")["sast_analysis_prompt"])
+            severities = stats["by_severity"]
+            messages = prompt.format_prompt(
+                extension_name=metadata.get("name", "Unknown Extension") if metadata else "Unknown Extension",
                 files_scanned=files_scanned,
                 files_with_findings=stats["files_with_findings"],
-                critical_count=stats["by_severity"]["CRITICAL"],
-                error_count=stats["by_severity"]["ERROR"],
-                warning_count=stats["by_severity"]["WARNING"],
-                info_count=stats["by_severity"]["INFO"],
-                findings_details=findings_details,
-            )
-            messages = formatted_prompt.to_messages()
-
-            # Invoke with fallback
+                critical_count=severities["CRITICAL"],
+                error_count=severities["ERROR"],
+                warning_count=severities["WARNING"],
+                info_count=severities["INFO"],
+                findings_details=self._format_findings_for_llm(all_findings, top_n=10),
+            ).to_messages()
             response = invoke_with_fallback(
                 messages=messages,
-                model_name=model_name,
-                model_parameters=model_parameters,
+                model_name=os.getenv("LLM_MODEL", "meta-llama/llama-3-3-70b-instruct"),
+                model_parameters={"max_tokens": 500, "temperature": 0.1},
             )
-
-            # Parse string response
-            summary = response.content if hasattr(response, "content") else str(response)
-
-            logger.info("Generated SAST summary with LLM")
-            return summary.strip()
-
+            return (response.content if hasattr(response, "content") else str(response)).strip()
         except Exception as exc:
-            logger.error("Error generating SAST summary: %s", exc)
+            logger.error("Could not summarise the SAST findings: %s", exc)
             return None
+
+    def _scan(self, files: List[str], extension_dir: str, as_script) -> Dict[str, List]:
+        """Scan in parallel batches, one batch, or file by file, as the settings say."""
+        scanning = self.sast_config.get("scanning", {})
+        workers = scanning.get("max_parallel_workers", 4)
+        if scanning.get("parallel_enabled", True) and len(files) > workers:
+            return self._run_parallel_batch_scans(
+                file_paths=files,
+                extension_dir=extension_dir,
+                config=self.semgrep_config,
+                max_workers=workers,
+                as_script=as_script,
+            )
+        if scanning.get("batch_enabled", True):
+            return self._run_semgrep_batch_scan(
+                file_paths=files,
+                extension_dir=extension_dir,
+                config=self.semgrep_config,
+                timeout=self._batch_timeout(files, scanning.get("batch_timeout_per_file_seconds", 10)),
+                as_script=as_script,
+            )
+        found: Dict[str, List] = {}
+        for path in files:
+            evidence = self._run_semgrep_scan(file_path=path, config=self.semgrep_config, as_script=as_script)
+            rel = self._get_relative_path(path, extension_dir)
+            found[rel] = evidence["results"] if evidence else []
+            error = evidence["scan_error"] if evidence else "Sequential Semgrep scan failed"
+            if error:
+                found[ERROR_KEY] = [{"detail": error}]
+            if evidence and evidence.get("incomplete"):
+                kind = next(iter(evidence["incomplete"].values()))
+                found.setdefault(INCOMPLETE_KEY, []).append(
+                    {"file": rel, "reason": f"Semgrep did not finish this file ({kind})"}
+                )
+        return found
 
     def analyze(
         self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None
     ) -> Optional[Dict]:
-        """Analyze JavaScript files in the extension directory using SAST."""
-
         if manifest is None:
             return None
 
         inventory = build_inventory(extension_dir, manifest, archive_anomalies(extension_dir))
-        unavailable = None
         if not self.semgrep_config:
             unavailable = getattr(self, "semgrep_config_error", None) or "Bundled Semgrep rules are missing"
         elif not self._is_semgrep_installed():
             unavailable = "Semgrep executable unavailable"
+        else:
+            unavailable = None
         if unavailable:
             return {
                 "sast_analysis": None,
@@ -931,146 +712,71 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 "coverage": self._coverage_record(extension_dir, inventory, [], [], True),
             }
 
+        # Every script in the package is scanned, not only those the manifest
+        # names: popup, options and side-panel pages run with the same
+        # privileges, as does anything they import. Code found by its text under
+        # another name is scanned as a script too.
         declared, invalid_reference = self._extract_javascript_files(extension_dir, manifest)
-        # Every script in the package is scanned, not only the background and
-        # content scripts the manifest names. Popup, options and side-panel
-        # pages run with the same extension privileges, and so does anything
-        # they import.
-        # Code found by its text under another name is scanned as a script too.
         packaged = [
             os.path.join(extension_dir, rel)
             for rel in inventory.files
             if os.path.splitext(rel)[1].lower() in SCRIPT_SUFFIXES or rel in inventory.text_only
         ]
-        js_files = sorted({os.path.normpath(path) for path in (*declared, *packaged)})
-        files_to_scan, skipped_files = self._filter_files(js_files, extension_dir)
-        as_script = frozenset(
-            os.path.normpath(os.path.join(extension_dir, rel)) for rel in inventory.text_only
-        )
-        scan_error_detail = (
-            "Manifest contains invalid script references" if invalid_reference else None
-        )
-        if not files_to_scan:
-            logger.info("No files to scan after filtering")
-            coverage = self._coverage_record(
-                extension_dir, inventory, [], skipped_files, bool(scan_error_detail)
-            )
-            if scan_error_detail:
-                return {
-                    "sast_findings": {},
-                    "scan_error": True,
-                    "scan_error_detail": scan_error_detail,
-                    "coverage": coverage,
-                }
+        scripts = sorted({os.path.normpath(path) for path in (*declared, *packaged)})
+        files, skipped = self._filter_files(scripts, extension_dir)
+        as_script = frozenset(os.path.normpath(os.path.join(extension_dir, rel)) for rel in inventory.text_only)
+        error_detail = "Manifest contains invalid script references" if invalid_reference else None
+
+        if not files:
+            coverage = self._coverage_record(extension_dir, inventory, [], skipped, bool(error_detail))
+            if error_detail:
+                return {"sast_findings": {}, "scan_error": True, "scan_error_detail": error_detail, "coverage": coverage}
             return {"sast_findings": {}, "coverage": coverage}
 
-        all_findings = {}
+        findings = self._scan(files, extension_dir, as_script)
 
-        # Get scanning configuration
-        scanning_config = self.sast_config.get("scanning", {})
-        batch_enabled = scanning_config.get("batch_enabled", True)
-        parallel_enabled = scanning_config.get("parallel_enabled", True)
-        max_workers = scanning_config.get("max_parallel_workers", 4)
-        timeout_per_file = scanning_config.get("batch_timeout_per_file_seconds", 10)
-
-        # Choose scanning strategy based on configuration
-        if parallel_enabled and len(files_to_scan) > max_workers:
-            # Use parallel batch scanning for better performance
-            logger.info("Using parallel batch scanning with %d workers", max_workers)
-            all_findings = self._run_parallel_batch_scans(
-                file_paths=files_to_scan,
-                extension_dir=extension_dir,
-                config=self.semgrep_config,
-                max_workers=max_workers,
-                as_script=as_script,
-            )
-        elif batch_enabled:
-            # Use single batch scan
-            logger.info("Using batch scanning for %d files", len(files_to_scan))
-            timeout = self._batch_timeout(files_to_scan, timeout_per_file)
-            all_findings = self._run_semgrep_batch_scan(
-                file_paths=files_to_scan,
-                extension_dir=extension_dir,
-                config=self.semgrep_config,
-                timeout=timeout,
-                as_script=as_script,
-            )
-        else:
-            # Fall back to sequential scanning
-            logger.info("Using sequential scanning (batch/parallel disabled)")
-            for file_path in files_to_scan:
-                security_findings = self._run_semgrep_scan(
-                    file_path=file_path, config=self.semgrep_config, as_script=as_script
-                )
-                rel_path = self._get_relative_path(file_path, extension_dir)
-                all_findings[rel_path] = security_findings["results"] if security_findings else []
-                error = (
-                    security_findings["scan_error"]
-                    if security_findings
-                    else "Sequential Semgrep scan failed"
-                )
-                if error:
-                    all_findings["__sast_error__"] = [{"detail": error}]
-                if security_findings and security_findings.get("incomplete"):
-                    kind = next(iter(security_findings["incomplete"].values()))
-                    all_findings.setdefault(INCOMPLETE_KEY, []).append(
-                        {"file": rel_path, "reason": f"Semgrep did not finish this file ({kind})"}
-                    )
-
-        # D2: detect a genuine Semgrep execution failure (distinct from a clean
-        # scan that found nothing). A failed scan must NOT be reported as clean;
-        # strip the sentinel here and propagate scan_error downstream so the
-        # coverage reports the failure and the scan needs review instead of clearing.
-        if isinstance(all_findings, dict) and "__sast_error__" in all_findings:
-            err = all_findings.pop("__sast_error__")
-            if isinstance(err, list) and err and isinstance(err[0], dict):
-                scan_error_detail = scan_error_detail or err[0].get("detail", "SAST scan failed")
+        # A Semgrep failure is not a clean scan: it is reported, and coverage says so.
+        if ERROR_KEY in findings:
+            problem = findings.pop(ERROR_KEY)
+            if isinstance(problem, list) and problem and isinstance(problem[0], dict):
+                error_detail = error_detail or problem[0].get("detail", "SAST scan failed")
             else:
-                scan_error_detail = scan_error_detail or "SAST scan failed"
-            logger.error("SAST scan error detected: %s", scan_error_detail)
-        scan_error = scan_error_detail is not None
+                error_detail = error_detail or "SAST scan failed"
+            logger.error("SAST scan error: %s", error_detail)
 
-        # Files Semgrep was given but did not finish. Their findings are kept;
-        # coverage counts them as not analyzed.
-        incomplete_files = all_findings.pop(INCOMPLETE_KEY, [])
-        incomplete_rel = {item["file"] for item in incomplete_files}
-        analyzed_files = [
-            path for path in files_to_scan
-            if self._get_relative_path(path, extension_dir) not in incomplete_rel
-        ]
-        skipped_files = skipped_files + sorted(incomplete_files, key=lambda item: item["file"])
+        # Files Semgrep did not finish keep their findings but count as not analyzed.
+        unfinished = findings.pop(INCOMPLETE_KEY, [])
+        unfinished_rel = {item["file"] for item in unfinished}
+        analyzed = [path for path in files if self._get_relative_path(path, extension_dir) not in unfinished_rel]
+        skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
 
-        # Fallback: Check if third-party API was detected, if not scan directly
-        third_party_found = any(
-            "third_party" in f.get("check_id", "").lower()
-            or "external_api" in f.get("check_id", "").lower()
-            for findings_list in all_findings.values()
-            for f in findings_list
-        )
-
-        if not third_party_found:
-            # Only add ONE finding total, not one per file
-            for file_path in files_to_scan:
-                rel_path = self._get_relative_path(file_path, extension_dir)
-                finding = self._scan_file_for_third_party_api(file_path, extension_dir)
-                if finding:
-                    if rel_path not in all_findings:
-                        all_findings[rel_path] = []
-                    all_findings[rel_path].append(finding)
-                    logger.debug("Fallback scan found third-party API in %s", rel_path)
-                    break  # Only add ONE finding per analysis, not per file
-
-        # Generate LLM summary of findings
-        sast_analysis = self._summarize_sast_findings(
-            all_findings=all_findings, files_scanned=len(files_to_scan), metadata=metadata
-        )
-
+        _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         return {
-            "sast_analysis": sast_analysis,
-            "sast_findings": all_findings,
-            "scan_error": scan_error,
-            "scan_error_detail": scan_error_detail,
-            "coverage": self._coverage_record(
-                extension_dir, inventory, analyzed_files, skipped_files, scan_error
+            "sast_analysis": self._summarize_sast_findings(
+                all_findings=findings, files_scanned=len(files), metadata=metadata
             ),
+            "sast_findings": findings,
+            "scan_error": error_detail is not None,
+            "scan_error_detail": error_detail,
+            "coverage": self._coverage_record(extension_dir, inventory, analyzed, skipped, error_detail is not None),
         }
+
+
+def _names_local_host(finding: Dict) -> bool:
+    """A third-party finding whose message or source line names a local host."""
+    if not _is_third_party(finding):
+        return False
+    extra = finding.get("extra", {})
+    message, line = extra.get("message", ""), extra.get("lines", "")
+    return any(host in message.lower() or host in line.lower() for host in LOCAL_HOSTS)
+
+
+def _add_third_party_from_text(findings_by_file: Dict[str, List], file_paths: List[str], extension_dir: str, read) -> None:
+    """When the scan reported no third-party call, add at most one that ``read`` finds in the text."""
+    if _has_third_party(findings_by_file):
+        return
+    for path in file_paths:
+        finding = read(path, extension_dir)
+        if finding:
+            findings_by_file.setdefault(JavaScriptAnalyzer._get_relative_path(path, extension_dir), []).append(finding)
+            return

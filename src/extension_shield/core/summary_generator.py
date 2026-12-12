@@ -1,5 +1,4 @@
-"""
-Summary Generator
+"""The executive summary shown on a report.
 
 Writes the executive summary for the served verdict, from the decision and the
 analysis results. The model never sees the score.
@@ -111,7 +110,7 @@ def decision_context(
 
 
 class SummaryGenerator:
-    """Generates executive summaries from all analysis results."""
+    """Writes the executive summary from the analysis results and the served decision."""
 
     def _build_facts_pack(
         self,
@@ -201,8 +200,8 @@ class SummaryGenerator:
         Write the executive summary for the served verdict.
 
         Args:
-            analysis_results: Dict containing results from all analyzers
-            manifest: Parsed manifest.json data
+            analysis_results: each analyzer's results, by analyzer
+            manifest: the extension's manifest.json
             metadata: Extension metadata (optional)
             scan_id: Scan identifier (optional, unused)
             extension_id: Extension ID (optional)
@@ -215,11 +214,11 @@ class SummaryGenerator:
             None when no summary could be written.
         """
         if not analysis_results:
-            logger.warning("No analysis results provided for summary generation")
+            logger.warning("No analysis results; not writing an executive summary")
             return None
 
         if not manifest:
-            logger.warning("No manifest data provided for summary generation")
+            logger.warning("No manifest; not writing an executive summary")
             return None
 
         verdict = (decision or {}).get("verdict")
@@ -337,5 +336,5 @@ class SummaryGenerator:
             )
             return fallback
 
-        logger.info("Executive summary generated successfully")
+        logger.info("Executive summary written")
         return summary

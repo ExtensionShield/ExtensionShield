@@ -1,9 +1,15 @@
+# Semgrep rules for ExtensionShield's JavaScript scan (core/analyzers/sast.py).
+#
+# Rule ids are referenced by code and saved reports: keep them stable.
+# Messages are part of the evidence text that governance/protected_services.py
+# searches, so rewording one can change a detection; check before changing.
+
 rules:
-  ##########################################################################
-  # 1) Fake UI overlay / fake login button
-  ##########################################################################
+
+  # --- Page tampering and credential capture on sensitive sites ---
+
   - id: banking.fake_overlay.zindex
-    message: Suspicious overlay/button with high z-index—possible fake UI capture.
+    message: 'Injected element or button with a very high z-index: it could sit over the real page as a fake control.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -11,112 +17,93 @@ rules:
       mitre: [TA0009, T1056]
       owasp: [A02-Cryptographic Failures, A07-Identification and Authentication]
     patterns:
-      - pattern-either:
-          - pattern: |
-              $E.innerHTML = $S;
-          - pattern: |
-              $P.insertAdjacentHTML($POS, $S);
-      - metavariable-regex:
-          metavariable: $S
-          regex: "<div[^>]*(z-index|position\\s*:\\s*(fixed|absolute))"
+    - pattern-either:
+      - pattern: |
+          $E.innerHTML = $S;
+      - pattern: |
+          $P.insertAdjacentHTML($POS, $S);
+    - metavariable-regex:
+        metavariable: $S
+        regex: <div[^>]*(z-index|position\s*:\s*(fixed|absolute))
 
-  ##########################################################################
-  # 2) Form hijack / submit interception + exfiltration
-  ##########################################################################
   - id: banking.form_hijack.submit_intercept
-    message: Form submit intercepted with exfiltration/redirect—possible credential grab.
+    message: 'A form''s submit is intercepted and the data sent or redirected elsewhere: a possible credential grab.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: form-hijack
       mitre: [T1185, T1056, T1041]
     patterns:
+    - pattern: |
+        $F.addEventListener('submit', function($EV, ...){ ... });
+    - pattern-inside: |
+        function($EV, ...){ ... $EV.preventDefault(...); ... }
+    - pattern-either:
       - pattern: |
-          $F.addEventListener('submit', function($EV, ...){ ... });
-      - pattern-inside: |
-          function($EV, ...){ ... $EV.preventDefault(...); ... }
-      - pattern-either:
-          - pattern: |
-              fetch($URL, ...);
-          - pattern: |
-              (new XMLHttpRequest()).open($M, $URL, ...);
-          - pattern: |
-              navigator.sendBeacon($URL, ...);
+          fetch($URL, ...);
+      - pattern: |
+          (new XMLHttpRequest()).open($M, $URL, ...);
+      - pattern: |
+          navigator.sendBeacon($URL, ...);
 
-  ##########################################################################
-  # 3) Credential sniffing — hooks on password fields
-  ##########################################################################
   - id: banking.cred_sniff.password_input_hooks
-    message: Event hooks on password inputs—may capture credentials.
+    message: 'Listeners attached to password inputs: they can read what the user types.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: credential-access
       mitre: [T1056, T1555]
     pattern-either:
-      - pattern: |
-          document.querySelectorAll('input[type="password"]').forEach(($N) => { ... });
-      - pattern: |
-          document.querySelector('input[type="password"]').addEventListener($EV, ...);
-
-  ##########################################################################
-  # 4) Extension network hijack (chrome.webRequest)
-  ##########################################################################
+    - pattern: |
+        document.querySelectorAll('input[type="password"]').forEach(($N) => { ... });
+    - pattern: |
+        document.querySelector('input[type="password"]').addEventListener($EV, ...);
 
   - id: banking.ext.webrequest.redirect
-    message: chrome.webRequest redirect/modify—can hijack requests (transactions, MFA).
+    message: 'chrome.webRequest used to redirect or rewrite requests: it can change transactions or sign-in steps.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: extension-hijack
       mitre: [T1110, T1565]
     patterns:
-      - pattern: |
-          chrome.webRequest.onBeforeRequest.addListener(function($D){ ... return { redirectUrl: $U }; }, $F, $O);
+    - pattern: |
+        chrome.webRequest.onBeforeRequest.addListener(function($D){ ... return { redirectUrl: $U }; }, $F, $O);
 
-  ##########################################################################
-  # 5) Global network sniffing—override XHR/fetch
-  ##########################################################################
   - id: banking.net_sniff.override_fetch_xhr
-    message: Overriding fetch/XHR prototypes—global sniffing or tampering of requests.
+    message: 'fetch or XHR prototypes are replaced: every request on the page can be read or changed.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: net-interception
       mitre: [T1041, T1557]
     pattern-either:
-      - pattern: |
-          const $OF = window.fetch;
-          window.fetch = function(...){ ... };
-      - pattern: |
-          XMLHttpRequest.prototype.open = function(...){ ... };
-      - pattern: |
-          XMLHttpRequest.prototype.send = function(...){ ... };
+    - pattern: |
+        const $OF = window.fetch;
+        window.fetch = function(...){ ... };
+    - pattern: |
+        XMLHttpRequest.prototype.open = function(...){ ... };
+    - pattern: |
+        XMLHttpRequest.prototype.send = function(...){ ... };
 
-  ##########################################################################
-  # 6) Automatic transfer / auto-submit transactions
-  ##########################################################################
   - id: banking.auto_transfer.silent_payment
-    message: Potential silent payment/transfer action without explicit user consent.
+    message: A payment or transfer may be started without the user confirming it.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: transaction-abuse
       mitre: [T1566, T1499]
     patterns:
-      - pattern: |
-          fetch($URL, { ... });
-      - metavariable-regex:
-          metavariable: $URL
-          regex: "(transfer|payment|pay|wire|cashout|payout)"
-      - pattern-not: |
-          fetch($URL, { method: 'GET', ... });
+    - pattern: |
+        fetch($URL, { ... });
+    - metavariable-regex:
+        metavariable: $URL
+        regex: (transfer|payment|pay|wire|cashout|payout)
+    - pattern-not: |
+        fetch($URL, { method: 'GET', ... });
 
-  ##########################################################################
-  # 7) MutationObserver used for dynamic hooking of sensitive nodes
-  ##########################################################################
   - id: banking.mobserver.dynamic_dom_hook
-    message: MutationObserver used to append UI or trigger network send—malicious overlay/exfil?
+    message: 'A MutationObserver adds page elements or sends data when the page changes: check what it adds or sends.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -125,161 +112,141 @@ rules:
     pattern: |
       new MutationObserver(...);
 
-  ##########################################################################
-  # 8) Exfiltration channels (sendBeacon / Image.src / fetch GET with secrets)
-  ##########################################################################
-
   - id: banking.exfil.generic_channels
-    message: Possible exfiltration via sendBeacon/Image.src/fetch.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Data may leave the page through sendBeacon, an image URL or fetch.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: exfiltration
       mitre: [T1041]
     pattern-either:
+    - pattern: |
+        navigator.sendBeacon($URL, $DATA);
+    - pattern: |
+        (new Image()).src = $URL;
+    - patterns:
       - pattern: |
-          navigator.sendBeacon($URL, $DATA);
-      - pattern: |
-          (new Image()).src = $URL;
-      - patterns:
-          - pattern: |
-              fetch($URL, ...);
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://[^\\s]+\\?(.*(pass(word)?|user(name)?|token|otp|iban|account).*)"
+          fetch($URL, ...);
+      - metavariable-regex:
+          metavariable: $URL
+          regex: https?://[^\s]+\?(.*(pass(word)?|user(name)?|token|otp|iban|account).*)
 
-  ##########################################################################
-  # 9) Disabling/weakening CSP (DOM or extension headers)
-  ##########################################################################
   - id: banking.csp.disable_or_weaken
-    message: CSP disabled/relaxed—enables untrusted script injection.
+    message: The Content Security Policy is removed or loosened, so untrusted scripts can run.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: hardening-bypass
       mitre: [T1518, T1562]
     pattern-either:
-      - pattern: |
-          $M.setAttribute('http-equiv', 'Content-Security-Policy');
-      - pattern: |
-          chrome.webRequest.onHeadersReceived.addListener(function($D){ ... }, $F, ['blocking', 'responseHeaders']);
+    - pattern: |
+        $M.setAttribute('http-equiv', 'Content-Security-Policy');
+    - pattern: |
+        chrome.webRequest.onHeadersReceived.addListener(function($D){ ... }, $F, ['blocking', 'responseHeaders']);
 
-  ##########################################################################
-  # 10) Dynamic eval / new Function (+ decoding)
-  ##########################################################################
   - id: banking.obfuscation.eval_newfunc
-    message: Dynamic code execution (eval/new Function) with possible decoding—common in malware.
+    message: Code is built and run at run time with eval or new Function, sometimes after decoding.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: obfuscation
       mitre: [T1027, T1059]
     pattern-either:
-      - pattern: |
-          eval($X);
-      - pattern: |
-          new Function($X);
+    - pattern: |
+        eval($X);
+    - pattern: |
+        new Function($X);
 
-######################################################################
-# Third-party external API calls detection (all HTTP methods)
-######################################################################
   - id: banking.third_party.external_api_calls
-    message: Third-party API call detected—extension communicating with external domains.
+    message: 'Third-party API call: the extension talks to an external domain.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: third-party-api
       mitre: [T1041, T1071]
       owasp: [A01-Broken Access Control, A05-Security Misconfiguration]
+      note: Structural patterns for formatted code and text patterns for minified code; chrome://, localhost and similar are filtered out after the scan.
     pattern-either:
-      # Structural patterns for well-formatted code
-      - patterns:
-          - pattern: |
-              fetch($URL, ...);
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://(?!chrome://|chrome-extension://|localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\\.[a-zA-Z]{2,}"
-      - patterns:
-          - pattern: |
-              (new XMLHttpRequest()).open($M, $URL, ...);
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://(?!chrome://|chrome-extension://|localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\\.[a-zA-Z]{2,}"
-      - patterns:
-          - pattern: |
-              new WebSocket($URL, ...);
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "(ws|wss)://(?!localhost|127\\.0\\.0\\.1|\\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\\.[a-zA-Z]{2,}"
-      - patterns:
-          - pattern: |
-              $WINDOW.postMessage($DATA, $ORIGIN, ...);
-          - metavariable-regex:
-              metavariable: $ORIGIN
-              regex: "https?://(?!chrome://|chrome-extension://|localhost|\\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\\.[a-zA-Z]{2,}"
-      - patterns:
-          - pattern: |
-              navigator.sendBeacon($URL, ...);
-          - metavariable-regex:
-              metavariable: $URL
-              regex: "https?://(?!chrome://|chrome-extension://|localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\\.[a-zA-Z]{2,}"
-      # Regex patterns for minified code - simplified (Semgrep pattern-regex has limited regex support)
-      # Matches external URLs and filters chrome:///localhost in post-processing
-      - pattern-regex: |
-          fetch\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
-      - pattern-regex: |
-          fetch\s*\(\s*`https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*`
-      - pattern-regex: |
-          \.open\s*\(\s*["'][^"']*["']\s*,\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
-      - pattern-regex: |
-          new\s+WebSocket\s*\(\s*["'](?:ws|wss)://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
-      - pattern-regex: |
-          postMessage\s*\([^,]+,\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
-      - pattern-regex: |
-          navigator\.sendBeacon\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
+    - patterns:
+      - pattern: |
+          fetch($URL, ...);
+      - metavariable-regex:
+          metavariable: $URL
+          regex: https?://(?!chrome://|chrome-extension://|localhost|127\.0\.0\.1|0\.0\.0\.0|\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\.[a-zA-Z]{2,}
+    - patterns:
+      - pattern: |
+          (new XMLHttpRequest()).open($M, $URL, ...);
+      - metavariable-regex:
+          metavariable: $URL
+          regex: https?://(?!chrome://|chrome-extension://|localhost|127\.0\.0\.1|0\.0\.0\.0|\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\.[a-zA-Z]{2,}
+    - patterns:
+      - pattern: |
+          new WebSocket($URL, ...);
+      - metavariable-regex:
+          metavariable: $URL
+          regex: (ws|wss)://(?!localhost|127\.0\.0\.1|\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\.[a-zA-Z]{2,}
+    - patterns:
+      - pattern: |
+          $WINDOW.postMessage($DATA, $ORIGIN, ...);
+      - metavariable-regex:
+          metavariable: $ORIGIN
+          regex: https?://(?!chrome://|chrome-extension://|localhost|\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\.[a-zA-Z]{2,}
+    - patterns:
+      - pattern: |
+          navigator.sendBeacon($URL, ...);
+      - metavariable-regex:
+          metavariable: $URL
+          regex: https?://(?!chrome://|chrome-extension://|localhost|127\.0\.0\.1|0\.0\.0\.0|\*)[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9]*\.[a-zA-Z]{2,}
+    - pattern-regex: |
+        fetch\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
+    - pattern-regex: |
+        fetch\s*\(\s*`https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*`
+    - pattern-regex: |
+        \.open\s*\(\s*["'][^"']*["']\s*,\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
+    - pattern-regex: |
+        new\s+WebSocket\s*\(\s*["'](?:ws|wss)://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
+    - pattern-regex: |
+        postMessage\s*\([^,]+,\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
+    - pattern-regex: |
+        navigator\.sendBeacon\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
 
-  ##########################################################################
-  # MALWARE-DETECTION RULES — adapted from ThreatXtension's Semgrep ruleset.
-  # Substantially the upstream rule set, plus ExtensionShield additions.
-  # MIT per upstream README; no separate upstream LICENSE file is published.
-  # Source: https://github.com/barvhaim/ThreatXtension
-  # Covers: credential theft, cookie theft, C2/exfiltration, keylogger,
-  # clipboard, URL hijacking, and tracking.
-  # Attribution: see docs/NOTICE.
-  ##########################################################################
+  # --- Credentials, cookies, control channels, hijacking and tracking ---
+  # Provenance: the matching patterns of the rules below are adapted from
+  # ThreatXtension's Semgrep ruleset (https://github.com/barvhaim/ThreatXtension),
+  # MIT per its upstream README; no separate upstream LICENSE file is published.
+  # Messages and descriptions were rewritten for ExtensionShield. See docs/NOTICE.
+
   - id: credential.theft.storage_access
-    message: Accessing localStorage/sessionStorage for credentials—potential credential theft.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Reads localStorage or sessionStorage keys that look like credentials or tokens.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: credential-theft
       mitre: [T1555.003, T1539]
       cwe: [CWE-522, CWE-312]
       owasp: [A02-Cryptographic Failures, A07-Identification and Authentication]
-      description: Detects access to browser storage APIs that may contain credentials
+      description: Storage reads whose key names suggest a credential
+      note: 'WARNING: reading storage is a capability; it needs a purpose mismatch to count, never a block on its own.'
     pattern-either:
-      - patterns:
-          - pattern: localStorage.getItem($KEY)
-          - metavariable-regex:
-              metavariable: $KEY
-              regex: "(token|password|pass|pwd|credential|auth|session|jwt|bearer|api[_-]?key|secret)"
-      - patterns:
-          - pattern: sessionStorage.getItem($KEY)
-          - metavariable-regex:
-              metavariable: $KEY
-              regex: "(token|password|pass|pwd|credential|auth|session|jwt|bearer|api[_-]?key|secret)"
-      - pattern: |
-          for (let $I = 0; $I < localStorage.length; $I++) {
-            localStorage.getItem(...);
-          }
-      - pattern: |
-          Object.keys(localStorage).forEach(...)
+    - patterns:
+      - pattern: localStorage.getItem($KEY)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (token|password|pass|pwd|credential|auth|session|jwt|bearer|api[_-]?key|secret)
+    - patterns:
+      - pattern: sessionStorage.getItem($KEY)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (token|password|pass|pwd|credential|auth|session|jwt|bearer|api[_-]?key|secret)
+    - pattern: |
+        for (let $I = 0; $I < localStorage.length; $I++) {
+          localStorage.getItem(...);
+        }
+    - pattern: |
+        Object.keys(localStorage).forEach(...)
 
-  ##########################################################################
-  # 12) Credential Theft - Password Field Value Extraction
-  ##########################################################################
   - id: credential.theft.password_extraction
-    message: Direct extraction of password field values—credential harvesting detected.
+    message: 'Reads the value of a password field: credential harvesting.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
@@ -287,223 +254,182 @@ rules:
       mitre: [T1056.001, T1555]
       cwe: [CWE-522, CWE-359]
       owasp: [A07-Identification and Authentication]
-      description: Detects direct access to password input field values
+      description: Direct reads of password input values
+      note: Needs an explicit password field. Reading any element's value by id is not enough, and the form-field name must be exactly a password name.
     pattern-either:
-      - pattern: |
-          document.querySelector('input[type="password"]').value
-      - pattern: |
-          document.querySelectorAll('input[type="password"]')
-      - pattern: |
-          $ELEM.querySelector('input[type="password"]').value
-      # `document.getElementById($ID).value` was removed: it matched ANY element
-      # value read (e.g. an autofill extension reading its own form fields by id
-      # like getElementById("iv-user-email").value), firing a fear-based CRITICAL
-      # credential-theft BLOCK on benign extensions. Password extraction now
-      # requires an explicit password field.
-      - patterns:
-          - pattern: $FORM.elements[$NAME].value
-          - metavariable-regex:
-              metavariable: $NAME
-              # Anchored: match a field literally named pass/password, not any
-              # string containing "pass" (e.g. "passport", "passenger").
-              regex: "^(password|passwd|pwd|pass)$"
+    - pattern: |
+        document.querySelector('input[type="password"]').value
+    - pattern: |
+        document.querySelectorAll('input[type="password"]')
+    - pattern: |
+        $ELEM.querySelector('input[type="password"]').value
+    - patterns:
+      - pattern: $FORM.elements[$NAME].value
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(password|passwd|pwd|pass)$
 
-  ##########################################################################
-  # 13) Credential Theft - Form Data Serialization
-  ##########################################################################
   - id: credential.theft.form_serialization
-    message: Form data serialization with network transmission—credential exfiltration risk.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Collects a whole form's fields, which could then be sent elsewhere.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: credential-theft
       mitre: [T1056.001, T1041]
       cwe: [CWE-522, CWE-319]
-      description: Detects form data collection and transmission patterns
+      description: Form data collection
+      note: 'WARNING: a capability signal that needs corroboration, never a block on its own.'
     pattern-either:
-      - pattern: new FormData($FORM)
-      - pattern: |
-          $FORM.querySelectorAll('input')
+    - pattern: new FormData($FORM)
+    - pattern: |
+        $FORM.querySelectorAll('input')
 
-  ##########################################################################
-  # 14) Cookie Stealing - document.cookie Access
-  ##########################################################################
   - id: cookie.theft.document_cookie_access
-    message: Accessing document.cookie—potential cookie theft for session hijacking.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Reads document.cookie, which can hold session cookies.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: cookie-theft
       mitre: [T1539, T1550.004]
       cwe: [CWE-539, CWE-614]
       owasp: [A07-Identification and Authentication, A01-Broken Access Control]
-      description: Detects access to document.cookie which may contain session tokens
+      description: document.cookie reads
     pattern-either:
-      - pattern: document.cookie
-      - pattern: |
-          const $C = document.cookie;
-      - pattern: |
-          let $C = document.cookie;
-      - pattern: |
-          var $C = document.cookie;
+    - pattern: document.cookie
+    - pattern: |
+        const $C = document.cookie;
+    - pattern: |
+        let $C = document.cookie;
+    - pattern: |
+        var $C = document.cookie;
 
-  ##########################################################################
-  # 15) Cookie Stealing - Cookie Exfiltration
-  ##########################################################################
   - id: cookie.theft.cookie_exfiltration
-    message: Cookie data being sent to external server—active cookie theft detected.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: 'Cookie data is sent to a server: possible session theft.'
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: cookie-theft
       mitre: [T1539, T1041]
       cwe: [CWE-539, CWE-319]
       owasp: [A07-Identification and Authentication]
-      description: Detects patterns where cookies are extracted and transmitted
+      description: Cookies read and then sent over the network
     pattern: document.cookie
 
-  ##########################################################################
-  # 16) Cookie Stealing - chrome.cookies API Abuse
-  ##########################################################################
   - id: cookie.theft.chrome_cookies_api
-    message: Using chrome.cookies API to access cookies—potential session hijacking.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Uses the chrome.cookies API to read cookies, including session cookies.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: cookie-theft
       mitre: [T1539, T1550.004]
       cwe: [CWE-539]
-      description: Detects Chrome extension API usage for cookie access
+      description: chrome.cookies API use
     pattern-either:
-      - pattern: chrome.cookies.get(...)
-      - pattern: chrome.cookies.getAll(...)
-      - pattern: chrome.cookies.getAllCookieStores(...)
+    - pattern: chrome.cookies.get(...)
+    - pattern: chrome.cookies.getAll(...)
+    - pattern: chrome.cookies.getAllCookieStores(...)
 
-  ##########################################################################
-  # 17) C2 Communication - WebSocket Connections
-  ##########################################################################
   - id: c2.exfiltration.websocket_connection
-    message: WebSocket connection to external server—potential C2 communication channel.
+    message: Opens a WebSocket to a server, a channel that can carry commands and data.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071.001, T1573]
       cwe: [CWE-940]
-      description: Detects WebSocket connections that may be used for C2 communication
+      description: WebSocket connections
     pattern: new WebSocket($URL)
 
-  ##########################################################################
-  # 18) C2 Communication - Periodic Beaconing
-  ##########################################################################
   - id: c2.exfiltration.periodic_beacon
-    message: Periodic network requests detected—potential C2 beaconing behavior.
+    message: A timer makes network calls on a schedule, like a beacon to a control server.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071, T1041, T1102]
       cwe: [CWE-940]
-      description: Detects periodic network communication patterns typical of C2
-    # A timer alone is not a beacon: the callback has to make a network call.
+      description: Timed network calls
+      note: 'A timer alone is not a beacon: the callback must make a network call.'
     patterns:
-      - pattern-either:
-          - pattern: fetch(...)
-          - pattern: navigator.sendBeacon(...)
-          - pattern: $XHR.send(...)
-          - pattern: new WebSocket(...)
-          - pattern: $.ajax(...)
-          - pattern: $.post(...)
-      - pattern-either:
-          - pattern-inside: |
-              setInterval(function(...) { ... }, ...)
-          - pattern-inside: |
-              setInterval((...) => { ... }, ...)
-          - pattern-inside: |
-              setInterval(async function(...) { ... }, ...)
-          - pattern-inside: |
-              setInterval(async (...) => { ... }, ...)
+    - pattern-either:
+      - pattern: fetch(...)
+      - pattern: navigator.sendBeacon(...)
+      - pattern: $XHR.send(...)
+      - pattern: new WebSocket(...)
+      - pattern: $.ajax(...)
+      - pattern: $.post(...)
+    - pattern-either:
+      - pattern-inside: |
+          setInterval(function(...) { ... }, ...)
+      - pattern-inside: |
+          setInterval((...) => { ... }, ...)
+      - pattern-inside: |
+          setInterval(async function(...) { ... }, ...)
+      - pattern-inside: |
+          setInterval(async (...) => { ... }, ...)
 
-  ##########################################################################
-  # 19) C2 Communication - Base64 Encoded Exfiltration
-  ##########################################################################
   - id: c2.exfiltration.base64_encoded_data
-    message: Base64 encoding with network transmission—obfuscated data exfiltration.
-    severity: WARNING  # downgraded from CRITICAL: capability signal — corroborated by PURPOSE_MISMATCH, must not hard-BLOCK alone
+    message: Data is Base64-encoded and sent over the network, which hides what is sent.
+    severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1041, T1132.001]
       cwe: [CWE-319, CWE-311]
-      description: Detects base64 encoding of data before network transmission
+      description: Base64 encoding before a network send
     pattern-either:
-      - pattern: btoa($DATA)
-      - pattern: Buffer.from($DATA).toString('base64')
-      - pattern: atob($DATA)
+    - pattern: btoa($DATA)
+    - pattern: Buffer.from($DATA).toString('base64')
+    - pattern: atob($DATA)
 
-  ##########################################################################
-  # 20) C2 Communication - DNS Tunneling
-  ##########################################################################
   - id: c2.exfiltration.dns_tunneling
-    message: Suspicious DNS-like requests with encoded data—potential DNS tunneling.
+    message: Requests to hosts built from encoded data, a way to tunnel data out through DNS.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071.004, T1048.003]
       cwe: [CWE-940]
-      description: Detects patterns consistent with DNS tunneling for data exfiltration
+      description: Encoded data placed in host names
     patterns:
-      - pattern: fetch($URL, ...)
-      - metavariable-regex:
-          metavariable: $URL
-          regex: "https?://[a-zA-Z0-9\\-]+\\.[a-zA-Z0-9\\-]+\\.[a-zA-Z]{2,}/(\\?|#)?[a-zA-Z0-9+/=]{20,}"
+    - pattern: fetch($URL, ...)
+    - metavariable-regex:
+        metavariable: $URL
+        regex: https?://[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/(\?|#)?[a-zA-Z0-9+/=]{20,}
 
-  ##########################################################################
-  # 21) C2 Communication - Steganography (Image-based)
-  ##########################################################################
   - id: c2.exfiltration.image_steganography
-    message: Canvas/Image manipulation with network send—potential steganographic exfiltration.
+    message: Canvas or image data is built and sent, which can hide data inside an image.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1027.003, T1041]
       cwe: [CWE-311]
-      description: Detects canvas manipulation that may hide data in images
+      description: Canvas or image data sent over the network
     pattern-either:
-      - pattern: |
-          $CTX.getImageData(...)
-      - pattern: |
-          $CANVAS.toDataURL(...)
-      - pattern: |
-          $CANVAS.toBlob(...)
+    - pattern: |
+        $CTX.getImageData(...)
+    - pattern: |
+        $CANVAS.toDataURL(...)
+    - pattern: |
+        $CANVAS.toBlob(...)
 
-  ##########################################################################
-  # 22) Credential Theft - Clipboard Hijacking
-  ##########################################################################
   - id: credential.theft.clipboard_hijack
-    message: Clipboard access detected—may capture copied passwords or sensitive data.
+    message: Reads the clipboard, which may hold copied passwords or other private text.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: credential-theft
       mitre: [T1115]
       cwe: [CWE-200]
-      description: Detects clipboard API usage that may capture sensitive data
+      description: Clipboard reads
     pattern-either:
-      - pattern: navigator.clipboard.readText()
-      - pattern: navigator.clipboard.read()
-      - pattern: document.execCommand('paste')
+    - pattern: navigator.clipboard.readText()
+    - pattern: navigator.clipboard.read()
+    - pattern: document.execCommand('paste')
 
-  ##########################################################################
-  # 23) Credential Theft - Keylogger Pattern
-  ##########################################################################
   - id: credential.theft.keylogger
-    message: >-
-      Keyboard event listener detected. Frequently a hotkey/shortcut handler;
-      dangerous only if captured keystrokes are stored or transmitted externally.
-      Review for corroborating capture/exfiltration before treating as keylogging.
+    message: Keyboard event listener. Usually a shortcut handler; it matters only if the keystrokes are stored or sent away, so look for that before calling it keylogging.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -511,145 +437,104 @@ rules:
       mitre: [T1056.001]
       cwe: [CWE-200, CWE-359]
       owasp: [A07-Identification and Authentication]
-      description: Detects keylogger patterns that capture keyboard events
+      description: Keyboard event listeners
     pattern-either:
-      - pattern: |
-          document.addEventListener('keydown', ...)
-      - pattern: |
-          document.addEventListener('keypress', ...)
-      - pattern: |
-          document.addEventListener('keyup', ...)
+    - pattern: |
+        document.addEventListener('keydown', ...)
+    - pattern: |
+        document.addEventListener('keypress', ...)
+    - pattern: |
+        document.addEventListener('keyup', ...)
 
-  ##########################################################################
-  # 24) C2 Communication - Chrome Runtime Messaging to External
-  ##########################################################################
   - id: c2.exfiltration.chrome_runtime_external
-    message: Chrome runtime messaging to external extensions—potential C2 channel.
+    message: Messages another extension by its id, a channel that can carry commands or data.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071, T1102]
       cwe: [CWE-940]
-      description: Detects external messaging that may be used for C2 communication
-    # Only flag messaging addressed to an EXTERNAL extension (a 32-char store-id
-    # literal). The bare 2-arg forms matched any internal
-    # chrome.runtime.sendMessage(message, callback) / connect(port, options),
-    # false-flagging normal in-extension messaging as a C2 channel.
+      description: chrome.runtime messages to another extension
+      note: Only messages addressed to another extension's 32-letter id literal (quotes included, as Semgrep matches the literal's text). Messages inside the extension do not match.
     pattern-either:
-      - patterns:
-          - pattern: chrome.runtime.sendMessage($EXT_ID, $MSG, ...)
-          - metavariable-regex:
-              metavariable: $EXT_ID
-              # A 32-char Chrome extension id LITERAL (a-p), quote-inclusive because
-              # semgrep matches the metavariable text (incl. quotes) with fullmatch.
-              # An internal message object / callback identifier will never match.
-              regex: "^[\"']?[a-p]{32}[\"']?$"
-      - patterns:
-          - pattern: chrome.runtime.connect($EXT_ID, ...)
-          - metavariable-regex:
-              metavariable: $EXT_ID
-              # A 32-char Chrome extension id LITERAL (a-p), quote-inclusive because
-              # semgrep matches the metavariable text (incl. quotes) with fullmatch.
-              # An internal message object / callback identifier will never match.
-              regex: "^[\"']?[a-p]{32}[\"']?$"
+    - patterns:
+      - pattern: chrome.runtime.sendMessage($EXT_ID, $MSG, ...)
+      - metavariable-regex:
+          metavariable: $EXT_ID
+          regex: ^["']?[a-p]{32}["']?$
+    - patterns:
+      - pattern: chrome.runtime.connect($EXT_ID, ...)
+      - metavariable-regex:
+          metavariable: $EXT_ID
+          regex: ^["']?[a-p]{32}["']?$
 
-  ##########################################################################
-  # 25) Cookie Theft - IndexedDB Cookie Storage
-  ##########################################################################
   - id: cookie.theft.indexeddb_storage
-    message: Storing cookies in IndexedDB—potential persistent cookie theft mechanism.
-    # WARNING, not ERROR: the patterns match ANY indexedDB.open / objectStore
-    # write (a benign, ubiquitous storage API). It is a capability signal that
-    # must be corroborated (cookie/credential read + persistence) before it counts
-    # toward a hard block — not a standalone high-risk finding.
+    message: Writes to IndexedDB. Common storage; it matters when cookies or tokens are what gets kept there.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: cookie-theft
       mitre: [T1539, T1005]
       cwe: [CWE-539, CWE-312]
-      description: Detects storing of cookie data in IndexedDB for persistence
+      description: IndexedDB writes
+      note: 'WARNING: IndexedDB writes are everywhere; this needs a cookie or credential read and persistence to count.'
     pattern-either:
-      - pattern: |
-          $DB.transaction(...).objectStore(...).add(...)
-      - pattern: |
-          $DB.transaction(...).objectStore(...).put(...)
-      - pattern: |
-          indexedDB.open(...)
+    - pattern: |
+        $DB.transaction(...).objectStore(...).add(...)
+    - pattern: |
+        $DB.transaction(...).objectStore(...).put(...)
+    - pattern: |
+        indexedDB.open(...)
 
-  ##########################################################################
-  # 26) C2 Communication - Fetch with Credentials Include
-  ##########################################################################
   - id: c2.exfiltration.fetch_credentials_include
-    message: >-
-      Credentialed fetch (credentials:include). Normal for a first-party or
-      disclosed backend; suspicious only when the destination is undisclosed /
-      unrelated, or paired with secret-read or exfiltration behavior. Review the
-      destination — not session hijacking on its own.
+    message: Credentialed fetch (cookies are sent). Normal for the extension's own or disclosed backend; look at the destination, and at whether secrets are read or sent. Not session theft by itself.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1539, T1041]
       cwe: [CWE-352, CWE-319]
-      description: Detects fetch requests that explicitly include credentials
+      description: fetch calls that send credentials
     pattern: 'fetch($URL, {..., credentials: "include", ...})'
 
-  ##########################################################################
-  # 27) Credential Theft - Chrome Identity API Abuse
-  ##########################################################################
   - id: credential.theft.chrome_identity_api
-    message: >-
-      Chrome identity API usage (chrome.identity). Reads the signed-in user's
-      profile/OAuth for sign-in — legitimate for many extensions. Review that it
-      matches the stated purpose. Not credential theft on its own.
+    message: Uses chrome.identity to get the signed-in user's profile or OAuth tokens, as many sign-in flows do. Check it fits the stated purpose; not credential theft by itself.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: credential-theft
       mitre: [T1528, T1550.001]
       cwe: [CWE-522]
-      description: Detects Chrome identity API usage for token theft
+      description: chrome.identity use
     pattern-either:
-      - pattern: chrome.identity.getAuthToken(...)
-      - pattern: chrome.identity.getProfileUserInfo(...)
-      - pattern: chrome.identity.launchWebAuthFlow(...)
+    - pattern: chrome.identity.getAuthToken(...)
+    - pattern: chrome.identity.getProfileUserInfo(...)
+    - pattern: chrome.identity.launchWebAuthFlow(...)
 
-  ##########################################################################
-  # 28) C2 Communication - Dynamic Script Loading from External Source
-  ##########################################################################
   - id: c2.exfiltration.dynamic_script_loading
-    message: Dynamic script loading from external source—potential remote code execution.
+    message: 'Adds a script element whose src is a remote URL: code from outside the package runs.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1059.007, T1105]
       cwe: [CWE-494, CWE-829]
-      description: Detects dynamic loading of scripts from external sources
+      description: Script elements loaded from a remote URL
+      note: The src must visibly be a remote URL. Inline scripts and chrome.runtime.getURL bridges load packaged code and do not match. eval and new Function are banking.obfuscation.eval_newfunc.
     pattern-either:
-      # The script element must be given a src that is visibly a remote URL.
-      # A bare `document.createElement('script')` also matches inline injection,
-      # and `$S.src = <anything>` also matches the standard page bridge
-      # `s.src = chrome.runtime.getURL('inject.js')`, which loads a file shipped
-      # in the package. Neither is remote code.
-      # eval / new Function are not script loading; banking.obfuscation.eval_newfunc
-      # reports them.
-      - patterns:
-          - pattern-inside: |
-              $S = document.createElement('script');
-              ...
-          - pattern: $S.src = $URL
-          - metavariable-regex:
-              metavariable: $URL
-              regex: ^["'`](https?:)?//
-      - pattern: |
-          document.write('<script src="' + $URL + '"></script>')
-      - pattern: |
-          $ELEM.innerHTML = '<script src="' + $URL + '"></script>'
+    - patterns:
+      - pattern-inside: |
+          $S = document.createElement('script');
+          ...
+      - pattern: $S.src = $URL
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^["'`](https?:)?//
+    - pattern: |
+        document.write('<script src="' + $URL + '"></script>')
+    - pattern: |
+        $ELEM.innerHTML = '<script src="' + $URL + '"></script>'
 
-  # Decode-then-run: the code that executes is not readable in the package.
   - id: c2.exfiltration.decoded_code_execution
     message: Text is decoded and then executed as code—the code that runs is hidden from review.
     severity: CRITICAL
@@ -660,16 +545,14 @@ rules:
       cwe: [CWE-94, CWE-506]
       description: eval or new Function applied directly to decoded text
     pattern-either:
-      - pattern: eval(atob(...))
-      - pattern: eval(unescape(...))
-      - pattern: eval(String.fromCharCode(...))
-      - pattern: eval(decodeURIComponent(escape(atob(...))))
-      - pattern: new Function(atob(...))
-      - pattern: new Function(unescape(...))
-      - pattern: new Function(String.fromCharCode(...))
+    - pattern: eval(atob(...))
+    - pattern: eval(unescape(...))
+    - pattern: eval(String.fromCharCode(...))
+    - pattern: eval(decodeURIComponent(escape(atob(...))))
+    - pattern: new Function(atob(...))
+    - pattern: new Function(unescape(...))
+    - pattern: new Function(String.fromCharCode(...))
 
-  # A script element whose src is not visibly remote and not a packaged file.
-  # The destination is unknown from the code alone, so this is a review signal.
   - id: c2.exfiltration.script_src_unresolved
     message: Script element src is set from a value that is not a packaged file—destination not visible in the code.
     severity: WARNING
@@ -678,156 +561,129 @@ rules:
       category: c2-communication
       cwe: [CWE-829]
       description: Script src assigned from a variable or expression
+      note: The src is neither visibly remote nor a packaged file, so the code alone does not say where it loads from.
     patterns:
-      - pattern-inside: |
-          $S = document.createElement('script');
-          ...
-      - pattern: $S.src = $URL
-      - metavariable-regex:
-          metavariable: $URL
-          regex: ^(?!["'`])
-      - pattern-not: $S.src = $X.runtime.getURL(...)
-      - pattern-not: $S.src = $X.extension.getURL(...)
-      - pattern-not: $S.src = $X.getExtensionURL(...)
+    - pattern-inside: |
+        $S = document.createElement('script');
+        ...
+    - pattern: $S.src = $URL
+    - metavariable-regex:
+        metavariable: $URL
+        regex: ^(?!["'`])
+    - pattern-not: $S.src = $X.runtime.getURL(...)
+    - pattern-not: $S.src = $X.extension.getURL(...)
+    - pattern-not: $S.src = $X.getExtensionURL(...)
 
-  ##########################################################################
-  # 29) C2 Communication - Hardcoded C2 Server List
-  ##########################################################################
   - id: c2.infrastructure.server_list
-    message: Hardcoded list of suspicious C2 domains detected—malware infrastructure.
+    message: A hard-coded list of server URLs of the kind used to reach control servers.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071, T1583.001]
       cwe: [CWE-506, CWE-940]
-      description: Detects arrays of suspicious domains used for C2 communication
-    # A text pattern: an array literal assigned to a variable that holds two
-    # such URLs. The structural form `[..., $URL1, ..., $URL2, ...]` tries every
-    # pair of elements and times out on long arrays.
+      description: Arrays holding several server URLs
+      note: 'A text pattern on purpose: the structural form compares every pair of array elements and times out on long arrays.'
     patterns:
-      - pattern-regex: "(const|let|var)\\s+[\\w$]+\\s*=\\s*\\[[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/[^\\]]*?https?://[a-z0-9]{20,}\\.[a-z]{2,20}\\.[a-z]{2,10}/"
-      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"
+    - pattern-regex: (const|let|var)\s+[\w$]+\s*=\s*\[[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/
+    - pattern-not-regex: https?://[a-p]{32}\.chromiumapp\.org/
 
-  ##########################################################################
-  # 30) URL Hijacking - webNavigation Redirect
-  ##########################################################################
   - id: hijacking.url_redirect.webnavigation
-    message: webNavigation listener redirecting user navigation—URL hijacking detected.
+    message: 'A webNavigation listener redirects the user''s navigation: URL hijacking.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: url-hijacking
       mitre: [T1185, T1565.002]
       cwe: [CWE-601, CWE-346]
-      description: Detects webNavigation API abuse to redirect user browsing
+      description: Navigation redirected from a webNavigation listener
     patterns:
-      - pattern: |
-          chrome.webNavigation.onBeforeNavigate.addListener(...)
-      - pattern-inside: |
-          chrome.tabs.update($TAB, { url: $URL })
+    - pattern: |
+        chrome.webNavigation.onBeforeNavigate.addListener(...)
+    - pattern-inside: |
+        chrome.tabs.update($TAB, { url: $URL })
 
-  ##########################################################################
-  # 31) Tracking - Persistent User ID Generation
-  ##########################################################################
   - id: tracking.persistent_user_id
-    message: Generating persistent tracking ID with crypto—user fingerprinting detected.
+    message: 'Creates a random user id with crypto and keeps it: the user can be tracked across sessions.'
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: tracking
       mitre: [T1082, T1592.004]
       cwe: [CWE-359, CWE-200]
-      description: Detects generation of persistent user identifiers for tracking
+      description: Persistent random user ids
     patterns:
-      - pattern: crypto.getRandomValues($ARRAY)
-      - pattern-inside: |
-          chrome.storage.local.set({$KEY: $VALUE}, ...)
+    - pattern: crypto.getRandomValues($ARRAY)
+    - pattern-inside: |
+        chrome.storage.local.set({$KEY: $VALUE}, ...)
 
-  ##########################################################################
-  # 32) Data Exfiltration - URL and User Data to C2
-  ##########################################################################
   - id: c2.exfiltration.url_and_userid
-    message: Sending browsing URL and user ID to external server—active surveillance.
+    message: 'Sends the visited URL together with a user id to a server: browsing is being watched.'
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1041, T1213]
       cwe: [CWE-359, CWE-319]
-      description: Detects exfiltration of browsing history and user identifiers
+      description: Visited URLs sent with a user id
     patterns:
-      - pattern: |
-          fetch($URL, { ..., body: JSON.stringify({..., url: $BROWSING_URL, ...}), ... })
-      - pattern-inside: |
-          async function $FUNC(...) { ... }
+    - pattern: |
+        fetch($URL, { ..., body: JSON.stringify({..., url: $BROWSING_URL, ...}), ... })
+    - pattern-inside: |
+        async function $FUNC(...) { ... }
 
-  ##########################################################################
-  # 33) C2 Communication - Fallback Server Loop
-  ##########################################################################
   - id: c2.infrastructure.fallback_loop
-    message: Looping through server list with fallback—resilient C2 infrastructure.
+    message: Tries a list of servers in turn until one answers, which keeps a control channel alive.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1071, T1008]
       cwe: [CWE-940]
-      description: Detects C2 resilience pattern with multiple fallback servers
+      description: Loops over servers with fallback
     patterns:
-      - pattern: |
-          for (const $SERVER of $SERVER_LIST) {
+    - pattern: |
+        for (const $SERVER of $SERVER_LIST) {
+          ...
+          try {
             ...
-            try {
-              ...
-              const $RESPONSE = await fetch($URL, ...);
-              ...
-              break;
-            } catch ($ERROR) {
-              ...
-            }
+            const $RESPONSE = await fetch($URL, ...);
+            ...
+            break;
+          } catch ($ERROR) {
+            ...
           }
+        }
 
-  ##########################################################################
-  # 34) URL Hijacking - Dynamic Domain Mapping
-  ##########################################################################
   - id: hijacking.dynamic_domain_mapping
-    message: Dynamic domain mapping for URL redirection—sophisticated hijacking.
+    message: Maps domains to other domains at run time to redirect chosen sites.
     severity: CRITICAL
     languages: [javascript, typescript]
     metadata:
       category: url-hijacking
       mitre: [T1185, T1071.001]
       cwe: [CWE-601]
-      description: Detects dynamic mapping of domains for targeted URL hijacking
+      description: Run-time domain maps used to redirect
     patterns:
-      - pattern: |
-          const $PARSED = new URL($URL);
-      - pattern-inside: |
-          const $TARGET = $DOMAINS[$PARSED.hostname];
-      - pattern-inside: |
-          chrome.tabs.update($TAB, { url: ... })
+    - pattern: |
+        const $PARSED = new URL($URL);
+    - pattern-inside: |
+        const $TARGET = $DOMAINS[$PARSED.hostname];
+    - pattern-inside: |
+        chrome.tabs.update($TAB, { url: ... })
 
-  ##########################################################################
-  # 35) Suspicious - Random String Domain Pattern
-  ##########################################################################
   - id: suspicious.random_domain_pattern
-    message: Suspicious random-string domain detected—likely malicious infrastructure.
+    message: A domain made of random-looking characters, as generated for malicious servers.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: suspicious-infrastructure
       mitre: [T1583.001]
       cwe: [CWE-506]
-      description: Detects domains with random character patterns typical of malware
-    # Text patterns, not `pattern: $URL` with a metavariable regex. That form
-    # tests the regex against every expression in the file and times out on
-    # bundles. The host part stops at a quote, slash or space, so the match
-    # stays inside one URL.
-    # `<extension id>.chromiumapp.org` is the chrome.identity redirect address
-    # of the extension itself, not a remote server.
+      description: Domains with random-looking names
+      note: Text patterns, not a metavariable regex over every expression, which times out on bundles. The host part stops at a quote, slash or space. <extension id>.chromiumapp.org is the extension's own chrome.identity redirect, not a server.
     patterns:
-      - pattern-either:
-          - pattern-regex: "https?://[a-z0-9]{25,}\\.[a-z]{5,25}\\.[a-z]{2,10}/"
-          - pattern-regex: "https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}[^\\s\"'`/]*\\.[a-z]{2,10}/"
-      - pattern-not-regex: "https?://[a-p]{32}\\.chromiumapp\\.org/"
+    - pattern-either:
+      - pattern-regex: https?://[a-z0-9]{25,}\.[a-z]{5,25}\.[a-z]{2,10}/
+      - pattern-regex: https?://[a-z]{2,5}[0-9]{2,5}[a-z]{2,5}[0-9]{2,5}[^\s"'`/]*\.[a-z]{2,10}/
+    - pattern-not-regex: https?://[a-p]{32}\.chromiumapp\.org/
