@@ -71,6 +71,12 @@ def test_scrub_returns_clean_values_unchanged():
     assert scrub(clean) is clean
 
 
+def test_enforcement_bundle_is_scrubbed():
+    stored = _stored_report()
+    served = retired_score_fields.strip_enforcement({"bundle": stored["governance_bundle"]})
+    assert "Error code" not in repr(served)
+
+
 def test_list_rows_are_scrubbed():
     served = retired_score_fields.strip_rows({"recent": [_stored_report()]}, key="recent")
     assert "Error code" not in repr(served)

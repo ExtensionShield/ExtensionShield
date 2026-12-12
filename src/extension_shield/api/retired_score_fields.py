@@ -148,7 +148,9 @@ def strip_batch(response: Any) -> Any:
 
 
 def strip_enforcement(response: Any) -> Any:
-    """The enforcement bundle response: `bundle.scoring_v2` goes as a whole."""
+    """The enforcement bundle response, without provider errors: `bundle.scoring_v2`
+    goes as a whole."""
+    response = _scrub_provider_errors(response)
     return _with_child(response, "bundle", lambda b: strip_bundle(b, keep_decision=False))
 
 
