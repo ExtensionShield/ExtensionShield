@@ -32,10 +32,6 @@ from extension_shield.governance import (
     # Layer 0: Signal Pack
     SignalPackBuilder,
     SignalPack,
-    # Layer 1: Security Scorecard + Governance Scorecard
-    ScorecardBuilder,
-    SecurityScorecard,
-    GovernanceScorecard,
 )
 from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
 from extension_shield.scoring.engine import ScoringEngine
@@ -153,63 +149,6 @@ def governance_node(state: dict) -> Command:
                 "V2 hard gates triggered: %s",
                 scoring_result.hard_gates_triggered,
             )
-
-        # =====================================================================
-        # LAYER 1 (Legacy): Security Scorecard + Governance Scorecard
-        # =====================================================================
-        logger.info("Layer 1: Building security scorecard...")
-        scorecard_builder = ScorecardBuilder()
-        security_scorecard = scorecard_builder.build(signal_pack)
-
-        logger.info(
-            "Security scorecard: score=%d, risk=%s, factors=%d",
-            security_scorecard.security_score,
-            security_scorecard.risk_level,
-            len(security_scorecard.factors),
-        )
-
-        # Compute Governance Scorecard (verdict logic)
-        logger.info("Layer 1: Computing governance scorecard...")
-        governance_scorecard = GovernanceScorecard.compute(signal_pack, security_scorecard)
-
-        logger.info(
-            "Governance scorecard: verdict=%s, confidence=%.0f%%, blocking=%s, warning=%s",
-            governance_scorecard.verdict,
-            governance_scorecard.confidence * 100,
-            governance_scorecard.blocking_factors,
-            governance_scorecard.warning_factors,
-        )
-
-        # =====================================================================
-        # PHASE 2.2: Attach v2 scoring to legacy scorecards for serialization
-        # =====================================================================
-        # This does NOT change points-based scoring, only adds v2 data for to_dict()
-        scoring_v2_data = {
-            "security_score": scoring_result.security_score,
-            "privacy_score": scoring_result.privacy_score,
-            "governance_score": scoring_result.governance_score,
-            "overall_score": scoring_result.overall_score,
-            "overall_confidence": scoring_result.overall_confidence,
-            "decision": scoring_result.decision.value,
-            "risk_level": scoring_result.risk_level.value,
-            "hard_gates_triggered": scoring_result.hard_gates_triggered,
-        }
-
-        # Attach to SecurityScorecard
-        security_scorecard.v2 = scoring_v2_data
-
-        # Attach to GovernanceScorecard with additional decision context
-        governance_scorecard.v2 = {
-            "decision": scoring_result.decision.value,
-            "decision_reasons": scoring_result.reasons,
-            "scores": scoring_v2_data,
-            "hard_gates": scoring_result.hard_gates_triggered,
-            "overall_confidence": scoring_result.overall_confidence,
-        }
-
-        # Now serialize (to_dict will include v2 if present)
-        security_scorecard_dict = security_scorecard.to_dict()
-        governance_scorecard_dict = governance_scorecard.to_dict()
 
         # =====================================================================
         # LEGACY STAGES 2-4 (for backward compatibility)
@@ -381,7 +320,7 @@ def governance_node(state: dict) -> Command:
             final_verdict,
         )
 
-        # Compile governance bundle (includes Layer 0 SignalPack + Layer 1 Scorecards)
+        # Compile governance bundle (includes the Layer 0 SignalPack)
         governance_bundle = {
             # Layer 0: Signal Pack (new 3-layer architecture)
             "signal_pack": signal_pack_dict,
@@ -441,10 +380,6 @@ def governance_node(state: dict) -> Command:
                     else []
                 ),
             },
-            # Layer 1 (Legacy): Security Scorecard - kept for backward compatibility
-            "security_scorecard": security_scorecard_dict,
-            # Layer 1 (Legacy): Governance Scorecard - kept for backward compatibility
-            "governance_scorecard": governance_scorecard_dict,
             # Legacy stages
             "facts": facts_dict,
             "evidence_index": evidence_dict,
@@ -453,7 +388,7 @@ def governance_node(state: dict) -> Command:
             "context": context_dict,
             "rule_results": rule_results_dict,
             "report": report_dict,
-            # Decision (combines rules engine + governance scorecard)
+            # Decision (the decision authority's verdict, plus rules-engine detail)
             "decision": {
                 # FINAL verdict from the single Decision Authority (authoritative)
                 "final_verdict": final_verdict,
@@ -471,24 +406,11 @@ def governance_node(state: dict) -> Command:
                 "verdict": report.decision.verdict,
                 "rationale": report.decision.rationale,
                 "action_required": report.decision.action_required,
-                # From security scorecard (legacy)
-                "security_score": security_scorecard.security_score,
-                "risk_level_from_scorecard": security_scorecard.risk_level,
-                # From governance scorecard (legacy)
-                "governance_verdict": governance_scorecard.verdict,
-                "governance_confidence": governance_scorecard.confidence,
-                "governance_recommendation": governance_scorecard.recommendation,
-                "blocking_factors": governance_scorecard.blocking_factors,
-                "warning_factors": governance_scorecard.warning_factors,
                 # From scoring_v2 (new single source of truth)
                 "v2_decision": scoring_result.decision.value,
                 "v2_overall_score": scoring_result.overall_score,
                 "v2_hard_gates": scoring_result.hard_gates_triggered,
             },
-            # UI-friendly explanation of "why" (webstore reputation for display)
-            "webstore_reputation_behavior": governance_scorecard_dict.get(
-                "webstore_reputation_behavior"
-            ),
         }
         # The decision table's findings, assessments, deciding row and policy
         # version (ADR 0006), marked as the one that produced the verdict.
