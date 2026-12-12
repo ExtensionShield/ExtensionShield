@@ -752,6 +752,7 @@ class RulesEngine:
             citations=[],
             explanation=f"Fail-closed: {message}",
             recommended_action="Manual review required (rulepack could not be evaluated)",
+            finding="A policy rulepack could not be evaluated",
             triggered_at=datetime.now(timezone.utc),
         )
     
@@ -843,6 +844,7 @@ class RulesEngine:
             citations=rule.get("citations", []),
             explanation=explanation,
             recommended_action=rule.get("recommended_action", ""),
+            finding=rule.get("finding", "") or "",
             advisory=bool(rule.get("advisory", False)),
             matched=matched,
             triggered_at=datetime.now(timezone.utc),

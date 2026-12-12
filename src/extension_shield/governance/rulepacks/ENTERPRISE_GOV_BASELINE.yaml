@@ -10,6 +10,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R1"
     name: "Excessive Host Permissions — Wildcard Access"
+    finding: "Can access every website"
     description: "Extension requests broad host permissions that grant access to all websites"
     condition: |
       facts.host_access_patterns contains "<all_urls>" OR
@@ -23,6 +24,7 @@ rules:
 
   - rule_id: "ENTERPRISE_GOV_BASELINE::R2"
     name: "Specific Domain Host Permissions"
+    finding: "Can access banking, government or health sites"
     description: "Extension requests access to sensitive domains (banking, government, healthcare)"
     condition: |
       facts.host_access_patterns contains "*.banking.com" OR
@@ -40,6 +42,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R3"
     name: "Data Transfer Without Store Declaration"
+    finding: "Sends data out, and the listing declares no data categories"
     description: |
       Code performs data transfer (detected by SAST/behavioral analysis) but
       the Chrome Web Store listing declares no data categories. This is a
@@ -63,6 +66,7 @@ rules:
 
   - rule_id: "ENTERPRISE_GOV_BASELINE::R4"
     name: "Data Transfer — Declaration Unknown"
+    finding: "Sends data out, and the store listing could not be read"
     description: |
       Code performs data transfer but store listing extraction failed.
       Cannot verify declared data categories.
@@ -81,6 +85,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R5"
     name: "Sensitive API Usage Without Justification"
+    finding: "Uses a sensitive browser API"
     description: |
       Extension uses sensitive Chrome APIs (webRequest, proxy, debugger) 
       without clear business purpose
@@ -98,6 +103,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R6"
     name: "Unknown External Endpoints"
+    finding: "Contacts external servers, and the listing declares no third parties"
     description: "Extension communicates with external endpoints not declared in store listing"
     condition: |
       signals contains type="ENDPOINT_FOUND" AND
@@ -114,6 +120,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R7"
     name: "Code Obfuscation Detected"
+    finding: "Has obfuscated code"
     description: "Extension contains obfuscated or packed code that prevents static analysis"
     condition: |
       signals contains type="OBFUSCATION" OR
@@ -132,6 +139,7 @@ rules:
   
   - rule_id: "ENTERPRISE_GOV_BASELINE::R9"
     name: "Dangerous Permissions"
+    finding: "Uses storage or clipboard permissions"
     description: "Extension requests permissions flagged as dangerous (storage, clipboard, etc.)"
     condition: |
       manifest.permissions contains "storage" OR
@@ -146,6 +154,7 @@ rules:
 
   - rule_id: "ENTERPRISE_GOV_BASELINE::R10"
     name: "No Privacy Policy Available"
+    finding: "The listing has no privacy policy link"
     description: "Store listing does not provide a privacy policy URL"
     condition: |
       extraction.status == "ok" AND
@@ -163,6 +172,7 @@ rules:
 
   - rule_id: "ENTERPRISE_GOV_BASELINE::R11"
     name: "Elevated ChromeStats Risk"
+    finding: "ChromeStats lists risk indicators for it"
     description: "ChromeStats reputation indicates high or critical aggregate risk for this extension"
     condition: |
       signals contains type="CHROMESTATS_RISK"

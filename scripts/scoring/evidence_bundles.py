@@ -689,7 +689,7 @@ def compare(stored: Dict[str, Any], replayed: Dict[str, Any]) -> List[str]:
 # Fields a decision-table finding gained after some bundles were captured. They
 # describe a finding and never decide anything, so a bundle without them is
 # compared without them.
-_LATER_FINDING_FIELDS = ("facts",)
+_LATER_FINDING_FIELDS = ("facts", "title")
 
 
 def _without_later_fields(stored: Any, replayed: Any) -> Any:

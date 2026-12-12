@@ -320,7 +320,8 @@ def test_legacy_provider_rules_and_saved_provider_conflicts_do_not_affect_replay
             "table_violation"
         )
         assert any(
-            "captures government-portal credentials" in reason for reason in result["final_reasons"]
+            "Captures credentials on a protected government site" in reason
+            for reason in result["final_reasons"]
         )
     assert not any("malware" in reason.lower() for reason in result["final_reasons"])
     rule_ids = {

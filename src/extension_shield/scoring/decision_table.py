@@ -680,7 +680,7 @@ def plain_reasons(
 
     resolve() names the deciding findings by id. A report needs sentences, so
     each deciding finding is replaced by what produced it: the gate's reasons, the
-    rule's recommended action, or a count of unclassified code matches. A coverage
+    rule's finding sentence, or a count of unclassified code matches. A coverage
     review gives every gap. The ids stay in the assessments.
     """
     if decision.deciding_row == "R5":
@@ -713,7 +713,11 @@ def plain_reasons(
             continue
         if finding.claim_id.startswith("rulepack."):
             rule = rules.get(finding.claim_id.split(":", 1)[1])
-            text = getattr(rule, "recommended_action", None) or getattr(rule, "explanation", None)
+            text = (
+                getattr(rule, "finding", None)
+                or getattr(rule, "recommended_action", None)
+                or getattr(rule, "explanation", None)
+            )
             if text:
                 from_rules.append(text)
         elif finding.claim_id.startswith("unclassified_code_finding."):
@@ -772,11 +776,9 @@ def summarize(
     `rule_results` gives a rulepack finding what its rule matched. Facts and
     examples describe a finding; they never change an id, a level or the verdict.
     """
-    matched = {
-        r.rule_id: list(getattr(r, "matched", None) or [])
-        for r in rule_results or []
-        if getattr(r, "rule_id", None)
-    }
+    rule_results = [r for r in rule_results or [] if getattr(r, "rule_id", None)]
+    matched = {r.rule_id: list(getattr(r, "matched", None) or []) for r in rule_results}
+    stated = {r.rule_id: getattr(r, "finding", None) or None for r in rule_results}
     rows = []
     for f in findings:
         level, granted = grade(f.claim_id, f.basis, policy)
@@ -799,6 +801,12 @@ def summarize(
                 "observations": len(f.observation_ids),
                 "examples": sorted(set(located))[:3],
                 "facts": _facts(f, observations, matched),
+                # A rule finding's own sentence; other claims are worded by the report.
+                "title": (
+                    stated.get(f.claim_id.split(":", 1)[1])
+                    if f.claim_id.startswith("rulepack.")
+                    else None
+                ),
             }
         )
     return {

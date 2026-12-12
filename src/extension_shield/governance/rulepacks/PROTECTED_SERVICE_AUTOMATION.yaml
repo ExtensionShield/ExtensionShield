@@ -15,6 +15,7 @@ rules:
   # ==========================================================================
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R1"
     name: "Protected Service Automation with Capture or Exfiltration"
+    finding: "Automates a protected government site and captures or sends its data"
     description: >
       Extension automates a protected service (ToS prohibits automation) AND
       captures credentials, exfiltrates identity data, or screenshots the page.
@@ -34,6 +35,7 @@ rules:
   # ==========================================================================
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R2"
     name: "Credential Capture on Protected Service"
+    finding: "Captures credentials on a protected government site"
     description: >
       Extension targets a protected service and captures or auto-fills login
       credentials or security-question answers. Never acceptable for these portals.
@@ -51,6 +53,7 @@ rules:
   # ==========================================================================
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R3"
     name: "API Interception on Protected Service"
+    finding: "Intercepts a protected government site's responses"
     description: "Extension intercepts the protected portal's own XHR/fetch API traffic."
     condition: |
       signals contains type="PROTECTED_SERVICE_DOMAIN" AND
@@ -63,6 +66,7 @@ rules:
 
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R4"
     name: "Screenshot Capture on Protected Service"
+    finding: "Takes screenshots of a protected government site"
     description: "Extension screenshots/rasterizes pages of a protected portal (may include identity documents)."
     condition: |
       signals contains type="PROTECTED_SERVICE_DOMAIN" AND
@@ -78,6 +82,7 @@ rules:
   # ==========================================================================
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R5"
     name: "Identity Data Exfiltration to Third Party"
+    finding: "Sends identity data to a third party"
     description: "Extension sends data to a known visa-slot ecosystem / external third-party endpoint."
     condition: |
       signals contains type="IDENTITY_DATA_EXFIL"
@@ -89,6 +94,7 @@ rules:
 
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R6"
     name: "Competitor Extension Sabotage"
+    finding: "Interferes with other extensions"
     description: "Extension shows indicators of deceptively sabotaging competitor extensions."
     condition: |
       signals contains type="COMPETITOR_SABOTAGE"

@@ -329,6 +329,10 @@ class RuleResult(BaseModel):
     citations: List[str] = Field(default_factory=list, description="Citation IDs for policies/standards")
     explanation: str = Field(description="Why rule was triggered and verdict rendered")
     recommended_action: str = Field(description="Action to take based on verdict")
+    finding: str = Field(
+        default="",
+        description="What the rule found, as a report states it; the action stays in recommended_action",
+    )
     advisory: bool = Field(
         default=False,
         description=(

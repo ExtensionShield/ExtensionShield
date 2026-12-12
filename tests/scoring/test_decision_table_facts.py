@@ -22,10 +22,11 @@ def _gate(gate_id, **conditions):
 
 
 class _Rule:
-    def __init__(self, rule_id, matched=()):
+    def __init__(self, rule_id, matched=(), finding=""):
         self.rule_id, self.verdict, self.advisory = rule_id, "NEEDS_REVIEW", False
         self.evidence_refs = []
         self.matched = list(matched)
+        self.finding = finding
 
 
 EXPOSURE = _gate(
@@ -85,6 +86,16 @@ def test_rule_finding_names_what_matched_and_never_its_rule_id():
     ]
 
 
+def test_rule_finding_carries_its_sentence_and_gate_findings_none():
+    rule = _Rule("CWS_LIMITED_USE::R6", finding="Asks for unlimited storage")
+    decision, record = _record([EXPOSURE], [rule])
+    rows = _by_claim(record)
+
+    assert rows["rulepack.review:CWS_LIMITED_USE::R6"]["title"] == "Asks for unlimited storage"
+    assert rows["sensitive_permission"]["title"] is None
+    assert "Asks for unlimited storage" in decision.reasons
+
+
 def test_rule_without_a_match_record_has_no_facts():
     rule = _Rule("CWS_LIMITED_USE::R6")
     _, record = _record(rules=[rule])
@@ -104,6 +115,9 @@ def test_facts_change_no_decision():
     )
     without = dt.summarize(plain_decision, findings, observations)
 
-    strip = lambda rec: {**rec, "findings": [{k: v for k, v in r.items() if k != "facts"} for r in rec["findings"]]}
+    strip = lambda rec: {
+        **rec,
+        "findings": [{k: v for k, v in r.items() if k not in ("facts", "title")} for r in rec["findings"]],
+    }
     assert strip(with_facts) == strip(without)
     assert decision.verdict == plain_decision.verdict
