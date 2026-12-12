@@ -36,7 +36,7 @@ from extension_shield.utils.extension import (
     is_local_extension_crx_file,
     is_chrome_extension_id,
 )
-from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
+from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.workflow.node_types import (
     EXTENSION_METADATA_NODE,
     EXTENSION_DOWNLOADER_NODE,
@@ -112,8 +112,7 @@ def extension_metadata_node(state: WorkflowState) -> Command:
         if metadata and metadata.get("extension_id"):
             try:
                 logger.info("Fetching chrome-stats metadata for extension ID: %s", metadata["extension_id"])
-                chromestats = ChromeStatsDownloader()
-                chromestats_details = chromestats._get_extension_details(metadata["extension_id"])
+                chromestats_details = ChromeStatsClient().details(metadata["extension_id"])
                 
                 if chromestats_details:
                     # Add chrome_stats field to metadata
@@ -157,13 +156,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
     
     try:
         logger.info("Downloading extension from chrome-stats.com: %s", extension_id)
-        downloader = ChromeStatsDownloader()
-        
-        # Download extension (as ZIP for easier extraction)
-        file_path, metadata = downloader.download_extension(
-            extension_id=extension_id,
-            file_format="ZIP"
-        )
+        file_path, metadata = ChromeStatsClient().download(extension_id, file_format="ZIP")
         
         if not file_path or not metadata:
             raise RuntimeError("Failed to download extension from chrome-stats.com")
@@ -208,14 +201,12 @@ def _try_chromestats_fallback(extension_id: str):
     Returns (file_path, metadata) or (None, None).
     """
     try:
-        downloader = ChromeStatsDownloader()
+        downloader = ChromeStatsClient()
         if not downloader.enabled:
             logger.warning("Fallback download unavailable (CHROMESTATS_API_KEY not set)")
             return None, None
         logger.info("Attempting fallback download for %s", extension_id)
-        file_path, metadata = downloader.download_extension(
-            extension_id=extension_id, file_format="ZIP"
-        )
+        file_path, metadata = downloader.download(extension_id, file_format="ZIP")
         if file_path:
             logger.info("Fallback download succeeded: %s", file_path)
         return file_path, metadata

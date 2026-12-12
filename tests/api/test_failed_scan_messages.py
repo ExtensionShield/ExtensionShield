@@ -69,8 +69,8 @@ def _assert_clean(message: str) -> None:
 
 def _chromestats(exc):
     downloader = MagicMock()
-    downloader.download_extension.side_effect = exc
-    with patch.object(nodes, "ChromeStatsDownloader", return_value=downloader):
+    downloader.download.side_effect = exc
+    with patch.object(nodes, "ChromeStatsClient", return_value=downloader):
         return nodes.chromestats_downloader_node({"chrome_extension_path": EXTENSION_ID})
 
 

@@ -294,7 +294,7 @@ def recorded_store(package: Path, listing_html: Optional[str], work_dir: Path):
     local package, so the workflow's cleanup can delete it.
     """
     from extension_shield.core import store_download, store_page
-    from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
+    from extension_shield.core.chrome_stats import ChromeStatsClient
 
     def page(store_url):
         return listing_html
@@ -310,7 +310,7 @@ def recorded_store(package: Path, listing_html: Optional[str], work_dir: Path):
     with (
         mock.patch.object(store_page, "fetch_listing_page", page),
         mock.patch.object(store_download, "download_from_store", download),
-        mock.patch.object(ChromeStatsDownloader, "_get_extension_details", no_details),
+        mock.patch.object(ChromeStatsClient, "details", no_details),
     ):
         yield
 
