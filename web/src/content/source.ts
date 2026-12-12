@@ -1,5 +1,6 @@
 import "server-only";
 import { parsePublishedContent, type PublishedContent } from "./contract";
+import { createDrupalSource } from "./drupal";
 import auditCrx from "./fixtures/guides/audit-crx-zip-before-release.json";
 
 /**
@@ -34,14 +35,9 @@ export const fixtureSource: ContentSource = {
   },
 };
 
-/**
- * Pick the source from CONTENT_SOURCE. Only "fixture" exists in this pilot.
- * The Drupal adapter (server-side, read-only account behind origin access
- * controls, published revisions only) is pending; selecting it fails loudly
- * rather than silently falling back.
- */
 export function getContentSource(): ContentSource {
   const name = process.env.CONTENT_SOURCE ?? "fixture";
   if (name === "fixture") return fixtureSource;
-  throw new Error(`CONTENT_SOURCE=${name} is not implemented in this pilot (Drupal adapter pending)`);
+  if (name === "drupal") return createDrupalSource(process.env);
+  throw new Error("CONTENT_SOURCE must be fixture or drupal");
 }

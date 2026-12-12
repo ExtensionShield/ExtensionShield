@@ -37,8 +37,10 @@ describe("published-content contract", () => {
 
   it("rejects protocol-relative internal links", () => {
     const d = clone();
-    d.internalLinks[0].href = "//evil.example/";
-    expect(() => parsePublishedContent(d)).toThrow(/same-site/);
+    for (const href of ["//evil.example/", "/\n/evil.example/"]) {
+      d.internalLinks[0].href = href;
+      expect(() => parsePublishedContent(d)).toThrow(/same-site/);
+    }
   });
 
   it("rejects duplicate section anchors", () => {

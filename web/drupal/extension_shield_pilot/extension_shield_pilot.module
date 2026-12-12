@@ -1,0 +1,142 @@
+<?php
+
+/**
+ * @file
+ * Guide editor preview and publication events.
+ */
+
+use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Access\AccessResultInterface;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
+use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\FieldItemListInterface;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\node\NodeInterface;
+
+/**
+ * Implements hook_entity_bundle_field_info_alter().
+ */
+function extension_shield_pilot_entity_bundle_field_info_alter(array &$fields, EntityTypeInterface $entity_type, string $bundle): void {
+  if ($entity_type->id() === 'node' && $bundle === 'guide' && isset($fields['field_pilot_slug'])) {
+    $fields['field_pilot_slug']->addConstraint('UniqueField');
+    $fields['field_pilot_slug']->addPropertyConstraints('value', [
+      'Regex' => ['pattern' => '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', 'message' => 'Use lowercase words separated by hyphens.'],
+    ]);
+  }
+}
+
+/**
+ * Implements hook_entity_field_access().
+ */
+function extension_shield_pilot_entity_field_access(string $operation, FieldDefinitionInterface $field, AccountInterface $account, ?FieldItemListInterface $items = NULL): AccessResultInterface {
+  if ($operation !== 'edit' || $field->getTargetEntityTypeId() !== 'node' ||
+      ($items?->getEntity()->bundle() ?? $field->getTargetBundle()) !== 'guide' ||
+      !in_array($field->getName(), ['title', 'field_pilot_slug', 'field_pilot_summary', 'field_pilot_topics', 'field_pilot_details'], TRUE)) {
+    return AccessResult::neutral();
+  }
+
+  // Reviewers and publishers act on the revision the writer submitted.
+  return AccessResult::forbiddenIf(
+    !$account->hasPermission('create guide content') && !$account->hasPermission('administer nodes'),
+  )->cachePerPermissions();
+}
+
+/**
+ * Implements hook_form_BASE_FORM_ID_alter() for node forms.
+ */
+function extension_shield_pilot_form_node_form_alter(array &$form, FormStateInterface $form_state): void {
+  $node = $form_state->getFormObject()->getEntity();
+  if ($node->bundle() !== 'guide') {
+    return;
+  }
+  if (!$node->isNew() && isset($form['field_pilot_slug'])) {
+    $form['field_pilot_slug']['#disabled'] = TRUE;
+  }
+  if (isset($form['field_pilot_details'])) {
+    $form['#validate'][] = 'extension_shield_pilot_validate_details';
+  }
+}
+
+/**
+ * Requires a JSON object with sections when an editor saves or previews.
+ */
+function extension_shield_pilot_validate_details(array &$form, FormStateInterface $form_state): void {
+  $value = $form_state->getValue('field_pilot_details')[0]['value'] ?? '';
+  if (extension_shield_pilot_decode_details($value) === NULL) {
+    $form_state->setError($form['field_pilot_details'], t('Enter a JSON object with a nonempty sections array.'));
+  }
+}
+
+/**
+ * Parses the structured editor field for form validation and preview.
+ */
+function extension_shield_pilot_decode_details(string $value): ?array {
+  $details = json_decode($value, TRUE, 64);
+  $sections = $details['sections'] ?? NULL;
+  return is_array($sections) && array_is_list($sections) && $sections ? $details : NULL;
+}
+
+/**
+ * Implements hook_node_presave().
+ */
+function extension_shield_pilot_node_presave(NodeInterface $node): void {
+  if ($node->bundle() === 'guide' && !$node->isNew() &&
+      $node->getOriginal()->get('field_pilot_slug')->value !== $node->get('field_pilot_slug')->value) {
+    throw new \LogicException('A saved Guide slug is immutable.');
+  }
+}
+
+/**
+ * Implements hook_node_view().
+ */
+function extension_shield_pilot_node_view(array &$build, NodeInterface $node, EntityViewDisplayInterface $display, string $view_mode): void {
+  if ($node->bundle() !== 'guide' || $view_mode !== 'full') {
+    return;
+  }
+  $details = extension_shield_pilot_decode_details($node->get('field_pilot_details')->value ?? '');
+  if ($details !== NULL) {
+    $build['pilot_guide_preview'] = [
+      '#theme' => 'extension_shield_pilot_guide',
+      '#summary' => $node->get('field_pilot_summary')->value,
+      '#sections' => $details['sections'],
+    ];
+  }
+}
+
+/**
+ * Implements hook_theme().
+ */
+function extension_shield_pilot_theme(): array {
+  return [
+    'extension_shield_pilot_guide' => [
+      'variables' => ['summary' => '', 'sections' => []],
+    ],
+  ];
+}
+
+/**
+ * Implements hook_node_insert().
+ */
+function extension_shield_pilot_node_insert(NodeInterface $node): void {
+  extension_shield_pilot_node_update($node);
+}
+
+/**
+ * Implements hook_node_update().
+ */
+function extension_shield_pilot_node_update(NodeInterface $node): void {
+  if ($node->bundle() !== 'guide' || !$node->isDefaultRevision()) {
+    return;
+  }
+  $state = $node->moderation_state->value;
+  if ($state === 'published' || $state === 'withdrawn') {
+    // Enqueue inside the save transaction. Delivery runs after the save, when
+    // the default revision is visible to the separate HTTP reader.
+    \Drupal::queue('extension_shield_pilot_publish')->createItem([
+      'action' => $state === 'published' ? 'publish' : 'withdraw',
+      'slug' => $node->get('field_pilot_slug')->value,
+    ]);
+  }
+}

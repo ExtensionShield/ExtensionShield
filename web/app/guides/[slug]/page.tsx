@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ArticleBlocks } from "@/components/ArticleBlocks";
 import { getContentSource } from "@/content/source";
 import type { PublishedContent } from "@/content/contract";
@@ -8,24 +9,22 @@ import { OG_IMAGE, SITE, SITE_NAME, pageTitle } from "@/lib/site";
 
 type Params = { slug: string };
 
-// Only guides the content source lists are rendered. Any other /guides/<x>
-// is a real 404, not a 200 shell.
-export const dynamicParams = false;
+export const dynamicParams = true;
 
-export async function generateStaticParams(): Promise<Params[]> {
-  const slugs = await getContentSource().listGuideSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
+// Only the fixture has a build-time slug list. Drupal needs an on-demand
+// route, including a fresh lookup on each request to a previously missing slug.
+export const generateStaticParams = process.env.CONTENT_SOURCE === "drupal"
+  ? undefined
+  : async (): Promise<Params[]> => (await getContentSource().listGuideSlugs()).map((slug) => ({ slug }));
 
-async function load(params: Promise<Params>): Promise<PublishedContent> {
-  const { slug } = await params;
+const load = cache(async (slug: string): Promise<PublishedContent> => {
   const guide = await getContentSource().getGuide(slug);
   if (!guide) notFound();
   return guide;
-}
+});
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
-  const g = await load(params);
+  const g = await load((await params).slug);
   const url = `${SITE}${g.path}`;
   const title = pageTitle(g.title);
   return {
@@ -98,7 +97,7 @@ function articleSchema(g: PublishedContent) {
 }
 
 export default async function GuidePage({ params }: { params: Promise<Params> }) {
-  const g = await load(params);
+  const g = await load((await params).slug);
   const toc = g.sections.length >= 4 ? g.sections : [];
 
   return (

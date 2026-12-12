@@ -1,0 +1,33 @@
+<p>{{ summary }}</p>
+{% for section in sections %}
+  <section>
+    <h2>{{ section.heading }}</h2>
+    {% for block in section.blocks %}
+      {% if block.type == 'p' %}
+        <p>{{ block.text }}</p>
+      {% elseif block.type == 'h3' %}
+        <h3>{{ block.text }}</h3>
+      {% elseif block.type == 'list' %}
+        {% set tag = block.ordered ? 'ol' : 'ul' %}
+        <{{ tag }}>{% for item in block.items %}<li>{{ item }}</li>{% endfor %}</{{ tag }}>
+      {% elseif block.type == 'table' %}
+        <table>
+          {% if block.caption %}<caption>{{ block.caption }}</caption>{% endif %}
+          <thead><tr>{% for column in block.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in block.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+      {% elseif block.type == 'code' %}
+        <figure>
+          {% if block.caption %}<figcaption>{{ block.caption }}</figcaption>{% endif %}
+          <pre><code>{{ block.code }}</code></pre>
+        </figure>
+      {% elseif block.type == 'callout' %}
+        <aside><strong>{{ block.title }}</strong><p>{{ block.text }}</p></aside>
+      {% elseif block.type == 'stat' %}
+        <ul>{% for item in block.items %}<li><strong>{{ item.value }}</strong> {{ item.label }}</li>{% endfor %}</ul>
+      {% elseif block.type == 'steps' %}
+        <ol>{% for item in block.items %}<li><strong>{{ item.title }}</strong> {{ item.text }}</li>{% endfor %}</ol>
+      {% endif %}
+    {% endfor %}
+  </section>
+{% endfor %}

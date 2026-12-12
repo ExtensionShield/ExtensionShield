@@ -87,6 +87,10 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ANCHOR = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+export function isGuideSlug(value: unknown): value is string {
+  return typeof value === "string" && SLUG.test(value);
+}
+
 export const collectionPath = (collection: Collection, slug: string) =>
   `/${collection === "guide" ? "guides" : collection}/${slug}`;
 
@@ -115,7 +119,7 @@ function httpUrl(v: unknown, where: string): string {
 
 function sitePath(v: unknown, where: string): string {
   const s = str(v, where)!;
-  if (!s.startsWith("/") || s.startsWith("//") || s.includes("\\")) {
+  if (!s.startsWith("/") || s.startsWith("//") || s.includes("\\") || /[\t\r\n]/.test(s)) {
     throw new ContractError(where, "internal links must be same-site paths starting with a single /");
   }
   return s;
@@ -202,7 +206,7 @@ export function parsePublishedContent(input: unknown): PublishedContent {
   if (o.collection !== "guide") throw new ContractError("collection", "unsupported collection");
 
   const slug = str(o.slug, "slug")!;
-  if (!SLUG.test(slug)) throw new ContractError("slug", "must be lowercase kebab-case");
+  if (!isGuideSlug(slug)) throw new ContractError("slug", "must be lowercase kebab-case");
   const path = str(o.path, "path")!;
   if (path !== collectionPath(o.collection, slug)) throw new ContractError("path", "must equal the collection path for the slug");
 
