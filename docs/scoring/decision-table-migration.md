@@ -1160,10 +1160,10 @@ allow floor is never lowered.
 | 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 | Done: serving in #383 (`0027e90`); `_NUMERIC_SCORES` and the replay's score read removed with the rest of 7.1. `_rescore` stays: it fills the deprecated score fields, so it goes with 7.6 and 7.7 |
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
 | 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py`, `scripts/compare_scan_history.py`, `scripts/sql/2026-12-phase-5-check.sql` (note), `docs/scoring/2026-12-scan-history.md` | 6 | Done: #391 (`9a6c285`) |
-| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Done in this step; merged on or after 2026-12-12 00:00 UTC with 7.7, since it removes `governance_bundle` keys named in the notice |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | In review (draft, stacked on 7.7): see "Step 7.6 record" below. Merged on or after 2026-12-12 00:00 UTC, after 7.7 |
-| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | In review: responses drop the fields listed in the notice; storage is unchanged and the engine still runs until 7.6. The verdict copies in `scoring_v2` stay for extension releases before 1.2.0. Merged on or after 2026-12-12 00:00 UTC (D10) |
-| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
+| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Merged 2026-12-12 as #392 (`4a5decc`); rollback tag `table-led-62283b4` |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Merged 2026-12-12 as #396 (`522eff6`); rollback tag `table-led-1c8dd75`. See "Step 7.6 record" |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | Merged 2026-12-12 as #394 (`1c8dd75`); rollback tag `table-led-4a5decc`. `overall_risk` and `risk_level` are still served for extension 1.0.1 |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | In review: see "Step 7.8 record" |
 
 
 #### Step 7.6 record
@@ -1315,6 +1315,36 @@ stay served with their baseline verdict, and production rescans are held.
 Step 7.7 is bound by D10: the published Sunset header and notice say
 2026-12-12 (shortened by the owner on 2026-12-11 from 2026-12-17). Removing
 the fields earlier needs the owner to shorten D10 again and update the notice.
+
+#### Step 7.8 record
+
+Branched from `522eff6` (7.6 live). Nothing in this step changes a verdict, a
+reason, an assessment or a served field.
+
+**Documents.** ADR 0001 and 0002 now say the weighted score is gone: 0001's
+confidence, threshold and weight sections are history; 0002 is superseded by
+ADR 0006. The README describes the decision table instead of 0-100 layer
+scores. Comments no longer cite phase numbers.
+
+**Removed code.** Functions, methods, constants, imports and variables that
+nothing calls; functions only tests called (the layer-details validators and
+the governance HTML renderer); website files and exports no page reaches, including the
+unrouted report detail page and the score-label helpers. The command-line tool
+(`cli/main.py`) and the MCP server, both carried over from ThreatXtension, are
+removed: local scans go through the API, `make api` runs uvicorn directly, and
+store-status curation moved to `scripts/store_status.py`. `click`, `rich` and
+`mcp` leave the dependencies; `python-multipart`, which uploads need and which
+only arrived through `mcp`, is now direct.
+
+**Merged duplicates.** The JSON, URL-pattern, host-permission and host-scope
+helpers repeated across the impact, privacy, summary and layer-details
+generators live in `core/prompt_helpers.py`; the website's list formatters
+live in `utils/listFormat.js`. The impact and privacy analyzers' capability
+flags still differ in one field and are left apart.
+
+**Final search.** No module, script or test imports a removed name (pylint
+import and name checks over `src`, `scripts` and `tests`). Dead-code and
+duplicate passes were repeated until one found nothing.
 
 #### Track S record (as of c425ea0)
 
