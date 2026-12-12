@@ -21,8 +21,8 @@ Baseline mode, for an older report saved without the evidence the table reads:
     4. rescan_required      - anything else                          -> NEEDS_REVIEW
 
 No score, threshold or confidence is read in either mode. Baseline mode never
-allows. The weighted-score chain that decided before the table was removed in
-phase 7.6. Stored decisions keep the authorities it produced (score_threshold,
+allows. The weighted-score chain that decided before the table was removed.
+Stored decisions keep the authorities it produced (score_threshold,
 insufficient_data, low_confidence, score_pass); readers still accept them.
 """
 

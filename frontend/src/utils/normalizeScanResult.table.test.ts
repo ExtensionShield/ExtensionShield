@@ -1,5 +1,5 @@
 /**
- * The report page reads only what stays served once the score fields go (7.7):
+ * The report page reads only what stays served once the score fields go:
  * the decision table's record, the served reasons, coverage and the rescan state.
  */
 import { describe, expect, it } from 'vitest';

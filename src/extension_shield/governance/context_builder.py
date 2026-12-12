@@ -14,7 +14,6 @@ Output: context.json
 
 import json
 import logging
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Set
 
@@ -36,19 +35,6 @@ DEFAULT_RULEPACKS = [
 ]
 
 # Supported regions
-SUPPORTED_REGIONS = {
-    "GLOBAL": "Global (all regions)",
-    "US": "United States",
-    "EU": "European Union (GDPR)",
-    "UK": "United Kingdom",
-    "IN": "India",
-    "AU": "Australia",
-    "CA": "Canada",
-    "BR": "Brazil (LGPD)",
-    "JP": "Japan",
-    "SG": "Singapore",
-}
-
 # Domain category mappings (domain suffix -> category)
 DOMAIN_CATEGORIES = {
     # Banking & Financial
@@ -346,19 +332,6 @@ class ContextBuilder:
             return True
         
         return False
-    
-    def get_available_rulepacks(self) -> List[str]:
-        """Get list of available rulepack IDs."""
-        rulepacks_dir = Path(__file__).parent / "rulepacks"
-        rulepacks = []
-        
-        if rulepacks_dir.exists():
-            for yaml_file in rulepacks_dir.glob("*.yaml"):
-                # Extract rulepack ID from filename
-                rulepack_id = yaml_file.stem.upper()
-                rulepacks.append(rulepack_id)
-        
-        return sorted(rulepacks)
     
     def save(self, context: Context, output_path: str) -> None:
         """

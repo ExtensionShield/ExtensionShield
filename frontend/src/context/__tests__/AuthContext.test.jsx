@@ -32,8 +32,6 @@ vi.mock('../../services/databaseService', () => ({
 // enable the flag and provide a Supabase URL (stubbed in beforeEach).
 vi.mock('../../utils/featureFlags', () => ({
   AUTH_ENABLED: true,
-  HISTORY_ENABLED: true,
-  CLOUD_MODE: true,
 }));
 
 // Test component that uses auth

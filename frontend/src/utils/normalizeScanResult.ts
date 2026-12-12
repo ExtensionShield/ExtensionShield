@@ -8,7 +8,7 @@ import { claimLabel, readDecisionTable } from './decisionTable';
  * MAPPING RULES:
  * A) The decision comes from the served verdict (governance_bundle.decision,
  *    final_* fields, or the verdict copies in scoring_v2). No score is read or
- *    shown: the API stops serving it (7.7).
+ *    shown: the API stops serving it.
  * B) Evidence index (source order - NO GUESSING):
  *    1. raw.governance_bundle?.signal_pack?.evidence (SignalPack - List<ToolEvidence>)
  *    2. raw.signal_pack?.evidence (if API returns it directly)
@@ -129,148 +129,6 @@ export function resolveCoverage(
     return { level: 'partial', label: 'Partial coverage', tone: 'warn' };
   }
   return { level: 'full', label: 'Code analysis ran', tone: 'good' };
-}
-
-/**
- * Explicit per-analyzer status for the coverage/evidence UI. Never infers "clean"
- * from an analyzer that did not run. Reads the persisted signal pack
- * (governance_bundle.signal_pack) which records what each analyzer actually did.
- */
-export function resolveAnalyzerStatus(
-  raw: RawScanResult | null | undefined
-): Array<{ key: string; label: string; status: string; ok: boolean }> {
-  const anyRaw = (raw || {}) as {
-    governance_bundle?: { signal_pack?: Record<string, unknown> };
-    sast_results?: { files_scanned?: number; scan_error?: boolean };
-  };
-  const sp = (anyRaw.governance_bundle?.signal_pack || {}) as Record<string, any>;
-  const out: Array<{ key: string; label: string; status: string; ok: boolean }> = [];
-
-  // SAST
-  const sast = sp.sast || {};
-  const sastFiles = Number(sast.files_scanned ?? anyRaw.sast_results?.files_scanned ?? 0);
-  if (sast.scan_error || anyRaw.sast_results?.scan_error) {
-    out.push({ key: 'sast', label: 'Code analysis (SAST)', status: 'failed to run', ok: false });
-  } else if (sastFiles > 0) {
-    out.push({ key: 'sast', label: 'Code analysis (SAST)', status: `ran on ${sastFiles} file${sastFiles === 1 ? '' : 's'}`, ok: true });
-  } else {
-    out.push({ key: 'sast', label: 'Code analysis (SAST)', status: 'did not run — code not analyzed', ok: false });
-  }
-
-  // Network
-  const net = sp.network || {};
-  out.push(net.enabled
-    ? { key: 'network', label: 'Network / exfiltration', status: 'analyzed', ok: true }
-    : { key: 'network', label: 'Network / exfiltration', status: 'did not run', ok: false });
-
-  return out;
-}
-
-/**
- * Resolve store-listing provenance/trust. A result should never over-reassure
- * when the listing itself is unverified. Surfaces the honest edge cases:
- *   - foreign:    published on the Edge (non-Chrome) store
- *   - unverified: fabricated/placeholder Chrome URL, or no listing metadata
- *   - verified:   a real Chrome Web Store listing with captured metadata
- * `notes` explains *why*, for progressive disclosure in the UI.
- */
-export function resolveProvenance(
-  raw: RawScanResult | null | undefined
-): {
-  level: 'verified' | 'unverified' | 'foreign';
-  label: string;
-  tone: 'good' | 'warn';
-  store: 'chrome' | 'edge' | 'unknown';
-  notes: string[];
-} {
-  const notes: string[] = [];
-  if (!raw) {
-    return { level: 'unverified', label: 'Unverified listing', tone: 'warn', store: 'unknown', notes: ['No scan data available.'] };
-  }
-
-  const anyRaw = raw as unknown as {
-    url?: string;
-    metadata?: { user_count?: unknown; rating?: unknown; version?: unknown; last_updated?: unknown };
-    manifest?: { update_url?: string; version?: string };
-  };
-  const url = typeof anyRaw.url === 'string' ? anyRaw.url : '';
-  const updateUrl = anyRaw.manifest?.update_url || '';
-  const meta = anyRaw.metadata || {};
-
-  // Parse the listing URL strictly: a malformed URL, a non-http(s) scheme, or a
-  // host that is not an actual store cannot support a "Verified listing" claim.
-  let parsedUrl: URL | null = null;
-  if (url) {
-    try {
-      parsedUrl = new URL(url);
-      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') parsedUrl = null;
-    } catch {
-      parsedUrl = null;
-    }
-  }
-  const urlHost = parsedUrl?.hostname.toLowerCase() ?? '';
-  const urlIsChromeHost =
-    urlHost === 'chromewebstore.google.com' ||
-    (urlHost === 'chrome.google.com' && (parsedUrl?.pathname.toLowerCase().startsWith('/webstore') ?? false));
-  const urlIsEdgeStore = urlHost === 'microsoftedge.microsoft.com';
-
-  // Verification requires a real store DETAIL page (optional slug + 32-char
-  // [a-p] extension ID) — homepages, search, and category pages identify no
-  // listing. The literal slug "x" is the fabricated placeholder. (Kept in sync
-  // with isUnverifiedStoreUrl in signalMapper.js.)
-  let detailMatch: RegExpMatchArray | null = null;
-  if (parsedUrl) {
-    if (urlHost === 'chromewebstore.google.com') {
-      detailMatch = parsedUrl.pathname.match(/^\/detail\/(?:([^/]+)\/)?([a-p]{32})\/?$/i);
-    } else if (urlHost === 'chrome.google.com') {
-      detailMatch = parsedUrl.pathname.match(/^\/webstore\/detail\/(?:([^/]+)\/)?([a-p]{32})\/?$/i);
-    }
-  }
-  const urlIsChromeStoreDetail =
-    Boolean(detailMatch) && (detailMatch?.[1] || '').toLowerCase() !== 'x';
-
-  let store: 'chrome' | 'edge' | 'unknown' = 'unknown';
-  if (/edge\.microsoft\.com/i.test(updateUrl) || urlIsEdgeStore) store = 'edge';
-  else if (/clients2\.google\.com/i.test(updateUrl) || urlIsChromeHost) store = 'chrome';
-
-  // The URL only supports verification when it parses and is an actual Chrome
-  // Web Store detail page (placeholder slug excluded by the regex check).
-  const placeholderUrl = !parsedUrl || !urlIsChromeStoreDetail;
-  const missingMetadata = meta.user_count == null && meta.rating == null && meta.version == null;
-
-  // Version mismatch: the listing metadata does not describe the scanned build,
-  // so the listing cannot honestly be presented as verified for this scan.
-  const manifestVersion = anyRaw.manifest?.version;
-  const metaVersion = meta.version;
-  const versionMismatch = Boolean(
-    manifestVersion && metaVersion && String(manifestVersion) !== String(metaVersion)
-  );
-  if (versionMismatch) {
-    notes.push(`Scanned build (v${manifestVersion}) differs from the listed version (v${metaVersion}).`);
-  }
-
-  // Staleness: an extension not updated in over a year is worth flagging in the
-  // disclosure notes (it already feeds the Maintenance score factor; this only
-  // surfaces it — it does not change the listing-trust level).
-  const lastUpdated = (meta as { last_updated?: unknown }).last_updated;
-  if (typeof lastUpdated === 'string' && lastUpdated.trim()) {
-    const parsed = new Date(lastUpdated);
-    if (!Number.isNaN(parsed.getTime()) && Date.now() - parsed.getTime() > 365 * 24 * 60 * 60 * 1000) {
-      notes.push(`Not updated since ${lastUpdated} — may be unmaintained.`);
-    }
-  }
-
-  if (store === 'edge') {
-    notes.push('Published on the Microsoft Edge Add-ons store, not the Chrome Web Store.');
-    return { level: 'foreign', label: 'Edge listing', tone: 'warn', store, notes };
-  }
-  if (placeholderUrl) notes.push('Store listing could not be verified (missing, malformed, or non-store URL).');
-  if (missingMetadata) notes.push('No store listing metadata (installs, rating, version) was captured.');
-
-  if (placeholderUrl || missingMetadata || versionMismatch) {
-    return { level: 'unverified', label: 'Unverified listing', tone: 'warn', store, notes };
-  }
-  return { level: 'verified', label: 'Verified listing', tone: 'good', store, notes };
 }
 
 /**
@@ -522,7 +380,7 @@ export function extractFindingsByLayer(raw: RawScanResult | null | undefined): {
   }
 
   // 2. The decision table's findings at concern level or above, by dimension.
-  // They replace the score engine's factors and gates (7.7).
+  // They replace the score engine's factors and gates.
   tableKeyFindings(raw).forEach((finding) => result[finding.layer].push(finding));
 
   // Files the entropy check found obfuscated, a served fact of their own.
@@ -634,30 +492,6 @@ function assertExists<T>(value: T | undefined | null, name: string): T {
     throw new Error(`Missing required field: ${name}`);
   }
   return value;
-}
-
-// =============================================================================
-// EXTRACTION HELPERS
-// =============================================================================
-
-/**
- * Select the real top contributing factors for a layer tile.
- *
- * Factors are stored in a fixed order, so slicing the
- * first N surfaces default labels even when they scored
- * zero and did not contribute. This keeps only factors that actually added risk
- * (severity or contribution > 0), ranked by contribution. Returns [] when the
- * layer is clean — the tile then shows just its score, no misleading chips.
- */
-export function topContributingFactors(
-  factors: FactorVM[] | null | undefined,
-  limit = 2
-): FactorVM[] {
-  if (!Array.isArray(factors)) return [];
-  return factors
-    .filter((f) => f && f.name && (((f.severity ?? 0) > 0) || ((f.riskContribution ?? 0) > 0)))
-    .sort((a, b) => (b.riskContribution ?? b.severity ?? 0) - (a.riskContribution ?? a.severity ?? 0))
-    .slice(0, Math.max(0, limit));
 }
 
 // =============================================================================
@@ -905,7 +739,7 @@ const TABLE_SEVERITY: Record<string, FindingSeverity> = { violation: 'high', con
 /**
  * The decision table's findings at concern level or above, as key findings, most
  * severe first and deciding findings before the rest. These replace the score
- * engine's gates and factors, which are no longer served (7.7).
+ * engine's gates and factors, which are no longer served.
  */
 export function tableKeyFindings(raw: RawScanResult | null | undefined): KeyFindingVM[] {
   const table = readDecisionTable(raw);
@@ -935,19 +769,6 @@ export function tableKeyFindings(raw: RawScanResult | null | undefined): KeyFind
     })
     .sort((a: { rank: number; index: number }, b: { rank: number; index: number }) => a.rank - b.rank || a.index - b.index)
     .map(({ finding }: { finding: KeyFindingVM }) => finding);
-}
-
-/**
- * The title of the violation that decided a table block, or null. Only a
- * deciding finding counts; a rule's own reason names a rulepack decision.
- */
-export function tableDecidingViolation(raw: RawScanResult | null | undefined): string | null {
-  const table = readDecisionTable(raw);
-  if (!table) return null;
-  const deciding = new Set(table.assessments.flatMap((a: { deciding: string[] }) => a.deciding));
-  const finding = table.findings.find((f: { id: string; claim: string; level: string }) =>
-    f.level === 'violation' && deciding.has(f.id) && !f.claim.startsWith('rulepack.'));
-  return finding ? CLAIM_TITLE[finding.claim] ?? claimLabel(finding.claim) : null;
 }
 
 function buildCoverageKeyFindings(raw: RawScanResult): KeyFindingVM[] {
@@ -1263,7 +1084,7 @@ export function normalizeScanResult(raw: RawScanResult): ReportViewModel {
   const decision = normalizeDecision(selectedDecision?.verdict);
   const limitations = readScanLimitations(raw);
 
-  // The API no longer serves a score (7.7): each layer's band is the decision
+  // The API no longer serves a score: each layer's band is the decision
   // table's level for that dimension. A finding always shows. Without one, a
   // dimension it did not assess or could not analyze shows as not assessed
   // ('NA'), never as low, and one it analyzed only in part never as good.
@@ -1373,34 +1194,6 @@ export function normalizeScanResultSafe(raw: RawScanResult | null | undefined): 
 }
 
 /**
- * Create an empty/placeholder view model for loading states
- */
-export function createEmptyReportViewModel(extensionId: string = ''): ReportViewModel {
-  return {
-    meta: {
-      extensionId,
-      name: 'Loading...',
-    },
-    scores: {
-      security: { score: null, band: 'NA', confidence: null },
-      privacy: { score: null, band: 'NA', confidence: null },
-      governance: { score: null, band: 'NA', confidence: null },
-      overall: { score: null, band: 'NA', confidence: null },
-      decision: null,
-      reasons: [],
-    },
-    factorsByLayer: {
-      security: [],
-      privacy: [],
-      governance: [],
-    },
-    keyFindings: [],
-    permissions: {},
-    evidenceIndex: {},
-  };
-}
-
-/**
  * Collect all evidence IDs referenced in the view model
  */
 export function collectReferencedEvidenceIds(vm: ReportViewModel): string[] {
@@ -1451,19 +1244,6 @@ export function validateEvidenceIntegrity(vm: ReportViewModel): {
     valid: warnings.length === 0,
     warnings,
   };
-}
-
-/**
- * Check if we're in development mode
- */
-export function isDevelopmentMode(): boolean {
-  try {
-    // Vite dev mode check
-    return import.meta.env?.DEV === true || import.meta.env?.MODE === 'development';
-  } catch {
-    // Fallback for non-Vite environments
-    return process.env.NODE_ENV === 'development';
-  }
 }
 
 // Default export

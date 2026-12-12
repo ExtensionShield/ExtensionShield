@@ -8,11 +8,17 @@ Plus optional evidence blocks (may be empty).
 """
 
 import os
-import json
 import logging
 import re
 from pathlib import Path
 from typing import Dict, Optional, Any, List, Tuple
+
+from extension_shield.core.prompt_helpers import (
+    classify_host_access_scope,
+    extract_host_permissions,
+    is_url_pattern,
+    json_block,
+)
 
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
@@ -35,82 +41,6 @@ class PrivacyComplianceAnalyzer:
         "third_party_api_analysis",
         "urls_analysis",
     ]
-
-    @staticmethod
-    def _json_block(value: Any) -> str:
-        """Serialize a value to a stable JSON block for prompt injection."""
-        try:
-            return json.dumps(value or {}, indent=2, sort_keys=True, ensure_ascii=True)
-        except (TypeError, ValueError):
-            return json.dumps(str(value), ensure_ascii=True)
-
-    @staticmethod
-    def _is_url_pattern(permission: str) -> bool:
-        if not isinstance(permission, str):
-            return False
-        url_indicators = ["://", "*://", "http://", "https://", "file://", "ftp://", "<all_urls>"]
-        return any(indicator in permission for indicator in url_indicators)
-
-    @staticmethod
-    def _extract_host_permissions(manifest: Dict[str, Any]) -> List[str]:
-        host_permissions = manifest.get("host_permissions", []) or []
-        if not host_permissions:
-            permissions = manifest.get("permissions", []) or []
-            host_permissions = [p for p in permissions if PrivacyComplianceAnalyzer._is_url_pattern(p)]
-        return [p for p in host_permissions if isinstance(p, str)]
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict[str, Any]) -> Dict[str, Any]:
-        broad_patterns = [
-            "<all_urls>",
-            "*://*/*",
-            "http://*/*",
-            "https://*/*",
-            "file:///*",
-        ]
-
-        host_permissions = PrivacyComplianceAnalyzer._extract_host_permissions(manifest)
-        if not host_permissions:
-            return {
-                "host_scope_label": "NONE",
-                "patterns_count": 0,
-                "domains": [],
-                "has_all_urls": False,
-            }
-
-        has_all_urls = "<all_urls>" in host_permissions
-        has_broad = any(pattern in host_permissions for pattern in broad_patterns)
-        if has_broad:
-            return {
-                "host_scope_label": "ALL_WEBSITES",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-
-        domains = set()
-        for pattern in host_permissions:
-            match = re.search(
-                r"(?:https?://)?(?:\*\.)?([a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+)",
-                pattern,
-            )
-            if match:
-                domains.add(match.group(1).lower())
-
-        top_domains = sorted(domains)[:10]
-        if len(domains) == 1:
-            return {
-                "host_scope_label": "SINGLE_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": top_domains,
-                "has_all_urls": has_all_urls,
-            }
-        return {
-            "host_scope_label": "MULTI_DOMAIN",
-            "patterns_count": len(host_permissions),
-            "domains": top_domains,
-            "has_all_urls": has_all_urls,
-        }
 
     def _extract_external_domains_from_network_payloads(self, analysis_results: Dict[str, Any]) -> List[str]:
         """Extract external domains from any available network analysis payload."""
@@ -221,9 +151,8 @@ class PrivacyComplianceAnalyzer:
         """Compute deterministic capability flags (authoritative booleans)."""
         permissions = manifest.get("permissions", []) or []
         api_permissions = [
-            p for p in permissions if isinstance(p, str) and not self._is_url_pattern(p)
+            p for p in permissions if isinstance(p, str) and not is_url_pattern(p)
         ]
-        host_permissions = self._extract_host_permissions(manifest)
         host_scope_label = host_access_summary.get("host_scope_label", "NONE")
 
         content_scripts = manifest.get("content_scripts", []) or []
@@ -345,7 +274,7 @@ class PrivacyComplianceAnalyzer:
         if not template_str:
             raise ValueError("Privacy compliance prompt template not found")
 
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
 
         # Evidence: external domains + network evidence (best-effort from SAST)
         external_domains = self._extract_external_domains_from_network_payloads(analysis_results)
@@ -396,13 +325,13 @@ class PrivacyComplianceAnalyzer:
             template=template_str,
             template_format="jinja2",
         ).partial(
-            host_access_summary_json=self._json_block(host_access_summary),
-            capability_flags_json=self._json_block(capability_flags),
-            external_domains_json=self._json_block(merged_domains),
-            network_evidence_json=self._json_block(network_evidence_json),
-            storage_usage_json=self._json_block(storage_usage_json),
-            cookies_usage_json=self._json_block(cookies_usage_json),
-            webstore_metadata_json=self._json_block(webstore_metadata or {}),
+            host_access_summary_json=json_block(host_access_summary),
+            capability_flags_json=json_block(capability_flags),
+            external_domains_json=json_block(merged_domains),
+            network_evidence_json=json_block(network_evidence_json),
+            storage_usage_json=json_block(storage_usage_json),
+            cookies_usage_json=json_block(cookies_usage_json),
+            webstore_metadata_json=json_block(webstore_metadata or {}),
         )
 
         return template
@@ -419,7 +348,7 @@ class PrivacyComplianceAnalyzer:
 
         Produces a minimal, capability-based snapshot that does not claim actual collection/sharing.
         """
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
 
         external_domains_net = self._extract_external_domains_from_network_payloads(analysis_results)
         sast_domains, network_evidence = self._extract_network_evidence_from_sast(
@@ -558,7 +487,7 @@ class PrivacyComplianceAnalyzer:
         try:
             from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS, domains_in
 
-            host_perms = self._extract_host_permissions(manifest)
+            host_perms = extract_host_permissions(manifest)
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
             protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
 
@@ -594,7 +523,7 @@ class PrivacyComplianceAnalyzer:
             # Mirror logic above (keep simple, deterministic)
             from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, domains_in
 
-            host_perms = self._extract_host_permissions(manifest)
+            host_perms = extract_host_permissions(manifest)
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
             protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
             if protected_hit and (capability_flags.get("can_inject_scripts") or capability_flags.get("can_capture_screenshots")):
@@ -711,7 +640,7 @@ class PrivacyComplianceAnalyzer:
             
             if isinstance(result, dict):
                 # Validate against authoritative signals
-                host_access_summary = self._classify_host_access_scope(manifest)
+                host_access_summary = classify_host_access_scope(manifest)
                 host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
                 
                 external_domains_net = self._extract_external_domains_from_network_payloads(analysis_results)
@@ -798,7 +727,7 @@ class PrivacyComplianceAnalyzer:
         try:
             from extension_shield.scoring.gates import TRAVEL_DOCS_PROTECTED_DOMAINS, VISA_SLOT_ECOSYSTEM_DOMAINS, domains_in
 
-            host_perms = PrivacyComplianceAnalyzer._extract_host_permissions(manifest or {})
+            host_perms = extract_host_permissions(manifest or {})
             host_text = " ".join([p.lower() for p in host_perms if isinstance(p, str)])
             protected_hit = bool(domains_in(host_text, TRAVEL_DOCS_PROTECTED_DOMAINS))
 
@@ -816,7 +745,7 @@ class PrivacyComplianceAnalyzer:
             )
 
             # Capabilities derived from permissions_analysis if available
-            host_access_summary = PrivacyComplianceAnalyzer._classify_host_access_scope(manifest or {})
+            host_access_summary = classify_host_access_scope(manifest or {})
             capability_flags = PrivacyComplianceAnalyzer()._compute_capability_flags(
                 manifest=manifest or {},
                 analysis_results=analysis_results or {},

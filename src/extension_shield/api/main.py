@@ -28,23 +28,13 @@ from typing import Optional, Dict, Any, List, Tuple
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 
-from fastapi import (
-    FastAPI,
-    HTTPException,
-    BackgroundTasks,
-    Response,
-    UploadFile,
-    File,
-    Request,
-    Depends,
-)
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Response, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator
-import shutil
 import uuid
 
 from slowapi import Limiter
@@ -53,7 +43,6 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from extension_shield.core.report_generator import ReportGenerator
-from extension_shield.core.extension_metadata import ExtensionMetadata
 from extension_shield.core import store_liveness
 
 from extension_shield.workflow.graph import build_graph
@@ -68,7 +57,6 @@ from extension_shield.utils.client_errors import (
 from extension_shield.api.supabase_auth import get_current_user_id as _get_current_user_id
 from extension_shield.core.config import get_settings
 from extension_shield.utils.mode import (
-    require_cloud,
     get_feature_flags,
     is_oss_telemetry_allowed,
     require_cloud_dep,
@@ -112,11 +100,7 @@ def _internal_error_detail(exc: Exception, context: str) -> str:
     return f"An internal error occurred (ref {error_id}). Contact support with this reference if it persists."
 
 # Import safe JSON utilities from shared module
-from extension_shield.utils.json_encoder import (
-    safe_json_dumps,
-    safe_json_dump,
-    sanitize_for_json,
-)
+from extension_shield.utils.json_encoder import safe_json_dump, sanitize_for_json
 
 # Request/response models and in-memory state live in shared.py to avoid
 # circular imports when route modules are split out.
@@ -714,11 +698,6 @@ def _parse_iso_datetime(value: Any) -> Optional[datetime]:
         return None
 
 
-def _build_public_store_url(extension_id: str) -> str:
-    """Build a canonical Chrome Web Store URL from an extension ID."""
-    return f"https://chromewebstore.google.com/detail/_/{extension_id}"
-
-
 def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize a datetime to an aware UTC value (assume UTC when naive)."""
     if dt is None:
@@ -1097,7 +1076,6 @@ load_existing_results()
 # Directory for storing analysis results
 # Use centralized config (maps current behavior)
 _settings = get_settings()
-STORAGE_PATH = _settings.extension_storage_path
 RESULTS_DIR = _settings.paths.results_dir  # Convert to absolute path
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -1652,7 +1630,7 @@ async def run_analysis_workflow(
 
             # The decision table decided in the governance step, which stored the
             # scoring block: the decision copies, the verdict's risk level and
-            # coverage. No score is computed (phase 7.6). Without that block there
+            # coverage. No score is computed. Without that block there
             # is no verdict, and the scan fails.
             scoring_v2_payload = (final_state.get("governance_bundle") or {}).get("scoring_v2")
             if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
@@ -1950,7 +1928,7 @@ from extension_shield.api import retired_score_fields  # noqa: E402
 
 
 def _without_score_fields(strip):
-    """Serve a route's response without the retired score fields (phase 7.7)."""
+    """Serve a route's response without the retired score fields."""
 
     def decorate(route):
         @functools.wraps(route)
@@ -2259,7 +2237,6 @@ async def robots_txt(request: Request):
     - Note: extensionaudit.com will be added in the future
     """
     host = request.headers.get("host", "").lower()
-    canonical_domain = "extensionshield.com"
     # Note: extensionaudit.com will be added in the future
     non_canonical_domains = ["extensionscanner.com"]
 
@@ -2818,10 +2795,6 @@ async def upload_and_scan(
     # slurping an arbitrary body into memory first.
     file_content = await _read_upload_with_limit(file, settings.upload_max_bytes)
 
-    # Validate MIME type (additional security check)
-    import mimetypes
-
-    detected_mime, _ = mimetypes.guess_type(safe_filename)
     # Check content magic bytes for CRX (Chrome Extension) or ZIP
     is_crx = file_content[:4] == b"Cr24"  # CRX v3 magic bytes
     is_zip = file_content[:2] == b"PK"  # ZIP magic bytes
@@ -4191,7 +4164,7 @@ async def database_health_check(request: Request):
                 test_path = "/__healthcheck"
 
                 # Call RPC to test function existence and write capability
-                test_resp = db.client.rpc(
+                db.client.rpc(
                     "increment_page_view", {"p_day": today, "p_path": test_path}
                 ).execute()
 
@@ -4324,7 +4297,7 @@ async def database_health_check(request: Request):
             if tables_info.get("scan_results", {}).get("exists", False):
                 try:
                     # Try to query scanned_at column (should exist after migration 001b)
-                    test_resp = (
+                    (
                         db.client.table(db.table_scan_results)
                         .select("scanned_at")
                         .limit(1)

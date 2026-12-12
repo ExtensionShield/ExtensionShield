@@ -189,7 +189,7 @@ successful migration).
 | Website copy | `MethodologyPage.jsx`, `ExtensionRiskScorePage.jsx`, `IsThisChromeExtensionSafePage.jsx`, `ExtensionGovernancePage.jsx`, `seoLongFormContent.js`, `HomePage.jsx`, `AboutUsPage.jsx`, `README.md` | Redesign | Rewritten at promotion, not before | Promotion |
 | Extension decision | `packages/extension/src/scan-decision.js` | Reuse | Reads the added fields | Not removed |
 | Extension popup | `popup.js:329` (score line), `popup.js:630-633` (sort) | Redesign | Shows worst assessment; sorts by verdict then level | Needs a store release; sets the earliest date the API number can go |
-| Command line | `cli/main.py` | Reuse | Prints decision and assessments | Not removed |
+| Command line | `cli/main.py` | Removed | The command-line tool and the MCP server were removed in 7.8 | Removed |
 
 ### 4.6 Tests, fixtures and tooling
 
@@ -1160,10 +1160,10 @@ allow floor is never lowered.
 | 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 | Done: serving in #383 (`0027e90`); `_NUMERIC_SCORES` and the replay's score read removed with the rest of 7.1. `_rescore` stays: it fills the deprecated score fields, so it goes with 7.6 and 7.7 |
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
 | 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py`, `scripts/compare_scan_history.py`, `scripts/sql/2026-12-phase-5-check.sql` (note), `docs/scoring/2026-12-scan-history.md` | 6 | Done: #391 (`9a6c285`) |
-| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Done in this step; merged on or after 2026-12-12 00:00 UTC with 7.7, since it removes `governance_bundle` keys named in the notice |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | In review (draft, stacked on 7.7): see "Step 7.6 record" below. Merged on or after 2026-12-12 00:00 UTC, after 7.7 |
-| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | In review: responses drop the fields listed in the notice; storage is unchanged and the engine still runs until 7.6. The verdict copies in `scoring_v2` stay for extension releases before 1.2.0. Merged on or after 2026-12-12 00:00 UTC (D10) |
-| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
+| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Merged 2026-12-12 as #392 (`4a5decc`); rollback tag `table-led-62283b4` |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Merged 2026-12-12 as #396 (`522eff6`); rollback tag `table-led-1c8dd75`. See "Step 7.6 record" |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | Merged 2026-12-12 as #394 (`1c8dd75`); rollback tag `table-led-4a5decc`. `overall_risk` and `risk_level` are still served for extension 1.0.1 |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | In review: see "Step 7.8 record" |
 
 
 #### Step 7.6 record
@@ -1315,6 +1315,59 @@ stay served with their baseline verdict, and production rescans are held.
 Step 7.7 is bound by D10: the published Sunset header and notice say
 2026-12-12 (shortened by the owner on 2026-12-11 from 2026-12-17). Removing
 the fields earlier needs the owner to shorten D10 again and update the notice.
+
+#### Step 7.8 record
+
+Branched from `522eff6` (7.6 live). Given the same analyzer and model output,
+nothing in this step changes a verdict, a reason, an assessment or a served
+field. The rewritten model prompts (stage C below) are the exception: a model
+can answer a reworded prompt differently, and some model answers (a permission
+judged not reasonable, for example) become governance evidence. The checks
+below replay stored or recorded model output, so they cannot show that.
+
+**Documents.** ADR 0001 and 0002 now say the weighted score is gone: 0001's
+confidence, threshold and weight sections are history; 0002 is superseded by
+ADR 0006. The README describes the decision table instead of 0-100 layer
+scores. Comments no longer cite phase numbers.
+
+**Removed code.** Functions, methods, constants, imports and variables that
+nothing calls; functions only tests called (the layer-details validators and
+the governance HTML renderer); website files and exports no page reaches, including the
+unrouted report detail page and the score-label helpers. The command-line tool
+(`cli/main.py`) and the MCP server, both carried over from ThreatXtension, are
+removed: local scans go through the API, `make api` runs uvicorn directly, and
+store-status curation moved to `scripts/store_status.py`. `click`, `rich` and
+`mcp` leave the dependencies; `python-multipart`, which uploads need and which
+only arrived through `mcp`, is now direct.
+
+**Merged duplicates.** The JSON, URL-pattern, host-permission and host-scope
+helpers repeated across the impact, privacy, summary and layer-details
+generators live in `core/prompt_helpers.py`; the website's list formatters
+live in `utils/listFormat.js`. The impact and privacy analyzers' capability
+flags still differ in one field and are left apart.
+
+**Final search.** No module, script or test imports a removed name (pylint
+import and name checks over `src`, `scripts` and `tests`). Dead-code and
+duplicate passes were repeated until one found nothing.
+
+**Rewrites of carried-over code.** Code that came from ThreatXtension is
+replaced module by module, one commit per stage, each giving the same output
+as the code it replaces. The prompts are the one part where that cannot be
+shown, because the model reads them. The rewritten prompts ask for the same
+answers in the same JSON shape and keep author-written text inside tags marked
+as data:
+
+| Stage | Replaced | Checked against the old module |
+|---|---|---|
+| A | manifest parser, store-page reader, package downloader (`core/manifest_reader.py`, `core/store_page.py`, `core/store_download.py`) | stored manifests, listings and download responses |
+| B | entropy, permissions and chrome-stats.com analyzers and client; permission notes replace `permissions_db.json` | 354 package folders, 3,195 manifests, 4,000 provider cases |
+| C | workflow, analyzer runner, store-listing analyzer, model clients, prompts; Semgrep analyzer; rule messages (patterns unchanged); SAST settings and domain list; PDF report | 5,000 listings, 3,000 provider settings, stored extensions through both Semgrep analyzers, 1,500 PDFs byte for byte |
+| D | website scan and database clients, file viewer, status banner, settings page | frontend tests and build |
+
+The settings page loses its "security engine mode" choice, which was saved in
+the browser and read by nothing. `docs/NOTICE` records what was rewritten; the
+API layer (`api/main.py`, `api/database.py`) and the Semgrep rule patterns
+still carry upstream code.
 
 #### Track S record (as of c425ea0)
 

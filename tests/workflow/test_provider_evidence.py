@@ -6,7 +6,7 @@ import pytest
 import requests
 
 from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
-from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
+from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.governance.signal_pack import SastSignalPack
 from extension_shield.governance.tool_adapters import ChromeStatsAdapter
 from extension_shield.workflow.governance_nodes import governance_node
@@ -92,7 +92,7 @@ def test_chromestats_preserves_explicit_zero_with_missing_reputation_fields(monk
     analyzer = ChromeStatsAnalyzer()
     monkeypatch.setattr(
         analyzer,
-        "_make_api_request",
+        "_fetch_details",
         lambda *_, **__: {"risk": {"riskImpact": 0, "riskLikelihood": 0}},
     )
     raw = analyzer.analyze("unused", metadata={"extension_id": "synthetic"})
@@ -118,4 +118,4 @@ def test_pausing_provider_credentials_uses_existing_disabled_paths(monkeypatch):
     """Leaving provider keys unset disables lookups and the ChromeStats download fallback."""
     monkeypatch.delenv("CHROMESTATS_API_KEY", raising=False)
     assert ChromeStatsAnalyzer().analyze("unused")["enabled"] is False
-    assert ChromeStatsDownloader().enabled is False
+    assert ChromeStatsClient().enabled is False

@@ -1,17 +1,48 @@
-/**
- * Database Service
- *
- * Handles communication with the backend API for persistent storage.
- * Backend uses Postgres (Supabase) in production; SQLite is a dev fallback.
- */
-
 import { getScanResultsUrl } from "../utils/constants";
-import { fetchJson, buildFetchError } from "./requestHelpers";
+import { buildFetchError, fetchJson } from "./requestHelpers";
 
+const EMPTY_STATISTICS = Object.freeze({
+  total_scans: 0,
+  high_risk_extensions: 0,
+  total_files_analyzed: 0,
+  total_vulnerabilities: 0,
+  avg_security_score: null,
+  risk_distribution: { high: 0, medium: 0, low: 0 },
+});
+const NO_RISK = Object.freeze({ high: 0, medium: 0, low: 0 });
+
+/** The server answers 501 with this detail when scan history is switched off. */
+function historyIsOff(status, detail) {
+  return (
+    status === 501 &&
+    detail !== null &&
+    typeof detail === "object" &&
+    detail.error === "not_implemented" &&
+    detail.feature === "history"
+  );
+}
+
+function listFrom(body, key) {
+  if (Array.isArray(body)) return body;
+  return Array.isArray(body?.[key]) ? body[key] : [];
+}
+
+/** Running count of high-risk scans, one point per scan. */
+function highRiskSeries(scans) {
+  let seen = 0;
+  return scans.map((scan) => {
+    if ((scan.risk_level || "").toLowerCase() === "high") seen += 1;
+    return seen;
+  });
+}
+
+/**
+ * Reads stored scans from the API: statistics, history, recent scans and single
+ * reports. Read failures return empty values so a page can still render.
+ * Set VITE_API_URL to use an API on another origin.
+ */
 class DatabaseService {
   constructor() {
-    // Use environment variable for API URL, default to empty string for same-origin (production)
-    // For local development, set VITE_API_URL=http://localhost:8007 in .env.local
     this.baseURL = import.meta.env.VITE_API_URL || "";
     this.API_BASE_URL = `${this.baseURL}/api`;
     this.accessToken = null;
@@ -22,283 +53,101 @@ class DatabaseService {
     this.accessToken = token || null;
   }
 
-  _authHeaders(tokenOverride = undefined) {
-    const token = tokenOverride !== undefined ? tokenOverride : this.accessToken;
-    if (!token) return {};
-    return { Authorization: `Bearer ${token}` };
+  _authHeaders(token = this.accessToken) {
+    return token ? { Authorization: `Bearer ${token}` } : {};
   }
 
-  _isHistoryNotImplemented(response, body, error) {
-    const status = response?.status ?? error?.status;
-    const detail = body?.detail ?? error?.detail;
-    return (
-      status === 501 &&
-      detail &&
-      typeof detail === "object" &&
-      detail.error === "not_implemented" &&
-      detail.feature === "history"
-    );
-  }
-  /**
-   * Get statistics from the database
-   */
   async getStatistics() {
     try {
       const { response, body } = await fetchJson(`${this.API_BASE_URL}/statistics`);
-      if (!response.ok) {
-        throw buildFetchError(response, body, "Failed to fetch statistics");
-      }
+      if (!response.ok) throw buildFetchError(response, body, "Failed to fetch statistics");
       return body;
-    } catch (error) {
-      // console.error("Error fetching statistics:", error); // prod: no console
-      return {
-        total_scans: 0,
-        high_risk_extensions: 0,
-        total_files_analyzed: 0,
-        total_vulnerabilities: 0,
-        avg_security_score: null,
-        risk_distribution: { high: 0, medium: 0, low: 0 },
-      };
+    } catch {
+      return { ...EMPTY_STATISTICS, risk_distribution: { ...NO_RISK } };
     }
   }
 
   /**
-   * Get scan history from the database
+   * The signed-in user's scans; [] when signed out, on error, or once history is
+   * found to be off. Pass `accessToken` to use a token other than the stored one.
    */
   async getScanHistory(limit = 50, accessToken = undefined) {
     if (this.historyUnavailable) return [];
     try {
-      const { response, body } = await fetchJson(
-        `${this.API_BASE_URL}/history?limit=${limit}`,
-        {
-          headers: {
-            ...this._authHeaders(accessToken),
-          },
-        }
-      );
-      if (!response.ok) {
-        if (response.status === 401) return [];
-        if (this._isHistoryNotImplemented(response, body)) {
-          this.historyUnavailable = true;
-          return [];
-        }
-        throw buildFetchError(response, body, "Failed to fetch scan history");
-      }
-      const historyPayload = body || {};
-      if (Array.isArray(historyPayload)) return historyPayload;
-      return historyPayload.history || [];
-    } catch (error) {
-      if (this._isHistoryNotImplemented(null, null, error)) {
+      const { response, body } = await fetchJson(`${this.API_BASE_URL}/history?limit=${limit}`, {
+        headers: this._authHeaders(accessToken),
+      });
+      if (response.ok) return listFrom(body || {}, "history");
+      if (response.status === 401) return [];
+      if (historyIsOff(response.status, body?.detail)) {
         this.historyUnavailable = true;
         return [];
       }
-      // console.error("Error fetching scan history:", error); // prod: no console
-      return [];
-    }
-  }
-
-  /**
-   * Get private scan history (uploaded CRX/ZIP builds only)
-   */
-  async getPrivateScanHistory(limit = 50, accessToken = undefined) {
-    if (this.historyUnavailable) return [];
-    try {
-      const { response, body } = await fetchJson(
-        `${this.API_BASE_URL}/history/private?limit=${limit}`,
-        {
-          headers: {
-            ...this._authHeaders(accessToken),
-          },
-        }
-      );
-      if (!response.ok) {
-        if (response.status === 401) return [];
-        if (this._isHistoryNotImplemented(response, body)) {
-          this.historyUnavailable = true;
-          return [];
-        }
-        throw buildFetchError(response, body, "Failed to fetch private scan history");
-      }
-      const historyPayload = body || {};
-      if (Array.isArray(historyPayload)) return historyPayload;
-      return historyPayload.history || [];
+      throw buildFetchError(response, body, "Failed to fetch scan history");
     } catch (error) {
-      if (this._isHistoryNotImplemented(null, null, error)) {
-        this.historyUnavailable = true;
-      }
+      if (historyIsOff(error?.status, error?.detail)) this.historyUnavailable = true;
       return [];
     }
   }
 
-  /**
-   * Get recent scans from the database (Postgres/SQLite).
-   * @param {number} limit - Max rows to return
-   * @param {string} [search] - Optional filter by extension name or ID (server-side)
-   */
+  /** Latest public scans, optionally filtered by extension name or id on the server. */
   async getRecentScans(limit = 10, search = "") {
+    const query = search && search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
     try {
-      let url = `${this.API_BASE_URL}/recent?limit=${limit}`;
-      if (search && search.trim()) {
-        url += `&search=${encodeURIComponent(search.trim())}`;
-      }
-      // console.log(`[databaseService] Fetching recent scans from: ${url}`); // prod: no console
-      
-      const { response, body } = await fetchJson(url);
-      if (!response.ok) {
-        throw buildFetchError(response, body, `Failed to fetch recent scans`);
-      }
-
-      if (Array.isArray(body)) return body;
-      if (body?.recent && Array.isArray(body.recent)) return body.recent;
-      return [];
-    } catch (error) {
-      // console.error("[databaseService] Error fetching recent scans:", error); // prod: no console
-      // console.error("[databaseService] Error details:", { message: error.message, stack: error.stack, name: error.name }); // prod: no console
-      // Return empty array to prevent UI crashes, but log the error
+      const { response, body } = await fetchJson(`${this.API_BASE_URL}/recent?limit=${limit}${query}`);
+      if (!response.ok) throw buildFetchError(response, body, "Failed to fetch recent scans");
+      return listFrom(body, "recent");
+    } catch {
       return [];
     }
   }
 
-  /**
-   * Get scan result by extension ID.
-   * Single API: GET /api/scan/results/{extensionId} (URL from constants).
-   * Returns payload as-is from backend (no transformation).
-   */
+  /** The stored report as the API returns it, or null when there is none or it cannot be read. */
   async getScanResult(extensionId) {
     try {
       const url = getScanResultsUrl(extensionId);
       if (!url) return null;
-
-      const { response, body } = await fetchJson(url, {
-        headers: {
-          ...this._authHeaders(),
-        },
-      });
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          return null;
-        }
-        throw buildFetchError(response, body, "Failed to fetch scan result");
-      }
-      
-      // console.log("TOP_KEYS", Object.keys(body || {})); // prod: no console
-      return body;
-    } catch (error) {
-      // console.error("Error fetching scan result:", error); // prod: no console
+      const { response, body } = await fetchJson(url, { headers: this._authHeaders() });
+      if (response.ok) return body;
+      if (response.status === 404) return null;
+      throw buildFetchError(response, body, "Failed to fetch scan result");
+    } catch {
       return null;
     }
   }
 
   /**
-   * Delete a scan result
-   */
-  async deleteScanResult(extensionId) {
-    try {
-      const response = await fetch(`${this.API_BASE_URL}/scan/${extensionId}`, {
-        method: "DELETE"
-      });
-      if (!response.ok) {
-        throw new Error("Failed to delete scan result");
-      }
-      return true;
-    } catch (error) {
-      // console.error("Error deleting scan result:", error); // prod: no console
-      return false;
-    }
-  }
-
-  /**
-   * Clear all scan results
-   */
-  async clearAllResults() {
-    try {
-      const response = await fetch(`${this.API_BASE_URL}/clear`, {
-        method: "POST"
-      });
-      if (!response.ok) {
-        throw new Error("Failed to clear all results");
-      }
-      return true;
-    } catch (error) {
-      // console.error("Error clearing all results:", error); // prod: no console
-      return false;
-    }
-  }
-
-  /**
-   * Check if a scan result exists in the database
-   */
-  async hasScanResult(extensionId) {
-    const result = await this.getScanResult(extensionId);
-    return result !== null;
-  }
-
-  /**
-   * Get aggregated metrics for dashboard widgets (history only when authenticated to avoid 401)
+   * Totals for the dashboard tiles plus short series of the latest scans (oldest
+   * first). History is read only when signed in, so signed-out visitors cause no 401s.
    */
   async getDashboardMetrics() {
     const stats = await this.getStatistics();
-    const history = this.accessToken
-      ? await this.getScanHistory(20, this.accessToken)
-      : [];
-    const recentSource = this.historyUnavailable
-      ? await this.getRecentScans(20)
-      : history;
+    const history = this.accessToken ? await this.getScanHistory(20, this.accessToken) : [];
+    const source = this.historyUnavailable ? await this.getRecentScans(20) : history;
+    const scans = source.slice(0, 7).reverse();
+    const average = stats.avg_security_score ?? null;
 
-    // Get last 7 scans for sparkline (most recent first, then reverse for chronological order)
-    const recentScans = recentSource.slice(0, 7).reverse();
-    
-    // If no scans, return zeros
-    if (recentScans.length === 0) {
+    if (scans.length === 0) {
       return {
         totalScans: { value: 0, sparkline: [0] },
         highRisk: { value: 0, sparkline: [0] },
         totalFiles: { value: 0, sparkline: [0] },
         totalVulnerabilities: { value: 0, sparkline: [0] },
-        avgSecurityScore: stats.avg_security_score ?? null,
-        riskDistribution: { high: 0, medium: 0, low: 0 }
+        avgSecurityScore: average,
+        riskDistribution: { ...NO_RISK },
       };
     }
 
-    // Calculate actual data points (not cumulative) for sparklines
-    const scanCountSparkline = recentScans.map((_, idx) => idx + 1);
-    
-    // High risk count at each point in time (cumulative makes sense here)
-    const highRiskSparkline = [];
-    let highRiskRunning = 0;
-    recentScans.forEach(scan => {
-      if ((scan.risk_level || "").toLowerCase() === "high") {
-        highRiskRunning++;
-      }
-      highRiskSparkline.push(highRiskRunning);
-    });
-    
-    // Files per scan (actual values, not cumulative)
-    const filesSparkline = recentScans.map(scan => scan.total_files || 0);
-    
-    // Findings per scan (actual values, not cumulative)
-    const findingsSparkline = recentScans.map(scan => scan.total_findings || 0);
-
     return {
-      totalScans: {
-        value: stats.total_scans || 0,
-        sparkline: scanCountSparkline
-      },
-      highRisk: {
-        value: stats.high_risk_extensions || 0,
-        sparkline: highRiskSparkline.length > 0 ? highRiskSparkline : [0]
-      },
-      totalFiles: {
-        value: stats.total_files_analyzed || 0,
-        sparkline: filesSparkline.length > 0 ? filesSparkline : [0]
-      },
+      totalScans: { value: stats.total_scans || 0, sparkline: scans.map((_, index) => index + 1) },
+      highRisk: { value: stats.high_risk_extensions || 0, sparkline: highRiskSeries(scans) },
+      totalFiles: { value: stats.total_files_analyzed || 0, sparkline: scans.map((scan) => scan.total_files || 0) },
       totalVulnerabilities: {
         value: stats.total_vulnerabilities || 0,
-        sparkline: findingsSparkline.length > 0 ? findingsSparkline : [0]
+        sparkline: scans.map((scan) => scan.total_findings || 0),
       },
-      avgSecurityScore: stats.avg_security_score ?? null,
-      riskDistribution: stats.risk_distribution || { high: 0, medium: 0, low: 0 }
+      avgSecurityScore: average,
+      riskDistribution: stats.risk_distribution || { ...NO_RISK },
     };
   }
 }

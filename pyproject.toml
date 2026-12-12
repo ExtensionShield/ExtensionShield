@@ -7,7 +7,6 @@ license = "MIT"
 requires-python = ">=3.11.13"
 dependencies = [
     "beautifulsoup4>=4.14.2",
-    "click>=8.1.0",
     "fastapi>=0.115.0",
     "langchain-core>=1.4.7,<2",
     "langchain-ibm>=0.3.18",
@@ -18,9 +17,8 @@ dependencies = [
     "cryptography>=50.0.2,<51",
     "python-dateutil>=2.9.0",
     "python-dotenv>=1.2.2",
+    "python-multipart>=0.0.31",
     "requests>=2.32.5",
-    "rich>=13.5.2,<13.6",
-    "mcp>=1.30.0,<2",
     "slowapi>=0.1.9",
     "uvicorn>=0.32.0",
     "sentry-sdk>=2.0.0",
@@ -47,9 +45,6 @@ dev = [
 
 [tool.black]
 line-length = 100
-
-[project.scripts]
-extension-shield = "extension_shield.cli.main:main"
 
 [build-system]
 requires = ["hatchling"]

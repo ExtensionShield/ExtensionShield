@@ -20,12 +20,6 @@
       - any-glob-to-any-file:
           - "packages/extension/**"
 
-"area: cli":
-  - changed-files:
-      - any-glob-to-any-file:
-          - "packages/cli/**"
-          - "src/extension_shield/cli/**"
-
 "area: docs":
   - changed-files:
       - any-glob-to-any-file:

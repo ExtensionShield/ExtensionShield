@@ -87,21 +87,6 @@ class ProtectedServiceDetection:
             self.automation_capability or self.xhr_interception or self.screenshot_capture
         )
 
-    @property
-    def any_signal(self) -> bool:
-        return any(
-            [
-                self.protected_domain,
-                self.screenshot_capture,
-                self.xhr_interception,
-                self.credential_capture,
-                self.external_exfil,
-                self.identity_keywords,
-                self.competitor_sabotage,
-            ]
-        )
-
-
 @lru_cache(maxsize=256)
 def _domain_pattern(domain: str) -> re.Pattern[str]:
     # The domain as a host or the end of a subdomain. Not part of a longer name

@@ -122,7 +122,7 @@ VERDICT_RISK_LEVELS = {
 def verdict_risk_level(final_verdict: Any) -> str:
     """The risk level a verdict implies, for reports scanned without a score.
 
-    Since the weighted score was removed (phase 7.6), new scans take their
+    Since the weighted score was removed, new scans take their
     `overall_risk` and `risk_level` from the verdict alone. Reports scanned
     earlier keep the level they were saved with.
     """

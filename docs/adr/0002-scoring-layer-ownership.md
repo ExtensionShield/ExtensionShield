@@ -1,6 +1,6 @@
 # ADR 0002: Scoring Layer Ownership and Staged Cleanup
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded 2026-12-12. The weighted layers and factors this record assigns owners to were removed with the score (migration phase 7). Verdicts come from the decision table of [ADR 0006](0006-evidence-graded-decision-table.md); this record is kept as history.
 - **Date:** 2026-07-09
 - **Area:** Scoring engine (`scoring/`), governance pipeline (`governance/`, `workflow/`), report normalization (`frontend/`)
 

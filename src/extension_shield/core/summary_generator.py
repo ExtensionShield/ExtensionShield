@@ -1,5 +1,4 @@
-"""
-Summary Generator
+"""The executive summary shown on a report.
 
 Writes the executive summary for the served verdict, from the decision and the
 analysis results. The model never sees the score.
@@ -7,9 +6,10 @@ analysis results. The model never sees the score.
 
 import os
 import re
-import json
 import logging
 from typing import Any, Dict, List, Optional
+
+from extension_shield.core.prompt_helpers import classify_host_access_scope, json_block
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
@@ -110,100 +110,7 @@ def decision_context(
 
 
 class SummaryGenerator:
-    """Generates executive summaries from all analysis results."""
-
-    @staticmethod
-    def _json_block(value: Optional[Dict]) -> str:
-        """Serialize a dict to a stable JSON block for prompt injection."""
-        try:
-            return json.dumps(value or {}, indent=2, sort_keys=True, ensure_ascii=True)
-        except (TypeError, ValueError):
-            return json.dumps(str(value), ensure_ascii=True)
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict) -> Dict[str, Any]:
-        """
-        Classify host access scope from manifest data.
-        
-        Returns:
-            Dict with:
-            - host_scope_label: "ALL_WEBSITES" | "MULTI_DOMAIN" | "SINGLE_DOMAIN" | "NONE"
-            - patterns_count: Total number of host permission patterns
-            - domains: Top 10 unique domains (if applicable)
-            - has_all_urls: True if broad host access is present
-        """
-        # Broad patterns that indicate all websites access
-        broad_patterns = [
-            "<all_urls>",
-            "*://*/*",
-            "http://*/*",
-            "https://*/*",
-            "file:///*",
-        ]
-        
-        # Get host permissions (MV3) or from permissions array (MV2)
-        host_permissions = manifest.get("host_permissions", [])
-        if not host_permissions:
-            # Check permissions array for URL patterns (MV2)
-            permissions = manifest.get("permissions", [])
-            url_indicators = ["://", "*://", "http://", "https://", "file://", "ftp://", "<all_urls>"]
-            host_permissions = [
-                p for p in permissions
-                if isinstance(p, str) and any(ind in p for ind in url_indicators)
-            ]
-        
-        if not host_permissions:
-            return {
-                "host_scope_label": "NONE",
-                "patterns_count": 0,
-                "domains": [],
-                "has_all_urls": False,
-            }
-        
-        # Check for broad patterns
-        has_all_urls = "<all_urls>" in host_permissions
-        has_broad = any(pattern in host_permissions for pattern in broad_patterns)
-        if has_broad:
-            return {
-                "host_scope_label": "ALL_WEBSITES",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-        
-        # Extract unique domains from specific patterns
-        import re
-        domains = set()
-        for pattern in host_permissions:
-            # Extract domain from patterns like "https://*.example.com/*" or "https://example.com/*"
-            match = re.search(r"(?:https?://)?(?:\*\.)?([a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+)", pattern)
-            if match:
-                domains.add(match.group(1).lower())
-        
-        domain_count = len(domains)
-        top_domains = sorted(domains)[:10]
-        
-        if domain_count == 0:
-            # Couldn't extract domains, but has patterns - treat as multi-domain
-            return {
-                "host_scope_label": "MULTI_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": [],
-                "has_all_urls": has_all_urls,
-            }
-        if domain_count == 1:
-            return {
-                "host_scope_label": "SINGLE_DOMAIN",
-                "patterns_count": len(host_permissions),
-                "domains": top_domains,
-                "has_all_urls": has_all_urls,
-            }
-        return {
-            "host_scope_label": "MULTI_DOMAIN",
-            "patterns_count": len(host_permissions),
-            "domains": top_domains,
-            "has_all_urls": has_all_urls,
-        }
+    """Writes the executive summary from the analysis results and the served decision."""
 
     def _build_facts_pack(
         self,
@@ -266,8 +173,8 @@ class SummaryGenerator:
         if not template_str:
             return None
 
-        facts_pack_json = self._json_block(facts_pack)
-        draft_summary_json = self._json_block(draft_summary)
+        facts_pack_json = json_block(facts_pack)
+        draft_summary_json = json_block(draft_summary)
 
         template = PromptTemplate(
             input_variables=["facts_pack_json", "draft_summary_json"],
@@ -293,8 +200,8 @@ class SummaryGenerator:
         Write the executive summary for the served verdict.
 
         Args:
-            analysis_results: Dict containing results from all analyzers
-            manifest: Parsed manifest.json data
+            analysis_results: each analyzer's results, by analyzer
+            manifest: the extension's manifest.json
             metadata: Extension metadata (optional)
             scan_id: Scan identifier (optional, unused)
             extension_id: Extension ID (optional)
@@ -303,15 +210,15 @@ class SummaryGenerator:
 
         Returns:
             Dict with one_liner, why_this_score and what_to_watch, plus the legacy
-            summary/key_findings/recommendations. No score fields (phase 7.6).
+            summary/key_findings/recommendations. No score fields.
             None when no summary could be written.
         """
         if not analysis_results:
-            logger.warning("No analysis results provided for summary generation")
+            logger.warning("No analysis results; not writing an executive summary")
             return None
 
         if not manifest:
-            logger.warning("No manifest data provided for summary generation")
+            logger.warning("No manifest; not writing an executive summary")
             return None
 
         verdict = (decision or {}).get("verdict")
@@ -322,7 +229,7 @@ class SummaryGenerator:
         reasons = without_score_text(decision.get("reasons"))
         decision = {**decision, "reasons": reasons}
 
-        host_access_summary = self._classify_host_access_scope(manifest)
+        host_access_summary = classify_host_access_scope(manifest)
         host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
         impact_analyzer = ImpactAnalyzer()
         external_domains = impact_analyzer._extract_external_domains(analysis_results)
@@ -429,5 +336,5 @@ class SummaryGenerator:
             )
             return fallback
 
-        logger.info("Executive summary generated successfully")
+        logger.info("Executive summary written")
         return summary

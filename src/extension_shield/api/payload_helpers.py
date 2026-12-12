@@ -9,11 +9,8 @@ import math
 import re
 from typing import Any, Dict, List, Optional
 
-from extension_shield.api.commercial_replay import (
-    INDEPENDENT_REVIEW,
-    RESCAN_NEEDED,
-    replay_independent_scan,
-)
+from extension_shield.api.commercial_replay import INDEPENDENT_REVIEW, replay_independent_scan
+from extension_shield.scoring.decision import RESCAN_NEEDED
 from extension_shield.core.report_view_model import (
     build_consumer_insights,
     build_report_view_model,
@@ -274,7 +271,7 @@ def project_scoped_scan_result(payload: Dict[str, Any]) -> Optional[Dict[str, An
     if independent_review:
         decision["final_reasons"].append(INDEPENDENT_REVIEW)
 
-    # No score is shown (phase 7.7) or computed (7.6); the view carries the
+    # No score is shown or computed; the view carries the
     # decision copies only, which sync_governance_decision_fields fills.
     scoring: Dict[str, Any] = {}
     view = {
@@ -392,7 +389,7 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
     scoring = bundle["scoring_v2"]
     bundle["decision"] = decision
     stored_scoring = payload.get("scoring_v2")
-    # No score is computed since phase 7.6. A report the table decides, saved
+    # No score is computed. A report the table decides, saved
     # with the score's layer factors, keeps them as saved for the views built
     # from them (the findings count and the consumer insights), as the engine
     # rebuilt them before. A report the table cannot replay never had them.
@@ -400,7 +397,7 @@ def _project_independent_replay(payload: dict, detail: bool = False) -> bool:
         for layer in _stored_layers(payload):
             scoring.update(layer)
     # The risk level a report was saved with stays; a report saved without one
-    # takes the verdict's (no score is computed since phase 7.6).
+    # takes the verdict's (no score is computed).
     risk = coherent_risk_level(
         decision["final_verdict"], stored_risk_level(payload) or verdict_risk_level(decision["final_verdict"])
     )

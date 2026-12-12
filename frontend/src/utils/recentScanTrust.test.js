@@ -16,10 +16,7 @@ import {
 } from './signalMapper';
 import {
   resolveCoverage,
-  resolveProvenance,
   normalizeScanResult,
-  topContributingFactors,
-  resolveAnalyzerStatus,
   extractFindingsByLayer,
 } from './normalizeScanResult';
 
@@ -190,88 +187,7 @@ describe('resolveCoverage — missing SAST never shows Full coverage', () => {
   });
 });
 
-describe('resolveProvenance — listing trust edge cases surfaced honestly', () => {
-  it('Edge-only build -> foreign listing', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/x/ifoakfbpdcdoeenechcleahebpibofpc',
-      manifest: { update_url: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' },
-      metadata: {},
-    });
-    expect(p.level).toBe('foreign');
-    expect(p.store).toBe('edge');
-    expect(p.tone).toBe('warn');
-  });
-
-  it('fabricated /detail/x/ Chrome URL -> unverified', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/x/abcd',
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '1.0' },
-      metadata: { user_count: 100, rating: 4.2, version: '1.0' },
-    });
-    expect(p.level).toBe('unverified');
-  });
-
-  it('missing metadata -> unverified (even with a valid detail URL)', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/page-marker/kablckeallljpgnkaifaeckgkaejhpjp',
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx' },
-      metadata: {},
-    });
-    expect(p.level).toBe('unverified');
-  });
-
-  it('real Chrome listing with metadata -> verified', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/page-marker/kablckeallljpgnkaifaeckgkaejhpjp',
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '1.4' },
-      metadata: { user_count: 10000, rating: 5.0, version: '1.4' },
-    });
-    expect(p.level).toBe('verified');
-    expect(p.tone).toBe('good');
-  });
-
-  it('version mismatch ALONE downgrades verification (listing does not describe the scanned build)', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/page-marker/kablckeallljpgnkaifaeckgkaejhpjp',
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '2.0' },
-      metadata: { user_count: 100, rating: 4, version: '1.0' },
-    });
-    expect(p.notes.some((n) => /differs from the listed version/i.test(n))).toBe(true);
-    expect(p.level).toBe('unverified');
-  });
-
-  it('malformed and non-store URLs never resolve as verified', () => {
-    const base = {
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '1.0' },
-      metadata: { user_count: 100, rating: 4.2, version: '1.0' },
-    };
-    expect(resolveProvenance({ ...base, url: 'not a url' }).level).toBe('unverified');
-    expect(resolveProvenance({ ...base, url: 'https://example.com/detail/slug/abcd' }).level).toBe('unverified');
-    expect(resolveProvenance({ ...base, url: 'javascript:alert(1)' }).level).toBe('unverified');
-  });
-
-  it('stale extension (>1 year) is noted without changing the trust level', () => {
-    const p = resolveProvenance({
-      url: 'https://chromewebstore.google.com/detail/live-cricket/gnpcccdfbmbpdhheipohfipmmkpfclek',
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '1.0.5' },
-      metadata: { user_count: 6000, rating: 3.2, version: '1.0.5', last_updated: 'April 18, 2023' },
-    });
-    expect(p.level).toBe('verified');
-    expect(p.notes.some((n) => /may be unmaintained/i.test(n))).toBe(true);
-  });
-
-  it('store search/homepage URLs never resolve as verified even with full metadata', () => {
-    const base = {
-      manifest: { update_url: 'https://clients2.google.com/service/update2/crx', version: '1.0' },
-      metadata: { user_count: 100, rating: 4.2, version: '1.0' },
-    };
-    expect(resolveProvenance({ ...base, url: 'https://chromewebstore.google.com/' }).level).toBe('unverified');
-    expect(resolveProvenance({ ...base, url: 'https://chromewebstore.google.com/search/foo' }).level).toBe('unverified');
-    expect(resolveProvenance({ ...base, url: 'https://chromewebstore.google.com/category/extensions' }).level).toBe('unverified');
-  });
-});
-
-describe('score layers in the payload are ignored (7.7)', () => {
+describe('score layers in the payload are ignored', () => {
   // Production rows persist a flattened top-level scoring_v2 (no *_layer objects,
   // no gate_results); the full detail lives only in governance_bundle.scoring_v2.
   const flattenedRaw = {
@@ -428,61 +344,6 @@ describe('verdict badge and provenance are separate concerns', () => {
     const withFlag = resolveVerdictBadge({ decision: 'ALLOW', level: 'low', score: 90, provenanceUnverified: true });
     expect(withFlag.label).toBe('Allowed'); // extraneous key is ignored
   });
-});
-
-describe('topContributingFactors — hide zero-contribution factors', () => {
-  it('drops factors with no severity/contribution (no default SAST/VirusTotal chips)', () => {
-    const factors = [
-      { name: 'SAST', severity: 0, riskContribution: 0 },
-      { name: 'VirusTotal', severity: 0, riskContribution: 0 },
-      { name: 'PermissionCombos', severity: 0.5, riskContribution: 0.125 },
-      { name: 'Maintenance', severity: 0.6, riskContribution: 0.072 },
-    ];
-    const top = topContributingFactors(factors, 2);
-    expect(top.map((f) => f.name)).toEqual(['PermissionCombos', 'Maintenance']);
-    expect(top.some((f) => f.name === 'SAST')).toBe(false);
-  });
-
-  it('a fully clean layer yields no contributors (tile shows only its score)', () => {
-    const factors = [
-      { name: 'PermissionsBaseline', severity: 0, riskContribution: 0 },
-      { name: 'PermissionCombos', severity: 0, riskContribution: 0 },
-    ];
-    expect(topContributingFactors(factors, 2)).toEqual([]);
-  });
-
-  it('ranks by contribution descending', () => {
-    const factors = [
-      { name: 'A', severity: 0.4, riskContribution: 0.05 },
-      { name: 'B', severity: 0.3, riskContribution: 0.2 },
-    ];
-    expect(topContributingFactors(factors, 2).map((f) => f.name)).toEqual(['B', 'A']);
-  });
-
-  it('handles null/undefined input', () => {
-    expect(topContributingFactors(null)).toEqual([]);
-    expect(topContributingFactors(undefined)).toEqual([]);
-  });
-});
-
-describe('resolveAnalyzerStatus — never treats a missing analyzer as clean', () => {
-  const gb = (sast, network) => ({
-    governance_bundle: { signal_pack: { sast, network } },
-  });
-
-  it('SAST that did not run reads "did not run", not clean', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 0, scan_error: false }, { enabled: true, total_engines: 75 }, { enabled: false }));
-    const sast = st.find((a) => a.key === 'sast');
-    expect(sast.status).toMatch(/did not run/i);
-    expect(sast.ok).toBe(false);
-  });
-
-  it('SAST failure reads "failed to run"', () => {
-    const st = resolveAnalyzerStatus(gb({ files_scanned: 0, scan_error: true }, { enabled: true, total_engines: 75 }, {}));
-    expect(st.find((a) => a.key === 'sast').status).toMatch(/failed/i);
-  });
-
-
 });
 
 describe('recent row verdict equals detail payload verdict', () => {

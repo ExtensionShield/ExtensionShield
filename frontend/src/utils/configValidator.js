@@ -54,25 +54,6 @@ export const validateSupabaseConfig = () => {
 };
 
 /**
- * Validates origin is in allowed list
- */
-export const validateOrigin = () => {
-  const origin = window.location.origin;
-  const isDebug = import.meta.env.VITE_DEBUG_AUTH === "true";
-  const isAllowed = ALLOWED_ORIGINS.includes(origin);
-
-  if (!isAllowed && isDebug) {
-    // console.warn(
-    //   `⚠️ Origin ${origin} is not in the allowed list.`,
-    //   "This may indicate a misconfiguration."
-    // ); // prod: no console
-    // console.warn("Allowed origins:", ALLOWED_ORIGINS); // prod: no console
-  }
-
-  return isAllowed;
-};
-
-/**
  * Runs all validation checks
  */
 export const validateConfig = () => {

@@ -65,10 +65,6 @@ def has_current_scoring_version(scoring: Any) -> bool:
     )
 
 
-def valid_score(value: Any) -> bool:
-    return type(value) is int and 0 <= value <= 100
-
-
 def valid_confidence(value: Any) -> bool:
     return type(value) in (int, float) and 0 <= value <= 1
 

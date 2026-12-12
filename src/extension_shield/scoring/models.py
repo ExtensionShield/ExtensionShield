@@ -1,5 +1,5 @@
 """
-Scoring enums kept after the weighted score was removed (phase 7.6).
+Scoring enums kept after the weighted score was removed.
 
 The decision table decides every verdict (ADR 0006). What remains here is the
 verdict enum and the risk-level enum that stored reports and the kept

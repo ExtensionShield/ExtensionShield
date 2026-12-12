@@ -1,16 +1,13 @@
-"""
-Workflow Node Type Constants
-
-This module defines string constants for node identifiers in the workflow graph.
-"""
+"""Names of the scan workflow's steps, as registered in the graph (see workflow/graph.py)."""
 
 EXTENSION_PATH_ROUTING_NODE = "extension_path_routing_node"
 EXTENSION_METADATA_NODE = "extension_metadata_node"
+CHROMESTATS_DOWNLOADER_NODE = "chromestats_downloader_node"
 EXTENSION_DOWNLOADER_NODE = "extension_downloader_node"
 MANIFEST_PARSER_NODE = "manifest_parser_node"
 EXTENSION_ANALYZER_NODE = "extension_analyzer_node"
-SUMMARY_GENERATION_NODE = "summary_generation_node"
 IMPACT_ANALYSIS_NODE = "impact_analysis_node"
 PRIVACY_COMPLIANCE_NODE = "privacy_compliance_node"
 GOVERNANCE_NODE = "governance_node"
+SUMMARY_GENERATION_NODE = "summary_generation_node"
 CLEANUP_NODE = "cleanup_node"

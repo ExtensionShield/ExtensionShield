@@ -6,7 +6,6 @@ Handles persistent storage of scan results, statistics, and history.
 - SQLite: Dev fallback when Supabase is not configured.
 """
 
-import os
 import re
 import sqlite3
 import json

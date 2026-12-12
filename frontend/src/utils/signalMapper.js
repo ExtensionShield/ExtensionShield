@@ -585,7 +585,7 @@ function normalizeRiskLevel(riskLevel) {
  * Enrich scan data with signals and risk info
  */
 export function enrichScanWithSignals(scan, fullResult) {
-  // The API serves no score (7.7); only the finding count is read from here.
+  // The API serves no score; only the finding count is read from here.
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)

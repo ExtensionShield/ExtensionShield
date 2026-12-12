@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 from extension_shield.api.database import Database
 from extension_shield.api.scan_attempts import ScanAttemptSchemaMissing
-from extension_shield.core.chromestats_downloader import ChromeStatsDownloader
+from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
 from extension_shield.workflow.governance_nodes import governance_node
 
@@ -467,7 +467,7 @@ def test_trigger_serves_postcutoff_cached_row_instantly(client, version, cache, 
         monkeypatch.setattr(main, "RESULTS_DIR", tmp_path)
         monkeypatch.setattr(main.db, "get_scan_result", lambda _: None)
     with (
-        patch.object(ChromeStatsDownloader, "_get_extension_details", return_value={"version": "2.0.0"}) as live,
+        patch.object(ChromeStatsClient, "details", return_value={"version": "2.0.0"}) as live,
         patch.object(main, "run_analysis_workflow", AsyncMock()) as rw,
     ):
         r = client.post("/api/scan/trigger", json={"url": STORE_URL})

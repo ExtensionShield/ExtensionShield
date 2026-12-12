@@ -9,7 +9,7 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 - [Prerequisites](#prerequisites)
 - [Local Development (OSS Mode)](#local-development-oss-mode)
 - [Docker](#docker)
-- [CLI](#cli)
+- [Scan from the command line](#scan-from-the-command-line)
 - [OSS vs Cloud: What Works Where](#oss-vs-cloud-what-works-where)
 - [Enabling Cloud Mode](#enabling-cloud-mode)
 - [Make Commands](#make-commands)
@@ -104,16 +104,21 @@ docker compose up --build
 
 ---
 
-## CLI
+## Scan from the command line
 
 <details>
-<summary><strong>Analyze an extension from the Chrome Web Store</strong></summary>
+<summary><strong>Scan an extension through the local API</strong></summary>
+
+Start the API with `make api`, then:
 
 ```bash
-make analyze URL=https://chromewebstore.google.com/detail/example/abcdef
+curl -s -X POST http://localhost:8007/api/scan/trigger \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://chromewebstore.google.com/detail/example/abcdef"}'
+curl -s http://localhost:8007/api/scan/results/abcdef
 ```
 
-Replace the URL with any Chrome Web Store extension detail page.
+Replace the URL with any Chrome Web Store extension detail page, and `abcdef` with its extension ID.
 </details>
 
 ---
@@ -124,10 +129,9 @@ Replace the URL with any Chrome Web Store extension detail page.
 |---------------------------------|-----|-------|
 | Scan Chrome Web Store extensions| ✅  | ✅    |
 | Upload & scan CRX/ZIP files     | ✅  | ✅    |
-| Security scoring + risk analysis | ✅  | ✅    |
+| Verdicts + risk analysis        | ✅  | ✅    |
 | SAST, permissions, entropy      | ✅  | ✅    |
 | AI-powered summaries            | ✅  | ✅    |
-| CLI analysis                    | ✅  | ✅    |
 | SQLite local storage            | ✅  | ✅    |
 | View scan reports in browser    | ✅  | ✅    |
 | Supabase persistence            | —   | ✅    |
@@ -177,7 +181,6 @@ In OSS mode, cloud-only routes return **HTTP 501** with a JSON body indicating t
 | `make dev`           | Show OSS dev setup instructions      |
 | `make api`           | Start API server (port 8007)          |
 | `make frontend`      | Start React dev server (port 5173)   |
-| `make analyze URL=`  | Analyze extension from Chrome Web Store URL using local SQLite by default |
 | `make test`          | Run tests                            |
 | `make format`        | Format code (Black)                  |
 | `make lint`          | Lint code (Pylint)                   |

@@ -13,8 +13,8 @@ compared with it:
 `local_only` (a weighted score from package factors only) was retired in 0.4.0:
 it answered its question and rebuilt layer scores the table does not read.
 `weighted_score` (the weighted-score chain) was retired in 0.5.0, when resolve()
-stopped reading scores (phase 7.1). In 0.6.0 `current` stopped carrying the
-engine's scores, when the engine was removed (phase 7.6). Stored practice results
+stopped reading scores. In 0.6.0 `current` stopped carrying the
+engine's scores, when the engine was removed. Stored practice results
 from earlier versions keep them.
 
 The output is stored beside the scan record and is never part of a report. A model

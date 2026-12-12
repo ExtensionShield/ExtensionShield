@@ -15,11 +15,6 @@ import {
   resolveEvidenceAvailability,
   resolveScanAvailability,
   resolveStoreStatus,
-  GOVERNANCE_SCORE_LABEL,
-  POLICY_DECISION_LABEL,
-  isTableDecision,
-  resolveScoreLabel,
-  tableDecidingRule,
   SCORE_INDEX_LABEL,
   SCORE_INDEX_NOTE,
 } from './reportDisplay';
@@ -388,17 +383,13 @@ describe('describeDecisionAuthority — verdict authority explanation', () => {
 });
 
 describe('resolveDecisionAuthorityDisplay — full authority element model', () => {
-  it('flags only a governance rulepack outcome as a Policy decision (distinct from the governance score)', () => {
+  it('flags only a governance rulepack outcome as a Policy decision', () => {
     const gov = resolveDecisionAuthorityDisplay('baseline_governance', { rulepack: 'CWS_LIMITED_USE', ruleId: 'R2' });
     expect(gov.isPolicyDecision).toBe(true);
     expect(gov.description).toMatch(/Chrome Web Store policy review/);
 
     const gate = resolveDecisionAuthorityDisplay('hard_gate', { gate: 'PURPOSE_MISMATCH' });
     expect(gate.isPolicyDecision).toBe(false);
-
-    // The score and the policy decision are labelled as separate concepts.
-    expect(GOVERNANCE_SCORE_LABEL).toBe('Governance score');
-    expect(POLICY_DECISION_LABEL).toBe('Policy decision');
   });
 
   it('gives a humanized fallback label (and null description) for unknown authorities', () => {
@@ -624,26 +615,7 @@ describe('decision table authorities beside the authorities they replace', () =>
 });
 
 describe('the number once the table decides', () => {
-  it('labels it a risk index only when a table authority decided', () => {
-    expect(isTableDecision('table_concern')).toBe(true);
-    expect(isTableDecision('score_threshold')).toBe(false);
-    expect(isTableDecision(null)).toBe(false);
-    expect(resolveScoreLabel('table_pass')).toBe(SCORE_INDEX_LABEL);
-    expect(resolveScoreLabel('score_pass')).toBe('Score');
-    expect(resolveScoreLabel(undefined)).toBe('Score');
+  it('says the number does not set the verdict', () => {
     expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
-  });
-
-  it('reads the governance rule from the table\'s deciding findings', () => {
-    const record = {
-      assessments: [
-        { dimension: 'security', deciding: ['unclassified_code_finding.error#8535978a'] },
-        { dimension: 'governance', deciding: ['key_capture#2d8c2e0e', 'rulepack.review:CWS_LIMITED_USE::R4#aec60542'] },
-      ],
-    };
-    expect(tableDecidingRule(record)).toBe('CWS_LIMITED_USE::R4');
-    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11#1'] }] })).toBeNull();
-    expect(tableDecidingRule({ assessments: [{ deciding: ['rulepack.block:ENTERPRISE_GOV_BASELINE::R2#1'] }] })).toBe('ENTERPRISE_GOV_BASELINE::R2');
-    expect(tableDecidingRule(null)).toBeNull();
   });
 });

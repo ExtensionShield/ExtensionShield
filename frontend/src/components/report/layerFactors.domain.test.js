@@ -11,7 +11,6 @@ import {
   REPORT_DOMAIN,
   REPORT_DOMAINS,
   domainForFactor,
-  groupFactorsByDomain,
   humanizeFactor,
 } from './layerFactors';
 
@@ -61,43 +60,6 @@ describe('domainForFactor', () => {
     REPORT_DOMAINS.forEach((d) => {
       expect(['Security', 'Privacy', 'Governance']).not.toContain(d.shortLabel);
     });
-  });
-});
-
-describe('groupFactorsByDomain', () => {
-  it('splits the Security-layer factors into Technical Security and Reputation & Maintenance Context', () => {
-    // The real Security scoring layer: technical checks + reputation/maintenance.
-    const securityFactors = [
-      { name: 'SAST', severity: 0.1 },
-      { name: 'Obfuscation', severity: 0.2 },
-      { name: 'Manifest', severity: 0.3 },
-      { name: 'ChromeStats', severity: 0 },
-      { name: 'Webstore', severity: 0.1 },
-      { name: 'Maintenance', severity: 0.6 },
-    ];
-    const groups = groupFactorsByDomain(securityFactors);
-    const byId = Object.fromEntries(groups.map((g) => [g.domain.id, g.factors.map((f) => f.name)]));
-
-    expect(byId[REPORT_DOMAIN.TECHNICAL_SECURITY]).toEqual(['SAST', 'Obfuscation', 'Manifest']);
-    expect(byId[REPORT_DOMAIN.REPUTATION_MAINTENANCE]).toEqual(['ChromeStats', 'Webstore', 'Maintenance']);
-  });
-
-  it('returns domains in canonical order and omits empty domains', () => {
-    const groups = groupFactorsByDomain([
-      { name: 'Maintenance', severity: 0.6 },
-      { name: 'SAST', severity: 0.1 },
-    ]);
-    // Technical Security precedes Reputation in REPORT_DOMAINS order, even though
-    // Maintenance was listed first.
-    expect(groups.map((g) => g.domain.id)).toEqual([
-      REPORT_DOMAIN.TECHNICAL_SECURITY,
-      REPORT_DOMAIN.REPUTATION_MAINTENANCE,
-    ]);
-  });
-
-  it('handles empty / non-array input without throwing', () => {
-    expect(groupFactorsByDomain([])).toEqual([]);
-    expect(groupFactorsByDomain(undefined)).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 # Open-Core Boundaries
 
-ExtensionShield is **open-core**: the scanner, CLI, and local analysis are **MIT-licensed** and fully functional without any cloud. Cloud features (auth, history, team dashboards, community queue, the Careers form) are **gated** and disabled by default.
+ExtensionShield is **open-core**: the scanner, local API, and local analysis are **MIT-licensed** and fully functional without any cloud. Cloud features (auth, history, team dashboards, community queue, the Careers form) are **gated** and disabled by default.
 
 ---
 
@@ -18,7 +18,7 @@ ExtensionShield is **open-core**: the scanner, CLI, and local analysis are **MIT
 
 | Mode | Default | What runs |
 |------|---------|-----------|
-| **OSS** (`EXTSHIELD_MODE=oss`) | Yes | Scanner, CLI, SQLite, report UI. No cloud calls. |
+| **OSS** (`EXTSHIELD_MODE=oss`) | Yes | Scanner, local API, SQLite, report UI. No cloud calls. |
 | **Cloud** (`EXTSHIELD_MODE=cloud`) | No | All of the above + Supabase, auth, history, telemetry admin, community queue, the Careers form. |
 
 ---

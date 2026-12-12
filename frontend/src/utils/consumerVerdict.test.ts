@@ -8,7 +8,7 @@ import { displayReason } from './scanDecision';
 describe('shared API consumer verdict examples', () => {
   it.each(fixtures)('keeps the selected decision tuple for $id', ({ payload, expected, coverage }) => {
     const { scores } = normalizeScanResult(payload);
-    // The page shows no score, whatever the payload carries (7.7).
+    // The page shows no score, whatever the payload carries.
     expect(scores.overall.score).toBeNull();
     expect(scores.decision).toBe(expected.verdict === 'NEEDS_REVIEW' ? 'WARN' : expected.verdict);
     expect(scores.decisionAuthority).toBe(expected.authority);

@@ -33,7 +33,7 @@ UNSUPPORTED = {
 def _analyze(monkeypatch, response, manifest=None):
     monkeypatch.setenv("CHROMESTATS_API_KEY", "synthetic")
     analyzer = ChromeStatsAnalyzer()
-    monkeypatch.setattr(analyzer, "_make_api_request", lambda *_, **__: response)
+    monkeypatch.setattr(analyzer, "_fetch_details", lambda *_, **__: response)
     return analyzer.analyze("unused", manifest=manifest, metadata={"extension_id": "synthetic"})
 
 

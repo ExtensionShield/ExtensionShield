@@ -31,23 +31,45 @@ below describe what was carried over and on what license basis.
   extension_shield). The following are reproduced verbatim or near-verbatim and
   remain present in this codebase:
 
-    * Data/config reproduced verbatim or near-verbatim:
-        - src/extension_shield/data/permissions_db.json
-        - src/extension_shield/config/sensitive_domains.json
-        - src/extension_shield/config/sast_config.json
-        - src/extension_shield/llm/prompts/sast_analysis.yaml
-
-      The retired src/extension_shield/config/virustotal_config.json also
-      came from ThreatXtension.
+    * Data/config: src/extension_shield/config/sensitive_domains.json and
+      src/extension_shield/config/sast_config.json came from ThreatXtension.
+      In December 2026 both were rewritten: the domain list keeps only the
+      banking category that is used, and the SAST settings keep only the
+      values the scanner reads. The retired
+      src/extension_shield/config/virustotal_config.json also came from
+      ThreatXtension.
 
     * Core modules carried over, then locally modified:
-        - src/extension_shield/core/analyzers/entropy.py
-        - src/extension_shield/core/analyzers/chromestats.py
-        - src/extension_shield/core/chromestats_downloader.py
-        - src/extension_shield/core/extension_metadata.py
-        - src/extension_shield/core/manifest_parser.py
-        - src/extension_shield/cli/main.py
-        - the mcp_server, api, and workflow layers
+        - the api layer (api/main.py, api/database.py)
+
+      The command-line tool (src/extension_shield/cli/main.py) and the MCP
+      server (src/extension_shield/mcp_server/) also came from ThreatXtension;
+      both were removed in December 2026. The store-page reader
+      (core/extension_metadata.py), the manifest parser
+      (core/manifest_parser.py) and the package downloader
+      (core/extension_downloader.py) came from ThreatXtension too; in December
+      2026 they were replaced by rewritten modules (core/store_page.py,
+      core/manifest_reader.py, core/store_download.py) that give the same
+      output. In the same month the entropy and permissions analyzers
+      (core/analyzers/entropy.py, core/analyzers/permissions.py) were
+      rewritten with the same output, and the permission descriptions
+      (data/permissions_db.json) were replaced by permission notes written
+      for ExtensionShield from Chrome's API reference
+      (data/permission_notes.json). The chrome-stats.com analyzer and
+      downloader (core/analyzers/chromestats.py,
+      core/chromestats_downloader.py) were rewritten too, as
+      core/analyzers/chromestats.py and core/chrome_stats.py, with the same
+      output. The workflow (src/extension_shield/workflow/), the analyzer
+      runner and base class, the store-listing analyzer
+      (core/analyzers/webstore.py), the model client factory
+      (llm/clients/) and the prompt loader were rewritten in the same way,
+      and the permission, store-listing and Semgrep-summary prompts
+      (llm/prompts/) were written anew. The Semgrep analyzer
+      (core/analyzers/sast.py), which came from ThreatXtension and was then
+      largely extended, was rewritten in the same way, as was the PDF report
+      generator (core/report_generator.py). The executive summary generator
+      (core/summary_generator.py) began as upstream code and has since been
+      rewritten for the decision table.
 
       Some carried-over source files include in-file provenance headers pointing
       back to ThreatXtension and to this NOTICE; the verbatim JSON data files
@@ -64,8 +86,9 @@ below describe what was carried over and on what license basis.
     * Semgrep malware-detection rules in
       src/extension_shield/config/custom_semgrep_rules.yaml (credential theft,
       cookie theft, C2/exfiltration, keylogger, clipboard, URL hijacking, and
-      tracking) were adapted from ThreatXtension's Semgrep ruleset; see the
-      in-file section header.
+      tracking) were adapted from ThreatXtension's Semgrep ruleset. In
+      December 2026 their messages and descriptions were rewritten; the
+      matching patterns are unchanged and remain derived from upstream.
 
     * Historical Supabase scan_results/statistics schema and migration files were
       originally ported from ThreatXtension's SQLite schema (column names/order
@@ -78,7 +101,11 @@ below describe what was carried over and on what license basis.
   the decision table, hard gates and governance layers (extension_shield.scoring,
   extension_shield.governance), the cloud/auth/telemetry API surface
   (ExtensionShield Cloud), the browser-extension package, and a substantially
-  redesigned frontend. ExtensionShield as a whole should nonetheless be
+  redesigned frontend. In December 2026 the frontend's scan and database
+  clients, file viewer, status banner and settings page, which came from
+  ThreatXtension, were rewritten. The small dialog, button and textarea
+  components in frontend/src/components/ui/ follow the shadcn/ui component
+  pattern (MIT). ExtensionShield as a whole should nonetheless be
   understood as a derivative of ThreatXtension, not an independent
   reimplementation.
 

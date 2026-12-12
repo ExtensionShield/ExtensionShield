@@ -166,6 +166,3 @@ export function getRoleById(id) {
   return careersRoles.find((r) => r.id === id) || null;
 }
 
-export function getRoleIds() {
-  return careersRoles.map((r) => r.id);
-}

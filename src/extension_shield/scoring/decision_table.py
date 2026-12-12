@@ -160,7 +160,7 @@ POLICY: Dict[str, Any] = {
         ),
         "no_privacy_policy": _claim("privacy", "moderate", "SENSITIVE_EXFIL no privacy policy"),
         # Derived claims. `established_by` is the gate condition that checked the
-        # join or count; gates are ported to registry rules later (plan phase 6).
+        # join or count; gates are ported to registry rules later.
         "secret_sent_out": _claim(
             "governance",
             "critical",

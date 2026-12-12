@@ -1,28 +1,14 @@
-# Provenance: prompt carried over from ThreatXtension (https://github.com/barvhaim/ThreatXtension),
-# MIT per its upstream README (no LICENSE file is published upstream). See docs/NOTICE.
 sast_analysis_prompt: |
-  Analyze SAST (Semgrep) security findings from a Chrome extension's JavaScript files.
+  Summarise the Semgrep findings from one Chrome extension's JavaScript.
 
   Extension: {extension_name}
-  Files Scanned: {files_scanned}
-  Files with Findings: {files_with_findings}
+  Files scanned: {files_scanned}; files with findings: {files_with_findings}
+  Findings: {critical_count} critical, {error_count} error, {warning_count} warning, {info_count} info
 
-  Findings by Severity:
-  - CRITICAL: {critical_count}
-  - ERROR: {error_count}
-  - WARNING: {warning_count}
-  - INFO: {info_count}
-
-  Top Findings:
+  Main findings:
   {findings_details}
 
-  Provide a concise security risk summary (2-4 sentences).
-  Start with risk level in this exact format: [RISK: LOW/MEDIUM/HIGH]
-  Then summarize the key security findings and their implications.
-
-  Risk Level Guidelines:
-  - LOW: Only INFO findings, no security impact
-  - MEDIUM: WARNING findings indicating potential security issues
-  - HIGH: ERROR or CRITICAL findings indicating exploitable vulnerabilities
-
-  Focus on actionable security insights, not just listing findings.
+  Write two to four sentences. Begin with exactly one of [RISK: LOW], [RISK: MEDIUM] or [RISK: HIGH]:
+  LOW when there are only info findings with no security effect, MEDIUM when warnings point to a
+  possible security problem, HIGH when error or critical findings point to something exploitable.
+  Then say what the main findings mean for a user of the extension, rather than listing them.

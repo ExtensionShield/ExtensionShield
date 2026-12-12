@@ -13,7 +13,7 @@ The Rules Engine is:
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional, Literal, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 
 
@@ -556,15 +556,6 @@ class RulesEngine:
 
         return rulepacks, errors
 
-    @staticmethod
-    def load_rulepacks(rulepacks_dir: str) -> List[Dict[str, Any]]:
-        """Backwards-compatible loader returning only the valid rulepacks.
-
-        Prefer :meth:`load_rulepacks_with_report` so load errors can fail closed.
-        """
-        rulepacks, _errors = RulesEngine.load_rulepacks_with_report(rulepacks_dir)
-        return rulepacks
-    
     def evaluate(
         self,
         scan_id: str,

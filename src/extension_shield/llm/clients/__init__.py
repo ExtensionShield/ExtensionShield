@@ -1,163 +1,148 @@
-"""LLM client module for different providers."""
+"""Chat model clients.
+
+The provider is read from the environment on every call: LLM_PROVIDER, else
+the first entry of LLM_FALLBACK_CHAIN, else watsonx. Each provider's client
+takes its own settings, built by _get_base_llm_settings from one shared set
+of model parameters (max_tokens, temperature, ...).
+"""
 
 import os
-from typing import Dict, Optional, Any
+from typing import Any, Dict, Optional
+
 from dotenv import load_dotenv
+
 from extension_shield.llm.clients.provider_type import LLMProviderType
 
 load_dotenv()
 
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
 
 def _get_current_provider() -> LLMProviderType:
-    """Get the current LLM provider from environment, dynamically reading each time.
-
-    Priority:
-    1. LLM_PROVIDER environment variable
-    2. First provider in LLM_FALLBACK_CHAIN if set
-    3. Default to WATSONX
-    """
-    # First check explicit LLM_PROVIDER
-    provider_str = os.getenv("LLM_PROVIDER")
-    if provider_str:
-        try:
-            return LLMProviderType(provider_str.lower())
-        except ValueError:
-            pass  # Fall through to fallback chain
-
-    # Check LLM_FALLBACK_CHAIN for first provider
-    fallback_chain = os.getenv("LLM_FALLBACK_CHAIN")
-    if fallback_chain:
-        first_provider = fallback_chain.split(",")[0].strip().lower()
-        try:
-            return LLMProviderType(first_provider)
-        except ValueError:
-            pass  # Fall through to default
-
-    # Default to WatsonX
+    for value in (os.getenv("LLM_PROVIDER"), (os.getenv("LLM_FALLBACK_CHAIN") or "").split(",")[0].strip()):
+        if value:
+            try:
+                return LLMProviderType(value.lower())
+            except ValueError:
+                continue
     return LLMProviderType.WATSONX
 
 
-# For backward compatibility, keep LLM_PROVIDER as a property that can be accessed
-# but prefer using _get_current_provider() for dynamic access
-LLM_PROVIDER = _get_current_provider()
+def _ollama(model: str, params: Dict) -> Dict:
+    settings = {
+        "model": model,
+        "num_predict": params.get("max_tokens", 1024),
+        "temperature": params.get("temperature", 0.05),
+    }
+    if os.getenv("OLLAMA_BASE_URL"):
+        settings["base_url"] = os.getenv("OLLAMA_BASE_URL")
+    return settings
+
+
+def _sampling(params: Dict, max_tokens_key: str, stop_key: str) -> Dict:
+    """watsonx and RITS share defaults: 100 tokens, temperature 0.9, no penalty, top-k 50."""
+    return {
+        max_tokens_key: params.get("max_tokens", 100),
+        "temperature": params.get("temperature", 0.9),
+        "repetition_penalty": params.get("repetition_penalty", 1.0),
+        "top_k": params.get("top_k", 50),
+        "top_p": params.get("top_p", 1.0),
+        stop_key: params.get("stop_sequences", []),
+    }
+
+
+def _watsonx(model: str, params: Dict) -> Dict:
+    sampling = _sampling(params, "max_new_tokens", "stop_sequences")
+    sampling = {
+        "max_new_tokens": sampling["max_new_tokens"],
+        "decoding_method": params.get("decoding_method", "greedy"),
+        **{key: value for key, value in sampling.items() if key != "max_new_tokens"},
+    }
+    return {
+        "url": os.getenv("WATSONX_API_ENDPOINT"),
+        "project_id": os.getenv("WATSONX_PROJECT_ID"),
+        "apikey": os.getenv("WATSONX_API_KEY"),
+        "model_id": model,
+        "params": sampling,
+    }
+
+
+def _rits(model: str, params: Dict) -> Dict:
+    return {
+        "base_url": f"{os.getenv('RITS_API_BASE_URL')}/v1",
+        "model": model,
+        "api_key": os.getenv("RITS_API_KEY"),
+        "extra_body": _sampling(params, "max_tokens", "stop"),
+    }
+
+
+def _openai(model: str, params: Dict) -> Dict:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise ValueError(
+            "OPENAI_API_KEY environment variable is not set. "
+            "Please set it in your .env file or environment variables."
+        )
+    # Both legacy "sk-" keys and project "sk-proj-" keys start with "sk-".
+    if not key.startswith("sk-"):
+        raise ValueError(
+            "Invalid OpenAI API key format. OpenAI API keys should start with 'sk-' "
+            "or 'sk-proj-'. "
+            "Please check your API key at https://platform.openai.com/api-keys"
+        )
+    return {"model": model, "api_key": key, **_chat_limits(params)}
+
+
+def _groq(model: str, params: Dict) -> Dict:
+    key = os.getenv("GROQ_API_KEY")
+    if not key:
+        raise ValueError(
+            "GROQ_API_KEY environment variable is not set. "
+            "Please set it in your .env file. Get a free API key from https://console.groq.com/keys"
+        )
+    return {"model": model, "api_key": key, "base_url": GROQ_BASE_URL, **_chat_limits(params)}
+
+
+def _chat_limits(params: Dict) -> Dict:
+    return {"max_tokens": params.get("max_tokens", 4096), "temperature": params.get("temperature", 0.7)}
+
+
+_SETTINGS = {
+    LLMProviderType.OLLAMA: _ollama,
+    LLMProviderType.WATSONX: _watsonx,
+    LLMProviderType.RITS: _rits,
+    LLMProviderType.OPENAI: _openai,
+    LLMProviderType.GROQ: _groq,
+}
 
 
 def _get_base_llm_settings(
     model_name: str, model_parameters: Optional[Dict], provider: Optional[LLMProviderType] = None
 ) -> Dict:
-    """Get base LLM settings for a specific provider.
+    """Keyword arguments for the provider's client class."""
+    provider = provider if provider is not None else _get_current_provider()
+    build = _SETTINGS.get(provider)
+    if build is None:
+        raise ValueError(f"Incorrect LLM provider: {provider}")
+    return build(model_name, model_parameters or {})
 
-    Args:
-        model_name: The name of the model to use.
-        model_parameters: Optional model parameters.
-        provider: Optional provider override. If None, dynamically reads from environment.
 
-    Returns:
-        Dictionary of settings for the LLM client.
-    """
-    if model_parameters is None:
-        model_parameters = {}
+def _client_class(provider: LLMProviderType):
+    # Imported on use: each provider's package is optional.
+    if provider == LLMProviderType.OLLAMA:
+        from langchain_ollama import ChatOllama  # pylint: disable=import-outside-toplevel
 
-    # Always dynamically read the provider to pick up env changes
-    current_provider = provider if provider is not None else _get_current_provider()
+        return ChatOllama
+    if provider == LLMProviderType.WATSONX:
+        from langchain_ibm import ChatWatsonx  # pylint: disable=import-outside-toplevel
 
-    if current_provider == LLMProviderType.OLLAMA:
-        parameters = {
-            "num_predict": model_parameters.get("max_tokens", 1024),
-            "temperature": model_parameters.get("temperature", 0.05),
-        }
+        return ChatWatsonx
+    if provider in (LLMProviderType.RITS, LLMProviderType.OPENAI, LLMProviderType.GROQ):
+        # RITS and Groq speak the OpenAI API.
+        from langchain_openai import ChatOpenAI  # pylint: disable=import-outside-toplevel
 
-        settings = {
-            "model": model_name,
-            **parameters,
-        }
-
-        # Add base_url if configured (for remote Ollama instances)
-        ollama_base_url = os.getenv("OLLAMA_BASE_URL")
-        if ollama_base_url:
-            settings["base_url"] = ollama_base_url
-
-        return settings
-
-    if current_provider == LLMProviderType.WATSONX:
-        parameters = {
-            "max_new_tokens": model_parameters.get("max_tokens", 100),
-            "decoding_method": model_parameters.get("decoding_method", "greedy"),
-            "temperature": model_parameters.get("temperature", 0.9),
-            "repetition_penalty": model_parameters.get("repetition_penalty", 1.0),
-            "top_k": model_parameters.get("top_k", 50),
-            "top_p": model_parameters.get("top_p", 1.0),
-            "stop_sequences": model_parameters.get("stop_sequences", []),
-        }
-
-        return {
-            "url": os.getenv("WATSONX_API_ENDPOINT"),
-            "project_id": os.getenv("WATSONX_PROJECT_ID"),
-            "apikey": os.getenv("WATSONX_API_KEY"),
-            "model_id": model_name,
-            "params": parameters,
-        }
-
-    if current_provider == LLMProviderType.RITS:
-        rits_base_url = os.getenv("RITS_API_BASE_URL")
-
-        parameters = {
-            "max_tokens": model_parameters.get("max_tokens", 100),
-            "temperature": model_parameters.get("temperature", 0.9),
-            "repetition_penalty": model_parameters.get("repetition_penalty", 1.0),
-            "top_k": model_parameters.get("top_k", 50),
-            "top_p": model_parameters.get("top_p", 1.0),
-            "stop": model_parameters.get("stop_sequences", []),
-        }
-
-        return {
-            "base_url": f"{rits_base_url}/v1",
-            "model": model_name,
-            "api_key": os.getenv("RITS_API_KEY"),
-            "extra_body": parameters,
-        }
-
-    if current_provider == LLMProviderType.OPENAI:
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "OPENAI_API_KEY environment variable is not set. "
-                "Please set it in your .env file or environment variables."
-            )
-        # Validate OpenAI API key format
-        # OpenAI now uses both 'sk-' (legacy) and 'sk-proj-' (project-based keys) formats
-        if not (api_key.startswith("sk-") or api_key.startswith("sk-proj-")):
-            raise ValueError(
-                "Invalid OpenAI API key format. OpenAI API keys should start with 'sk-' "
-                "or 'sk-proj-'. "
-                "Please check your API key at https://platform.openai.com/api-keys"
-            )
-        # Note: Both 'sk-' and 'sk-proj-' formats are now valid OpenAI API keys
-        # 'sk-proj-' is OpenAI's new project-based key format introduced in 2024
-        return {
-            "model": model_name,
-            "api_key": api_key,
-            "max_tokens": model_parameters.get("max_tokens", 4096),
-            "temperature": model_parameters.get("temperature", 0.7),
-        }
-
-    if current_provider == LLMProviderType.GROQ:
-        # Groq is OpenAI-compatible, uses same API format
-        api_key = os.getenv("GROQ_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "GROQ_API_KEY environment variable is not set. "
-                "Please set it in your .env file. Get a free API key from https://console.groq.com/keys"
-            )
-        return {
-            "model": model_name,
-            "api_key": api_key,
-            "base_url": "https://api.groq.com/openai/v1",
-            "max_tokens": model_parameters.get("max_tokens", 4096),
-            "temperature": model_parameters.get("temperature", 0.7),
-        }
-
-    raise ValueError(f"Incorrect LLM provider: {current_provider}")
+        return ChatOpenAI
+    raise ValueError(f"Unsupported LLM provider: {provider}")
 
 
 def get_chat_llm_client(
@@ -165,69 +150,7 @@ def get_chat_llm_client(
     model_parameters: Optional[Dict] = None,
     provider_override: Optional[LLMProviderType] = None,
 ) -> Any:
-    """Get a chat LLM client based on the configured provider.
-
-    Args:
-        model_name: The name of the model to use.
-        model_parameters: Optional model parameters.
-        provider_override: Optional provider to use instead of env config.
-
-    Returns:
-        The LLM client instance.
-    """
-    # Always dynamically read the provider to pick up env changes
-    current_provider = (
-        provider_override if provider_override is not None else _get_current_provider()
-    )
-
-    if current_provider == LLMProviderType.OLLAMA:
-        from langchain_ollama import (
-            ChatOllama,
-        )  # pylint: disable=import-outside-toplevel
-
-        return ChatOllama(
-            **_get_base_llm_settings(
-                model_name=model_name, model_parameters=model_parameters, provider=current_provider
-            )
-        )
-
-    if current_provider == LLMProviderType.RITS:
-        from langchain_openai import (
-            ChatOpenAI,
-        )  # pylint: disable=import-outside-toplevel
-
-        return ChatOpenAI(
-            **_get_base_llm_settings(
-                model_name=model_name, model_parameters=model_parameters, provider=current_provider
-            )
-        )
-
-    if current_provider == LLMProviderType.WATSONX:
-        from langchain_ibm import ChatWatsonx  # pylint: disable=import-outside-toplevel
-
-        return ChatWatsonx(
-            **_get_base_llm_settings(
-                model_name=model_name, model_parameters=model_parameters, provider=current_provider
-            )
-        )
-
-    if current_provider == LLMProviderType.OPENAI:
-        from langchain_openai import ChatOpenAI  # pylint: disable=import-outside-toplevel
-
-        return ChatOpenAI(
-            **_get_base_llm_settings(
-                model_name=model_name, model_parameters=model_parameters, provider=current_provider
-            )
-        )
-
-    if current_provider == LLMProviderType.GROQ:
-        # Groq is OpenAI-compatible, uses ChatOpenAI with Groq's base URL
-        from langchain_openai import ChatOpenAI  # pylint: disable=import-outside-toplevel
-
-        return ChatOpenAI(
-            **_get_base_llm_settings(
-                model_name=model_name, model_parameters=model_parameters, provider=current_provider
-            )
-        )
-
-    raise ValueError(f"Unsupported LLM provider: {current_provider}")
+    """A chat model client for the configured (or given) provider."""
+    provider = provider_override if provider_override is not None else _get_current_provider()
+    client = _client_class(provider)
+    return client(**_get_base_llm_settings(model_name, model_parameters, provider=provider))

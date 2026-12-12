@@ -16,9 +16,5 @@ export const AUTH_ENABLED =
   !!import.meta.env.VITE_SUPABASE_URL &&
   !!import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const HISTORY_ENABLED = AUTH_ENABLED;
-export const CLOUD_MODE = AUTH_ENABLED;
-
-// Shows the evidence-graded decision (ADR 0006) on report pages. Off by default:
-// until the decision table is promoted, its record is not the verdict.
+// Shows the decision table preview (ADR 0006) on report pages. Off by default.
 export const DECISION_TABLE_VIEW = _bool("VITE_DECISION_TABLE_VIEW");
