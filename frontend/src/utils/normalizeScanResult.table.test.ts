@@ -41,17 +41,50 @@ describe('key findings from the decision table', () => {
       { id: 'c#4', claim: 'restricted_permission', dimension: 'governance', level: 'concern' },
       { id: 'v#1', claim: 'secret_sent_out', dimension: 'privacy', level: 'violation' },
       { id: 'n#1', claim: 'network_permission', dimension: 'privacy', level: 'note' },
-      { id: 'r#1', claim: 'rulepack.review:CWS_LIMITED_USE::R4', dimension: 'governance', level: 'concern' },
+      { id: 'r#1', claim: 'rulepack.review:CWS_LIMITED_USE::R4', dimension: 'governance', level: 'concern', title: 'Sends data out, and the listing declares no third parties' },
     ]);
     (raw.decision_table as { assessments: { deciding: string[] }[] }).assessments[1].deciding = ['v#1', 'c#2'];
     const titles = normalizeScanResult(raw).keyFindings.map((f) => `${f.severity}:${f.title}`);
     expect(titles).toEqual([
       'high:Sends credentials or secrets out',
       'medium:Sends data to external servers',
-      // Then the others in the table's own order (level, then claim name).
+      // Then the others in the table's own order (level, then title).
       'medium:Captures key presses',
-      'medium:Requests a restricted permission',
+      'medium:Reads credentials or secrets',
     ]);
+  });
+
+  it('gives a permission finding its manifest facts, in its own layer', () => {
+    const [finding] = tableKeyFindings(tableReport([
+      { id: 'p#1', claim: 'undisclosed_data_exposure', dimension: 'privacy', level: 'concern',
+        facts: [{ source: 'manifest', item: 'broad host access' }, { source: 'manifest', item: 'tabs' }] },
+    ]));
+    expect(finding.layer).toBe('privacy');
+    expect(finding.title).toBe('Can reach sensitive data and send it out');
+    expect(finding.evidence).toEqual({ kind: 'manifest', available: true, label: 'manifest: broad host access, tabs' });
+    expect(finding.summary).toBe('Can reach sensitive data and send it out: manifest: broad host access, tabs');
+  });
+
+  it('gives a rule finding its sentence and what it matched, and shows two rules on one fact once', () => {
+    const matched = [{ source: 'policy rule', item: 'Sensitive APIs detected: tabCapture' }];
+    const findings = tableKeyFindings(tableReport([
+      { id: 'r#1', claim: 'rulepack.review:CWS_LIMITED_USE::R9', dimension: 'governance', level: 'concern', title: 'Uses a sensitive browser API', facts: matched },
+      { id: 'r#2', claim: 'rulepack.review:ENTERPRISE_GOV_BASELINE::R5', dimension: 'governance', level: 'concern', title: 'Uses a sensitive browser API', facts: matched },
+    ]));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].title).toBe('Uses a sensitive browser API');
+    expect(findings[0].evidence).toMatchObject({
+      kind: 'governance', available: true, label: 'Sensitive APIs detected: tabCapture',
+      rulepack: 'CWS_LIMITED_USE', ruleId: 'R9',
+    });
+    expect(JSON.stringify(findings)).not.toMatch(/Governance rule/);
+  });
+
+  it('names a missing listing item as missing', () => {
+    const [finding] = tableKeyFindings(tableReport([
+      { id: 'l#1', claim: 'no_privacy_policy', dimension: 'privacy', level: 'concern', facts: [{ source: 'store listing', item: 'privacy policy' }] },
+    ]));
+    expect(finding.evidence?.label).toBe('store listing: no privacy policy link');
   });
 
   it('points a finding at its first file and line', () => {

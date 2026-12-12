@@ -24,7 +24,7 @@ describe('readDecisionTable', () => {
   it('orders findings by level, strongest first', () => {
     const table = readDecisionTable({ decision_table: record() });
     expect(table.findings.map((f) => f.level)).toEqual(['concern', 'concern', 'note']);
-    expect(table.findings[0]).toMatchObject({ label: 'Network send', byGrant: true, examples: ['background.js:10'] });
+    expect(table.findings.find((f) => f.claim === 'network_send')).toMatchObject({ label: 'Sends data to external servers', byGrant: true, examples: ['background.js:10'] });
   });
 
   it('does not read a record from inside the bundle', () => {
@@ -48,8 +48,11 @@ describe('readDecisionTable', () => {
 
 describe('claimLabel', () => {
   it('names a registry claim and a rulepack rule', () => {
-    expect(claimLabel('unclassified_code_finding.error')).toBe('Unclassified code finding error');
-    expect(claimLabel('rulepack.review:CWS_LIMITED_USE::R4')).toBe('Rule CWS_LIMITED_USE::R4');
+    expect(claimLabel('unclassified_code_finding.error')).toBe('Code analysis finding');
+    expect(claimLabel('some_new_claim')).toBe('Some new claim');
+    // A rule finding shows its own sentence, and never its rule id.
+    expect(claimLabel('rulepack.review:CWS_LIMITED_USE::R4', 'Sends data out')).toBe('Sends data out');
+    expect(claimLabel('rulepack.review:CWS_LIMITED_USE::R4')).toBe('A policy rule matched');
     expect(claimLabel(undefined)).toBe('Unnamed finding');
   });
 });

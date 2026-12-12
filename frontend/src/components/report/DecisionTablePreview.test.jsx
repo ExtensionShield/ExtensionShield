@@ -40,7 +40,7 @@ describe('DecisionTablePreview', () => {
 
   it('lists concerns with their evidence basis and counts the notes', () => {
     render(<DecisionTablePreview raw={{ decision_table: record() }} enabled />);
-    expect(screen.getByText(/Concern: Network send \(Code pattern\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Concern: Sends data to external servers \(Code pattern\)/)).toBeInTheDocument();
     expect(screen.getByText('background.js:10')).toBeInTheDocument();
     expect(screen.getByText('1 lower-level note not listed.')).toBeInTheDocument();
     expect(screen.queryByText(/Sensitive permission/)).toBeNull();
