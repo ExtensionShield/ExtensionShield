@@ -15,8 +15,6 @@ import {
   resolveEvidenceAvailability,
   resolveScanAvailability,
   resolveStoreStatus,
-  SCORE_INDEX_LABEL,
-  SCORE_INDEX_NOTE,
 } from './reportDisplay';
 
 const CHROMESTATS_DEFAULT = {
@@ -614,8 +612,3 @@ describe('decision table authorities beside the authorities they replace', () =>
   });
 });
 
-describe('the number once the table decides', () => {
-  it('says the number does not set the verdict', () => {
-    expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
-  });
-});

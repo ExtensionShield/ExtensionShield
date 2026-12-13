@@ -536,7 +536,6 @@ const ScanResultsPageV2 = () => {
     );
   }
 
-  const overallScore = scores?.overall?.score ?? null;
   const reportLead = buildReportLead(scanResults);
 
   const extensionName = meta?.name || null;
@@ -1068,8 +1067,6 @@ const ScanResultsPageV2 = () => {
             <EvidenceTechnicalDetails
               rawScanResult={scanResults}
               viewModel={viewModel}
-              riskIndex={overallScore}
-              riskIndexFromOlderScan={reportLead.state === "assessments_unavailable"}
             />
           </div>
 
