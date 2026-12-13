@@ -432,7 +432,13 @@ export function extractFindingsByLayer(raw: RawScanResult | null | undefined): {
   }
 
   // 4. Extract governance findings (policy, disclosure)
-  const privacyCompliance = raw.privacy_compliance || raw.report_view_model?.raw?.privacy_compliance;
+  // The top-level copy is served only while a scan is still in memory; a report
+  // read back from the database has it empty and keeps the checks in the view
+  // model's raw copy. Use whichever holds the checks.
+  const topLevelCompliance = raw.privacy_compliance;
+  const privacyCompliance = topLevelCompliance?.governance_checks?.length
+    ? topLevelCompliance
+    : raw.report_view_model?.raw?.privacy_compliance || topLevelCompliance;
   if (privacyCompliance) {
     const governanceChecks = privacyCompliance.governance_checks || [];
     governanceChecks.forEach((check: any) => {
