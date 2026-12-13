@@ -103,7 +103,7 @@ export function buildReportLead(raw) {
   const decision = readScanDecision(raw);
   const verdict = decision?.verdict ?? null;
   if (!verdict) {
-    return { state: 'unavailable', verdict: null, verdictLabel: 'Unrated', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+    return { state: 'unavailable', verdict: null, verdictLabel: 'No verdict', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
   }
   const table = readDecisionTable(raw);
   // Assessments are shown only from a deciding record that agrees with the served decision.

@@ -6,7 +6,7 @@ import { resolveVerdictDisplay } from '../../utils/reportDisplay';
  * The report header's verdict mark and headline. Both come from one public
  * verdict (buildReportLead, which reads it with readScanDecision), so the badge
  * and the sentence beside it can never disagree. With no public verdict the mark
- * reads "Unrated" and the headline says the decision is unavailable.
+ * reads "No verdict" and the headline says the decision is unavailable.
  */
 export default function ReportHeroVerdict({ raw, children }) {
   const lead = buildReportLead(raw);

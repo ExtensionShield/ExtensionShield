@@ -65,7 +65,7 @@ describe('report header: badge and headline share the public verdict', () => {
 
     expect(expected.verdict).toBeNull();
     expect(pageVerdict(payload)).toBeNull();
-    expect(mark).toBe('Unrated');
+    expect(mark).toBe('No verdict');
     expect(headline).toBe('Decision unavailable.');
     expect(screen.queryByText(VERDICT_LABEL.ALLOW)).toBeNull();
     expect(container.textContent).not.toMatch(/Synthetic private organization reason/);
@@ -75,7 +75,7 @@ describe('report header: badge and headline share the public verdict', () => {
   it.each(fixtures)('$id: the badge and the page show the same verdict', ({ payload }) => {
     const { mark, unmount } = renderReport(payload);
     const verdict = pageVerdict(payload);
-    expect(mark).toBe(verdict ? VERDICT_LABEL[verdict] : 'Unrated');
+    expect(mark).toBe(verdict ? VERDICT_LABEL[verdict] : 'No verdict');
     unmount();
   });
 });

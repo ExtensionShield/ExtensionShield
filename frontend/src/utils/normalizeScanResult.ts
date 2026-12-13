@@ -159,7 +159,7 @@ function bandFromRiskLevel(riskLevel: string | null | undefined): ScoreBand | nu
 /**
  * Floor a displayed/serialized risk level so it can never contradict the
  * authoritative verdict. A BLOCK must not read as "low"/"none"; a NEEDS_REVIEW
- * (WARN) must not imply fully safe. ALLOW / unrated pass through unchanged.
+ * (WARN) must not imply fully safe. ALLOW / no verdict pass through unchanged.
  *
  * Display/serialization coherence only — it does NOT change any numeric score,
  * weight, or the stored risk_level; it only prevents the displayed band from

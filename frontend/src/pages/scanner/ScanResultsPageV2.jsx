@@ -704,8 +704,8 @@ const ScanResultsPageV2 = () => {
               <Info size={16} aria-hidden="true" className="uav-note-icon" />
               <span>
                 {historicalUnavailable
-                  ? "No current score was generated or changed by this availability check."
-                  : "No current score was generated because the listing and package were unavailable."}
+                  ? "No verdict was given or changed by this availability check."
+                  : "No verdict was given because the listing and package were unavailable."}
               </span>
             </div>
             {unavailableExtId && (

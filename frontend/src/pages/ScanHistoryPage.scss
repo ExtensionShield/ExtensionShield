@@ -82,29 +82,6 @@
   margin-bottom: 20px;
 }
 
-.avg-score-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 16px 24px;
-  background: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.2);
-  border-radius: 12px;
-  margin-top: 16px;
-}
-
-.avg-score-badge .score-label {
-  font-size: 14px;
-  color: rgba(248, 250, 252, 0.7);
-}
-
-.avg-score-badge .score-value {
-  font-size: 24px;
-  font-weight: 700;
-  color: #22c55e;
-}
-
 @media (max-width: 768px) {
   .stats-grid {
     grid-template-columns: 1fr;
@@ -654,11 +631,6 @@
   .risk-level {
     text-transform: uppercase;
     letter-spacing: 0.03em;
-  }
-
-  .risk-score {
-    opacity: 0.8;
-    font-weight: 500;
   }
 
   &.risk-low {
@@ -1710,9 +1682,6 @@
       font-size: 0.625rem;
     }
 
-    .risk-score {
-      font-size: 0.5625rem;
-    }
   }
 
   .evidence-container {

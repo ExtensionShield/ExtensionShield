@@ -9,15 +9,18 @@ import "./ResultFeedback.scss";
 const FEEDBACK_REASONS = [
   { value: "false_positive", label: "False positive" },
   { value: "false_negative", label: "False negative" },
-  { value: "score_off", label: "Score seems wrong" },
+  // The API keeps the reason value "score_off" for this choice.
+  { value: "score_off", label: "Verdict seems wrong" },
   { value: "unclear", label: "Results unclear" },
   { value: "other", label: "Other" },
 ];
 
+const EXPECTED_VERDICTS = ["Allow", "Needs review", "Block"];
+
 const ResultFeedback = ({ scanId }) => {
   const [state, setState] = useState("initial");
   const [reason, setReason] = useState(null);
-  const [suggestedScore, setSuggestedScore] = useState(50);
+  const [expectedVerdict, setExpectedVerdict] = useState(null);
   const [comment, setComment] = useState("");
   // Only the setter is used (cleared/!set during submit flow); the message is
   // not currently surfaced in the UI.
@@ -35,7 +38,8 @@ const ResultFeedback = ({ scanId }) => {
     };
     if (!isHelpful && feedbackReason) {
       payload.reason = feedbackReason;
-      if (feedbackReason === "score_off") payload.suggested_score = suggestedScore;
+      // The API has no verdict field, so the expected verdict goes in the comment.
+      if (feedbackReason === "score_off" && expectedVerdict) payload.comment = `Expected verdict: ${expectedVerdict}`;
       if (feedbackReason === "other" && comment.trim()) payload.comment = comment.trim().slice(0, 280);
     }
 
@@ -66,7 +70,7 @@ const ResultFeedback = ({ scanId }) => {
   const handleReset = () => {
     setState("initial");
     setReason(null);
-    setSuggestedScore(50);
+    setExpectedVerdict(null);
     setComment("");
     setErrorMessage("");
   };
@@ -128,17 +132,23 @@ const ResultFeedback = ({ scanId }) => {
             ))}
           </div>
           {reason === "score_off" && (
-            <div className="result-feedback__score-row">
-              <span>Expected score: {suggestedScore}</span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={suggestedScore}
-                onChange={(e) => setSuggestedScore(parseInt(e.target.value, 10))}
-                className="result-feedback__slider"
-              />
-            </div>
+            <fieldset className="result-feedback__expected">
+              <legend>Expected verdict</legend>
+              <div className="result-feedback__reasons">
+                {EXPECTED_VERDICTS.map((v) => (
+                  <label key={v} className="result-feedback__reason">
+                    <input
+                      type="radio"
+                      name="feedback-expected-verdict"
+                      value={v}
+                      checked={expectedVerdict === v}
+                      onChange={() => setExpectedVerdict(v)}
+                    />
+                    <span>{v}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
           {reason === "other" && (
             <textarea

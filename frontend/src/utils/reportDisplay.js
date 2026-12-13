@@ -494,7 +494,7 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'score_threshold':
       return coverageCapApplied
         ? 'Limited by analysis coverage; needs review.'
-        : 'Decided by overall score threshold.';
+        : 'Decided by an older version of the scanner. Rescan for a current decision.';
     case 'insufficient_data':
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';

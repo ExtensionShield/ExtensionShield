@@ -354,12 +354,12 @@ describe('describeDecisionAuthority — verdict authority explanation', () => {
     );
   });
 
-  it('reads a coverage-capped score threshold as a coverage limitation, not a threat', () => {
+  it('reads an older threshold decision as a coverage limitation or an older-scanner decision', () => {
     expect(describeDecisionAuthority('score_threshold', { coverageCapApplied: true })).toBe(
       'Limited by analysis coverage; needs review.'
     );
     expect(describeDecisionAuthority('score_threshold', { coverageCapApplied: false })).toBe(
-      'Decided by overall score threshold.'
+      'Decided by an older version of the scanner. Rescan for a current decision.'
     );
   });
 

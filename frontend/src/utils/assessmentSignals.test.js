@@ -38,7 +38,7 @@ describe('served assessments', () => {
     expect(assessmentSignal(null)).toMatchObject({ level: 'unknown', label: 'Unavailable' });
   });
 
-  it('ranks verdicts, unrated lowest', () => {
+  it('ranks verdicts, no verdict lowest', () => {
     expect([verdictRank('BLOCK'), verdictRank('NEEDS_REVIEW'), verdictRank('ALLOW'), verdictRank(null)]).toEqual([2, 1, 0, -1]);
   });
 });

@@ -465,7 +465,7 @@ export function resolveScanVerdict(scan) {
  *   NEEDS_REVIEW -> Review  (amber)
  *   BLOCK        -> Blocked (red)
  *
- * Without a verdict the badge reads a neutral "Unrated". It never falls back to
+ * Without a verdict the badge reads a neutral "No verdict". It never falls back to
  * the numeric score or a risk level derived from it: the findings decide, and
  * the number is a descriptive index only.
  *
@@ -488,7 +488,7 @@ export function resolveVerdictBadge({ decision } = {}) {
     return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
   }
   // No verdict: neutral, never read from the score.
-  return { label: 'Unrated', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
+  return { label: 'No verdict', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
 }
 
 /**

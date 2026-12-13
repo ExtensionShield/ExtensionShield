@@ -227,11 +227,11 @@ test('an allowed extension never falls back to a score-based risk label', async 
   assert.equal(row.signals.title, 'Security: Unavailable · Privacy: Unavailable · Governance: Unavailable');
 });
 
-test('an extension without a public verdict is Unrated, whatever its score', async () => {
+test('an extension without a public verdict shows No verdict, whatever its score', async () => {
   const payload = { manifest: { version: '1.0.0' }, scoring_v2: { overall_score: 95, risk_level: 'LOW' } };
   const { rows, window } = await openPopup({ batch: batchOk({ [ID]: payload }) });
   const [row] = rows();
-  assert.equal(row.pill.textContent, 'Unrated');
+  assert.equal(row.pill.textContent, 'No verdict');
   assert.ok(row.pill.classList.contains('r-unk'));
   assert.equal(window.document.getElementById('cntUnk').textContent, '1');
   assert.equal(window.document.getElementById('cntSafe').textContent, '0');
@@ -244,7 +244,7 @@ test('organization authority is never shown as the public verdict', async () => 
     governance_bundle: { decision: { final_verdict: 'BLOCK', final_authority: 'org_block' } },
   };
   const [row] = (await openPopup({ batch: batchOk({ [ID]: payload }) })).rows();
-  assert.equal(row.pill.textContent, 'Unrated');
+  assert.equal(row.pill.textContent, 'No verdict');
   assert.match(row.signals.title, /Security: Unavailable/);
 });
 
@@ -273,7 +273,7 @@ test('rows sort by verdict, not score', async () => {
     [ids[3]]: verdict('BLOCK', 90),
   };
   const { rows } = await openPopup({ batch: batchOk(payloads), extensions });
-  assert.deepEqual(rows().map((r) => r.pill.textContent), ['Blocked', 'Review', 'Unrated', 'Allowed']);
+  assert.deepEqual(rows().map((r) => r.pill.textContent), ['Blocked', 'Review', 'No verdict', 'Allowed']);
 });
 
 function cachedRow(verdict) {

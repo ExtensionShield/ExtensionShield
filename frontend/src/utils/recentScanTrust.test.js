@@ -110,10 +110,10 @@ describe('resolveVerdictBadge — badge uses verdict, not score band', () => {
     expect(b.colorClass).toBe('risk-high');
   });
 
-  it('no verdict -> neutral Unrated, never "Safe"', () => {
+  it('no verdict -> neutral "No verdict", never "Safe"', () => {
     const b = resolveVerdictBadge({ decision: null });
     expect(b.label).not.toBe('Allowed');
-    expect(b.label).toBe('Unrated');
+    expect(b.label).toBe('No verdict');
     expect(b.colorClass).toBe('risk-unknown');
   });
 
