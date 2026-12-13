@@ -9,7 +9,7 @@ const GlossaryPage = () => {
     {
       term: "Extension Permissions",
       definition: "Browser extension permissions are capabilities that extensions request to access user data or browser features. Common permissions include access to browsing history, tabs, cookies, and the ability to read or modify web pages.",
-      relatedTerms: ["MV3", "Service Worker", "Risk Score"]
+      relatedTerms: ["MV3", "Service Worker", "Verdict"]
     },
     {
       term: "MV3 (Manifest V3)",
@@ -22,34 +22,34 @@ const GlossaryPage = () => {
       relatedTerms: ["MV3", "Extension Permissions"]
     },
     {
-      term: "Risk Score",
-      definition: "The extension risk score is a numerical rating (typically 0-100) that reflects the code, permissions, store listing signals, and compliance evidence available for a Chrome extension.",
+      term: "Verdict",
+      definition: "A verdict is the outcome of an ExtensionShield scan: Allow, Needs review, or Block. It is decided from the evidence the scan finds in an extension's code, permissions, store listing, and disclosures, and every verdict links back to that evidence.",
       relatedTerms: ["SAST", "Store Listing Signals", "Privacy Signals"]
     },
     {
       term: "Governance",
       definition: "Extension governance refers to the policies, processes, and controls that organizations use to manage browser extensions across their workforce. This includes allow/block lists, policy enforcement, compliance monitoring, and audit reporting.",
-      relatedTerms: ["Compliance Signals", "Risk Score"]
+      relatedTerms: ["Compliance Signals", "Verdict"]
     },
     {
       term: "SAST (Static Application Security Testing)",
       definition: "SAST is a security analysis technique that examines source code or compiled code without executing it. ExtensionShield uses SAST to detect vulnerabilities, suspicious patterns, and potential security issues in extension code.",
-      relatedTerms: ["Risk Score", "Store Listing Signals"]
+      relatedTerms: ["Verdict", "Store Listing Signals"]
     },
     {
       term: "Store Listing Signals",
       definition: "Publisher information, update history, and store disclosures provide context for reviewing an extension when those records are available.",
-      relatedTerms: ["SAST", "Risk Score", "Privacy Signals"]
+      relatedTerms: ["SAST", "Verdict", "Privacy Signals"]
     },
     {
       term: "Privacy Signals",
       definition: "Privacy signals are indicators that suggest how an extension handles user privacy. These include data collection practices, tracking-related capability, third-party destinations referenced in code, and compliance with privacy regulations like GDPR or CCPA.",
-      relatedTerms: ["Compliance Signals", "Risk Score", "Store Listing Signals"]
+      relatedTerms: ["Compliance Signals", "Verdict", "Store Listing Signals"]
     },
     {
       term: "Compliance Signals",
       definition: "Compliance signals indicate whether an extension meets specific regulatory or organizational requirements. This includes checks for data protection regulations, security standards, and governance policies.",
-      relatedTerms: ["Privacy Signals", "Governance", "Risk Score"]
+      relatedTerms: ["Privacy Signals", "Governance", "Verdict"]
     }
   ];
 
@@ -76,7 +76,7 @@ const GlossaryPage = () => {
     <>
       <SEOHead
         title="Browser Extension Security Glossary"
-        description="Learn extension security terms including permissions, MV3, service workers, risk scores, governance, SAST, store listing signals, privacy signals, and compliance."
+        description="Learn extension security terms including permissions, MV3, service workers, verdicts, governance, SAST, store listing signals, privacy signals, and compliance."
         pathname="/glossary"
         ogType="website"
         schema={breadcrumbSchema}

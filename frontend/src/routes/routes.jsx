@@ -457,7 +457,7 @@ export const routes = [
     element: <ArticlePage />,
     seo: {
       title: "Why Chrome Web Store Ratings Do Not Prove an Extension Is Safe",
-      description: "Star rating and ExtensionShield security score correlate at r = 0.11 across 56 rated listings in a 57-extension convenience sample. The data, the method, and why they diverge.",
+      description: "Star ratings measure whether a feature worked, not what an extension's code can reach. Independent research, permission data from 57 scans, and what to check instead.",
       canonical: "/research/chrome-web-store-ratings-do-not-prove-extension-safety"
     },
     priority: 0.85,
@@ -468,7 +468,7 @@ export const routes = [
     element: <ArticlePage />,
     seo: {
       title: "Chrome Extension Risk Patterns in 2026: What 57 Scans Show",
-      description: "Permission prevalence, host-permission breadth and security-score distribution across 57 scanned Chrome extensions, with methodology and limits stated.",
+      description: "Permission prevalence and host-permission breadth across 57 scanned Chrome extensions, with methodology and limits stated.",
       canonical: "/research/chrome-extension-risk-patterns-2026"
     },
     priority: 0.85,

@@ -16,7 +16,7 @@ export default {
   "description": "Yes, within the permissions they hold. A technical breakdown of the extension data-theft chain, cookie and session token exposure, and what it does not mean.",
   "category": "Security",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
+  "dateModified": "2026-12-12",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -306,7 +306,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "Broad host patterns are the ones that matter most, and they are not rare in this sample: <all_urls> at 24.6%, https://*/* at 14.0%, http://*/* at 12.3%, and *://*/* at 8.8%, totalling 34 broad-host occurrences across the corpus. Roughly one in five of these extensions holds the cookies permission outright. Scores across the same 57 scans have a median of 79 and a range of 35 to 100, and the corpus breaks down into 28 low-risk, 21 medium, 3 high, and 5 rated 'none', the lowest-risk tier. Again: convenience sample, and the distribution reflects what people chose to submit."
+          "text": "Broad host patterns are the ones that matter most, and they are not rare in this sample: <all_urls> at 24.6%, https://*/* at 14.0%, http://*/* at 12.3%, and *://*/* at 8.8%, totalling 34 broad-host occurrences across the corpus. Roughly one in five of these extensions holds the cookies permission outright. Again: convenience sample, and the distribution reflects what people chose to submit."
         }
       ]
     },
@@ -328,15 +328,11 @@ export default {
         },
         {
           "type": "p",
-          "text": "Across the 56 rated listings in the same 57-scan convenience sample, the Pearson correlation between an extension's Chrome Web Store star rating and its ExtensionShield security score is r = 0.11 — no usable relationship. Mean star rating is 4.31 against a mean score of 76.6. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80, 9 below 70, and 4 below 60. This is unsurprising on reflection: star ratings measure whether an extension does its job well, and users have no visibility into permission scope, update governance, or data handling. They are not failing to assess risk; they were never assessing it."
+          "text": "Star ratings are no help here either. A rating measures whether an extension does its job well, and users have no visibility into permission scope, update governance, or data handling. They are not failing to assess risk; they were never assessing it. Large-scale research on the Chrome Web Store has found that extensions containing malware are rated about as highly as benign ones."
         },
         {
           "type": "stat",
           "items": [
-            {
-              "value": "0.11",
-              "label": "Pearson r between Web Store star rating and security score (n=56 rated listings)"
-            },
             {
               "value": "19.3%",
               "label": "of corpus extensions hold the cookies permission (n=57, convenience sample)"
@@ -344,10 +340,6 @@ export default {
             {
               "value": "24.6%",
               "label": "of corpus extensions request <all_urls> (n=57, convenience sample)"
-            },
-            {
-              "value": "4.31 / 76.6",
-              "label": "mean star rating vs. mean security score (n=56 rated listings)"
             }
           ]
         }
@@ -410,7 +402,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "We score extensions across three layers — Security, Privacy, and Governance — weighted near-equally at approximately 34/33/33, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install assessment; the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology and the core is open source, so you can check the reasoning rather than take the number on faith."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology, and the core is open source. You can check the reasoning rather than take the result on faith."
         }
       ]
     }
@@ -511,7 +503,7 @@ export default {
     },
     {
       "q": "Why doesn't a high Chrome Web Store rating mean an extension is safe?",
-      "a": "Across our 57-scan corpus — a convenience sample of extensions submitted to our public scanner, not a random sample of the store — the correlation between star rating and our security score is r = 0.11. Ratings measure whether an extension works well; reviewers have no visibility into permission scope, update governance, or where data is sent. The two are measuring different things."
+      "a": "Ratings measure whether an extension works well; reviewers have no visibility into permission scope, update governance, or where data is sent. The two questions are unrelated. In our 57-scan corpus — a convenience sample of extensions submitted to our public scanner, not a random sample of the store — 24.6% of extensions request access to every site, which no rating reveals."
     }
   ],
   "internalLinks": [

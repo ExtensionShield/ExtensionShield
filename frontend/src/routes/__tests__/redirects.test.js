@@ -212,14 +212,17 @@ describe("articles", () => {
     expect(cited.filter((u) => /crxcavator|crxplorer|spin\.ai/i.test(u))).toEqual([]);
   });
 
-  it("reports the star-rating correlation on the rated listings only", async () => {
-    // One of the 57 scans has no published rating; the database stores that as
-    // 0. Counting it as a real zero-star score drags r from 0.11 to 0.05, so
-    // the headline figure must be the n=56 pairing.
+  it("publishes no retired score figures", async () => {
+    // ExtensionShield gives verdicts (Allow, Needs review, Block), not a
+    // 0-100 score. The articles once quoted score statistics (a rating-score
+    // correlation, score bands, a weighted formula); none may come back.
     const { articles } = await import("../../data/articles/index.js");
-    const blob = JSON.stringify(articles);
-    expect(blob).toContain("r = 0.11");
-    expect(blob).not.toMatch(/correlate at r = 0\.05/);
+    // The page titles and descriptions in routes.jsx count too.
+    const blob = JSON.stringify(articles) + ROUTES_SOURCE;
+    expect(blob).not.toMatch(/\br = 0\.\d/);
+    expect(blob).not.toMatch(/0[–-]100/);
+    expect(blob).not.toMatch(/34\s*\/\s*33\s*\/\s*33/);
+    expect(blob).not.toMatch(/security score|risk score|scored below|median score/i);
   });
 
   it("links to the methodology, never to the retired score page", async () => {

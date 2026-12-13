@@ -659,3 +659,30 @@
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
+/* Worked example of the decision path (replaces the retired score card). */
+.methodology-example {
+  .methodology-steps {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 62ch;
+    margin: 1.25rem auto 0;
+    padding-left: 1.5rem;
+    text-align: left;
+    list-style: decimal;
+    line-height: 1.6;
+
+    li {
+      display: list-item;
+      padding-left: 0.25rem;
+    }
+  }
+
+  .methodology-example-note {
+    margin: 1.25rem 0 0;
+    line-height: 1.6;
+  }
+}
+
+.methodology-page .pipeline-content:not(:has(.pipeline-right)) {
+  grid-template-columns: 1fr;
+}

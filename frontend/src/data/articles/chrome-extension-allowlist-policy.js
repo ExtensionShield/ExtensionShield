@@ -16,7 +16,7 @@ export default {
   "description": "A copy-pasteable Chrome extension allowlist policy: risk tiers, permission thresholds, exception expiry, evidence records, and verified enterprise policy JSON.",
   "category": "Enterprise",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
+  "dateModified": "2026-12-12",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -44,32 +44,24 @@ export default {
         },
         {
           "type": "p",
-          "text": "It also relies on a signal that does not carry the information people assume it does. Across 57 completed scans in ExtensionShield's public corpus, the Pearson correlation between an extension's Chrome Web Store star rating and its ExtensionShield security score is r = 0.11. Star ratings measure whether the extension works. They do not measure what it can reach."
+          "text": "It also relies on a signal that does not carry the information people assume it does. Star ratings measure whether the extension works. They do not measure what it can reach: across 57 completed scans in ExtensionShield's public corpus, 24.6% of extensions declare access to every site, and nothing in a rating shows it."
         },
         {
           "type": "stat",
           "items": [
             {
-              "value": "0.11",
-              "label": "Pearson r between Web Store stars and security score (n=56 rated listings)"
+              "value": "24.6%",
+              "label": "of the 57-scan sample declares <all_urls> host access"
             },
             {
-              "value": "15 of 29",
-              "label": "extensions rated 4.5 stars or higher that scored below 80"
+              "value": "19.3%",
+              "label": "of the 57-scan sample holds the cookies permission"
             },
             {
-              "value": "9 of 29",
-              "label": "of those 4.5-star extensions that scored below 70"
-            },
-            {
-              "value": "4 of 29",
-              "label": "of those 4.5-star extensions that scored below 60"
+              "value": "34",
+              "label": "broad-host pattern occurrences across the 57 scans"
             }
           ]
-        },
-        {
-          "type": "p",
-          "text": "The spread is what makes the average misleading. Mean star rating across the rated listings is 4.31 while the mean security score is 76.6, with a median of 79 and a range from 35 to 100. A reviewer sampling on reputation is sampling from a distribution that is tightly clustered at the top on one axis and spread across 65 points on the other."
         },
         {
           "type": "callout",
@@ -189,7 +181,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "The last row matters. ExtensionShield applies hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture; your policy should have an equivalent floor that a favorable business case cannot argue past."
+          "text": "The last row matters. ExtensionShield applies hard gates that force a Block verdict for severe findings such as malware indicators or credential capture; your policy should have an equivalent floor that a favorable business case cannot argue past."
         },
         {
           "type": "p",
@@ -344,9 +336,9 @@ export default {
               "Determines the tier and the runtime_blocked_hosts entries"
             ],
             [
-              "Security score and layer breakdown",
-              "ExtensionShield scan (Security / Privacy / Governance, weighted near-equally at roughly 34/33/33)",
-              "A repeatable number with a published methodology behind it"
+              "Scan verdict and evidence",
+              "ExtensionShield scan report (Allow, Needs review or Block, with the findings behind it)",
+              "A repeatable decision with a published method behind it"
             ],
             [
               "Hard-gate result",
@@ -382,7 +374,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For an internally built extension that has not been published, the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology, which is the part you hand to an auditor who asks how the number was produced."
+          "text": "For pre-install review, /scan accepts a Chrome Web Store URL. For an internally built extension that has not been published, the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology, which is the part you hand to an auditor who asks how the decision was reached."
         }
       ]
     },
@@ -607,7 +599,7 @@ export default {
     },
     {
       "q": "Is a high star rating a reasonable proxy for a low-risk extension?",
-      "a": "No. In ExtensionShield's corpus of 57 completed scans — a convenience sample of extensions submitted to the public scanner, not a random sample of the store — the correlation between star rating and security score is r = 0.11. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80, 9 below 70, and 4 below 60. Ratings reflect whether an extension works, not what it can access."
+      "a": "No. Ratings reflect whether an extension works, not what it can access. In ExtensionShield's corpus of 57 completed scans — a convenience sample of extensions submitted to the public scanner, not a random sample of the store — 24.6% of extensions declare access to every site, which no rating reveals."
     },
     {
       "q": "How do I stop an approved extension from touching sensitive internal sites?",

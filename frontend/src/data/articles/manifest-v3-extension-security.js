@@ -16,7 +16,7 @@ export default {
   "description": "A technical account of what Manifest V3 changed in Chrome extension security, what it left untouched, and how to review an MV3 manifest properly.",
   "category": "Technical",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
+  "dateModified": "2026-12-12",
   "readingTime": 9,
   "author": {
     "name": "Stanzin Norzang",
@@ -272,22 +272,18 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "ExtensionShield's scan corpus for this analysis is 57 completed extension scans; failed scans are excluded. It is a convenience sample of extensions submitted to the public scanner, not a random sample of the Chrome Web Store, and none of these figures should be extrapolated to the store as a whole. Within that sample, 56 of the 57 had both a Chrome Web Store star rating and an ExtensionShield security score; one listing had no published rating."
+          "text": "ExtensionShield's scan corpus for this analysis is 57 completed extension scans; failed scans are excluded. It is a convenience sample of extensions submitted to the public scanner, not a random sample of the Chrome Web Store, and none of these figures should be extrapolated to the store as a whole."
         },
         {
           "type": "stat",
           "items": [
             {
-              "value": "0.11",
-              "label": "Pearson r between Web Store star rating and security score (n=56 rated listings)"
-            },
-            {
               "value": "24.6%",
               "label": "of the 57-scan sample declares <all_urls> host access"
             },
             {
-              "value": "15 of 29",
-              "label": "extensions rated 4.5 stars or higher that scored below 80"
+              "value": "19.3%",
+              "label": "of the 57-scan sample holds the cookies permission"
             },
             {
               "value": "34",
@@ -297,7 +293,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "Mean star rating across the rated listings is 4.31; mean security score 76.6, median 79, range 35–100. Risk levels break down as 28 low, 21 medium, 3 high, 5 none. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80, 9 below 70, and 4 below 60. The correlation figure is the one worth sitting with: within this sample of 57, user ratings carry essentially no information about permission breadth or security posture. Ratings measure whether the extension does what users wanted. They do not measure what else it can do. Again, this describes the sample only."
+          "text": "Manifest V3 did not narrow what an extension can ask for. Within this sample, broad host access is routine: a quarter of the extensions declare <all_urls>, and the broad patterns add up to 34 occurrences across 57 manifests. Star ratings do not surface any of this. Ratings measure whether the extension does what users wanted. They do not measure what else it can do. Again, this describes the sample only."
         },
         {
           "type": "table",
@@ -416,7 +412,7 @@ export default {
           "type": "callout",
           "variant": "note",
           "title": "Where this fits in ExtensionShield",
-          "text": "ExtensionShield scores extensions across Security, Privacy and Governance layers weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. The scoring methodology is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
         }
       ]
     }
@@ -542,7 +538,7 @@ export default {
     },
     {
       "q": "Do Chrome Web Store ratings tell you anything about extension security?",
-      "a": "In the ExtensionShield scan sample used for this post — 57 completed scans — the Pearson correlation between Web Store star rating and ExtensionShield security score is r = 0.11, essentially no relationship. Of the 29 extensions in that sample rated 4.5 stars or higher, 15 scored below 80, 9 below 70, and 4 below 60. This is a convenience sample of extensions submitted to the public scanner rather than a random sample of the Chrome Web Store, so the figures describe those 57 scans and should not be extrapolated to the store as a whole."
+      "a": "Very little. A rating records whether the extension did what users wanted; it does not show permission scope, network destinations or code behaviour. In the ExtensionShield scan sample used for this post — 57 completed scans — 24.6% of extensions declare access to every site. This is a convenience sample of extensions submitted to the public scanner rather than a random sample of the Chrome Web Store, so the figure describes those 57 scans and should not be extrapolated to the store as a whole."
     },
     {
       "q": "What is the single most useful thing to check in an MV3 manifest?",
@@ -563,7 +559,7 @@ export default {
       "to": "/scan/upload"
     },
     {
-      "label": "Scoring methodology",
+      "label": "How verdicts are decided",
       "to": "/research/methodology"
     }
   ]

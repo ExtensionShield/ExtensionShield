@@ -230,7 +230,7 @@ const FakeAdBlockersCaseStudyPage = () => {
           <div className="honey-cta">
             <h3>Scan Extensions Before You Install or Allow</h3>
             <p>
-              Get a risk score and evidence-linked report for any Chrome extension, so you can review what an extension
+              Get a verdict and an evidence-linked report for any Chrome extension, so you can review what an extension
               can reach before you allow it.
             </p>
             <Link to="/scan" className="cta-button">

@@ -141,15 +141,15 @@ const ChallengeEditionPage = ({ slug }) => {
               </div>
 
               <div className="panel">
-                <h3 className="panel-title">Risk classification</h3>
+                <h3 className="panel-title">Verdict</h3>
                 <div className="risk-list">
                   {c.risks.map((r) => (
-                    <div key={r.level} className={`risk-row risk-row--${r.variant}`}>
+                    <div key={r.variant} className={`risk-row risk-row--${r.variant}`}>
                       <span className="risk-dot" />
                       <div className="risk-body">
                         <div className="risk-head">
                           <span className="risk-level">{r.level}</span>
-                          <span className="risk-rec">{r.rec}</span>
+                          {r.rec && <span className="risk-rec">{r.rec}</span>}
                         </div>
                         <p>{r.text}</p>
                       </div>

@@ -16,7 +16,7 @@ export default {
   "description": "A step-by-step pre-release audit for Chrome extensions: unpack a CRX, review the manifest, trace scripts, map network destinations, and pass Web Store review.",
   "category": "Developer",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
+  "dateModified": "2026-12-12",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -44,22 +44,22 @@ export default {
         },
         {
           "type": "p",
-          "text": "Reputation signals will not catch this for you. Across ExtensionShield's corpus of 57 completed scans, the Pearson correlation between an extension's Chrome Web Store star rating and its ExtensionShield security score is r = 0.11 — essentially no relationship. Of the 29 extensions in that corpus rated 4.5 stars or higher, 15 scored below 80 and 4 scored below 60. This is a convenience sample of extensions submitted to a public scanner, not a random sample of the Chrome Web Store, so treat it as directional rather than representative. The directional point holds regardless: user sentiment measures whether an extension works, not what it can reach."
+          "text": "Reputation signals will not catch this for you. Star ratings record whether an extension works, not what it can reach. Across ExtensionShield's corpus of 57 completed scans, 24.6% of extensions declare <all_urls> host access and 19.3% hold the cookies permission, and nothing in a listing's rating shows that. This is a convenience sample of extensions submitted to a public scanner, not a random sample of the Chrome Web Store, so treat it as directional rather than representative. The directional point holds regardless: user sentiment measures whether an extension works, not what it can reach."
         },
         {
           "type": "stat",
           "items": [
             {
-              "value": "0.11",
-              "label": "Pearson r between Web Store star rating and security score (n=56 rated listings)"
-            },
-            {
               "value": "24.6%",
-              "label": "of the corpus declares <all_urls> host permission"
+              "label": "of the 57-scan sample declares <all_urls> host access"
             },
             {
-              "value": "15 of 29",
-              "label": "extensions rated 4.5+ stars that scored below 80"
+              "value": "19.3%",
+              "label": "of the 57-scan sample holds the cookies permission"
+            },
+            {
+              "value": "34",
+              "label": "broad-host pattern occurrences across the 57 scans"
             }
           ]
         },
@@ -411,7 +411,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "The ExtensionShield CLI scans local CRX or ZIP builds before publication; /scan takes a Chrome Web Store URL when you want to look at something already listed. Scores are computed across three layers — Security, Privacy and Governance — weighted near-equally, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
+          "text": "The ExtensionShield CLI scans local CRX or ZIP builds before publication; /scan takes a Chrome Web Store URL when you want to look at something already listed. ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
         },
         {
           "type": "p",
@@ -528,7 +528,7 @@ export default {
     },
     {
       "q": "Does a high star rating mean an extension is safe?",
-      "a": "It is a weak signal at best. In ExtensionShield's corpus of 57 completed scans, the correlation between Web Store star rating and security score was r = 0.11, and 15 of the 29 extensions rated 4.5 stars or higher scored below 80. That corpus is a convenience sample of extensions submitted to a public scanner, not a random sample of the store, so the numbers describe that sample rather than the Chrome Web Store as a whole."
+      "a": "It is a weak signal at best. A rating records whether the advertised feature worked for the people who reviewed it; it says nothing about permission scope, network destinations or code behaviour. In ExtensionShield's corpus of 57 completed scans, 24.6% of extensions declare access to every site. That corpus is a convenience sample of extensions submitted to a public scanner, not a random sample of the store, so the figure describes that sample rather than the Chrome Web Store as a whole."
     },
     {
       "q": "Should I audit the source repository or the built package?",
@@ -553,7 +553,7 @@ export default {
       "to": "/chrome-extension-permissions"
     },
     {
-      "label": "Scoring methodology",
+      "label": "How verdicts are decided",
       "to": "/research/methodology"
     }
   ]
