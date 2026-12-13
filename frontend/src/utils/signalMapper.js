@@ -21,7 +21,7 @@ export const SIGNAL_LEVELS = {
 };
 
 // Score thresholds for Security and Privacy layers (0-100 scale)
-// Red: 0-49, Yellow: 50-74, Green: 75-100 (aligned with riskBands.js and backend)
+// Red: 0-49, Yellow: 50-74, Green: 75-100 (aligned with the backend)
 const SECURITY_PRIVACY_THRESHOLDS = {
   HIGH: 49,   // 0-49: HIGH (red) - Not safe
   WARN: 74    // 50-74: WARN (yellow) - Review, 75-100: OK (green) - Safe
