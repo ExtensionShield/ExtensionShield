@@ -3,14 +3,14 @@
 :root {
   /* ============================================================================
      EXTENSIONSHIELD - Dark theme (when .light is not on <html>)
-     Single warm dark shade derived from light palette (pitch/coal) – WCAG AA.
+     Single warm dark shade – WCAG AA.
      Modular: light mode in .light {} is unchanged.
      ============================================================================ */
 
   /* Dialog overlay (modal backdrop) – dark default */
   --dialog-overlay-bg: rgba(0, 0, 0, 0.75);
 
-  /* Background – warm dark (same hue family as light pitch/coal) */
+  /* Background – warm dark */
   --color-background: 34 12% 10%;
   --color-surface: 34 12% 13%;
   --color-surface-elevated: 34 10% 16%;
