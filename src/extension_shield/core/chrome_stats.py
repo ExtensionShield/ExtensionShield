@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional, Tuple
 from dotenv import load_dotenv
 
 from extension_shield.core.config import get_settings
+from extension_shield.core.store_download import max_package_bytes
 from extension_shield.utils import http_safety
 
 load_dotenv()
@@ -116,6 +117,9 @@ class ChromeStatsClient:
             logger.error("chrome-stats.com record for %s has no version", extension_id)
             return None, None
 
+        limit = max_package_bytes()
+        path = None
+        response = None
         try:
             response = http_safety.safe_get(
                 f"{self.base_url}/api/download",
@@ -124,22 +128,29 @@ class ChromeStatsClient:
                 params={"id": extension_id, "type": file_format, "version": version},
                 timeout=60,
                 stream=True,
+                max_bytes=limit,
             )
             response.raise_for_status()
             storage = get_settings().extension_storage_path
             os.makedirs(storage, exist_ok=True)
             label = details.get("name", "unknown").replace(" ", "_")[:50]
             path = os.path.join(storage, f"{label}_{extension_id}_{version}{FORMATS[file_format]}")
-            with open(path, "wb") as handle:
-                for chunk in response.iter_content(chunk_size=8192):
-                    if chunk:
-                        handle.write(chunk)
+            if not http_safety.write_limited(response, path, limit):
+                raise ValueError(f"package is over {limit} bytes")
             size = os.path.getsize(path)
             logger.info("Saved chrome-stats.com package %s (%.2f MB)", path, size / 1024 / 1024)
             return path, _download_metadata(extension_id, version, details, file_format, size)
         except Exception as exc:
+            if path:
+                _remove(path)
             logger.error("chrome-stats.com download failed for %s: %s", extension_id, exc)
             return None, None
+        finally:
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
 
 
 def _download_metadata(
@@ -160,3 +171,11 @@ def _download_metadata(
         as_of_date=details.get("asOfDate"),
     )
     return metadata
+
+
+def _remove(path: str) -> None:
+    """Delete a partial download; a missing file is fine."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass

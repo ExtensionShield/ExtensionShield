@@ -7,6 +7,7 @@ Callers streaming the (now-closed) response wrote 0 bytes, surfacing as
 "Extension download returned no file" for any extension over the 25MB default cap
 (e.g. AdBlock ~75MB).
 """
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -78,3 +79,30 @@ def test_invalid_content_length_does_not_raise(mock_get):
         max_bytes=25 * 1024 * 1024,
     )
     assert got is resp  # warns, does not raise, does not close
+
+
+class _FakeStream:
+    def __init__(self, chunks):
+        self._chunks = chunks
+
+    def iter_content(self, chunk_size=8192):
+        for chunk in self._chunks:
+            yield chunk
+
+
+def test_write_limited_stops_at_the_cap(tmp_path):
+    """A headerless stream is bounded by bytes written, not by a Content-Length (#110)."""
+    target = tmp_path / "body.bin"
+    chunks = [b"A" * (1024 * 1024) for _ in range(4)]  # 4 MB, no header
+    assert (
+        http_safety.write_limited(_FakeStream(chunks), str(target), max_bytes=2 * 1024 * 1024)
+        is False
+    )
+    assert target.stat().st_size <= 2 * 1024 * 1024
+
+
+def test_write_limited_writes_whole_body_under_cap(tmp_path):
+    target = tmp_path / "body.bin"
+    body = b"hello" * 1000
+    assert http_safety.write_limited(_FakeStream([body]), str(target), max_bytes=1_000_000) is True
+    assert target.read_bytes() == body
