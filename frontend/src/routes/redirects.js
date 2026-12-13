@@ -115,7 +115,7 @@ export const REDIRECTS = [
   // /chrome-extension-permissions, which answers the same query in ~1,650 words.
   { from: "/extension-permissions", to: "/chrome-extension-permissions" },
   { from: "/chrome-extension-security-scanner", to: "/free-extension-scanner" },
-  { from: "/browser-extension-risk-assessment", to: "/extension-risk-score" },
+  { from: "/browser-extension-risk-assessment", to: "/research/methodology" },
 
   // --- Retired case study (2026-07) ---
   // /research/case-studies/pdf-converters asserted that PDF converter
@@ -180,9 +180,69 @@ export const REDIRECTS = [
   { from: "/dashboard", to: "/scan" },
   { from: "/analysis", to: "/scan" },
   { from: "/sample-report", to: "/research/case-studies/honey" },
+
+  // --- Retired numeric score page (2026-12) ---
+  // ExtensionShield no longer produces a 0-100 score: each scan ends in a
+  // verdict (Allow, Needs review or Block) with the evidence behind it. The
+  // page explained the retired score, so it goes to the page that explains
+  // how verdicts are decided.
+  { from: "/extension-risk-score", to: "/research/methodology" },
+
+  // --- Open Source aliases (2026-12) ---
+  // These were client-side <Navigate> entries in routes.jsx, so a crawler saw
+  // a 200 app shell. As 301s they hand their links to the real pages.
+  { from: "/open-source/gsoc", to: "/gsoc/ideas" },
+  { from: "/gsoc/community", to: "/community" },
 ];
+
+/**
+ * Retired with nothing to replace them: answered 410 Gone, so search engines
+ * drop them quickly. Not routes in the app, so they are never prerendered.
+ */
+export const GONE = [
+  // Developer theme preview. It was public and indexable, and has no
+  // visitor-facing equivalent.
+  "/debug/theme",
+];
+
+/**
+ * Pages that must never be indexed. The server sends `X-Robots-Tag: noindex`
+ * for each path and everything below it, because the SPA's own robots meta tag
+ * only exists after JavaScript runs. robots.txt must NOT disallow these, or
+ * crawlers never fetch them and never see the noindex.
+ */
+export const NOINDEX = [
+  "/auth",
+  "/settings",
+  "/scan/history",
+  "/scan/progress",
+  "/scan/results",
+  "/reports",
+  "/careers/apply",
+  "/extension",
+  "/history",
+  "/scan-history",
+];
+
+/** True if `path` is one of the NOINDEX paths or below one. */
+export function isNoindexPath(path) {
+  const clean = "/" + String(path || "").replace(/^\/+|\/+$/g, "");
+  return NOINDEX.some((p) => clean === p || clean.startsWith(p + "/"));
+}
 
 /** Flat { from: to } map — the shape written to public/redirects.json. */
 export const REDIRECT_MAP = Object.fromEntries(REDIRECTS.map((r) => [r.from, r.to]));
+
+/**
+ * Everything the edge and the server need in one file,
+ * public/routing-manifest.json: the FastAPI app (410 and noindex), the
+ * Cloudflare router in web/edge and the Next.js site all read it.
+ */
+export const ROUTING_MANIFEST = {
+  version: 1,
+  redirects: REDIRECT_MAP,
+  gone: GONE,
+  noindex: NOINDEX,
+};
 
 export default REDIRECTS;

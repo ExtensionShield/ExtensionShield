@@ -515,10 +515,6 @@ export default {
       "to": "/research/methodology"
     },
     {
-      "label": "Extension risk score",
-      "to": "/extension-risk-score"
-    },
-    {
       "label": "Scan an extension",
       "to": "/scan"
     },

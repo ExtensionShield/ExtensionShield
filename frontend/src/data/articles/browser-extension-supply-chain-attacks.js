@@ -532,10 +532,6 @@ export default {
       "to": "/extension-governance"
     },
     {
-      "label": "Extension risk score",
-      "to": "/extension-risk-score"
-    },
-    {
       "label": "Scan an extension",
       "to": "/scan"
     }

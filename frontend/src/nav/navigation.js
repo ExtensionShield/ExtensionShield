@@ -152,7 +152,6 @@ export const footerConfig = {
         { label: "Inspect a CRX or ZIP", path: "/scan/upload" },
         { label: "Is this extension safe?", path: "/is-this-chrome-extension-safe" },
         { label: "Permissions explained", path: "/chrome-extension-permissions" },
-        { label: "Risk Score", path: "/extension-risk-score" },
         { label: "Extension Governance", path: "/extension-governance" }
       ]
     },

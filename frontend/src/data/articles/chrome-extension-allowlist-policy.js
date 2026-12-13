@@ -630,10 +630,6 @@ export default {
     {
       "label": "Browser extension supply chain attacks",
       "to": "/guides/browser-extension-supply-chain-attacks"
-    },
-    {
-      "label": "Extension risk score",
-      "to": "/extension-risk-score"
     }
   ]
 };
