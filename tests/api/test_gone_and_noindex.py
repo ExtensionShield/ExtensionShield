@@ -25,7 +25,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(api_main, "_REDIRECTS", {})
     monkeypatch.setattr(api_main, "_GONE", frozenset({"/debug/theme"}))
     monkeypatch.setattr(api_main, "_NOINDEX", ("/auth", "/settings", "/scan/history", "/scan/results", "/careers/apply"))
-    return TestClient(app, follow_redirects=False)
+    test_client = TestClient(app, follow_redirects=False)
+    test_client.app_static_dir = tmp_path
+    return test_client
 
 
 @pytest.mark.parametrize("path", ["/debug/theme", "/debug/theme/", "/debug/theme?x=1"])
@@ -85,5 +87,22 @@ def test_shipped_manifest_matches_the_rules():
     assert "/debug/theme" in data["gone"]
     assert data["redirects"]["/open-source/gsoc"] == "/gsoc/ideas"
     assert data["redirects"]["/gsoc/community"] == "/community"
-    for path in ["/auth", "/settings", "/scan/history", "/scan/results", "/reports", "/careers/apply"]:
+    for path in ["/auth", "/settings", "/scan/history", "/scan/results", "/scanner/progress", "/scanner/results", "/reports", "/careers/apply"]:
         assert path in data["noindex"]
+
+
+@pytest.mark.parametrize("path", ["/scanner/progress/abc123", "/scanner/results/abc123", "/scan/progress/abc123"])
+def test_old_report_links_send_noindex_from_the_shipped_manifest(client, monkeypatch, path):
+    manifest_dir = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    if not (manifest_dir / "routing-manifest.json").is_file():
+        pytest.skip("routing-manifest.json not generated (run npm run generate:sitemap)")
+    monkeypatch.setattr(api_main, "STATIC_DIR", manifest_dir)
+    _, noindex = api_main._load_routing_rules()
+    monkeypatch.setattr(api_main, "STATIC_DIR", client.app_static_dir)
+    monkeypatch.setattr(api_main, "_NOINDEX", noindex)
+    monkeypatch.setattr(
+        api_main, "_KNOWN_DYNAMIC", [__import__("re").compile(r"^/scan(ner)?/(progress|results)/[^/]+/?$")]
+    )
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.headers.get("x-robots-tag") == "noindex"

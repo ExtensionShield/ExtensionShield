@@ -250,10 +250,10 @@ describe("Open Source aliases, gone pages and noindex paths", () => {
   });
 
   it("marks app, auth and report pages noindex, below each path too", () => {
-    for (const path of ["/auth/callback", "/auth/diagnostics", "/settings", "/scan/history", "/careers/apply", "/scan/results/abc", "/reports/x", "/scan/progress/abc"]) {
+    for (const path of ["/auth/callback", "/auth/diagnostics", "/settings", "/scan/history", "/careers/apply", "/scan/results/abc", "/reports/x", "/scan/progress/abc", "/scanner/progress/abc", "/scanner/results/abc"]) {
       expect(isNoindexPath(path), path).toBe(true);
     }
-    for (const path of ["/", "/scan", "/scan/upload", "/careers", "/research/methodology", "/settingsx", "/authors"]) {
+    for (const path of ["/", "/scan", "/scanner", "/scan/upload", "/careers", "/research/methodology", "/settingsx", "/authors"]) {
       expect(isNoindexPath(path), path).toBe(false);
     }
   });
@@ -325,7 +325,7 @@ describe("routing manifest", () => {
   });
 
   it("sends noindex for exactly these paths and below", () => {
-    expect(NOINDEX).toEqual(["/auth", "/settings", "/scan/history", "/scan/progress", "/scan/results", "/reports", "/careers/apply", "/extension", "/history", "/scan-history"]);
+    expect(NOINDEX).toEqual(["/auth", "/settings", "/scan/history", "/scan/progress", "/scan/results", "/scanner/progress", "/scanner/results", "/reports", "/careers/apply", "/extension", "/history", "/scan-history"]);
   });
 });
 

@@ -217,6 +217,9 @@ export const NOINDEX = [
   "/scan/history",
   "/scan/progress",
   "/scan/results",
+  // Old report links; the app forwards them to /scan/progress and /scan/results.
+  "/scanner/progress",
+  "/scanner/results",
   "/reports",
   "/careers/apply",
   "/extension",

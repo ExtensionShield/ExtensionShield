@@ -55,6 +55,8 @@
     "/scan/history",
     "/scan/progress",
     "/scan/results",
+    "/scanner/progress",
+    "/scanner/results",
     "/reports",
     "/careers/apply",
     "/extension",
