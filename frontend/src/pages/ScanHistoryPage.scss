@@ -1032,7 +1032,7 @@
 
 /* Day mode – Scan history empty state */
 .light .history-page .empty-state {
-  background: rgba(247, 243, 235, 0.8);
+  background: rgba(240, 245, 242, 0.8);
   border-color: var(--extensionshield-border);
 }
 
@@ -1070,7 +1070,7 @@
   }
 
   .search-input {
-    background: rgba(247, 243, 235, 0.98);
+    background: rgba(240, 245, 242, 0.98);
     border: 1px solid var(--extensionshield-border);
     color: var(--extensionshield-text-primary);
 
@@ -1080,7 +1080,7 @@
 
     &:focus {
       border-color: var(--extensionshield-accent);
-      background: rgba(247, 243, 235, 0.98);
+      background: rgba(240, 245, 242, 0.98);
       box-shadow: 0 0 0 4px var(--extensionshield-accent-subtle);
     }
   }

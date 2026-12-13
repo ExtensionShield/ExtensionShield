@@ -1500,11 +1500,11 @@
 }
 
 /* ============================================================================
-   Day mode – Scanner search input (chalk/limestone/rust)
+   Day mode – Scanner search input
    ============================================================================ */
 .light .scanner-page {
   .scanner-search-container {
-    background: rgba(247, 243, 235, 0.98);
+    background: rgba(240, 245, 242, 0.98);
     border: 1px solid var(--extensionshield-border);
 
     &:focus-within {
@@ -1536,7 +1536,7 @@
 
   /* Empty state – soft surface, theme text */
   .empty-state {
-    background: rgba(247, 243, 235, 0.8);
+    background: rgba(240, 245, 242, 0.8);
     border: 1px dashed var(--extensionshield-border);
   }
 
@@ -1550,7 +1550,7 @@
 
   .scanner-footer {
     border-top-color: var(--extensionshield-border);
-    background: rgba(247, 243, 235, 0.6);
+    background: rgba(240, 245, 242, 0.6);
   }
 
   .scanner-footer a:hover {
