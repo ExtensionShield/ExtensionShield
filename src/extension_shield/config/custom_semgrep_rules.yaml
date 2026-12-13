@@ -212,10 +212,8 @@ rules:
         navigator\.sendBeacon\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
 
   # --- Credentials, cookies, control channels, hijacking and tracking ---
-  # Provenance: the matching patterns of the rules below are adapted from
-  # ThreatXtension's Semgrep ruleset (https://github.com/barvhaim/ThreatXtension),
-  # MIT per its upstream README; no separate upstream LICENSE file is published.
-  # Messages and descriptions were rewritten for ExtensionShield. See docs/NOTICE.
+  # The matching patterns of the rules below come from the original open-source
+  # base; see docs/NOTICE. Messages and descriptions are ExtensionShield's own.
 
   # WARNING: reading storage is a capability; it needs a purpose mismatch to
   # count, never a block on its own.

@@ -1346,7 +1346,7 @@ scores. Comments no longer cite phase numbers.
 nothing calls; functions only tests called (the layer-details validators and
 the governance HTML renderer); website files and exports no page reaches, including the
 unrouted report detail page and the score-label helpers. The command-line tool
-(`cli/main.py`) and the MCP server, both carried over from ThreatXtension, are
+(`cli/main.py`) and the MCP server, both carried over from the original open-source base, are
 removed: local scans go through the API, `make api` runs uvicorn directly, and
 store-status curation moved to `scripts/store_status.py`. `click`, `rich` and
 `mcp` leave the dependencies; `python-multipart`, which uploads need and which
@@ -1362,7 +1362,7 @@ flags still differ in one field and are left apart.
 import and name checks over `src`, `scripts` and `tests`). Dead-code and
 duplicate passes were repeated until one found nothing.
 
-**Rewrites of carried-over code.** Code that came from ThreatXtension is
+**Rewrites of carried-over code.** Code that came from the original open-source base is
 replaced module by module, one commit per stage, each giving the same output
 as the code it replaces. The prompts are the one part where that cannot be
 shown, because the model reads them. The rewritten prompts ask for the same
