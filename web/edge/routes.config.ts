@@ -44,6 +44,8 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together
   // with the signed-in pages, so nobody is signed out between two sites.
   { name: "auth", paths: ["/auth"], live: false },
+  // The CRX/ZIP inspector: opening a build needs sign-in, so it goes live with "auth".
+  { name: "upload", paths: ["/scan/upload"], live: false },
   // The scanner and extension reports. Upload and scan history need sign-in,
   // which stays on the current site.
   { name: "scan", paths: ["/scan"], except: ["/scan/upload", "/scan/history"], live: true },
