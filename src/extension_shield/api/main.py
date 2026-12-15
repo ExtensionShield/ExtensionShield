@@ -38,7 +38,6 @@ from pydantic import BaseModel, Field, model_validator
 import uuid
 
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -64,6 +63,12 @@ from extension_shield.utils.mode import (
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
 from extension_shield.api.csp_middleware import CSPMiddleware
 from extension_shield.api.deprecation import deprecation_headers
+from extension_shield.api.visitor_address import (
+    EDGE_AUTH_HEADER,
+    VISITOR_ADDRESS_HEADER,
+    edge_secret_from_env,
+    visitor_address,
+)
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.api.payload_helpers import (
@@ -138,6 +143,8 @@ def _init_sentry() -> None:
             "cookie",
             "x-admin-key",
             "x-admin-rescan-token",
+            EDGE_AUTH_HEADER,
+            VISITOR_ADDRESS_HEADER,
         }
 
         def _before_send(event: dict, hint: dict) -> dict | None:
@@ -188,11 +195,25 @@ app = FastAPI(
     openapi_url=None if _prod else "/openapi.json",
 )
 
+# Per-address limits count under the visitor's address when the edge Worker
+# vouches for it, and under the connecting address otherwise (visitor_address.py).
+EDGE_SECRET = edge_secret_from_env()
+print(
+    "Per-address limits: "
+    + ("the edge may report the visitor" if EDGE_SECRET else "counting by the connecting address")
+)
+
+
+def _counted_address(request: Request) -> str:
+    """The address this request's limits are counted under."""
+    return visitor_address(request, EDGE_SECRET)
+
+
 # Global rate limiting toggle
 RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "true").lower() in ("1", "true", "yes")
 limiter = None
 if RATE_LIMIT_ENABLED:
-    limiter = Limiter(key_func=get_remote_address, default_limits=["100/minute"])
+    limiter = Limiter(key_func=_counted_address, default_limits=["100/minute"])
     app.state.limiter = limiter
     app.add_middleware(SlowAPIMiddleware)
 
@@ -532,15 +553,8 @@ def _get_user_id(request: Request) -> str:
 
 
 def _get_client_ip(request: Request) -> str:
-    """
-    Get the client's IP address for rate limiting anonymous users.
-
-    Relies on ProxyHeadersMiddleware to properly set request.client.host
-    based on trusted reverse proxies, preventing header spoofing.
-    """
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
+    """The address an anonymous caller's limits are counted under."""
+    return _counted_address(request)
 
 
 def _get_rate_limit_key(request: Request) -> str:
