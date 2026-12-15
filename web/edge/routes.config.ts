@@ -27,7 +27,7 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   { name: "community", paths: ["/community"], live: false },
   { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
   // The application form, which posts to /api/careers/apply.
-  { name: "careers-apply", paths: ["/careers/apply"], live: false },
+  { name: "careers-apply", paths: ["/careers/apply"], live: true },
   {
     name: "landing",
     paths: [
@@ -42,7 +42,7 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   },
   // One challenge edition, and the hub that lists the editions.
   { name: "challenge-editions", paths: ["/challenge/nexus-spring-2026"], live: true },
-  { name: "challenge", paths: ["/challenge"], live: false },
+  { name: "challenge", paths: ["/challenge"], live: true },
   { name: "sitemap", paths: ["/sitemap.xml", "/sitemaps", "/robots.txt"], live: true },
   { name: "homepage", paths: ["/"], live: true },
   // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together
