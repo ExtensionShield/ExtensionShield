@@ -45,7 +45,6 @@ Drift checks, all safe to repeat:
 
 ```bash
 node scripts/export-fixture.mjs --check       # article fixtures vs frontend/src/data/articles
-node scripts/extract-legacy.mjs --check       # Basic page and case-study fixtures vs the prerendered site
 node scripts/sync-routing-manifest.mjs --check
 ```
 
@@ -140,7 +139,7 @@ Then create the users and the Homepage, and import the published copy:
 ```bash
 ddev drush php:script pilot/seed.php
 node "$web_dir/scripts/export-fixture.mjs" --bundle pilot/articles.json
-node "$web_dir/scripts/extract-legacy.mjs" --bundle pilot/pages.json
+node "$web_dir/scripts/bundle-pages.mjs" --bundle pilot/pages.json
 ddev drush php:script pilot/import.php
 ddev drush queue:run extension_shield_pilot_publish   # once Next.js is running
 ```
@@ -163,8 +162,10 @@ The import matches entries by their source id, adds no revision when nothing
 changed, and leaves entries edited in Drupal alone unless they are named in
 `IMPORT_REPLACE_EDITED=<slug or path>,...`. Changed copy goes through the same
 draft → review → approve → publish steps as an editor's change.
-`extract-legacy.mjs` reads the prerendered pages of the content checkout, so
-build and prerender its frontend first. It only reads paths in the live sitemap.
+`bundle-pages.mjs` bundles the Basic pages and case studies from their
+committed fixtures. They were extracted from the current site's prerendered
+pages before those pages moved here (checked identical on 2026-12-15), so
+the fixtures are now their source until Drupal takes over.
 
 ## Hosted Drupal (staging, then production)
 

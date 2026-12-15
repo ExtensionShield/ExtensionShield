@@ -6,7 +6,7 @@ const PATH = "/extension-governance";
 
 export const generateMetadata = () => pageMetadata(PATH);
 
-/** As on the current page (frontend/src/pages/landing/ExtensionGovernancePage.jsx). */
+/** As on the former Vite page (frontend/src/pages/landing/ExtensionGovernancePage.jsx; since removed). */
 const application = (page: PageContent) => ({
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",

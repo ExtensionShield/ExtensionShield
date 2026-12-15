@@ -3,7 +3,7 @@ import { getContentSource } from "@/content/source";
 import { serializeJsonLd } from "@/lib/jsonLd";
 import { SITE } from "@/lib/site";
 
-// The current /research/case-studies page (CaseStudiesPage.jsx and data/caseStudiesData.js).
+// The former Vite /research/case-studies page (CaseStudiesPage.jsx and data/caseStudiesData.js, since removed).
 const copy: IndexCopy = {
   title: "Chrome Extension Case Studies | Sourced Extension Research",
   description:

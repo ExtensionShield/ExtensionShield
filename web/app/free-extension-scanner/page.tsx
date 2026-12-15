@@ -6,7 +6,7 @@ const PATH = "/free-extension-scanner";
 
 export const generateMetadata = () => pageMetadata(PATH);
 
-/** As on the current page (frontend/src/pages/landing/seoLongFormContent.js). */
+/** As on the former Vite page (frontend/src/pages/landing/seoLongFormContent.js; since removed). */
 const application = (page: PageContent) => ({
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",

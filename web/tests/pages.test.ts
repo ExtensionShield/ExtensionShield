@@ -4,12 +4,13 @@ import { fixtureSource } from "@/content/source";
 import openSource from "@/content/fixtures/pages/open-source.json";
 import ideas from "@/content/fixtures/pages/gsoc--ideas.json";
 import honey from "@/content/fixtures/articles/honey.json";
+import fakeAdBlockers from "@/content/fixtures/articles/fake-ad-blockers.json";
 import glossary from "@/content/fixtures/pages/glossary.json";
 import isItSafe from "@/content/fixtures/pages/is-this-chrome-extension-safe.json";
 // @ts-expect-error -- plain ESM script without type declarations
 import { RETIRED_SCORE_WORDING } from "../scripts/export-fixture.mjs";
 // @ts-expect-error -- plain ESM script without type declarations
-import { parseHtml, findAll } from "../scripts/extract-legacy.mjs";
+import { PAGES, CASE_STUDIES, pageRecords, caseStudyRecords } from "../scripts/bundle-pages.mjs";
 
 vi.mock("server-only", () => ({}));
 
@@ -75,12 +76,42 @@ describe("basic pages and cards", () => {
   });
 });
 
-describe("legacy page extractor", () => {
-  it("reads prerendered markup, keeping spaces around inline elements and decoding entities", () => {
-    const doc = parseHtml('<div class="x"><p><strong>Core</strong> is &ldquo;open&rdquo; &amp; free</p><br><img src="a"></div>');
-    const p = findAll(doc, (n: { tag: string }) => n.tag === "p")[0];
-    const text = (n: unknown): string => (typeof n === "string" ? n : (n as { children: unknown[] }).children.map(text).join(""));
-    expect(text(p)).toBe("Core is “open” & free");
+/**
+ * These pages name real products in the context of fraud and malware. A
+ * 2026-07-30 fact-check found the then-live case studies carried no
+ * citations, and one named a product as enabling data theft while its only
+ * source concluded the opposite. That page was retired. Moved here from the
+ * current site's tests when its case-study pages were removed.
+ */
+describe("case studies", () => {
+  const studies = [honey, fakeAdBlockers];
+
+  it("cites at least three external sources each", () => {
+    for (const s of studies) {
+      const urls = s.sources.map((x: { url?: string }) => x.url).filter((u): u is string => !!u && /^https:\/\//.test(u));
+      expect(urls.length, `${s.slug} cites ${urls.length} sources`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("does not bring back the retired unsourced claims", () => {
+    for (const s of studies) {
+      const body = JSON.stringify(s);
+      expect(body, `${s.slug} names Flexi PDF Reader`).not.toMatch(/Flexi PDF Reader/i);
+      expect(body, `${s.slug} restores the 20M-80M range`).not.toMatch(/20M\s*[–-]\s*80M/);
+    }
+  });
+});
+
+describe("Drupal import bundle", () => {
+  it("bundles every Basic page and case study fixture, keeping their source ids", async () => {
+    const pages = (await fixtureSource.listPages()).map((p) => p.path).sort();
+    expect([...PAGES].sort()).toEqual(pages);
+    const records = pageRecords();
+    expect(records.map((r: { path: string }) => r.path)).toEqual(PAGES);
+    for (const r of records) expect(r.sourceId).toBe(`extensionshield:frontend/dist${r.path}`);
+    const studies = caseStudyRecords();
+    expect(studies.map((r: { slug: string }) => r.slug)).toEqual(CASE_STUDIES);
+    expect(studies[0].sourceId).toBe("extensionshield:frontend/dist/research/case-studies/honey");
   });
 });
 

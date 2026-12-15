@@ -17,14 +17,14 @@
  *   --check          exit 1 if the committed fixtures differ from a fresh export
  *   --bundle <file>  write every article, with its source id and hash, as one
  *                    JSON file for the Drupal import (drupal/import.php).
- *                    The case studies from scripts/extract-legacy.mjs are added.
+ *                    The case studies from scripts/bundle-pages.mjs are added.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { contentRepo } from "./content-repo.mjs";
-import { caseStudyRecords } from "./extract-legacy.mjs";
+import { caseStudyRecords } from "./bundle-pages.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = join(here, "..", "src", "content", "fixtures", "articles");

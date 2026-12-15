@@ -4,7 +4,7 @@ const PATH = "/about";
 
 export const generateMetadata = () => pageMetadata(PATH);
 
-/** As on the current page (frontend/src/pages/AboutUsPage.jsx, FOUNDER_SCHEMA). */
+/** As on the former Vite page (frontend/src/pages/AboutUsPage.jsx, FOUNDER_SCHEMA; since removed). */
 const founder = () => ({
   "@context": "https://schema.org",
   "@type": "Person",

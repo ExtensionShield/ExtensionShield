@@ -76,7 +76,7 @@ const fixtureArticles: readonly PublishedContent[] = [
   auditCrx, supplyChain, stealData, allowlist, manifestV3, riskPatterns, ratings, honey, fakeAdBlockers,
 ].map((raw) => parsePublishedContent(raw));
 
-/** Pages extracted from the current site (see scripts/extract-legacy.mjs). */
+/** Basic pages, first extracted from the current site; bundled for Drupal by scripts/bundle-pages.mjs. */
 const fixturePages: readonly PublishedPage[] = [
   openSource, programs, contribute, gsocIdeas, community, about, privacyPolicy,
   freeScanner, isItSafe, permissions, extensionSecurity, governance, glossary, careers, nexusSpring2026,

@@ -27,7 +27,7 @@ const SITE_URL = process.env.VITE_SITE_URL || 'https://extensionshield.com';
 const ROUTES_PATH = join(__dirname, '../src/routes/routes.jsx');
 
 /**
- * Parse routes.jsx into a list of { path, block, hasSeo, isRedirect, noindex, priority, changefreq }.
+ * Parse routes.jsx into a list of { path, hasSeo, isRedirect, noindex, moved, priority, changefreq }.
  * `block` is the source text from this `path:` up to the next `path:`.
  */
 function parseRoutes(source) {
@@ -46,6 +46,7 @@ function parseRoutes(source) {
       hasSeo: block.includes('seo:'),
       isRedirect: block.includes('<Navigate'),
       noindex: /noindex:\s*true/.test(block) || /sitemap:\s*false/.test(block),
+      moved: /moved:\s*true/.test(block),
       priority: priorityMatch ? parseFloat(priorityMatch[1]) : 0.5,
       changefreq: changefreqMatch ? changefreqMatch[1] : 'monthly',
     });
@@ -69,11 +70,12 @@ export function getSeoRoutes(source = readFileSync(ROUTES_PATH, 'utf-8')) {
  * Routes to PRERENDER. Broader than the sitemap: also includes `noindex` and
  * `sitemap:false` pages so their robots/cross-canonical tags land in raw HTML
  * for crawlers (e.g. /scan/history noindex, /extension-permissions canonical).
- * Still excludes redirects and dynamic (`:`/`*`) routes.
+ * Still excludes redirects, dynamic (`:`/`*`) routes and pages the Next.js
+ * site now serves (`moved: true`).
  */
 export function getPrerenderRoutes(source = readFileSync(ROUTES_PATH, 'utf-8')) {
   const routes = parseRoutes(source)
-    .filter((r) => r.hasSeo && !r.isRedirect)
+    .filter((r) => r.hasSeo && !r.isRedirect && !r.moved)
     .filter((r) => !r.path.includes(':') && !r.path.includes('*'));
   routes.sort((a, b) => a.path.localeCompare(b.path));
   return routes;
