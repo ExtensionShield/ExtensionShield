@@ -79,6 +79,27 @@ jobs:
           fi
           echo ".env.example looks clean"
 
+  extension-check:
+    name: Browser extension tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install test dependencies
+        working-directory: tests/extension
+        run: npm ci --no-audit
+
+      - name: Test the extension
+        working-directory: tests/extension
+        run: npm test
+
   frontend-check:
     name: Frontend Lint, Test & Build
     runs-on: ubuntu-latest
@@ -107,9 +128,6 @@ jobs:
       - name: Test frontend
         working-directory: frontend
         run: npm test -- --run
-
-      - name: Test Chrome extension
-        run: node --test tests/extension/test_extension_verdict_risk.js
 
       - name: Build frontend (OSS mode)
         working-directory: frontend

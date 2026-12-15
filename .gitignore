@@ -277,5 +277,6 @@ scoring_reports/
 # Local-only cloud/Supabase tooling
 supabase/
 scripts/cloud_only/
-package.json
-package-lock.json
+# A stray root-level Node project; package folders keep theirs.
+/package.json
+/package-lock.json
