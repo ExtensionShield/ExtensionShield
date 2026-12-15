@@ -61,7 +61,7 @@ describe("route groups", () => {
   });
 
   it("ships with every group live except those that wait for cutover", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "careers-apply", "challenge", "community", "old-paths", "upload"]);
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "careers-apply", "challenge", "community", "upload"]);
     expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
     for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/auth/callback", "/api/recent"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
