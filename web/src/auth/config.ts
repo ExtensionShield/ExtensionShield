@@ -49,3 +49,18 @@ export function safeReturnPath(value: string | null | undefined): string {
   if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return "/";
   return url.pathname + url.search + url.hash;
 }
+
+/**
+ * Sign-in errors travel in ?authError= as a code; the page shows only these
+ * fixed messages, so a crafted link cannot put its own text on the sign-in page.
+ */
+export const AUTH_ERRORS = {
+  cancelled: "Sign-in was cancelled.",
+  failed: "Sign-in couldn't be completed. The link may have expired or was opened in a different browser. Please try again.",
+  unavailable: "Sign-in is not available right now.",
+} as const;
+
+export type AuthErrorCode = keyof typeof AUTH_ERRORS;
+
+export const authErrorMessage = (code: string | undefined): string | undefined =>
+  code ? (AUTH_ERRORS[code as AuthErrorCode] ?? AUTH_ERRORS.failed) : undefined;

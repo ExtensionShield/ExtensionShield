@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HSTS, SITE_CSP, signInCsp } from "../src/lib/csp";
+import { HSTS, isStrictPath, SITE_CSP, SITE_CSP_SOURCE, signInCsp } from "../src/lib/csp";
 
 const directive = (csp: string, name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
 
@@ -27,5 +27,16 @@ describe("content security policy", () => {
 
   it("sends the same HSTS as the current site", () => {
     expect(HSTS).toBe("max-age=31536000; includeSubDomains");
+  });
+
+  it("gives the private pages the strict policy and every other page the site policy", () => {
+    const strict = ["/auth/sign-in", "/scan/upload", "/scan/history", "/scan/history/x", "/settings"];
+    const site = ["/", "/scan", "/scan/results/x", "/settingsx", "/scan/uploads", "/community", "/auth/callback"];
+    for (const p of strict) expect(isStrictPath(p), p).toBe(true);
+    for (const p of site) expect(isStrictPath(p), p).toBe(false);
+    // next.config.ts's source pattern excludes exactly the strict paths.
+    const re = new RegExp(`^${SITE_CSP_SOURCE}$`);
+    for (const p of strict) expect(re.test(p), p).toBe(false);
+    for (const p of site) expect(re.test(p), p).toBe(true);
   });
 });

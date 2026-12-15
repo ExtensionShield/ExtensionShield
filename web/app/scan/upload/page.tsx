@@ -11,6 +11,9 @@ export const metadata: Metadata = scanMetadata({
   index: true,
 });
 
+// Rendered per request: its scripts carry the nonce of the strict policy (src/lib/csp.ts).
+export const dynamic = "force-dynamic";
+
 /** Open a CRX or ZIP and read its files in the browser. Nothing is uploaded. */
 export default function ScanUploadPage() {
   return (

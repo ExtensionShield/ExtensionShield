@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { HSTS, SITE_CSP } from "./src/lib/csp";
+import { HSTS, SITE_CSP, SITE_CSP_SOURCE } from "./src/lib/csp";
 
 /**
  * Public editorial frontend. See README.md for the architecture and the
@@ -48,8 +48,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // The sign-in page gets a stricter policy with a nonce, from proxy.ts.
-      { source: "/((?!auth/sign-in(?:/|$)).*)", headers: [{ key: "Content-Security-Policy", value: SITE_CSP }] },
+      // The private pages get a stricter policy with a nonce, from proxy.ts.
+      { source: SITE_CSP_SOURCE, headers: [{ key: "Content-Security-Policy", value: SITE_CSP }] },
     ];
   },
 };
