@@ -40,7 +40,8 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 git clone https://github.com/ExtensionShield/ExtensionShield.git
 cd ExtensionShield
 make install                    # Python dependencies and Semgrep
-cd frontend && npm install      # Frontend dependencies
+(cd web && npm ci)              # Public site (Next.js)
+(cd frontend && npm install)    # Vite site (sign-in, uploads, community)
 ```
 
 `make install` provisions Semgrep alongside the project's Python interpreter. Its pinned native binaries support x86-64 and ARM64 on macOS and on Linux with glibc 2.34 or newer.
@@ -79,10 +80,13 @@ cp frontend/.env.example frontend/.env
 
 ```bash
 make api      # Terminal 1: API at http://localhost:8007
-make frontend # Terminal 2: UI at http://localhost:5173
+make web      # Terminal 2: public site at http://localhost:3000
 ```
 
-Open the UI at **http://localhost:5173**.
+For scans to reach the API, put `SCAN_API_ORIGIN=http://127.0.0.1:8007` in
+`web/.env.local`. Open the site at **http://localhost:3000**. Sign-in, settings, uploads, scan
+history and the community page still run on the Vite site: `make frontend`
+starts it at http://localhost:5173.
 </details>
 
 ---
@@ -180,7 +184,8 @@ In OSS mode, cloud-only routes return **HTTP 501** with a JSON body indicating t
 | `make help`          | Show all commands                    |
 | `make dev`           | Show OSS dev setup instructions      |
 | `make api`           | Start API server (port 8007)          |
-| `make frontend`      | Start React dev server (port 5173)   |
+| `make web`           | Start the public site (port 3000)    |
+| `make frontend`      | Start the Vite site (port 5173)      |
 | `make test`          | Run tests                            |
 | `make format`        | Format code (Black)                  |
 | `make lint`          | Lint code (Pylint)                   |

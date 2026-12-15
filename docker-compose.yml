@@ -1,32 +1,31 @@
-# ExtensionShield Docker Compose Configuration
+# Local run of the production image: `make docker-up`, then
+# http://localhost:8007. Settings come from .env (see .env.example).
 
 services:
   extension-shield:
+    container_name: extension-shield
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: extension-shield
-    ports:
-      - "127.0.0.1:8007:8007"  # Localhost only — not accessible from the local network
-    volumes:
-      # Persist downloaded extensions
-      - ./extensions_storage:/app/extensions_storage
-      # Persist SQLite database
-      - ./data:/app/data
+    env_file:
+      - .env
     environment:
-      # LLM Configuration (OpenAI default)
       - LLM_PROVIDER=${LLM_PROVIDER:-openai}
       - LLM_MODEL=${LLM_MODEL:-gpt-4o}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
-      # Storage paths (container paths)
       - EXTENSION_STORAGE_PATH=/app/extensions_storage
       - DATABASE_PATH=/app/data/extension-shield.db
-    env_file:
-      - .env
-    restart: unless-stopped
+    # Bound to 127.0.0.1 so other machines on the network cannot reach it.
+    ports:
+      - "127.0.0.1:8007:8007"
+    # Downloaded packages and the SQLite database survive restarts.
+    volumes:
+      - ./extensions_storage:/app/extensions_storage
+      - ./data:/app/data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
+    restart: unless-stopped

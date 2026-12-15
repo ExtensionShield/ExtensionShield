@@ -1,168 +1,106 @@
-.PHONY: help format lint test api frontend clean install docker-build docker-up docker-down docker-logs start secrets-check
+# Shortcuts for local work. `make` alone lists them.
+#
+# Local runs use SQLite (ExtensionShield.db) unless DB_BACKEND says
+# otherwise, so no Supabase keys are needed.
 
-# Default target - show help
-help:
-	@echo "ExtensionShield - Available Make Commands"
-	@echo "======================================="
-	@echo ""
-	@echo "Docker (Recommended):"
-	@echo "  make docker-build    - Build Docker container"
-	@echo "  make docker-up       - Start container (foreground)"
-	@echo "  make docker-down     - Stop container"
-	@echo "  make docker-logs     - View container logs"
-	@echo ""
-	@echo "Code Quality:"
-	@echo "  make format          - Format Python code with Black"
-	@echo "  make lint            - Run Pylint on source code"
-	@echo "  make test            - Run pytest test suite"
-	@echo "  make precommit       - Run pre-commit hooks on all files"
-	@echo "  make secrets-check    - Check for accidental committed secrets (see SECURITY.md)"
-	@echo ""
-	@echo "Run Applications (Local Development):"
-	@echo "  make api             - Start FastAPI server (port 8007, SQLite local by default); use with make frontend for UI"
-	@echo "  make frontend        - Start React frontend dev server (port 5173) - use this to see latest UI changes"
-	@echo "  make build-and-serve - Build frontend into static/ then start API (app on http://localhost:8007)"
-	@echo "  make start           - Start API server (production style)"
-	@echo ""
-	@echo "Development:"
-	@echo "  make install         - Install Python dependencies and Semgrep"
-	@echo "  make clean           - Remove output files and caches"
-	@echo ""
+SHELL := /bin/sh
+API := extension_shield.api.main:app
+DB_ENV = DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db}
 
-# Format code with Black
-format:
-	@echo "Formatting Python code with Black..."
-	uv run black .
-	@echo "✓ Formatting complete"
+.DEFAULT_GOAL := help
+.PHONY: help install api start dev web web-check frontend static build-and-serve \
+	format lint test precommit secrets-check clean \
+	docker-build docker-up docker-up-d docker-down docker-logs
 
-# Lint code with Pylint
-lint:
-	@echo "Running Pylint on source code..."
-	uv run pylint src/
-	@echo "✓ Linting complete"
+help: ## List these commands
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# Run tests
-test:
-	@echo "Running pytest..."
-	uv run pytest
-	@echo "✓ Tests complete"
+# --- Setup -------------------------------------------------------------------
 
-# Run pre-commit hooks
-precommit:
-	@echo "Running pre-commit hooks..."
-	pre-commit run --all-files
-	@echo "✓ Pre-commit checks complete"
-
-# Check for accidental committed secrets. Use before push. See SECURITY.md.
-secrets-check:
-	@echo "Checking for accidental secrets..."
-	@test ! -f .env || (echo "ERROR: .env exists — ensure it is in .gitignore and never committed" && exit 1)
-	@if command -v gitleaks >/dev/null 2>&1; then \
-		echo "Running gitleaks..."; \
-		gitleaks detect --no-git --source . ; \
-	else \
-		echo "gitleaks not found — running basic pattern check..."; \
-		echo "(Install gitleaks for thorough scanning: https://github.com/gitleaks/gitleaks)"; \
-		if grep -rn --include='*.py' --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' --include='*.yml' --include='*.yaml' --include='*.toml' --include='*.md' \
-			-E '(sk-[a-zA-Z0-9]{20,}|eyJhbG[a-zA-Z0-9]{30,}|sbp_[a-zA-Z0-9]{20,}|gsk_[a-zA-Z0-9]{20,}|re_[a-zA-Z0-9]{20,})' \
-			--exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=__pycache__ --exclude-dir=.git . 2>/dev/null | grep -v '\.env\.example' | grep -v 'placeholder' | grep -v 'your-' | head -20; then \
-			echo "WARNING: Potential secrets found above. Review before pushing."; \
-			exit 1; \
-		else \
-			echo "No obvious secret patterns found."; \
-		fi; \
-	fi
-	@echo "secrets-check done."
-
-# Start both API and frontend for OSS development (requires two terminals)
-dev:
-	@echo "=== ExtensionShield OSS Development ==="
-	@echo "Run these in two separate terminals:"
-	@echo "  Terminal 1: make api       → http://localhost:8007"
-	@echo "  Terminal 2: make frontend  → http://localhost:5173"
-	@echo ""
-	@echo "Default local dev uses SQLite (ExtensionShield.db). No Supabase keys required."
-
-# Start FastAPI server
-api:
-	@echo "Starting FastAPI server with auto-reload..."
-	@echo "Access at: http://localhost:8007"
-	@echo "API docs at: http://localhost:8007/docs"
-	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run uvicorn extension_shield.api.main:app --host 0.0.0.0 --port 8007 --reload
-
-# Start API server (production style)
-start:
-	@echo "Starting FastAPI server..."
-	@echo "Access at: http://localhost:8007"
-	@echo "API docs at: http://localhost:8007/docs"
-	uvicorn extension_shield.api.main:app --host 0.0.0.0 --port $${PORT:-8007}
-
-# Start React frontend
-frontend:
-	@echo "Starting React frontend development server..."
-	@echo "Access at: http://localhost:5173"
-	cd frontend && npm run dev
-
-# Build frontend and copy to static/ so API can serve it on port 8007 (production-like local)
-build-and-serve: static
-	@echo "Starting API with built frontend at http://localhost:8007"
-	@echo "API docs at: http://localhost:8007/docs"
-	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run uvicorn extension_shield.api.main:app --host 0.0.0.0 --port 8007 --reload
-
-# Build frontend into project root static/ (so API serves it when you run make api)
-static:
-	@echo "Building frontend..."
-	cd frontend && npm run build
-	@echo "Copying frontend/dist to static/..."
-	@rm -rf static
-	@cp -r frontend/dist static
-	@echo "Done. Run 'make api' to serve at http://localhost:8007"
-
-# Install dependencies
-install:
-	@echo "Installing Python dependencies and Semgrep..."
+install: ## Install the Python environment and Semgrep
 	uv sync
 	uv run --frozen python scripts/install_semgrep.py
 
-# Clean output and cache files
-clean:
-	@echo "Cleaning caches..."
-	rm -rf .pytest_cache/
-	rm -rf .ruff_cache/
-	rm -rf **/__pycache__/
-	rm -rf **/*.pyc
-	@echo "✓ Cleanup complete"
+# --- Run ---------------------------------------------------------------------
 
-# =============================================================================
-# Docker Commands
-# =============================================================================
+api: ## Scan API with reload on :8007 (docs at /docs)
+	@echo "Scan API on http://localhost:8007 ($${DB_BACKEND:-sqlite}, $${DATABASE_PATH:-ExtensionShield.db})"
+	$(DB_ENV) uv run uvicorn $(API) --host 0.0.0.0 --port 8007 --reload
 
-# Build Docker container
-docker-build:
-	@echo "Building ExtensionShield Docker container..."
+start: ## Scan API without reload, on PORT (default 8007)
+	uvicorn $(API) --host 0.0.0.0 --port $${PORT:-8007}
+
+dev: ## How to run the API and a frontend side by side
+	@echo "Run each in its own terminal:"
+	@echo "  make api       scan API, http://localhost:8007"
+	@echo "  make web       public site (Next.js), http://localhost:3000"
+	@echo "  make frontend  current site (Vite) for sign-in, community and uploads, http://localhost:5173"
+
+web: ## Public site (Next.js, web/) dev server on :3000
+	cd web && npm run dev
+
+web-check: ## Lint, typecheck and test web/
+	cd web && npm run lint && npm run typecheck && npm test
+
+frontend: ## Current site (Vite) dev server on :5173
+	cd frontend && npm run dev
+
+static: ## Build the current site into static/ for the API to serve
+	cd frontend && npm run build
+	rm -rf static
+	cp -r frontend/dist static
+
+build-and-serve: static ## Build the current site, then serve it from the API on :8007
+	$(DB_ENV) uv run uvicorn $(API) --host 0.0.0.0 --port 8007 --reload
+
+# --- Quality -----------------------------------------------------------------
+
+format: ## Format Python with Black
+	uv run black .
+
+lint: ## Pylint on src/
+	uv run pylint src/
+
+test: ## Python tests
+	uv run pytest
+
+precommit: ## All pre-commit hooks on every file
+	pre-commit run --all-files
+
+secrets-check: ## Look for committed secrets before pushing (see SECURITY.md)
+	@test ! -f .env || (echo "ERROR: .env exists. Keep it out of git (.gitignore) and never commit it." && exit 1)
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks detect --no-git --source . ; \
+	else \
+		echo "gitleaks is not installed (https://github.com/gitleaks/gitleaks); using a basic pattern search."; \
+		if grep -rn --include='*.py' --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' --include='*.yml' --include='*.yaml' --include='*.toml' --include='*.md' \
+			-E '(sk-[a-zA-Z0-9]{20,}|eyJhbG[a-zA-Z0-9]{30,}|sbp_[a-zA-Z0-9]{20,}|gsk_[a-zA-Z0-9]{20,}|re_[a-zA-Z0-9]{20,})' \
+			--exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=__pycache__ --exclude-dir=.git . 2>/dev/null | grep -v '\.env\.example' | grep -v 'placeholder' | grep -v 'your-' | head -20; then \
+			echo "WARNING: possible secrets above. Check them before pushing."; \
+			exit 1; \
+		else \
+			echo "No likely secrets found."; \
+		fi; \
+	fi
+
+clean: ## Remove Python caches
+	rm -rf .pytest_cache .ruff_cache
+	find . -name __pycache__ -type d -not -path './.venv/*' -not -path '*/node_modules/*' -prune -exec rm -rf {} +
+	find . -name '*.pyc' -not -path './.venv/*' -not -path '*/node_modules/*' -delete
+
+# --- Docker (production image) -----------------------------------------------
+
+docker-build: ## Build the image
 	docker compose build
-	@echo "✓ Docker build complete"
 
-# Start container in foreground
-docker-up:
-	@echo "Starting ExtensionShield container..."
-	@echo "Access at: http://localhost:8007"
+docker-up: ## Run it in the foreground on :8007
 	docker compose up
 
-# Start container in background
-docker-up-d:
-	@echo "Starting ExtensionShield container in background..."
+docker-up-d: ## Run it in the background on :8007
 	docker compose up -d
-	@echo "✓ Container started. Access at: http://localhost:8007"
 
-# Stop container
-docker-down:
-	@echo "Stopping ExtensionShield container..."
+docker-down: ## Stop it
 	docker compose down
-	@echo "✓ Container stopped"
 
-# View container logs
-docker-logs:
+docker-logs: ## Follow its logs
 	docker compose logs -f

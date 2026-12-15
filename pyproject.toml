@@ -46,6 +46,38 @@ dev = [
 [tool.black]
 line-length = 100
 
+# Pylint (make lint, CI and pre-commit read this).
+[tool.pylint.main]
+py-version = "3.11"
+fail-under = 9.0
+persistent = true
+ignore = ["CVS", ".git", "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules"]
+
+[tool.pylint."messages control"]
+# Broad excepts log and carry on by design, small helper classes are fine,
+# and optional dependencies are imported where they are used.
+disable = ["broad-exception-caught", "too-few-public-methods", "import-outside-toplevel"]
+
+[tool.pylint.format]
+max-line-length = 100
+max-module-lines = 1000
+
+[tool.pylint.basic]
+good-names = ["i", "j", "k", "ex", "exc", "_", "id", "f", "e"]
+const-rgx = "(([A-Z_][A-Z0-9_]*)|(__.*__))$"
+
+[tool.pylint.design]
+max-args = 7
+max-locals = 15
+max-returns = 6
+max-branches = 12
+
+[tool.pylint.imports]
+allow-wildcard-with-all = false
+
+[tool.pylint.logging]
+logging-format-style = "old"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
