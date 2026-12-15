@@ -51,6 +51,11 @@ describe("return paths", () => {
     ["/auth/sign-in?next=/x", "/"],
     ["/scan\u0000", "/"],
     ["javascript:alert(1)", "/"],
+    ["/.//evil.com", "/"],
+    ["/a/..//evil.com", "/"],
+    ["/%2e//evil.com", "/"],
+    ["/scan/../guides", "/guides"],
+    ["/auth/../auth/callback", "/"],
   ])("%j -> %s", (input, expected) => {
     expect(safeReturnPath(input)).toBe(expected);
   });
@@ -66,6 +71,13 @@ describe("/auth/callback", () => {
     expect(res.headers.get("location")).toBe("/scan/history");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("set-cookie")).toMatch(/es_auth_next=;.*Max-Age=0/i);
+  });
+
+  it.each(["/.//evil.com", "/a/..//evil.com", "/%2e//evil.com"])("never redirects off-site for %s", async (value) => {
+    store.set("es_auth_next", encodeURIComponent(value));
+    client.auth.exchangeCodeForSession.mockResolvedValue({ error: new Error("x") });
+    const location = (await callback(req("/auth/callback?code=abc"))).headers.get("location")!;
+    expect(location.startsWith("/?authError=")).toBe(true);
   });
 
   it("refuses a remembered page on another site", async () => {

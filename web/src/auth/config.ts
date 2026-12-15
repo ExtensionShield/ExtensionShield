@@ -26,17 +26,26 @@ export const sessionCookieOptions = {
   path: "/",
 };
 
+const BASE = "https://extensionshield.com";
+
 /**
- * A same-site path to return to, or "/". Refuses anything that could leave the
- * site or loop back into the sign-in pages (the same rules as the current
- * site's validateReturnTo, plus the new /auth pages).
+ * A same-site path to return to, or "/". The path is resolved the way a
+ * browser would resolve it (so "/.//x", "/a/..//x" and "/%2e//x" cannot turn
+ * into "//x"), then refused if it leaves the site or loops back into the
+ * sign-in pages. The result is safe to use as a relative Location.
  */
 export function safeReturnPath(value: string | null | undefined): string {
   if (!value) return "/";
-  let path = value.trim();
-  if (!path || /[\u0000-\u001f\u007f]/.test(path)) return "/";
-  path = path.replace(/\\/g, "/");
-  if (!path.startsWith("/") || path.startsWith("//")) return "/";
-  if (path === "/auth" || path.startsWith("/auth/") || path.startsWith("/auth?")) return "/";
-  return path;
+  const raw = value.trim().replace(/\\/g, "/");
+  if (!raw || /[\u0000-\u001f\u007f]/.test(raw)) return "/";
+  if (!raw.startsWith("/") || raw.startsWith("//")) return "/";
+  let url: URL;
+  try {
+    url = new URL(raw, BASE);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== BASE || url.pathname.startsWith("//")) return "/";
+  if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return "/";
+  return url.pathname + url.search + url.hash;
 }

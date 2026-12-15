@@ -30,9 +30,9 @@ export async function GET(request: NextRequest) {
   const finish = (error?: string) => {
     // A relative Location: behind the edge Worker, the request's own origin is
     // the app's internal host, not the address the visitor used.
-    const target = new URL(back, "http://relative.invalid");
-    if (error) target.searchParams.set("authError", error);
-    const response = new NextResponse(null, { status: 303, headers: { Location: target.pathname + target.search } });
+    // `back` is already a normalized same-site path (safeReturnPath).
+    const location = error ? `${back}${back.includes("?") ? "&" : "?"}authError=${encodeURIComponent(error)}` : back;
+    const response = new NextResponse(null, { status: 303, headers: { Location: location } });
     response.cookies.set(RETURN_COOKIE, "", { path: "/auth", maxAge: 0 });
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
