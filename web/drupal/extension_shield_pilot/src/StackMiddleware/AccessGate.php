@@ -60,9 +60,11 @@ final class AccessGate implements HttpKernelInterface {
    * @return array<string, string>
    */
   private function certs(string $team, bool $refresh = FALSE): array {
-    $cached = $this->cache->get(self::CACHE_ID);
+    $cached = $this->cache->get(self::CACHE_ID, TRUE);
     $previous = $cached && ($cached->data['team'] ?? NULL) === $team ? $cached->data : NULL;
-    if ($previous && (!$refresh || time() - ($previous['fetched'] ?? 0) < 60)) {
+    // An expired entry still lends its keys if a fetch fails.
+    $fresh = $cached && $cached->valid;
+    if ($previous && $fresh && (!$refresh || time() - ($previous['fetched'] ?? 0) < 60)) {
       return $previous['certs'];
     }
     // One request fetches; the others use what is cached meanwhile.
