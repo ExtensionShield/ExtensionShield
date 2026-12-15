@@ -793,7 +793,7 @@ describe('Verdict / risk-label coherence (coherentRiskLevel)', () => {
     expect(coherentRiskLevel('WARN', 'none')).toBe('medium');
   });
 
-  it('does not downgrade an already-severe level, and passes ALLOW/unrated through', () => {
+  it('does not downgrade an already-severe level, and passes ALLOW/no verdict through', () => {
     expect(coherentRiskLevel('BLOCK', 'high')).toBe('high');
     expect(coherentRiskLevel('NEEDS_REVIEW', 'medium')).toBe('medium');
     expect(coherentRiskLevel('ALLOW', 'low')).toBe('low');

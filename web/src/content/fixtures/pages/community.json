@@ -1,0 +1,40 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/community",
+  "revisionId": "sha256:946ce10861793ab9",
+  "status": "published",
+  "path": "/community",
+  "title": "Help make browser extensions safer",
+  "searchTitle": "Community",
+  "description": "You don't need to write code to contribute. Review findings, report suspicious behavior, share evidence, or improve documentation — every contribution helps build a safer web.",
+  "eyebrow": "Community",
+  "intro": [
+    "You don't need to write code to contribute. Review findings, report suspicious behavior, share evidence, or improve documentation — every contribution helps us build a safer web for everyone."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "how-it-works",
+      "heading": "How the community works",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            "Code contributors are the people who build ExtensionShield on GitHub, ranked by commits, live from the public repository.",
+            "Community points and verified-review badges arrive with the karma-on-verify system. They will be shown here once they reflect real contributions."
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Ways to contribute",
+      "href": "/contribute"
+    },
+    {
+      "label": "Open source",
+      "href": "/open-source"
+    }
+  ]
+}

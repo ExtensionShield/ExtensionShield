@@ -15,8 +15,6 @@ import {
   resolveEvidenceAvailability,
   resolveScanAvailability,
   resolveStoreStatus,
-  SCORE_INDEX_LABEL,
-  SCORE_INDEX_NOTE,
 } from './reportDisplay';
 
 const CHROMESTATS_DEFAULT = {
@@ -356,12 +354,12 @@ describe('describeDecisionAuthority — verdict authority explanation', () => {
     );
   });
 
-  it('reads a coverage-capped score threshold as a coverage limitation, not a threat', () => {
+  it('reads an older threshold decision as a coverage limitation or an older-scanner decision', () => {
     expect(describeDecisionAuthority('score_threshold', { coverageCapApplied: true })).toBe(
       'Limited by analysis coverage; needs review.'
     );
     expect(describeDecisionAuthority('score_threshold', { coverageCapApplied: false })).toBe(
-      'Decided by overall score threshold.'
+      'Decided by an older version of the scanner. Rescan for a current decision.'
     );
   });
 
@@ -614,8 +612,3 @@ describe('decision table authorities beside the authorities they replace', () =>
   });
 });
 
-describe('the number once the table decides', () => {
-  it('says the number does not set the verdict', () => {
-    expect(SCORE_INDEX_NOTE).toMatch(/does not set the verdict/);
-  });
-});

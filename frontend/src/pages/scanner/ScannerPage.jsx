@@ -428,19 +428,19 @@ const ScannerPage = () => {
       "priceCurrency": "USD",
       "description": "Free Chrome extension scanner and security audit"
     },
-    "description": "Free Chrome extension scanner and security audit. Scan an extension by URL to review its risk score, permissions, and code findings. Developers can audit extensions before release.",
+    "description": "Free Chrome extension scanner and security audit. Scan an extension by URL to review its verdict, permissions, and code findings. Developers can audit extensions before release.",
     "url": "https://extensionshield.com/scan"
   };
 
   return (
     <>
       <SEOHead
-        title="Scan a Chrome Extension — Free Security & Risk Report | ExtensionShield"
-        description="Scan any Chrome extension by Web Store URL. Get a 0–100 risk score across security, privacy, and governance, with evidence for every finding. Free, no signup."
+        title="Scan a Chrome Extension — Free Security Report and Verdict | ExtensionShield"
+        description="Scan any Chrome extension by Web Store URL. Get a verdict (Allow, Needs review, or Block) with security, privacy, and governance evidence for every finding. Free, no signup."
         pathname="/scan"
         ogType="website"
         schema={[softwareAppSchema]}
-        keywords="free extension scanner, free extension audit, Chrome extension scanner, scan Chrome extension, extension risk score, extension security audit"
+        keywords="free extension scanner, free extension audit, Chrome extension scanner, scan Chrome extension, extension security check, extension security audit"
       />
       <div className="scanner-page">
         <section className="scanner-hero">

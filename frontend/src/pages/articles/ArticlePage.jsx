@@ -11,7 +11,7 @@ const SITE = "https://extensionshield.com";
 const defaultInternalLinks = [
   { label: "Scan an extension", to: "/scan" },
   { label: "Browser extension security", to: "/extension-security" },
-  { label: "Extension risk score", to: "/extension-risk-score" },
+  { label: "How verdicts are decided", to: "/research/methodology" },
   { label: "All guides", to: "/guides" },
 ];
 

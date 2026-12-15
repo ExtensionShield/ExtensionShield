@@ -1,0 +1,10 @@
+name: ExtensionShield Studio
+type: theme
+description: Sign-in, password reset and one-time login screens for the ExtensionShield content studio. Claro stays the admin theme.
+core_version_requirement: ^11
+base theme: false
+logo: logo.svg
+regions:
+  content: Content
+libraries:
+  - extensionshield_studio/auth

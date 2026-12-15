@@ -1,0 +1,9 @@
+services:
+  extension_shield_pilot.theme_negotiator:
+    class: Drupal\extension_shield_pilot\Theme\StudioThemeNegotiator
+    tags:
+      - { name: theme_negotiator, priority: -40 }
+  extension_shield_pilot.route_subscriber:
+    class: Drupal\extension_shield_pilot\Routing\RouteSubscriber
+    tags:
+      - { name: event_subscriber }

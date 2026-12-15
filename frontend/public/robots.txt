@@ -3,13 +3,11 @@
 
 User-agent: *
 Allow: /
-Disallow: /settings
-Disallow: /reports
-Disallow: /scan/results
-Disallow: /auth/
-Disallow: /debug
-# Note: /scan/history is intentionally NOT disallowed — it now sends
-# `noindex`, so Google must be allowed to crawl it to drop it from the index.
+# App, account and report pages are NOT disallowed on purpose. The server
+# answers them with `X-Robots-Tag: noindex` (and /debug/theme with 410 Gone),
+# and a crawler has to fetch a page to see that. Blocking them here would
+# leave already-known URLs in the index. The list is NOINDEX in
+# src/routes/redirects.js.
 
 # Sitemap
 Sitemap: https://extensionshield.com/sitemap.xml

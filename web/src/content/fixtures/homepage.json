@@ -1,0 +1,36 @@
+{
+  "contractVersion": 1,
+  "status": "published",
+  "collection": "homepage",
+  "title": "Check a Chrome extension",
+  "heroNote": "Illustration, not a real scan.",
+  "featuredHeading": "Learn more",
+  "featured": [
+    {
+      "label": "How to tell if a Chrome extension is safe",
+      "href": "/is-this-chrome-extension-safe"
+    },
+    {
+      "label": "What extension permissions mean",
+      "href": "/chrome-extension-permissions"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Do I need to install anything?",
+      "a": "No. Copy a link from the Chrome Web Store, paste it above, and read the report here in your browser."
+    },
+    {
+      "q": "Is scanning free?",
+      "a": "Yes. You can scan a public Chrome Web Store extension without paying or creating an account."
+    },
+    {
+      "q": "Should I scan an extension I already use?",
+      "a": "Yes, especially after an update or if it starts asking for new permissions. A new scan checks the version available in the store now."
+    },
+    {
+      "q": "What do the verdicts mean?",
+      "a": "Allow means we found no reason to block it in the checks we ran. Needs review means something needs a closer look or we could not check enough. Block means the report found a reason to avoid installing that version."
+    }
+  ]
+}

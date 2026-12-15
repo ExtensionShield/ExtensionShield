@@ -9,7 +9,7 @@ const governanceSchema = {
   "name": "ExtensionShield",
   "applicationCategory": "SecurityApplication",
   "operatingSystem": "Web",
-  "description": "Open-source browser extension scanner with a governance scoring layer (Security, Privacy, Governance) for pre-install risk assessment.",
+  "description": "Open-source browser extension scanner with Security, Privacy, and Governance checks and an evidence-backed verdict for pre-install review.",
   "url": "https://extensionshield.com/extension-governance"
 };
 
@@ -20,7 +20,7 @@ const ExtensionGovernancePage = () => {
     <>
       <SEOHead
         title="Extension Governance Platform | Browser Extension Compliance"
-        description="Browser extension scanner with a governance scoring layer for pre-install risk assessment, with evidence attached to each finding."
+        description="Browser extension scanner with governance checks for pre-install review, and a verdict with evidence attached to each finding."
         pathname="/extension-governance"
         ogType="website"
         keywords="extension governance platform, browser extension compliance, extension governance, browser extension governance, extension policy"
@@ -37,20 +37,20 @@ const ExtensionGovernancePage = () => {
           <header className="compare-header">
             <h1>Extension Governance Platform</h1>
             <p>
-              ExtensionShield helps teams assess browser extensions before they reach production browsers: each scan produces a scored report across Security, Privacy, and Governance, with evidence attached to every finding to support a security review.
+              ExtensionShield helps teams assess browser extensions before they reach production browsers: each scan produces a verdict (Allow, Needs review, or Block) from Security, Privacy, and Governance findings, with evidence attached to every finding to support a security review.
             </p>
           </header>
 
           <div className="compare-prose">
             <h2>From scanner output to governance decisions</h2>
             <p>
-              Security teams do not need another raw finding list. They need findings they can act on: each ExtensionShield scan produces a scored report across Security, Privacy, and Governance, and each finding includes evidence you can use to support a security review.
+              Security teams do not need another raw finding list. They need findings they can act on: each ExtensionShield scan produces a verdict from Security, Privacy, and Governance findings, and each finding includes evidence you can use to support a security review.
             </p>
 
             <h2>How ExtensionShield helps today</h2>
             <ul>
               <li><strong>Pre-install review:</strong> scan Chrome Web Store extensions before users install them.</li>
-              <li><strong>Scored report:</strong> see Security, Privacy, and Governance findings to inform your own organizational policy.</li>
+              <li><strong>Verdict and report:</strong> see the verdict and the Security, Privacy, and Governance findings behind it to inform your own organizational policy.</li>
               <li><strong>Local build review:</strong> inspect CRX or ZIP files in your browser or scan them with the CLI.</li>
               <li><strong>Re-review by re-scanning:</strong> re-scan an extension and review its current findings.</li>
               <li><strong>Evidence per finding:</strong> each finding includes evidence you can use to support a security review.</li>
@@ -58,7 +58,7 @@ const ExtensionGovernancePage = () => {
 
             <h2>Browser extension compliance</h2>
             <p>
-              Browser extension compliance is not just whether an extension exists in inventory. It is whether the extension's access, disclosures, and claimed-vs-actual behavior match your acceptable risk policy. ExtensionShield scores Terms-of-Service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior, and each finding includes evidence you can use to support a security review.
+              Browser extension compliance is not just whether an extension exists in inventory. It is whether the extension's access, disclosures, and claimed-vs-actual behavior match your acceptable risk policy. ExtensionShield checks Terms-of-Service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior, and each finding includes evidence you can use to support a security review.
             </p>
           </div>
 
@@ -69,7 +69,7 @@ const ExtensionGovernancePage = () => {
           <div className="compare-links">
             <h3>Related</h3>
             <ul>
-              <li><Link to="/extension-risk-score">Extension risk score</Link></li>
+              <li><Link to="/research/methodology">How verdicts are decided</Link></li>
               <li><Link to="/scan/upload">Inspect a CRX or ZIP</Link></li>
               <li><Link to="/guides/chrome-extension-allowlist-policy">Chrome extension allowlist policy</Link></li>
             </ul>

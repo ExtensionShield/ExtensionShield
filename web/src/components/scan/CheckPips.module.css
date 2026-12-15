@@ -1,0 +1,25 @@
+/* Three marks, one per check: green nothing found or a note, amber a concern, red a violation. */
+.pips {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.pips span {
+  --c: var(--brand-emerald);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--c);
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.pips[data-size="large"] span {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.pips span[data-level="concern"] { --c: var(--verdict-review); }
+.pips span[data-level="violation"] { --c: #b91c1c; }
+.pips span[data-partial] { background: transparent; }

@@ -1,5 +1,4 @@
 import { readScanDecision, readScanLimitations } from '../../utils/scanDecision';
-import { SCORE_INDEX_LABEL, SCORE_INDEX_NOTE } from '../../utils/reportDisplay';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -308,7 +307,7 @@ function buildCounts(data) {
   };
 }
 
-function EvidenceTechnicalDetails({ rawScanResult, viewModel, riskIndex = null, riskIndexFromOlderScan = false }) {
+function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
   const [activeTab, setActiveTab] = useState('permissions');
   const data = useMemo(() => {
     const raw = rawScanResult || {};
@@ -332,12 +331,6 @@ function EvidenceTechnicalDetails({ rawScanResult, viewModel, riskIndex = null, 
         <div>
           <h2 id="evidence-technical-details-heading" className="etd-title">Evidence &amp; Technical Details</h2>
           <p className="etd-sub">Scan inputs and analyzer outputs used to support the report.</p>
-          {Number.isFinite(riskIndex) && (
-            <p className="etd-risk-index">
-              <span className="etd-strong">{SCORE_INDEX_LABEL} {Math.round(riskIndex)} of 100</span>
-              {riskIndexFromOlderScan ? ' (from an older scan)' : ''}. {SCORE_INDEX_NOTE}
-            </p>
-          )}
         </div>
       </div>
 

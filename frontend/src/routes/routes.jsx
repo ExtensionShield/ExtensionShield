@@ -48,7 +48,6 @@ const FreeExtensionScannerPage = React.lazy(() => import("../pages/landing/FreeE
 const IsThisChromeExtensionSafePage = React.lazy(() => import("../pages/landing/IsThisChromeExtensionSafePage"));
 const ChromeExtensionPermissionsPage = React.lazy(() => import("../pages/landing/ChromeExtensionPermissionsPage"));
 const ExtensionSecurityPage = React.lazy(() => import("../pages/landing/ExtensionSecurityPage"));
-const ExtensionRiskScorePage = React.lazy(() => import("../pages/landing/ExtensionRiskScorePage"));
 const ExtensionGovernancePage = React.lazy(() => import("../pages/landing/ExtensionGovernancePage"));
 
 
@@ -59,7 +58,6 @@ const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyP
 // Report detail (individual report view)
 
 // Dev / Debug (not in nav)
-const ThemeDebugPage = React.lazy(() => import("../pages/debug/ThemeDebugPage"));
 
 /**
  * Route Configuration
@@ -77,8 +75,8 @@ export const routes = [
     path: "/",
     element: <HomePage />,
     seo: {
-      title: "Free Chrome Extension Scanner — Security, Privacy & Risk Score | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
+      title: "Free Chrome Extension Scanner — Permissions, Code & Verdicts | ExtensionShield",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
       canonical: "/"
     },
     priority: 1.0,
@@ -90,8 +88,8 @@ export const routes = [
     path: "/scan",
     element: <ScannerPage />,
     seo: {
-      title: "Scan a Chrome Extension — Free Security & Risk Report | ExtensionShield",
-      description: "Scan any Chrome extension by Web Store URL. Get a 0–100 risk score across security, privacy, and governance, with evidence for every finding. Free, no signup.",
+      title: "Scan a Chrome Extension — Free Security Report and Verdict | ExtensionShield",
+      description: "Scan any Chrome extension by Web Store URL. Get a verdict (Allow, Needs review, or Block) with security, privacy, and governance evidence for every finding. Free, no signup.",
       canonical: "/scan"
     },
     priority: 0.9,
@@ -145,7 +143,7 @@ export const routes = [
     element: <ResearchPage />,
     seo: {
       title: "Extension Threat Research & Case Studies | ExtensionShield",
-      description: "Original research from ExtensionShield's own scan corpus, sourced case studies, and the published scoring methodology.",
+      description: "Original research from ExtensionShield's own scan corpus, sourced case studies, and the published method for deciding verdicts.",
       canonical: "/research"
     },
     priority: 0.8,
@@ -190,7 +188,7 @@ export const routes = [
     element: <MethodologyPage />,
     seo: {
       title: "Chrome Extension Security Analysis Methodology | ExtensionShield",
-      description: "How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK for Chrome extensions: findings graded by evidence and a fixed decision table, with a descriptive risk index.",
+      description: "How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK for Chrome extensions: findings graded by evidence, a fixed decision table, and what static analysis cannot establish.",
       canonical: "/research/methodology"
     },
     priority: 0.7,
@@ -204,7 +202,7 @@ export const routes = [
     element: <FreeExtensionScannerPage />,
     seo: {
       title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
-      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
+      description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
       canonical: "/free-extension-scanner"
     },
     priority: 0.95,
@@ -244,17 +242,6 @@ export const routes = [
     changefreq: "monthly"
   },
   {
-    path: "/extension-risk-score",
-    element: <ExtensionRiskScorePage />,
-    seo: {
-      title: "Extension Risk Score | Security, Privacy, Governance Scoring",
-      description: "Understand ExtensionShield's extension risk score: security, privacy, and governance scoring for browser extension risk assessment.",
-      canonical: "/extension-risk-score"
-    },
-    priority: 0.85,
-    changefreq: "monthly"
-  },
-  {
     path: "/extension-governance",
     element: <ExtensionGovernancePage />,
     seo: {
@@ -286,7 +273,8 @@ export const routes = [
     seo: {
       title: "Apply | Careers | ExtensionShield",
       description: "Apply to join ExtensionShield. Submit your application for open engineering and security roles.",
-      canonical: "/careers/apply"
+      canonical: "/careers/apply",
+      noindex: true // Application form: keep out of the index and sitemap
     },
     priority: 0.6,
     changefreq: "monthly"
@@ -360,10 +348,6 @@ export const routes = [
     changefreq: "weekly"
   },
   {
-    path: "/open-source/gsoc",
-    element: <Navigate to="/gsoc/ideas" replace />
-  },
-  {
     path: "/gsoc/ideas",
     element: <GSoCIdeasPage />,
     seo: {
@@ -384,10 +368,6 @@ export const routes = [
     },
     priority: 0.6,
     changefreq: "monthly"
-  },
-  {
-    path: "/gsoc/community",
-    element: <Navigate to="/community" replace />
   },
   // ============ REPORTS ============
   {
@@ -460,12 +440,6 @@ export const routes = [
     element: <Navigate to="/scan/history" replace />
   },
 
-  // ============ DEBUG (dev only) ============
-  {
-    path: "/debug/theme",
-    element: <ThemeDebugPage />
-  },
-
   // ============ ARTICLES (research findings + guides) ============
   {
     path: "/guides",
@@ -483,7 +457,7 @@ export const routes = [
     element: <ArticlePage />,
     seo: {
       title: "Why Chrome Web Store Ratings Do Not Prove an Extension Is Safe",
-      description: "Star rating and ExtensionShield security score correlate at r = 0.11 across 56 rated listings in a 57-extension convenience sample. The data, the method, and why they diverge.",
+      description: "Star ratings measure whether a feature worked, not what an extension's code can reach. Independent research, permission data from 57 scans, and what to check instead.",
       canonical: "/research/chrome-web-store-ratings-do-not-prove-extension-safety"
     },
     priority: 0.85,
@@ -494,7 +468,7 @@ export const routes = [
     element: <ArticlePage />,
     seo: {
       title: "Chrome Extension Risk Patterns in 2026: What 57 Scans Show",
-      description: "Permission prevalence, host-permission breadth and security-score distribution across 57 scanned Chrome extensions, with methodology and limits stated.",
+      description: "Permission prevalence and host-permission breadth across 57 scanned Chrome extensions, with methodology and limits stated.",
       canonical: "/research/chrome-extension-risk-patterns-2026"
     },
     priority: 0.85,

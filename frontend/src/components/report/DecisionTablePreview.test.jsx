@@ -60,24 +60,11 @@ describe('DecisionTablePreview once the table decides', () => {
     expect(screen.queryByText('This preview does not decide the verdict shown above.')).toBeNull();
   });
 
-  it('keeps the risk index note out of the verdict area', () => {
-    render(<ReportDecisionDetails scores={{ decisionAuthority: 'table_concern' }} raw={{}} />);
-    expect(screen.queryByText(/does not set the verdict/)).toBeNull();
-  });
-
-  it('shows the risk index with its note in the technical details only', () => {
-    render(<EvidenceTechnicalDetails rawScanResult={{}} viewModel={null} riskIndex={73} />);
-    expect(screen.getByText('Risk index 73 of 100')).toBeTruthy();
-    expect(screen.getByText(/does not set the verdict/)).toBeTruthy();
-  });
-
-  it('labels a risk index from an older scan', () => {
-    render(<EvidenceTechnicalDetails rawScanResult={{}} viewModel={null} riskIndex={40} riskIndexFromOlderScan />);
-    expect(screen.getByText(/from an older scan/)).toBeTruthy();
-  });
-
-  it('leaves the report details without the note on the weighted chain', () => {
-    render(<ReportDecisionDetails scores={{ decisionAuthority: 'score_threshold' }} raw={{}} />);
-    expect(screen.queryByText(/does not set the verdict/)).toBeNull();
+  it('shows no 0-100 number in the report details or the technical details', () => {
+    const { container: details } = render(<ReportDecisionDetails scores={{ decisionAuthority: 'table_concern' }} raw={{}} />);
+    const { container: technical } = render(<EvidenceTechnicalDetails rawScanResult={{}} viewModel={null} />);
+    for (const html of [details.textContent, technical.textContent]) {
+      expect(html).not.toMatch(/of 100|\/100|risk index/i);
+    }
   });
 });

@@ -20,7 +20,7 @@ const ResearchPage = () => {
             <span className="research-badge">Research Hub</span>
             <h1>Extension Security Research</h1>
             <p>
-              In-depth analysis, case studies, and methodology behind ExtensionShield's security scoring.
+              In-depth analysis, case studies, and the method behind ExtensionShield's verdicts.
             </p>
           </header>
 

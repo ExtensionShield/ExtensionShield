@@ -72,7 +72,7 @@ export function assessmentSignals(row) {
 
 const VERDICT_RANK = { ALLOW: 0, NEEDS_REVIEW: 1, BLOCK: 2 };
 
-/** Sort key for the Risk column: the verdict, never the score. Unrated sorts first. */
+/** Sort key for the Risk column: the verdict, never the score. No verdict sorts first. */
 export function verdictRank(verdict) {
   return verdict in VERDICT_RANK ? VERDICT_RANK[verdict] : -1;
 }

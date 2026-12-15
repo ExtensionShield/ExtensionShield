@@ -494,7 +494,7 @@ export function describeDecisionAuthority(authority, context = {}) {
     case 'score_threshold':
       return coverageCapApplied
         ? 'Limited by analysis coverage; needs review.'
-        : 'Decided by overall score threshold.';
+        : 'Decided by an older version of the scanner. Rescan for a current decision.';
     case 'insufficient_data':
     case 'low_confidence':
       return 'Limited by analysis coverage; needs review.';
@@ -537,11 +537,4 @@ export function resolveDecisionAuthorityDisplay(authority, context = {}) {
   };
 }
 
-/**
- * The 0-100 number, once the table decides, is a descriptive index: it
- * summarizes the scan but no threshold on it sets the verdict.
- */
-export const SCORE_INDEX_LABEL = 'Risk index';
-export const SCORE_INDEX_NOTE =
-  'The risk index summarizes the scan on a 0 to 100 scale. It does not set the verdict: the findings do.';
 

@@ -1,0 +1,136 @@
+.page {
+  width: min(100% - 2.5rem, 1040px);
+  margin-inline: auto;
+  padding-block: clamp(1.75rem, 5vw, 4rem);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.crumbs > span {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.header {
+  max-width: 46rem;
+  padding-bottom: clamp(1.5rem, 3vw, 2.25rem);
+  border-bottom: 1px solid var(--line);
+}
+
+/* A page with a portrait (About): the photo in a circle on the left, the name beside it. */
+.withImage {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 3.5vw, 2.5rem);
+  max-width: none;
+}
+
+.withImage > div {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.image {
+  order: -1;
+  flex: none;
+  width: clamp(96px, 14vw, 168px);
+  height: clamp(96px, 14vw, 168px);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 26%;
+  outline: 1px solid var(--line);
+  outline-offset: 5px;
+}
+
+.handle {
+  margin: 0.5rem 0 0;
+  color: var(--brand-emerald);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+}
+
+.eyebrow {
+  margin: 0 0 0.75rem;
+  color: var(--brand-emerald);
+  font: var(--weight-medium) var(--font-size-label)/var(--leading-ui) var(--font-mono);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.header h1 {
+  margin: 0;
+}
+
+.toc {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.toc h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--font-size-body);
+}
+
+.toc ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: var(--font-size-small);
+}
+
+.updated {
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.lead,
+.intro {
+  margin: 1rem 0 0;
+  color: var(--text-muted);
+  line-height: var(--leading-reading);
+}
+
+.lead {
+  font-size: var(--font-size-lead);
+}
+
+.body {
+  display: grid;
+  gap: clamp(2rem, 4vw, 3rem);
+  padding-top: clamp(1.75rem, 4vw, 2.75rem);
+}
+
+.section {
+  min-width: 0;
+}
+
+.section h2 {
+  margin: 0;
+  font-size: var(--font-size-section);
+}
+
+.section > p,
+.section > ul:not([class*="a-cards"]) {
+  max-width: 46rem;
+}
+
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font-weight: var(--weight-medium);
+}

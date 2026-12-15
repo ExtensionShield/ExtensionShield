@@ -1,0 +1,87 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/careers",
+  "revisionId": "sha256:a912aa3e8124a9fa",
+  "status": "published",
+  "path": "/careers",
+  "title": "Open roles",
+  "searchTitle": "Careers",
+  "description": "Join ExtensionShield. We're building the security, privacy, and governance layer for browser extensions. View open roles and apply.",
+  "intro": [
+    "Join ExtensionShield. We're building the security, privacy, and governance layer for browser extensions."
+  ],
+  "dateModified": "2026-08-01",
+  "sections": [
+    {
+      "id": "open-roles",
+      "heading": "Roles",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "QA Engineer (Security)",
+              "text": "Design and run security-focused test plans for our extension scanner and API. You'll help ensure our detection and verdict pipelines behave correctly under edge cases and adversarial inputs.",
+              "chips": [
+                "Engineering",
+                "Remote",
+                "Full-time"
+              ],
+              "href": "/careers/apply?role=qa-engineer-security"
+            },
+            {
+              "title": "Frontend Engineer (React)",
+              "text": "Build and maintain the ExtensionShield web app: scanner UI, results dashboards, and research pages. You'll work in React with our design system and keep the experience fast and accessible.",
+              "chips": [
+                "Engineering",
+                "Remote",
+                "Full-time"
+              ],
+              "href": "/careers/apply?role=frontend-engineer-react"
+            },
+            {
+              "title": "Backend Engineer (API / Systems)",
+              "text": "Design and build APIs and services that power our extension scanning, verdicts, and storage. You'll work on performance, reliability, and scale for our core pipeline.",
+              "chips": [
+                "Engineering",
+                "Remote",
+                "Full-time"
+              ],
+              "href": "/careers/apply?role=backend-engineer-api-systems"
+            },
+            {
+              "title": "Python Engineer (Static Analysis)",
+              "text": "Extend and maintain our static analysis pipeline for browser extensions. You'll work on parsers, rules, and tooling that power our security findings and verdicts.",
+              "chips": [
+                "Engineering",
+                "Remote",
+                "Full-time"
+              ],
+              "href": "/careers/apply?role=python-engineer-static-analysis"
+            },
+            {
+              "title": "LLM Engineer (Applied AI)",
+              "text": "Apply LLMs and NLP to improve extension risk analysis and product UX. You'll work on summarization, classification, and tooling that helps users and internal teams understand extension behavior.",
+              "chips": [
+                "Engineering",
+                "Remote",
+                "Full-time"
+              ],
+              "href": "/careers/apply?role=llm-engineer-applied-ai"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "About",
+      "href": "/about"
+    },
+    {
+      "label": "Open source",
+      "href": "/open-source"
+    }
+  ]
+}

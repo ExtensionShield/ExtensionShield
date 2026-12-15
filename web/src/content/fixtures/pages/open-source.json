@@ -1,0 +1,69 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/open-source",
+  "revisionId": "sha256:7b3ab1d53d89dacc",
+  "status": "published",
+  "path": "/open-source",
+  "title": "Built in the Open",
+  "searchTitle": "Open Source",
+  "description": "ExtensionShield Core is open source under the MIT License. Explore the GitHub repo, contribute code, join open-source programs, or help improve browser extension security.",
+  "eyebrow": "Open Source",
+  "intro": [
+    "ExtensionShield Core is open source under the MIT License. The hosted scanner at extensionshield.com runs on this codebase — anyone can read the source, file issues, and contribute."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "get-involved",
+      "heading": "Get involved",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "GitHub Repository",
+              "text": "Source code, issues, and pull requests.",
+              "href": "https://github.com/ExtensionShield/ExtensionShield"
+            },
+            {
+              "title": "Contribute",
+              "text": "How to get started as a contributor.",
+              "href": "/contribute"
+            },
+            {
+              "title": "Open Source Programs",
+              "text": "Programs we've applied to (GSoC, etc.)",
+              "href": "/open-source/programs"
+            },
+            {
+              "title": "Community",
+              "text": "Join discussions and chat.",
+              "href": "/community"
+            },
+            {
+              "title": "Guides",
+              "text": "Extension security reference, with sources.",
+              "href": "/guides"
+            },
+            {
+              "title": "How We Decide",
+              "text": "How we analyze extensions and decide a verdict.",
+              "href": "/research/methodology"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "heading": "License",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "ExtensionShield Core is open source under the MIT License. See the GitHub repository for the full license and source."
+        }
+      ]
+    }
+  ],
+  "internalLinks": []
+}

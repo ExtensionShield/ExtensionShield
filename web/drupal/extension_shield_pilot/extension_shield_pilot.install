@@ -1,0 +1,17 @@
+<?php
+
+/**
+ * @file
+ * Installs the editorial model, roles and sign-in screens.
+ */
+
+use Drupal\extension_shield_pilot\EditorialSchema;
+use Drupal\extension_shield_pilot\StudioSetup;
+
+/**
+ * Implements hook_install().
+ */
+function extension_shield_pilot_install(): void {
+  EditorialSchema::install();
+  StudioSetup::install();
+}

@@ -59,10 +59,9 @@ const ExtensionSecurityPage = () => {
           <div className="compare-links">
             <h3>Related</h3>
             <ul>
-              <li><Link to="/extension-risk-score">Extension risk score</Link></li>
               <li><Link to="/chrome-extension-permissions">Extension permissions explained</Link></li>
               <li><Link to="/extension-governance">Extension governance platform</Link></li>
-              <li><Link to="/research/methodology">Scoring methodology</Link></li>
+              <li><Link to="/research/methodology">How verdicts are decided</Link></li>
             </ul>
           </div>
         </div>

@@ -1,0 +1,155 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:case-study:fake-ad-blockers",
+  "revisionId": "sha256:07a94a6d8c839ad9",
+  "status": "published",
+  "collection": "case-study",
+  "slug": "fake-ad-blockers",
+  "path": "/research/case-studies/fake-ad-blockers",
+  "title": "Fake Ad Blockers: Wolves in Sheep's Clothing",
+  "searchTitle": "Fake Ad Blocker Extensions Case Study",
+  "description": "How ad blocker clones inject ads instead of blocking them: the documented jQuery payload, signature matching, and anti-debugging techniques. Sourced case study.",
+  "category": "Ad Injection",
+  "datePublished": "2025-02-01",
+  "dateModified": "2026-07-30",
+  "readingTimeMinutes": 3,
+  "keyFindings": [],
+  "sections": [
+    {
+      "id": "at-a-glance",
+      "heading": "At a glance",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "How Chrome extensions marketed as ad blockers were found injecting ads and rewriting links—and what the published analyses actually established."
+        },
+        {
+          "type": "stat",
+          "items": [
+            {
+              "value": "20M+",
+              "label": "Installs across five extensions (AdGuard, 2018)"
+            },
+            {
+              "value": "Impersonation",
+              "label": "Clones borrow the look of trusted blockers"
+            },
+            {
+              "value": "Inject",
+              "label": "Ads instead of blocking them"
+            }
+          ]
+        },
+        {
+          "type": "callout",
+          "variant": "note",
+          "title": "Scope",
+          "text": "Editorial write-up of a threat pattern documented by third-party researchers. Not an ExtensionShield scan result for any specific extension, and not a statement about any ad blocker currently on the Chrome Web Store."
+        }
+      ]
+    },
+    {
+      "id": "scale-of-the-problem",
+      "heading": "Scale of the Problem",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "In April 2018 AdGuard reported that five ad blocker clones on the Chrome Web Store had accumulated more than 20 million installs between them—AdRemover for Google Chrome (10M+), uBlock Plus (8M+), Adblock Pro (2M+), HD for YouTube, and Webutation. AdGuard is both the publisher of that research and a maker of ad blocking software, which is worth stating plainly when citing it."
+        },
+        {
+          "type": "p",
+          "text": "A larger figure circulates from AdGuard's 2020 follow-up—a cluster of 295 extensions with roughly 80 million combined users—but that set is mostly not ad blockers, and its own author wrote that he suspected the number was “in part caused by bots.” We cite the 2018 figure because it is the one the evidence on this page actually rests on."
+        }
+      ]
+    },
+    {
+      "id": "how-fake-ad-blockers-work",
+      "heading": "How Fake Ad Blockers Work",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Look Legitimate",
+              "text": "The clones were forks of genuine open-source blockers, so they really did block ads. AdGuard found the malicious logic hidden inside a modified jQuery library, with a further obfuscated script pulled from an image hosted on a third-party domain and executed in the extension's privileged background context."
+            },
+            {
+              "title": "Link Harvesting & Affiliate Rewriting",
+              "text": "Imperva's 2021 analysis of AllBlock found it collecting the links present on each rendered page, including that page's own URL, and sending them to a remote server that returned replacements. Clicking a rewritten link routed the user through an affiliate link. Major search engines were excluded from targeting. AllBlock's own code was not obfuscated."
+            },
+            {
+              "title": "Signature Matching & iframe Injection",
+              "text": "The best-documented mechanism: AdGuard found a hidden script listening to every browser request and comparing a salted MD5 of the URL against a signature list loaded from a remote coupons.txt. On a match—Google.com among them—it loaded an iframe from a third-party domain and re-initialised."
+            },
+            {
+              "title": "Ranking Manipulation",
+              "text": "Operators stuffed keywords into extension names and descriptions to surface in Chrome Web Store search. Notably, positive reviews were not the mechanism—AdGuard flagged the opposite as the tell, citing extensions with over a million claimed users and only a handful of reviews."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "red-flags-and-how-to-protect-your-organization",
+      "heading": "Red Flags & How to Protect Your Organization",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            "Scan before allowing extensions. Check for obfuscation, excessive permissions, and suspicious network behavior. ExtensionShield's three-layer model (security, privacy, governance) gives teams evidence for allow/block decisions.",
+            "Install counts and ratings can be gamed. A high install count with very few reviews is itself a signal worth checking, not a reassurance.",
+            "Audit “read and change data on all sites”. Ad blockers legitimately need broad host access—and that same permission is what allows content injection. The permission does not distinguish the two; only behavior does.",
+            "Rescan on update. Every case here involved code that arrived or changed after install. A one-time review at install does not cover the extension you end up running."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scan-extensions-before-you-install-or-allow",
+      "heading": "Scan Extensions Before You Install or Allow",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Get a verdict and an evidence-linked report for any Chrome extension, so you can review what an extension can reach before you allow it."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Over 20,000,000 of Chrome Users are Victims of Fake Ad Blockers",
+      "publisher": "AdGuard — Andrey Meshkov",
+      "url": "https://adguard.com/en/blog/over-20-000-000-of-chrome-users-are-victims-of-fake-ad-blockers/",
+      "date": "17 April 2018"
+    },
+    {
+      "title": "The Ad Blocker That Injects Ads (AllBlock)",
+      "publisher": "Imperva",
+      "url": "https://www.imperva.com/blog/the-ad-blocker-that-injects-ads/",
+      "date": "October 2021"
+    },
+    {
+      "title": "Malicious browser extensions (16 trojanized extensions, 3.2M+ users)",
+      "publisher": "GitLab Threat Intelligence",
+      "url": "https://gitlab-com.gitlab.io/gl-security/security-tech-notes/threat-intelligence-tech-notes/malicious-browser-extensions-feb-2025/",
+      "date": "13 February 2025"
+    },
+    {
+      "title": "Fake ad blockers, part 3",
+      "publisher": "AdGuard — Andrey Meshkov",
+      "url": "https://adguard.com/en/blog/fake-ad-blockers-part-3.html",
+      "date": "August 2020"
+    }
+  ],
+  "faq": [],
+  "internalLinks": [
+    {
+      "label": "Scan an Extension",
+      "href": "/scan"
+    },
+    {
+      "label": "Learn how to check if an extension is safe",
+      "href": "/is-this-chrome-extension-safe"
+    }
+  ]
+}

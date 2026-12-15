@@ -1,0 +1,816 @@
+/*
+ * The hero illustration. One grid unit is --u: 1/1120 of the figure's width,
+ * at most 1px. Positions come from HeroDemo.tsx as unitless --x, --y, --w, --h.
+ * Motion is transform, opacity and stroke-dashoffset only.
+ */
+
+.stage {
+  position: relative;
+  width: min(100% - 2 * var(--gutter), 1120px);
+  margin-inline: auto;
+}
+
+.figure {
+  container: hero-demo / inline-size;
+  margin: 0;
+}
+
+.canvas {
+  --u: min(1px, 100cqi / 1120);
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --block: #b91c1c;
+  --shadow-ink: 23 32 28;
+
+  position: relative;
+  height: calc(400 * var(--u));
+  color: var(--es-ink);
+  font-size: calc(14 * var(--u));
+  line-height: 1.35;
+  text-align: left;
+  transition: opacity 500ms ease-in;
+}
+
+/* Paragraphs; each sets its own top margin below. */
+.dialogTitle,
+.canDo,
+.permission,
+.buttons,
+.noteHead,
+.question,
+.fact,
+.kicker,
+.word,
+.sentence,
+.decided {
+  margin: 0;
+}
+
+.window,
+.dialog,
+.sweep,
+.note,
+.verdict,
+.cursor {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  top: calc(var(--y) * var(--u));
+  width: calc(var(--w) * var(--u));
+}
+
+/* The store page */
+.window {
+  z-index: 1;
+  height: calc(var(--h) * var(--u));
+  overflow: hidden;
+  border: 1px solid var(--es-line);
+  border-radius: calc(14 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow-ink) / 6%),
+    0 calc(30 * var(--u)) calc(70 * var(--u)) calc(-34 * var(--u)) rgb(var(--shadow-ink) / 30%);
+  animation: rise 700ms var(--out) var(--t) both;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  height: calc(40 * var(--u));
+  padding: 0 calc(16 * var(--u));
+  border-bottom: 1px solid var(--es-line);
+  background: var(--es-surface-muted);
+}
+
+.dots {
+  display: flex;
+  gap: calc(6 * var(--u));
+}
+
+.dots i {
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  border-radius: 50%;
+  background: var(--es-line-strong);
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  min-width: 0;
+  max-width: calc(430 * var(--u));
+  height: calc(24 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  overflow: hidden;
+  border: 1px solid var(--es-line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(11 * var(--u));
+  white-space: nowrap;
+}
+
+.address svg {
+  flex: none;
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  padding: calc(22 * var(--u)) calc(32 * var(--u)) 0;
+  animation: rise 600ms var(--out) var(--t) both;
+}
+
+.appIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  border-radius: calc(15 * var(--u));
+  background: var(--brand-emerald-subtle);
+  color: var(--brand-emerald);
+}
+
+.appIcon svg {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+
+.appName {
+  display: grid;
+  gap: calc(3 * var(--u));
+  margin: calc(4 * var(--u)) 0 0 calc(16 * var(--u));
+}
+
+.appName strong {
+  font-size: calc(19 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(24 * var(--u));
+  letter-spacing: -0.01em;
+}
+
+.appName span {
+  color: var(--es-ink-muted);
+  font-size: calc(13 * var(--u));
+}
+
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: calc(34 * var(--u));
+  margin: calc(10 * var(--u)) 0 0 auto;
+  padding: 0 calc(16 * var(--u));
+  border-radius: 999px;
+  background: var(--es-ink);
+  color: var(--bg);
+  font-size: calc(13 * var(--u));
+  font-weight: var(--weight-semibold);
+  animation: press 340ms var(--out) var(--t);
+}
+
+.body {
+  display: grid;
+  align-content: start;
+  width: calc(220 * var(--u));
+  margin: calc(22 * var(--u)) calc(32 * var(--u)) 0;
+  padding-top: calc(14 * var(--u));
+  border-top: 1px solid var(--es-line);
+  animation: rise 600ms var(--out) var(--t) both;
+}
+
+.overline {
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(10.5 * var(--u));
+  line-height: calc(14 * var(--u));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bars {
+  display: grid;
+  gap: calc(9 * var(--u));
+  margin: calc(12 * var(--u)) 0 calc(28 * var(--u));
+}
+
+.bars i {
+  height: calc(7 * var(--u));
+  border-radius: 99px;
+  background: var(--es-line);
+}
+
+.bars i:nth-child(2) { width: 94%; }
+.bars i:nth-child(3) { width: 100%; }
+.bars i:nth-child(4) { width: 82%; }
+.bars i:nth-child(5) { width: 58%; }
+
+.scrim {
+  position: absolute;
+  inset: calc(40 * var(--u)) 0 0;
+  background: rgb(var(--shadow-ink) / 16%);
+  animation: fade 420ms ease-out var(--t) both;
+}
+
+/* The install prompt */
+.dialog {
+  z-index: 3;
+  padding: calc(20 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: calc(14 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 8%),
+    0 calc(32 * var(--u)) calc(64 * var(--u)) calc(-24 * var(--u)) rgb(var(--shadow-ink) / 42%);
+  animation: drop 560ms var(--out) var(--t) both;
+}
+
+.dialogTitle {
+  font-size: calc(16 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(22 * var(--u));
+}
+
+.canDo {
+  margin-top: calc(10 * var(--u));
+  color: var(--es-ink-muted);
+  font-size: calc(12.5 * var(--u));
+  line-height: calc(16 * var(--u));
+}
+
+.permission {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-height: calc(38 * var(--u));
+  margin: calc(6 * var(--u)) calc(-8 * var(--u)) 0;
+  padding: 0 calc(8 * var(--u));
+  font-size: calc(13.5 * var(--u));
+  line-height: calc(19 * var(--u));
+}
+
+.permission > svg,
+.permission > span:last-child {
+  position: relative;
+}
+
+.permission > svg {
+  flex: none;
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  color: var(--es-ink-soft);
+}
+
+/* Privacy marks the line it is about. */
+.marker {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(8 * var(--u));
+  background: var(--verdict-review-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verdict-review) 28%, transparent);
+  transform-origin: left;
+  animation: grow 520ms var(--out) var(--t) both;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(8 * var(--u));
+  margin-top: calc(22 * var(--u));
+}
+
+.buttons span {
+  display: inline-flex;
+  align-items: center;
+  height: calc(30 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: 999px;
+  color: var(--es-ink-soft);
+  font-size: calc(12.5 * var(--u));
+  font-weight: var(--weight-semibold);
+}
+
+.buttons span:last-child {
+  border-color: var(--es-ink);
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+/* One pass of the scan over the page */
+.sweep {
+  z-index: 4;
+  height: calc(var(--h) * var(--u));
+  overflow: hidden;
+  border-radius: 0 0 calc(14 * var(--u)) calc(14 * var(--u));
+  pointer-events: none;
+}
+
+.sweep i {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(110 * var(--u));
+  border-bottom: 1.5px solid var(--brand-emerald-bright);
+  background: linear-gradient(to bottom, rgb(22 163 74 / 0%), rgb(22 163 74 / 10%));
+  transform: translateY(-100%);
+  animation: sweep 1100ms var(--in-out) var(--t) both;
+}
+
+/* Lines drawn between the page and the notes */
+.lines {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bracket,
+.leader {
+  fill: none;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bracket {
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  animation: draw 640ms var(--in-out) var(--t) both;
+}
+
+.leader {
+  stroke: var(--es-line-strong);
+  stroke-width: 1.25;
+  animation: draw 460ms var(--out) var(--t) both;
+}
+
+.anchor,
+.ring,
+.tick {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.anchor {
+  fill: var(--bg);
+  stroke: var(--es-ink-soft);
+  stroke-width: 1.5;
+  animation: pop 380ms var(--out) var(--t) both;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--brand-emerald-bright);
+  stroke-width: 1.5;
+  opacity: 0;
+  animation: ring 900ms ease-out var(--t) forwards;
+}
+
+.tick {
+  fill: var(--es-line-strong);
+  animation: pop 300ms var(--out) var(--t) both;
+}
+
+/* The notes */
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  --dx: calc(-8 * var(--u));
+  z-index: 5;
+  display: grid;
+  justify-items: start;
+}
+
+.note[data-side="left"] {
+  --dx: calc(8 * var(--u));
+  justify-items: end;
+  text-align: right;
+}
+
+.noteHead,
+.question,
+.fact {
+  animation: emerge 480ms var(--out) var(--t) both;
+}
+
+.noteHead {
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--u));
+  font-size: calc(16 * var(--u));
+  line-height: calc(22 * var(--u));
+}
+
+.noteHead strong {
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.005em;
+}
+
+.num {
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(10.5 * var(--u));
+  letter-spacing: 0.04em;
+}
+
+.noteIcon {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  color: var(--es-ink-soft);
+}
+
+.question {
+  margin-top: calc(3 * var(--u));
+  color: var(--es-ink-muted);
+  font-size: calc(13.5 * var(--u));
+  line-height: calc(18 * var(--u));
+}
+
+.fact {
+  display: grid;
+  gap: calc(1 * var(--u));
+  width: 100%;
+  margin-top: calc(12 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: calc(9 * var(--u));
+  background: var(--bg);
+  text-align: left;
+}
+
+.fact + .fact {
+  margin-top: calc(8 * var(--u));
+}
+
+/* Access it asks for: dashed, because it is what it could do, not what it did. */
+.fact[data-kind="reach"] {
+  border: 1px dashed rgb(217 119 6 / 60%);
+  background: var(--verdict-review-bg);
+}
+
+.factKind {
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(10 * var(--u));
+  line-height: calc(14 * var(--u));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fact[data-kind="reach"] .factKind {
+  color: var(--verdict-review-text);
+}
+
+.factText {
+  font-size: calc(13.5 * var(--u));
+  font-weight: var(--weight-medium);
+  line-height: calc(18 * var(--u));
+}
+
+.factDetail {
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: calc(11.5 * var(--u));
+  line-height: calc(16 * var(--u));
+}
+
+
+/* The verdict, styled like the report's verdict panel */
+.verdict {
+  --tone: var(--es-line-strong);
+  --tone-bg: transparent;
+  --tone-text: var(--es-ink);
+  z-index: 2;
+  padding: calc(14 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u));
+  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--es-line));
+  border-radius: calc(14 * var(--u));
+  background: linear-gradient(var(--tone-bg), var(--tone-bg)), var(--bg);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow-ink) / 6%),
+    0 calc(26 * var(--u)) calc(50 * var(--u)) calc(-26 * var(--u)) rgb(var(--shadow-ink) / 38%);
+  animation: land 680ms var(--out) var(--t) both;
+}
+
+.verdict[data-tone="allow"] { --tone: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 7%); --tone-text: var(--brand-emerald); }
+.verdict[data-tone="review"] { --tone: var(--verdict-review); --tone-bg: var(--verdict-review-bg); --tone-text: var(--verdict-review-text); }
+.verdict[data-tone="block"] { --tone: var(--block); --tone-bg: rgb(185 28 28 / 6%); --tone-text: var(--block); }
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(10.5 * var(--u));
+  line-height: calc(13 * var(--u));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kicker svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  color: var(--brand-emerald);
+}
+
+.word,
+.sentence,
+.decided {
+  animation: emerge 480ms var(--out) var(--t) both;
+}
+
+.word {
+  margin-top: calc(4 * var(--u));
+  color: var(--tone-text);
+  font-size: calc(26 * var(--u));
+  font-weight: var(--weight-bold);
+  line-height: calc(30 * var(--u));
+  letter-spacing: -0.02em;
+}
+
+.sentence {
+  margin-top: calc(4 * var(--u));
+  color: var(--es-ink-soft);
+  font-size: calc(13.5 * var(--u));
+  line-height: calc(19 * var(--u));
+  text-wrap: balance;
+}
+
+.decided {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  margin-top: calc(8 * var(--u));
+  color: var(--es-ink-muted);
+  font-size: calc(12.5 * var(--u));
+  line-height: calc(18 * var(--u));
+}
+
+.dot {
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.cursor {
+  z-index: 6;
+  height: calc(22 * var(--u));
+  overflow: visible;
+  fill: var(--es-ink);
+  stroke: var(--bg);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation:
+    cursor 820ms var(--in-out) var(--t) both,
+    fade-out 320ms ease-in calc(var(--t) + 1500ms) forwards;
+}
+
+/* Under the illustration: screen-reader text only, keeping the space below the figure. */
+.caption {
+  min-height: 2rem;
+  margin-top: 0.9rem;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Between runs of the loop the finished picture fades out before it starts again. */
+.canvas[data-leaving] {
+  opacity: 0;
+}
+
+/* The hero's pause button (it also stops the headline's changing word). It
+   sits in the hero's bottom padding, so showing it after hydration moves nothing. */
+.toggle {
+  position: absolute;
+  right: 0;
+  bottom: -2.1rem;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--es-line);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--es-ink-soft);
+  cursor: pointer;
+}
+
+.toggle svg {
+  fill: currentColor;
+}
+
+.toggle:hover {
+  border-color: var(--es-line-strong);
+}
+
+/* Paused off screen, in a hidden tab, or by the visitor */
+.canvas[data-hold="true"],
+.canvas[data-hold="true"] *,
+.canvas[data-hold="true"] *::before {
+  animation-play-state: paused !important;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(calc(14 * var(--u))); }
+}
+
+@keyframes emerge {
+  from { opacity: 0; transform: translate(var(--dx, 0px), calc(5 * var(--u))); }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes drop {
+  from { opacity: 0; transform: translateY(calc(-16 * var(--u))) scale(0.97); }
+}
+
+@keyframes land {
+  from { opacity: 0; transform: translateY(calc(-28 * var(--u))); }
+}
+
+@keyframes press {
+  40% { transform: scale(0.93); }
+}
+
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0); }
+}
+
+@keyframes ring {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(3.4); }
+}
+
+@keyframes sweep {
+  85% { opacity: 1; }
+  to { opacity: 0; transform: translateY(calc(430 * var(--u))); }
+}
+
+@keyframes spine {
+  from { transform: scaleY(0); }
+}
+
+@keyframes cursor {
+  from { opacity: 0; transform: translate(calc(190 * var(--u)), calc(300 * var(--u))); }
+  25% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+/* One column: the page, its prompt, the notes on a spine, the verdict. */
+@container hero-demo (max-width: 919px) {
+  .canvas {
+    --u: 1px;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .lines,
+  .sweep,
+  .cursor,
+  .body {
+    display: none;
+  }
+
+  .window,
+  .dialog,
+  .note,
+  .verdict {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+  }
+
+  .window {
+    height: auto;
+    padding-bottom: 3.5rem;
+  }
+
+  .head {
+    padding-inline: 1rem;
+  }
+
+  .appIcon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  .appName {
+    margin-left: 12px;
+  }
+
+  .appName strong {
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+  .add {
+    height: 30px;
+    margin-top: 6px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .dialog {
+    margin: -2.75rem 0.85rem 0;
+  }
+
+  .notes {
+    position: relative;
+    display: grid;
+    gap: 1.35rem;
+    margin: 1.6rem 0 0;
+    padding-left: 1.75rem;
+  }
+
+  /* The spine grows from the first check to the last. */
+  .notes::before {
+    position: absolute;
+    inset: 0.5rem auto 0.5rem 0.4rem;
+    width: 1px;
+    background: var(--es-line-strong);
+    transform-origin: top;
+    animation: spine 3600ms var(--in-out) var(--t) both;
+    content: "";
+  }
+
+  .note,
+  .note[data-side="left"] {
+    --dx: -8px;
+    justify-items: start;
+    max-width: 30rem;
+    text-align: left;
+  }
+
+  .noteHead::before {
+    position: absolute;
+    top: 7px;
+    left: calc(-1.75rem + 2px);
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--es-ink-soft);
+    border-radius: 50%;
+    background: var(--bg);
+    content: "";
+  }
+
+  .verdict {
+    margin-top: 1.6rem;
+  }
+}
+
+/* Stopped by the visitor: the finished picture, as with reduced motion */
+.canvas[data-stopped] *,
+.canvas[data-stopped] *::before,
+.canvas[data-stopped] *::after {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas *,
+  .canvas *::before,
+  .canvas *::after {
+    animation: none !important;
+  }
+}

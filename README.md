@@ -110,21 +110,13 @@ features, and community/enterprise workflows.
 
 ---
 
-## **License & attribution**
+## **License**
 
 - **Core** (scanner, local API, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
 - **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>  
 
-**Acknowledgments & attribution**
-
-ExtensionShield started from
-<a href="https://github.com/barvhaim/ThreatXtension" style="color:#2ea043;">ThreatXtension</a>,
-whose README declares MIT licensing. Most of that code has since been replaced
-with ExtensionShield's own; the API layer and the Semgrep rule patterns still
-come from it. ExtensionShield adds its own decision table, governance checks,
-Cloud features, Chrome extension, and redesigned frontend. See
-<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> for file-level provenance
-and licensing details.
+Third-party notices, including the original open-source base, are listed in
+<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a>.
 
 ---
 

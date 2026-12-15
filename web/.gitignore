@@ -1,0 +1,31 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+/docs/frontend-redesign.md
+
+# The repo root ignores package.json and package-lock.json for local tooling;
+# this app needs both tracked.
+!package.json
+!package-lock.json
+
+# Local screenshots for review
+/.local-review/
+
+# Local site inventory (never commit)
+docs/site-inventory.md
+
+# Report field inventory (local review)
+docs/report-field-inventory.md
+docs/handoff-*.md
+docs/staging-production-plan.md
+docs/work-record-*.md
+
+# Homepage art for local review
+/public/_web/hero/
+/scripts/hero-video/
+/src/components/home/HeroVideo.tsx
+/src/components/home/HeroVideo.module.css

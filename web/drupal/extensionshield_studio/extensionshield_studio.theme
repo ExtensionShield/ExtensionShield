@@ -1,0 +1,139 @@
+<?php
+
+/**
+ * @file
+ * Branded screens for signing in to the ExtensionShield content studio.
+ */
+
+use Drupal\block\Entity\Block;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element;
+use Drupal\Core\Url;
+
+/**
+ * Routes that get the sign-in card instead of the plain page.
+ */
+const EXTENSIONSHIELD_STUDIO_AUTH_ROUTES = [
+  'user.login' => 'login',
+  'user.pass' => 'reset',
+  'user.reset' => 'one-time',
+  'user.reset.form' => 'one-time',
+  'user.reset.login' => 'one-time',
+];
+
+/**
+ * Returns the auth screen for the current route, or NULL.
+ */
+function extensionshield_studio_screen(): ?string {
+  $route = \Drupal::routeMatch()->getRouteName();
+  return EXTENSIONSHIELD_STUDIO_AUTH_ROUTES[$route] ?? NULL;
+}
+
+/**
+ * Implements hook_theme_suggestions_page_alter().
+ */
+function extensionshield_studio_theme_suggestions_page_alter(array &$suggestions): void {
+  if (extensionshield_studio_screen()) {
+    $suggestions[] = 'page__studio_auth';
+  }
+}
+
+/**
+ * Implements hook_preprocess_html().
+ */
+function extensionshield_studio_preprocess_html(array &$variables): void {
+  if ($screen = extensionshield_studio_screen()) {
+    $variables['attributes']['class'][] = 'studio-body';
+    $variables['attributes']['class'][] = 'studio-body--' . $screen;
+  }
+}
+
+/**
+ * Implements hook_preprocess_page().
+ */
+function extensionshield_studio_preprocess_page(array &$variables): void {
+  $screen = extensionshield_studio_screen();
+  if (!$screen) {
+    return;
+  }
+  $copy = [
+    'login' => [
+      t('Welcome back'),
+      t('Sign in to write, review and publish ExtensionShield guides, research and pages.'),
+    ],
+    'reset' => [
+      t('Reset your password'),
+      t('Enter your username or email. If it matches an account, we send a one-time sign-in link to that account’s email address.'),
+    ],
+    'one-time' => [
+      t('Finish signing in'),
+      t('This link works once. After you sign in, set a new password on your account page.'),
+    ],
+  ];
+  [$variables['studio_heading'], $variables['studio_lede']] = $copy[$screen];
+  $variables['studio_screen'] = $screen;
+
+  // The card has its own heading, so show only the form and its messages.
+  // Title, tabs and branding blocks stay on every other page.
+  $keep = ['system_messages_block', 'system_main_block'];
+  foreach (Element::children($variables['page']['content']) as $key) {
+    // Placed blocks are keyed by their block ID and may be lazy-built.
+    $plugin = Block::load($key)?->getPluginId();
+    if ($key !== 'system_main' && $key !== 'messages' && !in_array($plugin, $keep, TRUE)) {
+      unset($variables['page']['content'][$key]);
+    }
+  }
+  $variables['studio_logo'] = \Drupal::service('file_url_generator')->generateString(\Drupal::service('extension.list.theme')->getPath('extensionshield_studio') . '/logo.svg');
+  $variables['studio_login_url'] = Url::fromRoute('user.login')->toString();
+  $variables['#cache']['contexts'][] = 'route';
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_login_form.
+ */
+function extensionshield_studio_form_user_login_form_alter(array &$form, FormStateInterface $form_state): void {
+  $form['#attributes']['class'][] = 'studio-form';
+  $form['name']['#title'] = t('Username or email');
+  $form['name']['#attributes']['autocomplete'] = 'username';
+  $form['name']['#attributes']['autocapitalize'] = 'none';
+  $form['name']['#attributes']['spellcheck'] = 'false';
+  $form['pass']['#attributes']['autocomplete'] = 'current-password';
+  unset($form['name']['#description'], $form['pass']['#description']);
+  $form['forgot'] = [
+    '#type' => 'link',
+    '#title' => t('Forgot password?'),
+    '#url' => Url::fromRoute('user.pass'),
+    '#attributes' => ['class' => ['studio-forgot']],
+    '#weight' => ($form['pass']['#weight'] ?? 0) + 0.5,
+  ];
+  $form['actions']['submit']['#value'] = t('Sign in');
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_pass.
+ */
+function extensionshield_studio_form_user_pass_alter(array &$form, FormStateInterface $form_state): void {
+  $form['#attributes']['class'][] = 'studio-form';
+  $form['name']['#title'] = t('Username or email');
+  unset($form['mail']);
+  $form['actions']['submit']['#value'] = t('Send sign-in link');
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_pass_reset.
+ */
+function extensionshield_studio_form_user_pass_reset_alter(array &$form, FormStateInterface $form_state): void {
+  $form['#attributes']['class'][] = 'studio-form';
+}
+
+/**
+ * Implements hook_preprocess_HOOK() for maintenance_page.
+ *
+ * Core shows the flood lockout ("more than 5 failed login attempts") as a
+ * bare maintenance page. Give it the same card.
+ */
+function extensionshield_studio_preprocess_maintenance_page(array &$variables): void {
+  $variables['studio_logo'] = \Drupal::service('file_url_generator')->generateString(\Drupal::service('extension.list.theme')->getPath('extensionshield_studio') . '/logo.svg');
+  $variables['studio_login_url'] = Url::fromRoute('user.login')->toString();
+  $variables['attributes']['class'][] = 'studio-body';
+}

@@ -1,0 +1,166 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:case-study:honey",
+  "revisionId": "sha256:2b3fdc8b26c0f803",
+  "status": "published",
+  "collection": "case-study",
+  "slug": "honey",
+  "path": "/research/case-studies/honey",
+  "title": "Honey Extension Case Study",
+  "description": "What the December 2024 reporting on PayPal's Honey extension established, what remains disputed, and what it means for judging extensions by their ratings.",
+  "category": "Affiliate Practices",
+  "datePublished": "2025-03-11",
+  "dateModified": "2026-07-30",
+  "readingTimeMinutes": 2,
+  "keyFindings": [],
+  "sections": [
+    {
+      "id": "at-a-glance",
+      "heading": "At a glance",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "A highly rated extension, a contested set of affiliate practices, and what ratings did not tell anyone."
+        },
+        {
+          "type": "stat",
+          "items": [
+            {
+              "value": "17M",
+              "label": "Monthly active users at acquisition (Nov 2019)"
+            },
+            {
+              "value": "$4B",
+              "label": "PayPal acquisition price (announced Nov 2019)"
+            },
+            {
+              "value": "Disputed",
+              "label": "Savings claims"
+            }
+          ]
+        },
+        {
+          "type": "callout",
+          "variant": "note",
+          "title": "Scope",
+          "text": "The findings below are as reported by the December 2024 MegaLag video and subsequent coverage and analysis. ExtensionShield has not independently verified them, and several are disputed by affiliate-industry figures. This is an editorial write-up, not an ExtensionShield scan result."
+        }
+      ]
+    },
+    {
+      "id": "what-honey-promised",
+      "heading": "What Honey Promised",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Honey marketed itself as a free browser extension that automatically finds and applies the best coupon codes at checkout. Promoted heavily by large creators, it reported roughly 17 million monthly active users when PayPal announced its acquisition for approximately $4 billion in November 2019."
+        }
+      ]
+    },
+    {
+      "id": "what-the-reporting-alleged",
+      "heading": "What the Reporting Alleged",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Affiliate Attribution",
+              "text": "Snopes reported that it independently confirmed, across several tests, that using Honey changed the affiliate cookie to a value indicating PayPal would receive the commission. Analyst Benjamin Edelman characterised the behavior as a stand-down violation on last-click attribution—while noting the user did click something, so it was not cookie stuffing in the usual sense."
+            },
+            {
+              "title": "Merchant Control Over Coupons",
+              "text": "Honey's own merchant documentation stated that partners “have control over the coupon codes made available to Honey members.” Edelman argued this sits awkwardly against a consumer promise to find every working code—a mechanism confirmed by the vendor itself, rather than an allegation."
+            },
+            {
+              "title": "Disputed by the Industry",
+              "text": "The characterisation is contested. On the same page that documents the analysis, affiliate-industry figures including Brook Schaaf are quoted saying Honey “appears to be in compliance with network standards.” This case is genuinely unresolved, not settled."
+            },
+            {
+              "title": "A Platform-Level Outcome",
+              "text": "Whatever the merits, Chrome responded at the platform level: a 2025 Chrome Web Store policy update restricted affiliate-ads behavior in extensions, requiring that affiliate links only be included when the extension provides a direct, transparent user benefit."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-aftermath",
+      "heading": "The Aftermath",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "MegaLag's 23-minute video, published 21 December 2024, drew over six million views within two days. Creators alleged diverted commissions, and litigation followed. Honey continues to operate under PayPal; its Chrome Web Store listing remains active and still carries a rating above 4.5 stars."
+        }
+      ]
+    },
+    {
+      "id": "lessons-learned",
+      "heading": "Lessons Learned",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            "Ratings measure whether a feature worked. Honey held a high rating throughout, because the coupon feature did function. A rating cannot express a dispute about where a commission went.",
+            "Free products have a revenue model. Worth understanding what it is before granting an extension access to checkout pages.",
+            "Permissions matter. “Read and change all your data on all websites” is what makes checkout-time behavior possible at all. It is a capability worth reviewing—on any extension, not just this one.",
+            "Behavior is not always visible in the package. The conduct at issue here was a checkout-time affiliate cookie write. That is a useful reminder of what static review does and does not cover."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-before-you-install",
+      "heading": "Check Before You Install",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Scan any extension before installing. ExtensionShield helps flag risk indicators—not a guarantee of protection."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "PayPal to Acquire Honey",
+      "publisher": "PayPal Newsroom",
+      "url": "https://newsroom.paypal-corp.com/2019-11-20-PayPal-to-Acquire-Honey",
+      "date": "20 November 2019"
+    },
+    {
+      "title": "Honey browser extension scam explainer",
+      "publisher": "Snopes",
+      "url": "https://www.snopes.com/news/2024/12/30/honey-browser-extension-scam/",
+      "date": "30 December 2024"
+    },
+    {
+      "title": "The Honey extension drama, explained",
+      "publisher": "Fortune",
+      "url": "https://fortune.com/2024/12/23/honey-extension-scam-drama/",
+      "date": "23 December 2024"
+    },
+    {
+      "title": "Honey's affiliate marketing practices",
+      "publisher": "Benjamin Edelman",
+      "url": "https://www.benedelman.org/honey-breaches/",
+      "date": "13 January 2025"
+    },
+    {
+      "title": "Chrome Web Store policy update: affiliate ads",
+      "publisher": "Chrome for Developers",
+      "url": "https://developer.chrome.com/blog/cws-policy-update-affiliate-ads-2025",
+      "date": "2025"
+    }
+  ],
+  "faq": [],
+  "internalLinks": [
+    {
+      "label": "Scan an Extension",
+      "href": "/scan"
+    },
+    {
+      "label": "Learn how to check if an extension is safe",
+      "href": "/is-this-chrome-extension-safe"
+    }
+  ]
+}

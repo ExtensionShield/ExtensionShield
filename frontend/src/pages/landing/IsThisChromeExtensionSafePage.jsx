@@ -79,7 +79,7 @@ const IsThisChromeExtensionSafePage = () => {
             </div>
 
             <p>
-              Paste a Chrome Web Store URL on our scanner page. You’ll get a risk score, permission breakdown, and a list of domains the extension can contact—typically in well under a minute.
+              Paste a Chrome Web Store URL on our scanner page. You’ll get a verdict (Allow, Needs review, or Block), a permission breakdown, and a list of domains the extension can contact—typically in well under a minute.
             </p>
 
             <h2 id="what-we-check">What ExtensionShield checks</h2>
@@ -94,7 +94,7 @@ const IsThisChromeExtensionSafePage = () => {
               <li><strong>Governance</strong> — Policy alignment, disclosure, and consistency (especially useful for enterprises).</li>
             </ul>
             <p>
-              You get a single risk score (0–100) plus Security, Privacy, and Governance breakdowns, with evidence you can click into.
+              You get a verdict (Allow, Needs review, or Block) with the Security, Privacy, and Governance evidence behind it, and you can click into each finding.
             </p>
 
             <section id="examples" className="hub-examples" style={{ marginTop: "2rem" }}>
@@ -122,7 +122,7 @@ const IsThisChromeExtensionSafePage = () => {
             <ul>
               <li><Link to="/scan">Scan an extension</Link></li>
               <li><Link to="/chrome-extension-permissions">Chrome extension permissions explained</Link></li>
-              <li><Link to="/research/methodology">How we score extensions</Link></li>
+              <li><Link to="/research/methodology">How verdicts are decided</Link></li>
               <li><Link to="/research/case-studies">Case studies: real extension risks</Link></li>
                             <li><Link to="/extension-governance">Extension governance</Link></li>
             </ul>

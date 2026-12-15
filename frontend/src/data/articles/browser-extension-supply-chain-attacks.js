@@ -16,7 +16,7 @@ export default {
   "description": "How extension auto-updates, ownership transfers, developer OAuth phishing, and remote config turn installed extensions into a live supply chain risk.",
   "category": "Enterprise",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
+  "dateModified": "2026-12-12",
   "readingTime": 9,
   "author": {
     "name": "Stanzin Norzang",
@@ -172,54 +172,28 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "A common informal control is to prefer highly rated extensions. We tested that against our own scan data. The following is drawn from 57 completed extension scans in ExtensionShield's production database as of July 28, 2026. This is a convenience sample — extensions submitted to our public scanner — not a random sample of the Chrome Web Store, and it should not be extrapolated to the store as a whole. 56 of the 57 carried a published Web Store star rating alongside an ExtensionShield security score; one listing had no published rating."
+          "text": "A common informal control is to prefer highly rated extensions. A rating cannot show what an extension can reach, and our own scan data shows how much reach is routine. The following is drawn from 57 completed extension scans in ExtensionShield's production database as of July 28, 2026. This is a convenience sample — extensions submitted to our public scanner — not a random sample of the Chrome Web Store, and it should not be extrapolated to the store as a whole."
         },
         {
           "type": "stat",
           "items": [
             {
-              "value": "0.11",
-              "label": "Pearson r between Web Store star rating and ExtensionShield security score (convenience sample, n=56 rated)"
-            },
-            {
               "value": "4.31",
               "label": "Mean Web Store star rating across the 57-scan convenience sample"
             },
             {
-              "value": "76.6",
-              "label": "Mean ExtensionShield security score (median 79, range 35-100)"
-            },
-            {
               "value": "24.6%",
               "label": "Share of the 57-scan convenience sample requesting <all_urls> host access"
+            },
+            {
+              "value": "19.3%",
+              "label": "Share of the 57-scan convenience sample holding the cookies permission"
             }
           ]
         },
         {
           "type": "p",
-          "text": "A correlation of 0.11 is no detectable relationship — though with n = 56 the estimate is imprecise (95% CI roughly -0.16 to 0.36), so the honest reading is that these data show no usable signal, not that a relationship has been ruled out. Star ratings measure whether an extension does what users wanted; they carry essentially no signal about permission breadth or code-level risk in this sample. The distribution makes this concrete."
-        },
-        {
-          "type": "table",
-          "caption": "Security scores among the 29 extensions rated 4.5 stars or higher (convenience sample, n=57 total)",
-          "columns": [
-            "Highly rated extensions (4.5+ stars, n=29)",
-            "Count"
-          ],
-          "rows": [
-            [
-              "Scored below 80",
-              "15"
-            ],
-            [
-              "Scored below 70",
-              "9"
-            ],
-            [
-              "Scored below 60",
-              "4"
-            ]
-          ]
+          "text": "Ratings in this sample cluster near the top of the scale, while a quarter of the same extensions declare access to every site. Star ratings measure whether an extension does what users wanted; they carry no information about permission breadth or code-level behaviour. Large-scale research on the Chrome Web Store reached the same conclusion: extensions containing malware were rated about as highly as benign ones."
         },
         {
           "type": "p",
@@ -411,7 +385,7 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "ExtensionShield scores extensions across three layers — Security, Privacy, and Governance — weighted near-equally at approximately 34 / 33 / 33. Hard gates override the weighted score to BLOCK for severe findings such as malware indicators or credential capture, so a strong score in two layers cannot mask a disqualifying finding in the third. The scoring methodology is published at /research/methodology and the core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. A clean result in one area cannot mask a disqualifying finding in another. How verdicts are decided is published at /research/methodology, and the core is open source."
         },
         {
           "type": "p",
@@ -419,7 +393,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "The honest limitation, stated plainly: static analysis of a package evaluates that package. It does not observe remote configuration, it does not predict a future update, and a mid-range score reflects permission breadth rather than proven wrongdoing. Scanning is the input to a re-review trigger, not a substitute for having one."
+          "text": "The honest limitation, stated plainly: static analysis of a package evaluates that package. It does not observe remote configuration, it does not predict a future update, and broad permissions reflect capability rather than proven wrongdoing. Scanning is the input to a re-review trigger, not a substitute for having one."
         }
       ]
     }
@@ -515,7 +489,7 @@ export default {
     },
     {
       "q": "Is a high Chrome Web Store rating a useful security signal?",
-      "a": "Not in our data. Across 57 completed scans in ExtensionShield's production database as of July 28, 2026, the Pearson correlation between Web Store star rating and ExtensionShield security score was r = 0.11 — essentially no relationship. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80, 9 below 70, and 4 below 60. This is a convenience sample of extensions submitted to our public scanner, not a random sample of the Chrome Web Store, and should not be generalized to the store as a whole."
+      "a": "Not on its own. A rating records whether the extension worked for the people who reviewed it; it does not show permission scope or code behaviour. Across 57 completed scans in ExtensionShield's production database as of July 28, 2026, 24.6% of extensions declared access to every site. This is a convenience sample of extensions submitted to our public scanner, not a random sample of the Chrome Web Store, and should not be generalized to the store as a whole."
     },
     {
       "q": "What is the single highest-value control for extension supply chain risk?",
@@ -530,10 +504,6 @@ export default {
     {
       "label": "Extension governance",
       "to": "/extension-governance"
-    },
-    {
-      "label": "Extension risk score",
-      "to": "/extension-risk-score"
     },
     {
       "label": "Scan an extension",

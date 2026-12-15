@@ -1,0 +1,1004 @@
+.section {
+  --allow: var(--brand-emerald);
+  --allow-bg: rgba(21, 128, 61, 0.07);
+  --review: var(--verdict-review-text);
+  --review-line: var(--verdict-review);
+  --review-bg: var(--verdict-review-bg);
+  --block: #b91c1c;
+  --block-bg: rgba(185, 28, 28, 0.06);
+  --card-shadow: 0 1px 2px rgba(28, 26, 23, 0.05), 0 12px 28px -20px rgba(28, 26, 23, 0.3);
+  --enter: 560ms;
+  --hatch: repeating-linear-gradient(135deg, var(--es-surface-muted) 0 4px, var(--bg) 4px 8px);
+
+  position: relative;
+  width: min(100% - 2 * var(--gutter), 1040px);
+  margin-inline: auto;
+  padding-block: clamp(2.6rem, 6vw, 5.25rem) clamp(2.75rem, 6.5vw, 5.25rem);
+  scroll-margin-top: calc(var(--header-height) + var(--space-3));
+}
+
+/* The heading on the left; the way to try it on the right, level with the
+   heading's last line. */
+.headRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem 2.5rem;
+  margin-block-end: clamp(1.4rem, 3.5vw, 2.25rem);
+}
+
+.heading {
+  max-width: 39rem;
+}
+
+.cta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 1.2rem;
+}
+
+.cta svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cta svg {
+    transition: transform var(--duration-fast) var(--ease);
+  }
+
+  .cta:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+.heading h2 {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: clamp(1.95rem, 1.55rem + 1.75vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.heading h2 + p {
+  margin: 0.85rem 0 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-lead);
+  line-height: var(--leading-reading);
+}
+
+/* Examples and pause, above the window */
+.tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 0.75rem;
+}
+
+/* The product window */
+.stage {
+  overflow: hidden;
+  border: 1px solid var(--es-line);
+  border-radius: 1.35rem;
+  background: var(--bg);
+  box-shadow: 0 24px 60px -40px rgba(28, 26, 23, 0.35);
+}
+
+/* The canvas */
+.canvas {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 13.75rem) minmax(0, 1fr) minmax(0, 15.5rem);
+  align-items: center;
+  column-gap: clamp(2.5rem, 5vw, 3.75rem);
+  min-height: 25.5rem;
+  padding: clamp(1.75rem, 3.5vw, 2.5rem) clamp(1.25rem, 3vw, 2.25rem);
+  background-color: var(--es-surface);
+  background-image: radial-gradient(var(--es-line) 1px, transparent 1.2px);
+  background-position: center;
+  background-size: 20px 20px;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wire path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.track {
+  stroke: var(--es-line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.flow {
+  --wire: var(--brand-emerald-bright);
+  stroke: var(--wire);
+  stroke-width: 1.5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.wire[data-tone="review"] .flow {
+  --wire: var(--review-line);
+}
+
+/* Nothing found, but not everything was analyzed: neither green nor amber. */
+.wire[data-tone="neutral"] .flow {
+  --wire: var(--es-ink-subtle);
+}
+
+.wire[data-tone="block"] .flow {
+  --wire: var(--block);
+}
+
+/* The link that carried the deciding result is drawn heavier. */
+.wire[data-decider="true"] .flow {
+  stroke-width: 2.25;
+}
+
+.packet {
+  stroke: var(--brand-emerald-bright);
+  stroke-width: 3;
+  stroke-dasharray: 0.07 0.93;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: opacity 240ms var(--ease);
+}
+
+/* Links draw in, fade out with the result, and reset without drawing back. */
+.wire[data-on="true"] .flow {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 620ms var(--ease);
+}
+
+.wire[data-flowing="true"] .packet {
+  opacity: 1;
+  animation: travel 1.1s linear infinite;
+}
+
+/* Cards */
+.node {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--es-line);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  box-shadow: var(--card-shadow);
+  transition:
+    opacity var(--enter) var(--ease),
+    transform var(--enter) var(--ease),
+    border-color var(--duration) var(--ease),
+    background-color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+
+/* An empty slot: outlined, flat, a touch smaller than the card it becomes. */
+.node[data-state="hidden"] {
+  border-style: dashed;
+  border-color: var(--es-line-strong);
+  background: var(--es-surface);
+  box-shadow: none;
+  transform: scale(0.985);
+}
+
+.stage[data-leaving="true"] .flow,
+.stage[data-leaving="true"] .link {
+  opacity: 0;
+  transition: opacity 480ms var(--ease);
+}
+
+.source {
+  padding: 0.85rem 0.9rem 0.8rem;
+}
+
+.sourceHead {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.extIcon,
+.glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 0.5rem;
+  background: var(--es-surface-muted);
+  color: var(--es-ink-soft);
+}
+
+.extIcon {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.swap {
+  display: grid;
+  min-width: 0;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+  transition: opacity 260ms var(--ease);
+}
+
+/* The slot names the card until the link is read; then the extension does. */
+.source[data-state="hidden"] [data-part="filled"],
+.source[data-state="typing"] [data-part="filled"],
+.source[data-state="scanning"] [data-part="slot"],
+.source[data-state="done"] [data-part="slot"],
+.source[data-state="hidden"] .link,
+.source[data-state="hidden"] .status,
+.source[data-state="typing"] .status,
+.source:not([data-state="done"]) .gap {
+  opacity: 0;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0.7rem 0 0;
+  padding: 0.3rem 0.5rem;
+  overflow: hidden;
+  border-radius: 0.4rem;
+  background: var(--es-surface);
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: opacity 260ms var(--ease);
+}
+
+.typed {
+  /* Right to left only for overflow, so a long link shows its end while typing. */
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  mask-image: linear-gradient(to left, #000 calc(100% - 0.6rem), transparent);
+}
+
+.caret {
+  flex: none;
+  width: 1.5px;
+  height: 1.05em;
+  margin-inline-start: 1px;
+  background: var(--brand-emerald);
+  animation: blink 1s steps(1) infinite;
+}
+
+/* Files the scan couldn't check: hatched, like the legend. */
+.gap {
+  display: inline-flex;
+  margin-top: 0.5rem;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--es-line-strong);
+  border-radius: 0.35rem;
+  background: var(--hatch);
+  color: var(--es-ink-soft);
+  font-size: 0.72rem;
+  transition: opacity 260ms var(--ease);
+}
+
+.node[data-state="hidden"] .extIcon,
+.node[data-state="hidden"] .glyph {
+  background: transparent;
+  color: var(--es-ink-subtle);
+}
+
+.layer[data-state="hidden"]::before {
+  opacity: 0;
+}
+
+.layer[data-state="hidden"] .layerName {
+  color: var(--es-ink-soft);
+}
+
+.layer[data-state="hidden"] .layerStatus {
+  opacity: 0;
+}
+
+.sourceName {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.sourceName strong {
+  color: var(--es-ink);
+  font-size: 0.9rem;
+  font-weight: var(--weight-semibold);
+  text-wrap: balance;
+}
+
+.sourceName span {
+  color: var(--es-ink-subtle);
+  font-size: 0.75rem;
+}
+
+/* A working line and its result share one cell and cross-fade. */
+.status,
+.layerStatus {
+  display: grid;
+  align-items: center;
+}
+
+.status {
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-muted);
+  font-size: 0.78rem;
+  transition: opacity 260ms var(--ease);
+}
+
+.status > *,
+.layerStatus > * {
+  grid-area: 1 / 1;
+  transition: opacity 220ms var(--ease), transform 320ms var(--ease);
+}
+
+.working,
+.doneText {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.doneText {
+  color: var(--es-ink-soft);
+}
+
+.doneText svg {
+  flex: none;
+  color: var(--allow);
+}
+
+.status .doneText,
+.status[data-done="true"] .working {
+  opacity: 0;
+}
+
+.status[data-done="true"] .doneText {
+  opacity: 1;
+}
+
+.spinner {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1.5px solid var(--es-line);
+  border-top-color: var(--brand-emerald);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+.layers {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.layer {
+  --tone: var(--es-line);
+  overflow: hidden;
+  padding: 0.85rem 0.95rem 0.8rem;
+}
+
+.layer[data-state="done"][data-tone="allow"] { --tone: var(--allow); }
+.layer[data-decider="true"] {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 3px var(--ring), var(--card-shadow);
+}
+.layer[data-decider="true"][data-tone="review"] { --ring: var(--review-bg); }
+.layer[data-decider="true"][data-tone="block"] { --ring: var(--block-bg); }
+.layer[data-state="done"][data-tone="review"] { --tone: var(--review-line); }
+.layer[data-state="done"][data-tone="block"] { --tone: var(--block); }
+.layer[data-state="done"][data-tone="neutral"] { --tone: var(--es-ink-subtle); }
+
+/* The top edge fills while the layer runs, then takes the result's tone. */
+.layer::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--es-line);
+  content: "";
+}
+
+.layer::after {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--tone);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.layer[data-state="scanning"]::after {
+  --tone: var(--brand-emerald-bright);
+  opacity: 0.55;
+  transform: scaleX(0.94);
+  transition: transform var(--scan-ms) cubic-bezier(0.3, 0.6, 0.4, 1);
+}
+
+.layer[data-state="done"]::after {
+  transform: scaleX(1);
+  transition: transform 220ms var(--ease), background-color 220ms var(--ease);
+}
+
+.layerHead {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.glyph {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.layerName {
+  color: var(--es-ink);
+  font-size: 0.95rem;
+  font-weight: var(--weight-semibold);
+}
+
+.layerStatus {
+  justify-items: end;
+  min-width: 0;
+  margin-inline-start: auto;
+  transition: opacity 200ms var(--ease);
+  font-size: 0.8rem;
+}
+
+
+.level {
+  color: var(--tone);
+  font-weight: var(--weight-bold);
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.layer[data-tone="allow"] .level { color: var(--allow); }
+.layer[data-tone="review"] .level { color: var(--review); }
+.layer[data-tone="block"] .level { color: var(--block); }
+.layer[data-tone="neutral"] .level { color: var(--es-ink-muted); }
+
+.layerStatus .spinner {
+  opacity: 0;
+}
+
+.layer[data-state="scanning"] .layerStatus .spinner,
+.layer[data-state="done"] .level {
+  opacity: 1;
+}
+
+.layer[data-state="done"] .layerStatus .spinner {
+  opacity: 0;
+}
+
+.layer[data-state="done"] .level {
+  transform: none;
+}
+
+.question {
+  margin: 0.2rem 0 0 2.2rem;
+  color: var(--es-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.result {
+  position: relative;
+  min-height: 1.6rem;
+  margin: 0.65rem 0 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--es-line);
+}
+
+/* While a layer runs, its footer says what it is reading; then the evidence replaces it. */
+.step {
+  position: absolute;
+  inset: 0.6rem 0 auto;
+  overflow: hidden;
+  color: var(--es-ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.6rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.layer[data-state="scanning"] .step {
+  opacity: 1;
+  animation: rise 320ms var(--ease) both;
+}
+
+.facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 280ms var(--ease), transform 380ms var(--ease);
+}
+
+.layer[data-state="done"] .facts {
+  opacity: 1;
+  transform: none;
+}
+
+.fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.45rem;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--es-line);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+/* Access it asks for is dashed: it could, not it did. */
+.fact[data-kind="reach"] {
+  border-style: dashed;
+  border-color: rgba(217, 119, 6, 0.55);
+  background: var(--review-bg);
+}
+
+.fact[data-kind="code"] {
+  border-color: rgba(185, 28, 28, 0.3);
+  background: var(--block-bg);
+}
+
+.fact[data-kind="gap"] {
+  border-color: var(--es-line-strong);
+  background: var(--hatch);
+}
+
+.fact[data-kind="clear"] {
+  align-items: center;
+  border-color: transparent;
+  background: none;
+  padding-inline: 0;
+}
+
+.fact[data-kind="clear"] svg {
+  flex: none;
+  color: var(--allow);
+}
+
+.factKind {
+  flex: 1 0 100%;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fact[data-kind="reach"] .factKind { color: var(--review); }
+.fact[data-kind="code"] .factKind { color: var(--block); }
+
+.factText {
+  min-width: 0;
+  color: var(--es-ink);
+  font-weight: var(--weight-medium);
+}
+
+.fact[data-kind="clear"] .factText,
+.fact[data-kind="gap"] .factText {
+  color: var(--es-ink-soft);
+  font-weight: var(--weight-regular);
+}
+
+.factDetail {
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+/* Verdict, styled like the report's verdict panel */
+.verdict {
+  --tone: var(--es-line-strong);
+  --tone-bg: var(--bg);
+  display: grid;
+  align-content: start;
+  min-height: 15.5rem;
+  padding: 1rem 1.1rem 1.05rem;
+}
+
+.verdict[data-tone="allow"] { --tone: var(--allow); --tone-bg: var(--allow-bg); }
+.verdict[data-tone="review"] { --tone: var(--review-line); --tone-bg: var(--review-bg); }
+.verdict[data-tone="block"] { --tone: var(--block); --tone-bg: var(--block-bg); }
+
+.verdict[data-state="hidden"],
+.verdict[data-state="waiting"] {
+  border: 1px dashed var(--es-line-strong);
+  background: transparent;
+  box-shadow: none;
+}
+
+.verdict[data-state="shown"] {
+  border-color: color-mix(in srgb, var(--tone) 32%, var(--es-line));
+  background: linear-gradient(var(--tone-bg), var(--tone-bg)), var(--bg);
+}
+
+.kicker {
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.waiting,
+.outcome {
+  grid-area: 2 / 1;
+  transition: opacity 200ms var(--ease), transform 460ms var(--ease);
+}
+
+/* Fade the new line in only after the old one has gone. */
+.verdict[data-state="waiting"] [data-part="busy"],
+.verdict[data-state="shown"] .outcome {
+  transition-delay: 180ms;
+}
+
+.waiting {
+  align-self: start;
+  margin-top: 0.45rem;
+  color: var(--es-ink-subtle);
+  font-size: 0.8125rem;
+}
+
+.outcome {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.verdict[data-state="shown"] .waiting,
+.verdict[data-state="hidden"] [data-part="busy"],
+.verdict[data-state="waiting"] [data-part="slot"] {
+  opacity: 0;
+}
+
+.verdict[data-state="shown"] .outcome {
+  opacity: 1;
+  transform: none;
+}
+
+.word {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--tone);
+  font-size: 1.6rem;
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-section);
+}
+
+.verdict[data-tone="review"] .word {
+  color: var(--review);
+}
+
+.reason {
+  margin: 0.45rem 0 0;
+  color: var(--es-ink-soft);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.scale {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scale li {
+  padding-top: 0.4rem;
+  border-top: 3px solid var(--es-line);
+  color: var(--es-ink-subtle);
+  font-size: 0.68rem;
+  line-height: 1.25;
+  transition: border-color 380ms var(--ease), color 380ms var(--ease);
+}
+
+.scale[data-on="true"] li[data-active="true"] {
+  border-top-color: var(--tone);
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.decided {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  color: var(--es-ink-muted);
+  font-size: 0.75rem;
+}
+
+.dot {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* Under the window: how to read the evidence, the label, the method */
+.foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.1rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.4rem;
+  grid-row: span 2;
+  margin: 0;
+  padding: 0;
+  color: var(--es-ink-muted);
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+.legend li {
+  line-height: 1.5;
+}
+
+.legend strong {
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.swatch {
+  display: inline-block;
+  margin-inline-end: 0.45rem;
+  vertical-align: -0.12rem;
+  width: 1.4rem;
+  height: 0.85rem;
+  border: 1px solid var(--es-line-strong);
+  border-radius: 0.25rem;
+}
+
+.legend [data-kind="reach"] .swatch {
+  border: 1px dashed rgba(217, 119, 6, 0.7);
+  background: var(--review-bg);
+}
+
+.legend [data-kind="code"] .swatch {
+  border-color: rgba(185, 28, 28, 0.45);
+  background: var(--block-bg);
+}
+
+.legend [data-kind="gap"] .swatch {
+  background: var(--hatch);
+}
+
+.note {
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-align: end;
+}
+
+.examples {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.example {
+  --tone: var(--es-line-strong);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow: hidden;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--es-line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--es-ink-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}
+
+.example[data-tone="allow"] { --tone: var(--allow); }
+.example[data-tone="review"] { --tone: var(--review-line); }
+.example[data-tone="block"] { --tone: var(--block); }
+
+.example:hover,
+.example[aria-pressed="true"] {
+  border-color: var(--es-line-strong);
+  color: var(--es-ink);
+}
+
+.exampleDot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--tone);
+  transform-origin: left;
+  animation: fill var(--loop-ms) linear both;
+  animation-play-state: paused;
+}
+
+.progress[data-playing="true"] {
+  animation-play-state: running;
+}
+
+.toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--es-line);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--es-ink-soft);
+  cursor: pointer;
+}
+
+.toggle svg {
+  fill: currentColor;
+}
+
+.toggle:hover {
+  border-color: var(--es-line-strong);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes travel {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Stacked on narrow screens: links run down the gutters. */
+@media (max-width: 760px) {
+  .canvas {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.1rem;
+    min-height: 0;
+    padding: 1rem 0.85rem 1.15rem;
+  }
+
+  .layers,
+  .verdict {
+    margin-inline: 1.35rem;
+  }
+
+  .layers {
+    gap: 0.65rem;
+  }
+
+  .verdict {
+    min-height: 0;
+  }
+
+  .question {
+    margin-inline-start: 0;
+    margin-top: 0.4rem;
+  }
+
+  .tabs {
+    align-items: flex-start;
+  }
+
+  .examples {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .example {
+    flex: none;
+  }
+
+  .foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .legend {
+    flex-direction: column;
+    grid-row: auto;
+  }
+
+  .note {
+    justify-self: start;
+    text-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section *,
+  .section *::before,
+  .section *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

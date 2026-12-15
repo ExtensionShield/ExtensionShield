@@ -13,11 +13,11 @@ export default {
   "slug": "chrome-web-store-ratings-do-not-prove-extension-safety",
   "collection": "research",
   "title": "Why Chrome Web Store Ratings Do Not Prove an Extension Is Safe",
-  "description": "Star rating and ExtensionShield security score correlate at r = 0.11 across 56 rated listings in a 57-extension convenience sample. The data, the method, and why they diverge.",
+  "description": "Star ratings measure whether a feature worked, not what an extension's code can reach. Independent research, permission data from 57 scans, and what to check instead.",
   "category": "Research",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
-  "readingTime": 9,
+  "dateModified": "2026-12-12",
+  "readingTime": 7,
   "author": {
     "name": "Stanzin Norzang",
     "jobTitle": "Founder & Engineer",
@@ -28,10 +28,10 @@ export default {
     ]
   },
   "keyFindings": [
-    "Across the 56 rated listings in a 57-scan corpus, Chrome Web Store star rating and ExtensionShield security score correlate at Pearson r = 0.11 — no usable relationship.",
-    "Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80 and 4 scored below 60.",
-    "The two measures answer different questions: a rating reports whether a feature worked; a security score reports what the code can reach.",
-    "This is a convenience sample of 57 extensions submitted to a public scanner, not a random sample of the Chrome Web Store."
+    "The largest public study of Chrome Web Store ratings found malware-containing extensions rated almost exactly like benign ones: a median of 4.997 against 5.",
+    "Over 346 million users installed at least one security-noteworthy extension in the three years that study covered, and malware-containing entries stayed listed for 380 days on average.",
+    "In ExtensionShield's 57-scan sample, 24.6% of extensions declare access to every site and 19.3% hold the cookies permission. No star rating shows either.",
+    "A rating and a scan answer different questions: a rating reports whether a feature worked; a scan reports what the code can reach."
   ],
   "sections": [
     {
@@ -42,111 +42,86 @@ export default {
           "type": "stat",
           "items": [
             {
-              "value": "0.11",
-              "label": "Pearson r between Web Store star rating and ExtensionShield security score"
+              "value": "4.997 vs 5",
+              "label": "median rating, malware-containing vs benign extensions (Hsu, Tran and Fass)"
             },
             {
-              "value": "57",
-              "label": "completed extension scans in the corpus (convenience sample)"
+              "value": "346M+",
+              "label": "users who installed a security-noteworthy extension in the three years studied"
             },
             {
-              "value": "4.31",
-              "label": "mean star rating across the 56 rated listings"
-            },
-            {
-              "value": "76.6",
-              "label": "mean ExtensionShield security score"
+              "value": "24.6%",
+              "label": "of ExtensionShield's 57-scan sample declares <all_urls> host access"
             }
           ]
         },
         {
           "type": "p",
-          "text": "We computed the Pearson correlation between the Chrome Web Store star rating and the ExtensionShield security score. Our scan corpus is 57 completed scans, but one listing carries no published rating, so the correlation is computed on the 56 listings that have both values: r = 0.11. The 95% confidence interval runs from -0.16 to 0.36 and the two-tailed p-value is 0.43, so the coefficient is not statistically distinguishable from zero. Squared, r accounts for about 1.1% of the variance in security score. In practical terms: within this sample, knowing an extension's star rating tells you essentially nothing about how it scores on permission breadth, data flow, and code behavior."
-        },
-        {
-          "type": "p",
-          "text": "That is a negative result, and negative results are easy to overstate. The rest of this post is mostly about the limits of the finding, because a claim this convenient to a security vendor deserves more scrutiny than a claim that cuts the other way."
+          "text": "A star rating tells you whether the people who reviewed an extension were happy with its feature. It does not tell you what the extension's code can reach. The largest public study of Chrome Web Store ratings found that users do not rate extensions containing malware, violating data policy, or carrying known vulnerabilities any lower than benign ones. Our own scans show why that matters: a quarter of the extensions we scanned request access to every website, and one in five can read cookies, and nothing in a rating reveals either."
         },
         {
           "type": "callout",
           "variant": "key",
-          "title": "What the number does and does not say",
-          "text": "It says that within this convenience sample of 57 extensions, rating and score are unrelated. It does not say that low-rated extensions are safer, that high-rated extensions are dangerous, or that this ratio holds across the whole Chrome Web Store. Those are different claims and this data does not support them."
+          "title": "What this does and does not say",
+          "text": "It says that a rating and a capability review measure different things. It does not say that low-rated extensions are safer, that high-rated extensions are dangerous, or that our sample describes the whole Chrome Web Store. Those are different claims and this data does not support them."
         }
       ]
     },
     {
-      "heading": "Methodology",
+      "heading": "What the largest study of ratings found",
+      "id": "independent-research",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Hsu, Tran, and Fass analysed the Chrome Web Store using historical ChromeStats data, covering metadata for 226,762 benign extensions and over 26,000 security-noteworthy ones, those containing malware, violating data policy, or carrying known vulnerabilities. They reported that users do not rate security-noteworthy extensions lower than benign ones."
+        },
+        {
+          "type": "p",
+          "text": "Their numbers are specific. A large share of extensions have no rating at all: 58.63% of policy-violating extensions, 52.12% for malware, 47.32% for vulnerable, and 31.52% for benign. Among those that do carry a rating, they observed no meaningful separation between the groups — the benign and policy-violating sets have a median of 5, malware 4.997, and vulnerable 4.571. Their takeaway is blunt: \"Users do not give SNE lower ratings.\""
+        },
+        {
+          "type": "p",
+          "text": "The exposure is not marginal. The same paper reports that over 346 million users installed at least one security-noteworthy extension in the three years studied, and that such extensions persist in the store for an average of 380 days for malware-containing entries up to 1,248 days for vulnerable ones. Their outlier cases make the durability concrete: an extension named \"TeleApp\", last updated in December 2013, was found to contain malware in June 2022 after 3,105 days listed."
+        },
+        {
+          "type": "p",
+          "text": "Google's own documentation supports the same reading from the other direction. The Chrome Web Store help pages state plainly that \"Google doesn't verify the authenticity of reviews and ratings,\" while noting that reviews violating its terms of service will be removed and that users can report reviews from the item listing page. The program policies separately address manipulation under Spam and Abuse: \"Developers must not attempt to manipulate the placement of any extensions in the Chrome Web Store. This includes, but is not limited to, inflating product ratings, reviews, or install counts by illegitimate means, such as fraudulent or incentivized downloads, reviews and ratings.\" A metric whose authenticity is not verified upfront, and which needs an anti-manipulation policy to defend it, is not a metric to build an install decision on."
+        },
+        {
+          "type": "callout",
+          "variant": "note",
+          "title": "Store review does cover updates",
+          "text": "A common claim in vendor writing is that Chrome reviews extensions only at first submission. That is not what Google documents. The review process page states that all item submissions — whether for a new item or an update to an existing one — are subject to the same review process, and that published items are also re-reviewed periodically. Review is a real and recurring control. The QuickLens and Great Suspender cases show it is not a guarantee, and in neither case did the accumulated star rating register the change."
+        }
+      ]
+    },
+    {
+      "heading": "How our permission figures were produced",
       "id": "methodology",
       "blocks": [
         {
           "type": "p",
-          "text": "How the number was produced, so a skeptical reader can decide how much weight it carries."
+          "text": "The ratings evidence in this article comes from the independent study above. Our own data adds one thing: what extensions submitted to a public scanner actually declare. Here is how those figures were produced, so a skeptical reader can decide how much weight they carry."
         },
         {
           "type": "list",
           "ordered": false,
           "items": [
             "Sample: 57 completed extension scans held in the ExtensionShield production database as of 28 July 2026. This is a convenience sample, not a random draw.",
-            "Rating source: the star rating published on the extension's Chrome Web Store listing, captured at scan time from listing metadata. We did not re-fetch or recompute ratings afterwards.",
-            "Score source: the ExtensionShield security score produced by the same pipeline for every extension in the set, combining Security, Privacy, and Governance layers at approximately equal weight (roughly 34% / 33% / 33%). Methodology is published at /research/methodology.",
-            "Statistic: Pearson product-moment correlation on the raw rating and raw score, no transformation, no outlier removal, no weighting by install count or by number of ratings. One of the 57 listings carries no published rating and is excluded, giving n = 56; including it as a zero would give r = 0.05, which is why it is excluded. Five of the rated listings carry fewer than five ratings; restricting to listings with at least ten ratings gives r = 0.11 (n = 49), and at least fifty gives r = 0.03 (n = 44). The conclusion is unchanged under every restriction.",
-            "Distribution: mean rating 4.31 across the 56 rated listings, mean score 76.6 across all 57, median score 79, score range 35 to 100. Risk levels break down as 28 low, 21 medium, 3 high, and 5 rated 'none', the lowest-risk tier."
+            "Permission source: each build's manifest, read at scan time. A declared permission shows capability; it is not proof the permission is exercised."
           ]
         },
         {
           "type": "callout",
           "variant": "warning",
           "title": "This is a convenience sample",
-          "text": "These 57 extensions were submitted to the public scanner by whoever chose to submit them. That is not a random sample of the Chrome Web Store, and it is plausibly biased toward extensions someone already had a reason to look at. n = 57 is small. Nothing here should be extrapolated to the store as a whole, and a properly drawn random sample could produce a different coefficient."
+          "text": "These 57 extensions were submitted to the public scanner by whoever chose to submit them. That is not a random sample of the Chrome Web Store, and it is plausibly biased toward extensions someone already had a reason to look at. n = 57 is small. Nothing here should be extrapolated to the store as a whole."
         },
         {
-          "type": "p",
-          "text": "Three further caveats. First, one listing in the corpus has no published Web Store rating. Our database records an absent rating as 0, and an earlier version of this post included that 0 as if it were a real zero-star score, which pulled the coefficient down to r = 0.05. A null is not a rating, so it is excluded here and the correlation is reported on n = 56. The conclusion is unchanged — both figures are indistinguishable from zero — but the reported number should be reproducible from a clean pairing. Second, star rating is a bounded, heavily left-skewed variable — most listings cluster between 4 and 5 — and range restriction on one variable attenuates Pearson r, so some of the flatness is structural rather than substantive. Third, the security score is our own instrument; a correlation involving it measures our scoring choices as much as it measures the extensions. Together these argue for reading r = 0.11 as \"no usable signal in this sample\" rather than as a proof of independence."
-        }
-      ]
-    },
-    {
-      "heading": "The 4.5-star band",
-      "id": "the-4-5-star-band",
-      "blocks": [
-        {
-          "type": "p",
-          "text": "The aggregate correlation is abstract. The more useful cut is the top of the rating distribution, because that is the band users actually filter on. Twenty-nine of the 57 extensions carry a rating of 4.5 stars or higher."
-        },
-        {
-          "type": "table",
-          "caption": "Security score distribution within the 29 extensions rated 4.5 stars or higher, from a 57-extension convenience sample. Bands are nested: every extension below 60 is also counted below 70 and below 80.",
-          "columns": [
-            "Segment of the 4.5-star-or-higher band",
-            "Count",
-            "Share of that band"
-          ],
-          "rows": [
-            [
-              "Scored below 80",
-              "15 of 29",
-              "51.7%"
-            ],
-            [
-              "Scored below 70",
-              "9 of 29",
-              "31.0%"
-            ],
-            [
-              "Scored below 60",
-              "4 of 29",
-              "13.8%"
-            ]
-          ]
-        },
-        {
-          "type": "p",
-          "text": "Slightly more than half of the top-rated extensions in this sample scored below 80. Roughly one in three scored below 70. These proportions describe 29 extensions that happened to be submitted to a public scanner; they are not an estimate of anything about the Chrome Web Store."
-        },
-        {
-          "type": "p",
-          "text": "We are not naming any of them, and that restraint is deliberate: a mid or low security score reflects permission breadth, data-flow exposure, and code patterns, not proven misconduct. An extension can score in the 60s because it legitimately needs broad host access to do its job. Publishing a name alongside a number that readers will interpret as an accusation would be both unfair and wrong."
+          "type": "callout",
+          "variant": "note",
+          "title": "Update, December 2026",
+          "text": "Earlier versions of this article compared star ratings with a numeric score that ExtensionShield no longer publishes. Those figures have been removed. Nothing in the current version depends on them."
         }
       ]
     },
@@ -156,14 +131,14 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "The correlation is near zero because the two numbers answer different questions. A star rating is a satisfaction measure produced by people evaluating whether a feature worked. A security score is a capability-and-behavior measure produced by reading a manifest and a bundle. There is no mechanism that would force them to agree."
+          "text": "Ratings and code review diverge because they answer different questions. A star rating is a satisfaction measure produced by people evaluating whether a feature worked. A scan is a capability-and-behaviour record produced by reading a manifest and a bundle. There is no mechanism that would force them to agree."
         },
         {
           "type": "list",
           "ordered": false,
           "items": [
             "A rating answers: did the coupon apply, did the PDF convert, did the tab manager restore my session? It is observable to the user within seconds of installing.",
-            "A security score answers: what can this code reach, what network destinations does the bundle reference, and what patterns does the packaged code contain? Almost none of that is observable to a user at any point. It does not answer what the code does at runtime — static analysis of a package cannot observe that, which is exactly why capability and conduct have to be reported separately.",
+            "A scan answers: what can this code reach, what network destinations does the bundle reference, and what patterns does the packaged code contain? Almost none of that is observable to a user at any point. It does not answer what the code does at runtime — static analysis of a package cannot observe that, which is exactly why capability and conduct have to be reported separately.",
             "A rating is an aggregate over the extension's whole history, including versions no longer shipping. A permission set is a property of the build currently installed on the machine.",
             "Reviewers are self-selected users of the feature. Nobody reviews an extension because they read its service worker."
           ]
@@ -192,7 +167,7 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "The same 57 extensions give a view of what capability surface looked like in this set. Again: convenience sample, n = 57, not generalizable to the store."
+          "text": "The independent study shows ratings do not separate safe extensions from risky ones. Our 57 scans show what that leaves unmeasured: the capability surface extensions declare. Again: convenience sample, n = 57, not generalizable to the store."
         },
         {
           "type": "table",
@@ -333,34 +308,6 @@ export default {
       ]
     },
     {
-      "heading": "Independent research points the same way",
-      "id": "independent-research",
-      "blocks": [
-        {
-          "type": "p",
-          "text": "Our n = 57 is far too small to stand alone. A much larger academic study reached a compatible conclusion. Hsu, Tran, and Fass analysed the Chrome Web Store using historical ChromeStats data, covering metadata for 226,762 benign extensions and over 26,000 security-noteworthy ones, and reported that users do not rate security-noteworthy extensions — those containing malware, violating data policy, or carrying known vulnerabilities — lower than benign ones."
-        },
-        {
-          "type": "p",
-          "text": "Their numbers are specific. A large share of extensions have no rating at all: 58.63% of policy-violating extensions, 52.12% for malware, 47.32% for vulnerable, and 31.52% for benign. Among those that do carry a rating, they observed no meaningful separation between the groups — the benign and policy-violating sets have a median of 5, malware 4.997, and vulnerable 4.571. Their takeaway is blunt: \"Users do not give SNE lower ratings.\""
-        },
-        {
-          "type": "p",
-          "text": "The exposure is not marginal. The same paper reports that over 346 million users installed at least one security-noteworthy extension in the three years studied, and that such extensions persist in the store for an average of 380 days for malware-containing entries up to 1,248 days for vulnerable ones. Their outlier cases make the durability concrete: an extension named \"TeleApp\", last updated in December 2013, was found to contain malware in June 2022 after 3,105 days listed."
-        },
-        {
-          "type": "p",
-          "text": "Google's own documentation supports the same reading from the other direction. The Chrome Web Store help pages state plainly that \"Google doesn't verify the authenticity of reviews and ratings,\" while noting that reviews violating its terms of service will be removed and that users can report reviews from the item listing page. The program policies separately address manipulation under Spam and Abuse: \"Developers must not attempt to manipulate the placement of any extensions in the Chrome Web Store. This includes, but is not limited to, inflating product ratings, reviews, or install counts by illegitimate means, such as fraudulent or incentivized downloads, reviews and ratings.\" A metric whose authenticity is not verified upfront, and which needs an anti-manipulation policy to defend it, is not a metric to build an install decision on."
-        },
-        {
-          "type": "callout",
-          "variant": "note",
-          "title": "Store review does cover updates",
-          "text": "A common claim in vendor writing is that Chrome reviews extensions only at first submission. That is not what Google documents. The review process page states that all item submissions — whether for a new item or an update to an existing one — are subject to the same review process, and that published items are also re-reviewed periodically. Review is a real and recurring control. The QuickLens and Great Suspender cases show it is not a guarantee, and in neither case did the accumulated star rating register the change."
-        }
-      ]
-    },
-    {
       "heading": "What ratings are genuinely good for",
       "id": "what-ratings-are-good-for",
       "blocks": [
@@ -409,14 +356,14 @@ export default {
               "text": "The install-time decision does not cover future versions. Ownership can change, and the rating carries over unchanged."
             },
             {
-              "title": "Score it, then decide",
-              "text": "ExtensionShield scans a Chrome Web Store URL at /scan for a pre-install check, and the CLI scans a local CRX or ZIP. Scores combine Security, Privacy, and Governance at roughly equal weight, with hard gates that override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology and the core is open source."
+              "title": "Scan it, then decide",
+              "text": "ExtensionShield scans a Chrome Web Store URL at /scan for a pre-install check, and the CLI scans a local CRX or ZIP. ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, and the core is open source."
             }
           ]
         },
         {
           "type": "p",
-          "text": "None of this makes a rating a bad number. It makes it the wrong number. Star ratings measure whether software did what it said. Security review measures what software can reach and what it does with the reach. In a convenience sample of 57 those two measures moved independently, and there is no mechanism by which they should have moved together."
+          "text": "None of this makes a rating a bad number. It makes it the wrong number. Star ratings measure whether software did what it said. Security review measures what software can reach and what it does with the reach. There is no mechanism by which those two measures should move together."
         }
       ]
     }
@@ -486,15 +433,15 @@ export default {
   "faq": [
     {
       "q": "Does a 4.9-star rating mean an extension is safe?",
-      "a": "No. In ExtensionShield's convenience sample of 57 scanned extensions, star rating and security score correlate at r = 0.11, which is not distinguishable from zero. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80 and 9 scored below 70. Independent academic work by Hsu, Tran, and Fass reached a compatible conclusion at much larger scale: across the Chrome Web Store, the median rating was 5 for benign extensions and 4.997 for malware-containing ones."
+      "a": "No. A rating records whether the advertised feature worked for the people who reviewed it. Independent academic work by Hsu, Tran, and Fass found that, across the Chrome Web Store, the median rating was 5 for benign extensions and 4.997 for malware-containing ones. In ExtensionShield's own sample of 57 scans, a quarter of extensions declare access to every site, which no rating shows."
     },
     {
-      "q": "Why would rating and security score be unrelated?",
-      "a": "They measure different things. A rating records whether the advertised feature worked for a user, which is observable within seconds of installing. A security score records permission breadth, data-flow exposure, and code behavior, almost none of which is visible to a user at any point. There is no mechanism that would force the two to agree."
+      "q": "Why would a rating and a security review disagree?",
+      "a": "They measure different things. A rating records whether the advertised feature worked for a user, which is observable within seconds of installing. A scan records permission breadth, network destinations and code patterns, almost none of which is visible to a user at any point. There is no mechanism that would force the two to agree."
     },
     {
-      "q": "How reliable is a correlation computed on 57 extensions?",
-      "a": "Limited, and the post says so explicitly. The 95% confidence interval on r = 0.11 runs from -0.16 to 0.36. The sample is a convenience sample of extensions submitted to a public scanner, not a random draw from the Chrome Web Store, and star ratings are heavily left-skewed, which attenuates Pearson r. Treat it as 'no usable signal in this sample', not as proof of independence."
+      "q": "How much can 57 scanned extensions tell us?",
+      "a": "Only what is in those 57. The sample is a convenience sample of extensions submitted to a public scanner, not a random draw from the Chrome Web Store, so the permission figures describe that sample. The conclusion about ratings rests on the much larger independent study, not on our sample."
     },
     {
       "q": "Are ratings useful for anything security-adjacent?",
@@ -511,12 +458,8 @@ export default {
   ],
   "internalLinks": [
     {
-      "label": "Scoring methodology",
+      "label": "How verdicts are decided",
       "to": "/research/methodology"
-    },
-    {
-      "label": "Extension risk score",
-      "to": "/extension-risk-score"
     },
     {
       "label": "Scan an extension",

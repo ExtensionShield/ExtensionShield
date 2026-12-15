@@ -1,7 +1,7 @@
 export const freeExtensionScannerContent = {
   title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
   description:
-    "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, code findings, and a 0–100 risk score before you install. No signup.",
+    "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
   pathname: "/free-extension-scanner",
   keywords:
     "free extension scanner, free chrome extension scanner, extension scanner, chrome extension scanner, scan chrome extension",
@@ -25,7 +25,7 @@ export const freeExtensionScannerContent = {
       operatingSystem: "Web",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       description:
-        "Free scanner for Chrome Web Store extensions. Review permissions, privacy risks, code findings, and a 0–100 risk score before you install.",
+        "Free scanner for Chrome Web Store extensions. Review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install.",
       url: "https://extensionshield.com/free-extension-scanner",
     },
     {
@@ -45,7 +45,7 @@ export const freeExtensionScannerContent = {
           name: "What does a free extension scan check?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "It reviews requested permissions, host access, referenced network destinations, suspicious code patterns, and how the extension's access matches its stated purpose. The report summarizes the available evidence in a risk score.",
+            text: "It reviews requested permissions, host access, referenced network destinations, suspicious code patterns, and how the extension's access matches its stated purpose. The report turns that evidence into a verdict (Allow, Needs review, or Block) and links each finding to what was found.",
           },
         },
         {
@@ -131,14 +131,14 @@ export const freeExtensionScannerContent = {
         "The web scanner checks a published Chrome Web Store extension. The CLI analyzes a local archive before publication. Both provide Security, Privacy, and Governance evidence for review.",
         "Security teams can use the resulting reports to document an allow, block, monitor, or fix decision.",
       ],
-      cta: { label: "See how the risk score works", to: "/extension-risk-score" },
+      cta: { label: "See how verdicts are decided", to: "/research/methodology" },
     },
   ],
   internalLinks: [
     { label: "Scan an extension", to: "/scan" },
     { label: "Is this Chrome extension safe?", to: "/is-this-chrome-extension-safe" },
     { label: "Chrome extension permissions", to: "/chrome-extension-permissions" },
-    { label: "Extension risk score explained", to: "/extension-risk-score" },
+    { label: "How verdicts are decided", to: "/research/methodology" },
     { label: "Free Chrome extension scanner", to: "/free-extension-scanner" },
     { label: "Extension security guides", to: "/guides" },
   ],

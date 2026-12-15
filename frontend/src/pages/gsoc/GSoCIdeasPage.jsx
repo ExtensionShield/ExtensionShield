@@ -6,16 +6,16 @@ import "./GSoCIdeasPage.scss";
 const GSoCIdeasPage = () => {
   const ideas = [
     {
-      id: "scoring-engine",
-      title: "Scoring Engine Enhancement",
+      id: "decision-evidence",
+      title: "Decision Table & Evidence Quality",
       difficulty: "Hard",
-      skills: ["Python", "FastAPI", "Data Analysis"],
-      description: "Improve our risk scoring pipeline that analyzes extensions for security, privacy, and governance signals. Help make automated risk detection more accurate by incorporating community feedback signals into the scoring algorithm.",
+      skills: ["Python", "Semgrep", "Testing"],
+      description: "Strengthen the evidence behind every verdict. ExtensionShield grades each finding by what supports it (a declaration, a code pattern, or a traced data flow) and a fixed decision table turns the graded findings into Allow, Needs review, or Block. Help add stronger evidence and the test packages that prove each table row behaves as documented.",
       goals: [
-        "Analyze current scoring weights and identify improvement areas",
-        "Integrate community report data as scoring input signals",
-        "Build A/B testing framework to measure scoring accuracy",
-        "Create scoring calibration dashboard with real-world metrics"
+        "Build a labeled set of test packages that exercises every decision-table row",
+        "Add data-flow evidence for claims that today rest on a code pattern",
+        "Write new detection rules with fixtures that show what they match and what they must not",
+        "Make every deciding finding explainable in the report, with its rule and evidence"
       ]
     },
     {
@@ -28,7 +28,7 @@ const GSoCIdeasPage = () => {
         "Design and implement structured issue reporting flow",
         "Build review and recommendation submission system",
         "Create moderation queue for community submissions",
-        "Connect feedback signals to scoring engine pipeline"
+        "Show verified community reports as context in scan reports"
       ]
     },
     {

@@ -1,0 +1,299 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/privacy-policy",
+  "revisionId": "sha256:99d14e7b538c6e84",
+  "status": "published",
+  "path": "/privacy-policy",
+  "title": "Privacy Policy",
+  "description": "ExtensionShield Privacy Policy — Learn how we collect, use, and protect your data.",
+  "intro": [
+    "ExtensionShield (\"we,\" \"our,\" or \"us\") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard information when you use our extension security scanning service (the \"Service\")."
+  ],
+  "dateModified": "2026-02-07",
+  "sections": [
+    {
+      "id": "information-we-collect",
+      "heading": "Information We Collect",
+      "blocks": [
+        {
+          "type": "h3",
+          "text": "Information you provide"
+        },
+        {
+          "type": "list",
+          "items": [
+            "Extension URLs or IDs you submit for scanning",
+            "Account information (such as name and email) when you sign in",
+            "Feedback, support requests, or other communications you send us"
+          ]
+        },
+        {
+          "type": "h3",
+          "text": "Information collected automatically"
+        },
+        {
+          "type": "list",
+          "items": [
+            "Scan results and analysis data for extensions you scan",
+            "Usage analytics (such as page views and feature usage) to improve the Service",
+            "Technical information (such as browser type, IP address, device information, and log data)",
+            "Cookies and similar technologies used for authentication, security, and analytics"
+          ]
+        },
+        {
+          "type": "h3",
+          "text": "Extension data we analyze"
+        },
+        {
+          "type": "p",
+          "text": "When you scan a Chrome extension, we analyze information that is publicly available (for example, Chrome Web Store listings, manifests, permissions, and related metadata)."
+        },
+        {
+          "type": "p",
+          "text": "We do not intentionally collect personal data from an extension's end users."
+        },
+        {
+          "type": "p",
+          "text": "The browser archive inspector processes files on your device. If you submit an extension archive through the scan API, we process it to provide the requested analysis and protect the Service."
+        }
+      ]
+    },
+    {
+      "id": "how-we-use-your-information",
+      "heading": "How We Use Your Information",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We use information to:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "Provide, operate, maintain, and improve the Service",
+            "Process scan requests and generate reports",
+            "Authenticate users and manage preferences",
+            "Send notifications you enable (e.g., scan completion alerts)",
+            "Understand usage and improve performance and user experience",
+            "Comply with legal obligations and protect our rights and safety",
+            "Communicate with you about updates, support, and Service-related messages"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-sharing-and-disclosure",
+      "heading": "Data Sharing and Disclosure",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We do not sell your personal information."
+        },
+        {
+          "type": "p",
+          "text": "We may share information in limited circumstances:"
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ul",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Service Providers:"
+                      ]
+                    },
+                    " vendors who help us run the Service (e.g., hosting, authentication, analytics, email delivery, error monitoring)"
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Legal Requirements:"
+                      ]
+                    },
+                    " if required by law, regulation, or legal process, or to protect rights and safety"
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Business Transfers:"
+                      ]
+                    },
+                    " in connection with a merger, acquisition, or sale of assets"
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "With Your Consent:"
+                      ]
+                    },
+                    " when you ask or explicitly agree"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-retention",
+      "heading": "Data Retention",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We retain personal information only as long as necessary for the purposes described in this policy, including to provide the Service, comply with legal obligations, resolve disputes, and enforce agreements."
+        },
+        {
+          "type": "p",
+          "text": "Typical examples:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "Account data is kept until you delete your account (subject to legal requirements).",
+            "Scan history and logs may be retained for a limited period for security, debugging, and abuse prevention."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-security",
+      "heading": "Data Security",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We use reasonable technical and organizational measures designed to protect information. However, no method of transmission or storage is 100% secure, and we cannot guarantee absolute security."
+        }
+      ]
+    },
+    {
+      "id": "your-rights-and-choices",
+      "heading": "Your Rights and Choices",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Depending on your location, you may have rights regarding your personal information, such as:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "Access, correction, deletion",
+            "Portability",
+            "Objection or restriction of certain processing",
+            "Withdrawal of consent (where applicable)"
+          ]
+        },
+        {
+          "type": "p",
+          "text": "You can also opt out of non-essential marketing emails by using the unsubscribe link (if provided) or contacting us."
+        },
+        {
+          "type": "p",
+          "text": "To exercise rights, contact us using the details below."
+        }
+      ]
+    },
+    {
+      "id": "cookies-and-similar-technologies",
+      "heading": "Cookies and Similar Technologies",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We use cookies and similar technologies to operate the Service, keep you signed in, enhance security, and understand usage. You can control cookies through your browser settings, but some features may not function properly if cookies are disabled."
+        }
+      ]
+    },
+    {
+      "id": "children-s-privacy",
+      "heading": "Children's Privacy",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "The Service is not intended for children under 13, and we do not knowingly collect personal information from children under 13. If you believe a child has provided personal information, contact us and we will take appropriate steps to delete it."
+        }
+      ]
+    },
+    {
+      "id": "changes-to-this-privacy-policy",
+      "heading": "Changes to This Privacy Policy",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We may update this Privacy Policy from time to time. We will post the updated version on this page and update the \"Last updated\" date."
+        }
+      ]
+    },
+    {
+      "id": "contact-us",
+      "heading": "Contact Us",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "strong",
+                  "children": [
+                    "For privacy questions or data requests:"
+                  ]
+                },
+                " ",
+                {
+                  "tag": "a",
+                  "href": "mailto:privacy@extensionshield.com",
+                  "children": [
+                    "privacy@extensionshield.com"
+                  ]
+                }
+              ]
+            },
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "strong",
+                  "children": [
+                    "For general support:"
+                  ]
+                },
+                " ",
+                {
+                  "tag": "a",
+                  "href": "mailto:support@extensionshield.com",
+                  "children": [
+                    "support@extensionshield.com"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "About",
+      "href": "/about"
+    }
+  ]
+}

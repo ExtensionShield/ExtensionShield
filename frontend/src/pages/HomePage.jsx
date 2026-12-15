@@ -48,7 +48,7 @@ const FAQ_ITEMS = [
   },
   {
     question: "Is ExtensionShield just a Chrome extension scanner?",
-    answer: "ExtensionShield is an open-source scanner with Security, Privacy, and Governance scoring and evidence-backed reports.",
+    answer: "ExtensionShield is an open-source scanner. It checks security, privacy, and governance evidence and gives each extension a verdict (Allow, Needs review, or Block) with the evidence behind it in the report.",
   },
   {
     question: "Is the extension scanner free?",
@@ -517,12 +517,12 @@ const HomePage = () => {
   return (
     <>
       <SEOHead
-        title="Free Chrome Extension Scanner — Security, Privacy & Risk Score | ExtensionShield"
-        description="Free Chrome extension scanner. Paste a Web Store URL to check permissions, host access, external endpoints, and a 0–100 risk score before you install—no signup. Open-source security & governance."
+        title="Free Chrome Extension Scanner — Permissions, Code & Verdicts | ExtensionShield"
+        description="Free Chrome extension scanner. Paste a Web Store URL to check permissions, host access, and external endpoints, and get a verdict (Allow, Needs review, or Block) with the evidence before you install. No signup. Open source."
         pathname="/"
         ogType="website"
         schema={[organizationSchema, softwareAppSchema, faqSchema]}
-        keywords="free extension scanner, free chrome extension scanner, chrome extension scanner, browser extension security scanner, chrome extension permissions checker, extension risk score, extension governance"
+        keywords="free extension scanner, free chrome extension scanner, chrome extension scanner, browser extension security scanner, chrome extension permissions checker, extension security check, extension governance"
       />
 
       <div className="home-page">
@@ -897,10 +897,10 @@ const HomePage = () => {
             <div className="hp-open-inner">
               <div className="hp-open-copy">
                 <p className="hp-eyebrow">Auditable by design</p>
-                <h2 id="hp-open-title">Our scoring method is public.<br />The code is auditable.</h2>
+                <h2 id="hp-open-title">How verdicts are decided is public.<br />The code is auditable.</h2>
                 <p>
-                  ExtensionShield&apos;s three risk layers are implemented in open code on GitHub.
-                  Anyone can review the exact signals we use and how they&apos;re weighted.
+                  ExtensionShield&apos;s checks and verdict rules are open code on GitHub.
+                  Anyone can review the signals we read and the rules that turn them into Allow, Needs review, or Block.
                 </p>
                 <p className="hp-open-honest">
                   When an extension&apos;s code is packed or obfuscated, we flag that clearly.
@@ -930,9 +930,9 @@ const HomePage = () => {
                 </div>
                 <div className="hp-repo-rows">
                   {[
-                    { label: "scoring/weights.py", desc: "transparent 34/33/33 weights",          href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/weights.py` },
-                    { label: "scoring/gates.py",   desc: "hard BLOCK gates",                       href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/gates.py` },
-                    { label: "scoring/engine.py",  desc: "combines the three layers",              href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/engine.py` },
+                    { label: "scoring/decision_table.py", desc: "the rules that pick each verdict",      href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/decision_table.py` },
+                    { label: "scoring/gates.py",          desc: "hard Block gates",                      href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/gates.py` },
+                    { label: "scoring/coverage.py",       desc: "what a scan could and could not read",  href: `${GITHUB_URL}/blob/master/src/extension_shield/scoring/coverage.py` },
                     { label: "governance/",        desc: "ToS, disclosure & consistency signals", dir: true, href: `${GITHUB_URL}/tree/master/src/extension_shield/governance` },
                   ].map((f) => (
                     <a

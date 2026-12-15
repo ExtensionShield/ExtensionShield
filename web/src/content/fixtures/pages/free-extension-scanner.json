@@ -1,0 +1,188 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/free-extension-scanner",
+  "revisionId": "sha256:72ce64dbb85020e9",
+  "status": "published",
+  "path": "/free-extension-scanner",
+  "title": "Free Chrome Extension Scanner",
+  "searchTitle": "Free Chrome Extension Scanner — Check Any Extension",
+  "description": "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
+  "intro": [
+    "A free extension scanner lets you check what a browser extension can access — and whether it shows risky behavior — before you install it. Paste a Chrome Web Store URL and ExtensionShield returns a risk report in under a minute. No account, no download.",
+    "Most users judge an extension by its star rating. The scan adds evidence from requested permissions, host access, referenced network destinations, suspicious code patterns, obfuscation, and its stated purpose.",
+    "The scan is free for any public Chrome Web Store extension. Developers can inspect CRX or ZIP files in the browser or use the CLI to scan a local build."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "what-a-free-extension-scanner-does",
+      "heading": "What a free extension scanner does",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "An extension scanner inspects the parts of an extension a Chrome Web Store listing does not explain. The listing shows a name, screenshots, a rating, and a short permission warning. It does not show which external servers the extension contacts, whether its code is obfuscated, how its permissions combine, or whether its access is larger than its feature needs."
+        },
+        {
+          "type": "p",
+          "text": "The report groups findings by Security (code and configuration), Privacy (data and host access), and Governance (publisher, disclosure, and policy fit). You can see which evidence informed the verdict."
+        },
+        {
+          "type": "p",
+          "text": "The goal is not a single safe-or-unsafe verdict. It is evidence you can act on: install, skip, or look for a narrower alternative."
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/scan",
+                  "children": [
+                    "Run a free scan"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "why-ratings-and-install-counts-are-not-enough",
+      "heading": "Why ratings and install counts are not enough",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "A five-star extension can still request access to every site you visit. A popular extension can be acquired by a new owner, or compromised through a phished developer account, and then ship a malicious update to users who already trust it. This is not hypothetical: in December 2024, attackers phished extension developers and pushed malicious updates to dozens of legitimate Chrome extensions, affecting millions of users."
+        },
+        {
+          "type": "p",
+          "text": "Star ratings measure whether people like the feature. They do not measure what the code does with its access. That gap is exactly what a scanner fills."
+        },
+        {
+          "type": "list",
+          "items": [
+            "Ratings reflect sentiment, not code behavior.",
+            "Install count reflects popularity, not safety.",
+            "Permissions can expand in an automatic update.",
+            "Ownership of a trusted extension can change quietly.",
+            "A short permission prompt hides the full risk model."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "how-to-scan-an-extension-free-no-signup",
+      "heading": "How to scan an extension (free, no signup)",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Open the Chrome Web Store page for the extension and copy its URL. Paste it into the scanner. ExtensionShield resolves the extension, analyzes its manifest, permissions, code indicators, and network signals, and returns a risk report with linked evidence."
+        },
+        {
+          "type": "p",
+          "text": "If you are a developer, the archive inspector lets you review a build’s files in your browser. Use the ExtensionShield CLI to scan a local CRX or ZIP before release."
+        },
+        {
+          "type": "list",
+          "items": [
+            "Copy the Chrome Web Store URL of the extension.",
+            "Paste it into the scanner and run the scan.",
+            "Review the Security, Privacy, and Governance findings.",
+            "Decide: install, skip, or find a narrower alternative."
+          ]
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/scan",
+                  "children": [
+                    "Scan a Chrome extension now"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "what-the-free-scanner-cannot-promise",
+      "heading": "What the free scanner cannot promise",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Honesty is part of the trust model. No scanner can guarantee an extension is malware-free or that it will stay safe. Some extension behavior only appears after login, after a user action, or after a remote configuration change that the static listing never reveals."
+        },
+        {
+          "type": "p",
+          "text": "ExtensionShield is designed to reduce risk and make the evidence explainable, not to claim certainty it cannot support. When the evidence is incomplete, the report says so. That is more useful than a false guarantee."
+        }
+      ]
+    },
+    {
+      "id": "web-store-scans-and-local-builds",
+      "heading": "Web Store scans and local builds",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "The web scanner checks a published Chrome Web Store extension. The CLI analyzes a local archive before publication. Both provide Security, Privacy, and Governance evidence for review."
+        },
+        {
+          "type": "p",
+          "text": "Security teams can use the resulting reports to document an allow, block, monitor, or fix decision."
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/research/methodology",
+                  "children": [
+                    "See how verdicts are decided"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Scan an extension free",
+      "href": "/scan"
+    },
+    {
+      "label": "Is this extension safe?",
+      "href": "/is-this-chrome-extension-safe"
+    },
+    {
+      "label": "Inspect a CRX or ZIP",
+      "href": "/scan/upload"
+    },
+    {
+      "label": "Chrome extension permissions",
+      "href": "/chrome-extension-permissions"
+    },
+    {
+      "label": "How verdicts are decided",
+      "href": "/research/methodology"
+    },
+    {
+      "label": "Extension security guides",
+      "href": "/guides"
+    }
+  ]
+}

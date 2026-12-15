@@ -9,7 +9,7 @@ import './RiskVerdictBadge.scss';
  * Rules:
  * - The badge label/color come ONLY from the verdict (via resolveVerdictBadge):
  *   ALLOW -> Allowed, NEEDS_REVIEW -> Review, BLOCK -> Blocked, otherwise
- *   Unrated. The badge never reads the numeric score.
+ *   No verdict. The badge never reads the numeric score.
  * - Listing trust never replaces or recolors the verdict badge — it renders as
  *   its own small secondary chip so an ALLOW stays visibly Allowed while the
  *   listing caveat is still shown.

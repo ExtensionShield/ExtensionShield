@@ -1,0 +1,135 @@
+import "server-only";
+import { cache } from "react";
+import { buildReportLead } from "@/report/model/reportLead";
+import { COVERAGE_LABEL, LEVEL_LABEL, type Coverage, type Dimension, type Level, type Verdict } from "@/report/model/decisionTable";
+import { buildReportView, type ReportPageView } from "@/report/view";
+
+/**
+ * Server-side reads from the scan API (FastAPI). SCAN_API_ORIGIN is its
+ * origin, e.g. http://127.0.0.1:8007 locally or the API's private address in
+ * production. No credentials are sent: the page shows public reports only, as
+ * an anonymous visitor would see them.
+ */
+function origin(): string {
+  const value = process.env.SCAN_API_ORIGIN?.trim();
+  if (!value) throw new Error("SCAN_API_ORIGIN is not set");
+  const url = new URL(value);
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("SCAN_API_ORIGIN must be an http(s) origin");
+  return url.origin;
+}
+
+/** Extension IDs (32 letters a–p) or the slugs the API resolves. */
+const IDENTIFIER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const isExtensionId = (value: string) => /^[a-p]{32}$/.test(value);
+
+type ReportResult =
+  | { kind: "report"; report: ReportPageView }
+  /** The API holds no served report. `rescan`: it has one it no longer serves. */
+  | { kind: "missing"; rescan: boolean; running: boolean }
+  | { kind: "error" };
+
+async function getJson(path: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
+  const res = await fetch(`${origin()}${path}`, {
+    headers: { accept: "application/json", ...headers },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  const body: unknown = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  return { status: res.status, body };
+}
+
+async function isRunning(id: string): Promise<boolean> {
+  if (!isExtensionId(id)) return false;
+  const { status, body } = await getJson(`/api/scan/status/${id}`);
+  return status === 200 && (body as { status?: unknown } | null)?.status === "running";
+}
+
+/** One read per request, shared by generateMetadata and the page. */
+export const getReport = cache(async (identifier: string): Promise<ReportResult> => {
+  if (!IDENTIFIER.test(identifier) || identifier.length > 200) return { kind: "missing", rescan: false, running: false };
+  try {
+    // Soft not-found: the API answers 200 with {_st: "not_found"} instead of a 404.
+    const { status, body } = await getJson(`/api/scan/results/${identifier}`, { "X-Prefer-Soft-NotFound": "1" });
+    const record = body as { _st?: unknown; rescan_needed?: unknown } | null;
+    if (status === 404 || record?._st === "not_found") {
+      return { kind: "missing", rescan: record?.rescan_needed === true, running: await isRunning(identifier) };
+    }
+    if (status !== 200) return { kind: "error" };
+    const report = buildReportView(body, identifier);
+    return report ? { kind: "report", report } : { kind: "missing", rescan: false, running: false };
+  } catch (error) {
+    console.error("Scan API read failed", error instanceof Error ? error.message : error);
+    return { kind: "error" };
+  }
+});
+
+export interface RecentScan {
+  id: string;
+  name: string;
+  scannedAt: string | null;
+  users: number | null;
+  rating: number | null;
+  verdict: Verdict;
+  verdictLabel: string;
+  /** Each check's level and coverage, in the order security, privacy, governance; null when not all three are recorded. */
+  checks: { dimension: Dimension; level: Level; coverage: Coverage }[] | null;
+}
+
+const DIMENSION_ORDER: Dimension[] = ["security", "privacy", "governance"];
+
+function readChecks(value: unknown): RecentScan["checks"] {
+  if (!Array.isArray(value)) return null;
+  const checks = DIMENSION_ORDER.map((dimension) => {
+    const found = value.filter((a) => a && typeof a === "object" && (a as Record<string, unknown>).dimension === dimension) as Record<string, unknown>[];
+    const a = found.length === 1 ? found[0] : null;
+    return a && typeof a.level === "string" && a.level in LEVEL_LABEL && typeof a.coverage === "string" && a.coverage in COVERAGE_LABEL
+      ? { dimension, level: a.level as Level, coverage: a.coverage as Coverage }
+      : null;
+  });
+  return checks.every(Boolean) ? (checks as NonNullable<RecentScan["checks"]>) : null;
+}
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/**
+ * The latest public reports, for the list on /scan. Each row's verdict is read
+ * the way its report reads it (buildReportLead), so the two always agree. The
+ * API answers with whole scan records, so the read is cached for five minutes
+ * rather than made on every visit. The
+ * per-check levels come from the record's assessments, which match the
+ * report's decision table.
+ */
+export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
+  try {
+    const res = await fetch(`${origin()}/api/recent?limit=${limit}`, {
+      headers: { accept: "application/json" },
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return [];
+    const body = (await res.json()) as { recent?: unknown };
+    const rows = Array.isArray(body.recent) ? body.recent : [];
+    return rows.flatMap((row): RecentScan[] => {
+      if (!row || typeof row !== "object") return [];
+      const r = row as Record<string, unknown>;
+      const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
+      const id = typeof r.extension_id === "string" && isExtensionId(r.extension_id) ? r.extension_id : null;
+      const name = [r.extension_name, meta.title].find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim();
+      const lead = buildReportLead(r);
+      if (!id || !name || !lead.verdict) return [];
+      return [{
+        id,
+        name,
+        scannedAt: typeof r.timestamp === "string" ? r.timestamp : null,
+        users: num(meta.user_count),
+        rating: num(meta.rating),
+        verdict: lead.verdict,
+        verdictLabel: lead.verdictLabel,
+        checks: readChecks(r.assessments),
+      }];
+    });
+  } catch (error) {
+    console.error("Recent scans read failed", error instanceof Error ? error.message : error);
+    return [];
+  }
+});

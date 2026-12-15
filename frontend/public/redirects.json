@@ -33,11 +33,14 @@
   "/blog/browser-extension-compliance-checklist": "/guides/chrome-extension-allowlist-policy",
   "/extension-permissions": "/chrome-extension-permissions",
   "/chrome-extension-security-scanner": "/free-extension-scanner",
-  "/browser-extension-risk-assessment": "/extension-risk-score",
+  "/browser-extension-risk-assessment": "/research/methodology",
   "/research/case-studies/pdf-converters": "/guides/can-chrome-extensions-steal-data",
   "/research/benchmarks": "/research/methodology",
   "/scanner": "/scan",
   "/dashboard": "/scan",
   "/analysis": "/scan",
-  "/sample-report": "/research/case-studies/honey"
+  "/sample-report": "/research/case-studies/honey",
+  "/extension-risk-score": "/research/methodology",
+  "/open-source/gsoc": "/gsoc/ideas",
+  "/gsoc/community": "/community"
 }

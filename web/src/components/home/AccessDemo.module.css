@@ -1,0 +1,614 @@
+/*
+ * "What access comes with it?" One browser window, four made-up sites, and a
+ * switch between what the permission could reach and what the scan found.
+ * The switch is two radio inputs: the section restyles with :has(), so it
+ * needs no script. The reach view draws in once when the section is reached.
+ */
+.section {
+  --reach: var(--verdict-review);
+  --reach-text: var(--verdict-review-text);
+  --reach-bg: var(--verdict-review-bg);
+  --allow: var(--brand-emerald);
+  --block: #b91c1c;
+  --step: 380ms;
+
+  width: min(100% - 2 * var(--gutter), 1040px);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 7vw, 5.5rem) clamp(1rem, 3vw, 2rem);
+  scroll-margin-top: calc(var(--header-height) + var(--space-3));
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  margin-bottom: clamp(1.25rem, 3vw, 1.75rem);
+}
+
+.intro {
+  max-width: 40rem;
+}
+
+/* Switch */
+.switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--es-line);
+  border-radius: 999px;
+  background: var(--es-surface);
+}
+
+.switch label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch label:hover {
+  color: var(--es-ink);
+}
+
+.switch label:has(input:checked) {
+  background: var(--bg);
+  color: var(--es-ink);
+  box-shadow: 0 1px 2px rgba(28, 26, 23, 0.08), 0 4px 12px -6px rgba(28, 26, 23, 0.2);
+}
+
+.switch label:has(input:focus-visible) {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 2px;
+}
+
+/* Which view is showing */
+.section [data-view="found"] {
+  display: none;
+}
+
+.section:has(input[value="found"]:checked) [data-view="reach"] {
+  display: none;
+}
+
+.section:has(input[value="found"]:checked) [data-view="found"] {
+  display: revert;
+  animation: view-in 320ms var(--ease) both;
+}
+
+/* Window */
+.window {
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--es-line);
+  border-radius: 1.1rem;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(28, 26, 23, 0.05), 0 30px 60px -44px rgba(28, 26, 23, 0.45);
+}
+
+.chrome {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 0.55rem 0.9rem 0;
+  border-bottom: 1px solid var(--es-line);
+  background: var(--es-surface);
+}
+
+.dots {
+  display: flex;
+  gap: 0.35rem;
+  padding-bottom: 0.7rem;
+}
+
+.dots i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--es-line-strong);
+}
+
+.tabs {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.tabs li {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.5rem 1rem 0.55rem 0.7rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+  color: var(--es-ink-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.tabs li:first-child {
+  border-color: var(--es-line);
+  margin-bottom: -1px;
+  background: var(--bg);
+  color: var(--es-ink);
+}
+
+/* The sweep: each tab lights as its site is outlined. */
+.tabs li::after {
+  position: absolute;
+  inset: auto 0.6rem 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--reach);
+  opacity: 0;
+  content: "";
+}
+
+.favicon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 0.3rem;
+  background: var(--es-surface-muted);
+  color: var(--es-ink-soft);
+  font-size: 0.625rem;
+  font-weight: var(--weight-bold);
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+  margin: 0;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--es-line);
+  color: var(--es-ink-soft);
+  font-size: var(--font-size-small);
+}
+
+.ask strong {
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.appIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--es-line);
+  border-radius: 0.5rem;
+  background: var(--brand-emerald-subtle);
+  color: var(--brand-emerald);
+}
+
+.warning {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--reach) 28%, transparent);
+  border-radius: 0.45rem;
+  background: var(--reach-bg);
+  color: var(--es-ink);
+  font-weight: var(--weight-medium);
+}
+
+/* Sites */
+.sites {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(0.9rem, 2vw, 1.4rem);
+  margin: 0;
+  padding: clamp(1rem, 2.4vw, 1.5rem) clamp(1rem, 2.4vw, 1.5rem) 1.1rem;
+  list-style: none;
+}
+
+.site {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.host {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.page {
+  position: relative;
+  display: grid;
+  aspect-ratio: 5 / 4;
+  padding: 0.75rem;
+  border: 1px solid var(--es-line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+}
+
+/* The outline a permission draws around the page: dashed amber when it
+   could reach it; plain once the view shows what the scan found. */
+.page::after {
+  position: absolute;
+  inset: -5px;
+  border: 1.5px dashed var(--reach);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--reach-bg) 60%, transparent);
+  content: "";
+  transition: border-color var(--duration) var(--ease), background var(--duration) var(--ease);
+}
+
+.section:has(input[value="found"]:checked) .page::after {
+  border-style: solid;
+  border-color: var(--es-line);
+  background: transparent;
+}
+
+.page b,
+.page i {
+  display: block;
+  border-radius: 3px;
+  background: var(--es-surface-muted);
+}
+
+.mail {
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 0.45rem;
+  row-gap: 0.25rem;
+}
+
+.row i {
+  grid-row: span 2;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+
+.row b {
+  height: 0.3rem;
+}
+
+.row b:last-child {
+  width: 60%;
+}
+
+.form {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.15rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--es-line);
+  border-radius: 0.3rem;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  letter-spacing: 0.08em;
+}
+
+.field b {
+  width: 45%;
+  height: 0.28rem;
+}
+
+.field[data-card] b {
+  width: 0.9rem;
+  height: 0.6rem;
+  border-radius: 2px;
+}
+
+.buy {
+  width: 45%;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  border-radius: 0.3rem;
+  background: var(--es-ink);
+  opacity: 0.85;
+}
+
+.bank {
+  display: grid;
+  align-content: space-between;
+}
+
+.balance {
+  width: 55%;
+  height: 0.85rem;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  height: 2.6rem;
+}
+
+.bars i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: var(--es-line);
+}
+
+.bars i:nth-child(1) { height: 40%; }
+.bars i:nth-child(2) { height: 65%; }
+.bars i:nth-child(3) { height: 50%; }
+.bars i:nth-child(4) { height: 85%; }
+.bars i:nth-child(5) { height: 70%; background: color-mix(in srgb, var(--brand-emerald) 35%, var(--es-line)); }
+
+.doc {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+
+.doc b {
+  height: 0.3rem;
+}
+
+.doc .docTitle {
+  width: 60%;
+  height: 0.55rem;
+  margin-bottom: 0.2rem;
+}
+
+.doc b:nth-child(3) { width: 92%; }
+.doc b:last-child { width: 70%; }
+
+.mark {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.25rem 0 0;
+  min-height: 2.6rem;
+}
+
+.kind {
+  color: var(--reach-text);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kind[data-view="found"] {
+  color: var(--es-ink-subtle);
+}
+
+.markText {
+  color: var(--es-ink);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
+}
+
+.markText[data-view="found"] {
+  color: var(--es-ink-muted);
+  font-weight: var(--weight-regular);
+}
+
+/* Result line under the sites */
+.result {
+  display: grid;
+  align-content: center;
+  min-height: 5.75rem;
+  padding: 0.9rem clamp(1rem, 2.4vw, 1.5rem);
+  border-top: 1px solid var(--es-line);
+  background: var(--es-surface);
+}
+
+.result p {
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.55;
+}
+
+.result strong {
+  color: var(--es-ink);
+}
+
+.layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  margin: 0 0 0.45rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.layers li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--es-ink-muted);
+}
+
+.layers li strong {
+  font-weight: var(--weight-semibold);
+}
+
+.layers li[data-tone="allow"] strong { color: var(--allow); }
+.layers li[data-tone="review"] strong { color: var(--reach-text); }
+.layers li[data-tone="block"] strong { color: var(--block); }
+
+.result .verdict strong {
+  color: var(--reach-text);
+}
+
+.result .verdict[data-tone="allow"] strong { color: var(--allow); }
+.result .verdict[data-tone="block"] strong { color: var(--block); }
+
+.caption {
+  padding: 0.7rem clamp(1rem, 2.4vw, 1.5rem) 0.8rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-subtle);
+  font-size: 0.8125rem;
+}
+
+/* Entrance: the sites are outlined one by one, left to right. */
+.demo[data-reveal="armed"] .page::after,
+.demo[data-reveal="armed"] .mark,
+.demo[data-reveal="armed"] .result > p {
+  opacity: 0;
+}
+
+.demo[data-reveal="play"] .page::after {
+  animation: outline 520ms var(--ease) calc(300ms + var(--i) * var(--step)) both;
+}
+
+.demo[data-reveal="play"] .mark {
+  animation: rise 420ms var(--ease) calc(420ms + var(--i) * var(--step)) both;
+}
+
+.demo[data-reveal="play"] .tabs li::after {
+  animation: tab-light 700ms var(--ease) calc(300ms + var(--i) * var(--step)) both;
+}
+
+.demo[data-reveal="play"] .result > p {
+  animation: rise 420ms var(--ease) calc(500ms + 4 * var(--step)) both;
+}
+
+@keyframes outline {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes tab-light {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes view-in {
+  from { opacity: 0; }
+}
+
+@media (max-width: 860px) {
+  .sites {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phones: the sites become a list, each with what the permission covers there. */
+@media (max-width: 520px) {
+  .switch {
+    display: flex;
+    flex: 1 1 100%;
+  }
+
+  .switch label {
+    flex: 1;
+    justify-content: center;
+    padding: 0 0.5rem;
+    font-size: 0.8125rem;
+  }
+
+  .tabs li:nth-child(n + 3) {
+    display: none;
+  }
+
+  .sites {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .site {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.7rem 0.85rem;
+  }
+
+  .site::after {
+    position: absolute;
+    inset: 0;
+    border: 1.5px dashed var(--reach);
+    border-radius: 0.7rem;
+    background: color-mix(in srgb, var(--reach-bg) 60%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+
+  .section:has(input[value="found"]:checked) .site::after {
+    border-style: solid;
+    border-color: var(--es-line);
+    background: transparent;
+  }
+
+  .page {
+    display: none;
+  }
+
+  .mark {
+    min-height: 0;
+    margin: 0;
+  }
+
+  .demo[data-reveal="armed"] .site::after {
+    opacity: 0;
+  }
+
+  .demo[data-reveal="play"] .site::after {
+    animation: outline 520ms var(--ease) calc(300ms + var(--i) * var(--step)) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo *,
+  .demo *::after {
+    animation: none !important;
+  }
+}

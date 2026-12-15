@@ -1,0 +1,52 @@
+/*
+ * The homepage's section intro: a small label, the heading and one line under
+ * it. Shared so every section opens the same way.
+ */
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.9rem;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kicker::before {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 1px;
+  background: var(--brand-emerald);
+  transform: rotate(45deg);
+  content: "";
+}
+
+.title {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: clamp(1.95rem, 1.55rem + 1.75vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 38rem;
+  margin: 0.85rem 0 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-lead);
+  line-height: var(--leading-reading);
+  text-wrap: pretty;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

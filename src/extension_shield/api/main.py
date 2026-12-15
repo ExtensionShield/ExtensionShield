@@ -4728,6 +4728,57 @@ if _REDIRECTS:
     logger.info("Loaded %d permanent redirects", len(_REDIRECTS))
 
 
+# --- Gone (410) and noindex paths. Generated at build time with the redirect
+# map, from frontend/src/routes/redirects.js -> routing-manifest.json.
+def _load_routing_rules() -> tuple[frozenset, tuple]:
+    """Return (gone_paths, noindex_prefixes). Empty when the manifest is absent."""
+    try:
+        manifest_file = STATIC_DIR / "routing-manifest.json"
+        if not manifest_file.is_file():
+            return frozenset(), ()
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return frozenset(), ()
+
+        def paths(key):
+            values = data.get(key, [])
+            if not isinstance(values, list):
+                return []
+            return ["/" + v.strip("/") for v in values if isinstance(v, str) and v.strip("/")]
+
+        return frozenset(paths("gone")), tuple(paths("noindex"))
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning("Could not load routing-manifest.json: %s", exc)
+        return frozenset(), ()
+
+
+_GONE, _NOINDEX = _load_routing_rules()
+
+_GONE_HTML = (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"robots\" content=\"noindex\">"
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+    "<title>Page removed | ExtensionShield</title></head>"
+    "<body style=\"font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;line-height:1.5\">"
+    "<h1>This page has been removed</h1>"
+    "<p>It is no longer part of ExtensionShield and will not come back.</p>"
+    "<p><a href=\"/\">Go to the homepage</a> or <a href=\"/scan\">scan an extension</a>.</p>"
+    "</body></html>"
+)
+
+
+def _is_gone(full_path: str) -> bool:
+    return ("/" + full_path.strip("/")) in _GONE
+
+
+def _noindex_headers(full_path: str) -> dict:
+    """X-Robots-Tag for app, account and report pages (and everything below)."""
+    path = "/" + full_path.strip("/")
+    if any(path == p or path.startswith(p + "/") for p in _NOINDEX):
+        return {"X-Robots-Tag": "noindex"}
+    return {}
+
+
 def _redirect_target(full_path: str) -> str | None:
     """Return the 301 target for a retired URL, or None."""
     if not _REDIRECTS:
@@ -4768,6 +4819,10 @@ async def serve_spa(request: Request, full_path: str):
             url=f"{redirect_to}?{query}" if query else redirect_to,
             status_code=301,
         )
+
+    # Retired with no replacement -> 410 Gone, so search engines drop it.
+    if _is_gone(full_path):
+        return HTMLResponse(_GONE_HTML, status_code=410, headers={"X-Robots-Tag": "noindex"})
 
     # Don't intercept data files (should be handled by static mount above)
     if full_path.startswith("data/"):
@@ -4819,13 +4874,13 @@ async def serve_spa(request: Request, full_path: str):
         except Exception:
             within = False
         if within and nested_index.is_file():
-            return FileResponse(nested_index)
+            return FileResponse(nested_index, headers=_noindex_headers(full_path))
 
     # Serve index.html for all other routes (SPA routing).
     index_file = STATIC_DIR / "index.html"
     if STATIC_DIR.exists() and index_file.exists():
         if _is_known_route(full_path):
-            return FileResponse(index_file)
+            return FileResponse(index_file, headers=_noindex_headers(full_path))
         # Unknown URL -> real HTTP 404 (the SPA still renders its NotFoundPage),
         # plus an explicit noindex header so crawlers drop it. Kills the soft-404.
         return FileResponse(index_file, status_code=404, headers={"X-Robots-Tag": "noindex"})
