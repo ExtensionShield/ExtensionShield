@@ -7,3 +7,9 @@ services:
     class: Drupal\extension_shield_pilot\Routing\RouteSubscriber
     tags:
       - { name: event_subscriber }
+  extension_shield_pilot.access_gate:
+    class: Drupal\extension_shield_pilot\StackMiddleware\AccessGate
+    arguments: ['@cache.default']
+    tags:
+      # Above the page cache (200), so cached pages are guarded too.
+      - { name: http_middleware, priority: 300 }
