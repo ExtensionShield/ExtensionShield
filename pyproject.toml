@@ -26,8 +26,6 @@ dependencies = [
     "jinja2>=3.1.0",
     # Optional (only used if SUPABASE_URL + SUPABASE_*_KEY are set)
     "supabase>=2.0.0",
-    # Required for Supabase migrations runner
-    "psycopg[binary]>=3.2.2",
     # Optional: send enterprise pilot confirmation emails (when RESEND_API_KEY is set)
     "resend>=2.0.0",
 ]
@@ -35,9 +33,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "black>=25.9.0",
-    "jupyterlab>=4.4.10",
-    "openpyxl>=3.1.0",
-    "playwright>=1.49.0",
     "pre-commit>=4.0.1",
     "pylint>=3.3.9",
     "pytest>=8.4.2",
