@@ -1,3 +1,4 @@
+import type React from "react";
 import { LEVEL_LABEL, type Level } from "@/report/model/decisionTable";
 import { LAYER_TEXT } from "@/report/layerText";
 import { ExtensionIcon } from "@/components/report/ExtensionIcon";
@@ -36,14 +37,26 @@ function found(checks: NonNullable<RecentScan["checks"]>): string {
 export async function RecentScans() {
   const rows = await getRecentScans(10);
   if (!rows.length) return null;
+  return <ScanTable rows={rows} id="recent-heading" title="Recent scans" note={`The ${rows.length} most recent public reports`} />;
+}
+
+/** A table of public reports with their checks and verdicts; also the community review queue. */
+export function ScanTable({ rows, id, title, note, children }: {
+  rows: RecentScan[];
+  id: string;
+  title: string;
+  note: string;
+  /** Shown under the table, such as page links. */
+  children?: React.ReactNode;
+}) {
   // A column no row has a value for is left out.
   const showUsers = rows.some((r) => r.users !== null);
   const showRating = rows.some((r) => r.rating !== null);
   return (
-    <section className={s.section} aria-labelledby="recent-heading">
+    <section className={s.section} aria-labelledby={id}>
       <div className={s.head}>
-        <h2 id="recent-heading" className={s.title}>Recent scans</h2>
-        <p className={s.note}>The {rows.length} most recent public reports</p>
+        <h2 id={id} className={s.title}>{title}</h2>
+        <p className={s.note}>{note}</p>
       </div>
       <table className={s.table}>
         <thead>
@@ -86,6 +99,7 @@ export async function RecentScans() {
           ))}
         </tbody>
       </table>
+      {children}
       <p className={s.legend} aria-hidden="true">
         <span><CheckPips checks={[{ dimension: "security", level: "none", coverage: "complete" }]} decorative /> Nothing found or a note</span>
         <span><CheckPips checks={[{ dimension: "security", level: "concern", coverage: "complete" }]} decorative /> Concern</span>
