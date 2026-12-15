@@ -432,7 +432,7 @@ for (const path of ["/open-source", "/research/methodology"]) {
   const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
   const footer = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? "";
   check("header: Scan and Research menus, Open source, About, GitHub, Sign In, as on the current site",
-    ["/scan", "/scan/upload", "/scan/history?signin", "/research", "/research/case-studies", "/research/methodology", "/guides", "/open-source", "/about",
+    ["/scan", "/scan/upload", "/auth/sign-in?next=%2Fopen-source", "/research", "/research/case-studies", "/research/methodology", "/guides", "/open-source", "/about",
       "https://github.com/ExtensionShield/ExtensionShield"].every((h) => header.includes(`href="${h}"`)) &&
     count(header, /<button[^>]*aria-expanded="false"[^>]*aria-controls=/g) === 3 && />Sign In<\/a>/.test(header));
   check("footer: the current site's destinations, without the retired Risk Score page",
