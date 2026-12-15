@@ -191,6 +191,8 @@ Settings come only from the environment (`drupal/image/settings.php`):
 | `EXTENSION_SHIELD_SITE_URL` | `extension_shield_pilot_site_url` |
 | `EXTENSION_SHIELD_PREVIEW_URL` | `extension_shield_pilot_preview_url` |
 | `EXTENSION_SHIELD_PREVIEW_SECRET` | `extension_shield_pilot_preview_secret` |
+| `EXTENSION_SHIELD_ACCESS_TEAM` | Cloudflare Access team domain, e.g. `<team>.cloudflareaccess.com` |
+| `EXTENSION_SHIELD_ACCESS_AUD` | The Access application's AUD tag |
 | `PORT` | Port Apache listens on (default 80) |
 | `PUBLISH_WORKER` | `0` turns off the built-in publish worker |
 
@@ -228,6 +230,11 @@ runs it when the image or the published copy changes.
 - Drupal sits behind Cloudflare Access. Next.js reads it with an Access service
   token (`DRUPAL_ACCESS_CLIENT_ID`, `DRUPAL_ACCESS_CLIENT_SECRET`) as well as
   Basic auth as `pilot_reader`.
+- Drupal checks the Access token on every request (`AccessGate`, before the
+  page cache), so a request that reaches the host directly is refused with
+  403. The container will not start on a host other than `localhost` without
+  `EXTENSION_SHIELD_ACCESS_TEAM` and `EXTENSION_SHIELD_ACCESS_AUD`. Give the
+  service no host-generated public address; only the Access hostname.
 - The edge Worker's `STAGING_HOST` marks every response on the staging
   hostname `noindex` and `no-store`. Before the Worker is attached to the live
   zone, `npm run check:routes -- <origin>` must pass on the current site and,

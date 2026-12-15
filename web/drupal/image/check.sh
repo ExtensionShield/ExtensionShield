@@ -38,4 +38,15 @@ for path in core/install.php update.php core/rebuild.php core/authorize.php core
   check "/$path is not served" "$(curl -s -o /dev/null -w '%{http_code}' "$base/$path")" 403
 done
 check "code is not writable by the web server" "$(compose exec -T -u www-data drupal sh -c 'test -w web/modules/custom || test -w web/sites/default && echo writable || echo read-only')" read-only
+
+# Cloudflare Access: the token check itself, then the site with the gate on.
+compose cp "$here/../check-access-token.php" drupal:/tmp/check-access-token.php
+check "Access token check" "$(drush php:script /tmp/check-access-token.php 2>&1 | tail -1)" "All Access token checks passed"
+printf 'EXTENSION_SHIELD_ACCESS_TEAM=es-check.cloudflareaccess.com\nEXTENSION_SHIELD_ACCESS_AUD=aud-check\n' >> "$env_file"
+compose up -d --wait drupal
+check "gate refuses a request without a token" "$(curl -s -o /dev/null -w '%{http_code}' "$base/user/login")" 403
+check "gate refuses a forged token" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Cf-Access-Jwt-Assertion: a.b.c' "$base/user/login")" 403
+check "gate refuses the reader without a token" "$(curl -s -o /dev/null -w '%{http_code}' -u "pilot_reader:$reader_password" "$base/extension-shield-pilot/pages")" 403
+check "drush still works with the gate on" "$(drush status --field=bootstrap 2>/dev/null)" Successful
+check "a public host without Access settings does not start" "$(compose run --rm --no-deps -e DRUPAL_TRUSTED_HOSTS=editor.example.com -e EXTENSION_SHIELD_ACCESS_TEAM= -e EXTENSION_SHIELD_ACCESS_AUD= drupal true >/dev/null 2>&1 && echo started || echo refused)" refused
 exit $fail

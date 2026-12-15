@@ -14,6 +14,10 @@
  * EXTENSION_SHIELD_READER_PASSWORD, EXTENSION_SHIELD_PUBLISH_SECRET,
  * EXTENSION_SHIELD_PUBLISH_URL, EXTENSION_SHIELD_SITE_URL,
  * EXTENSION_SHIELD_PREVIEW_URL, EXTENSION_SHIELD_PREVIEW_SECRET.
+ *
+ * Hosted, also EXTENSION_SHIELD_ACCESS_TEAM (the Cloudflare Access team
+ * domain) and EXTENSION_SHIELD_ACCESS_AUD (the application's AUD tag): every
+ * request must then carry a valid Access token (AccessGate).
  */
 
 $env = static function (string $name, ?string $default = NULL): ?string {
@@ -82,3 +86,5 @@ $settings['extension_shield_pilot_publish_url'] = $env('EXTENSION_SHIELD_PUBLISH
 $settings['extension_shield_pilot_site_url'] = $env('EXTENSION_SHIELD_SITE_URL');
 $settings['extension_shield_pilot_preview_url'] = $env('EXTENSION_SHIELD_PREVIEW_URL');
 $settings['extension_shield_pilot_preview_secret'] = $env('EXTENSION_SHIELD_PREVIEW_SECRET');
+$settings['extension_shield_pilot_access_team'] = $env('EXTENSION_SHIELD_ACCESS_TEAM');
+$settings['extension_shield_pilot_access_aud'] = $env('EXTENSION_SHIELD_ACCESS_AUD');
