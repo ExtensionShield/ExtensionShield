@@ -7,6 +7,13 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 
+[manifest]
+constraints = [
+    { name = "langgraph-sdk", specifier = "<0.4.16" },
+    { name = "langsmith", specifier = "<0.12.0" },
+    { name = "openai", specifier = "<3" },
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.4"

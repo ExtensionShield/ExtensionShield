@@ -38,6 +38,13 @@ dev = [
     "pytest>=8.4.2",
 ]
 
+[tool.uv]
+# Newer releases switch to packages that have not been reviewed here:
+# langsmith 0.12.0+ and openai 3.0.0+ move to httpx2, langsmith 0.16.11+
+# replaces orjson with meteorjson, and langgraph-sdk 0.4.16+ does the same. Hold them below those versions until a
+# deliberate review moves the caps.
+constraint-dependencies = ["langsmith<0.12.0", "langgraph-sdk<0.4.16", "openai<3"]
+
 [tool.black]
 line-length = 100
 
