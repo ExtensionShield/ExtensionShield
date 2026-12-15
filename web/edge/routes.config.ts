@@ -22,7 +22,8 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   { name: "articles", paths: ["/guides", "/research"], live: true },
   { name: "methodology", paths: ["/research/methodology"], live: true },
   { name: "open-source", paths: ["/open-source", "/contribute", "/gsoc/ideas"], live: true },
-  // /community (leaderboard, review queue, sign-in) stays on the current site.
+  // /community: the leaderboard and the review queue. Its "Start reviewing" and
+  // later queue pages need sign-in, so it goes live with "auth" or after it.
   { name: "community", paths: ["/community"], live: false },
   { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
   // The application form, which posts to /api/careers/apply.

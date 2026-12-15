@@ -340,6 +340,16 @@ for (const p of pages.filter((page) => page.path !== "/careers/apply")) {
     /Code contributors/.test(board) && (/commits?<\/span>/.test(board) || /See contributors on GitHub/.test(board)));
   check("/community: leaderboard links only to GitHub, maintainers excluded",
     [...board.matchAll(/href="([^"]+)"/g)].every((m) => m[1].startsWith("https://github.com/")) && !/>(Stanzin7|Stanfordy)</i.test(board));
+  const tabs = html.match(/<nav[^>]*aria-label="Community sections"[\s\S]*?<\/nav>/)?.[0] ?? "";
+  check("/community: Leaderboard and Review queue tabs, Leaderboard current",
+    /href="\/community" aria-current="page"/.test(tabs) && tabs.includes('href="/community?tab=queue"'));
+  check("/community: a preview of the review queue, and Start reviewing asks a signed-out visitor to sign in",
+    /id="queue-preview-heading"/.test(html) && /href="(\/scan\/history\?signin|\/auth\/sign-in\?next=[^"]+)"[^>]*>Start reviewing/.test(html));
+  check("/community: no made-up figures from the old Your Impact panel", !/Your Impact|Points Earned|Verified Reviews/i.test(decode(html)));
+  const { html: queue } = await get("/community?tab=queue&page=2");
+  check("/community?tab=queue: the queue tab is current, canonical stays /community, indexable",
+    /href="\/community\?tab=queue" aria-current="page"/.test(queue) && /id="queue-heading"/.test(queue) &&
+    attr(queue, /<link rel="canonical" href="([^"]*)"/) === `${SITE}/community` && !/<meta name="robots" content="[^"]*noindex/.test(queue));
 }
 
 // 5b. Methodology: kept in git (src/content/methodology.ts), not in Drupal
