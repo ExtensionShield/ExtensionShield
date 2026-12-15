@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\extension_shield_pilot\StackMiddleware;
 
 use Drupal\Core\Cache\CacheBackendInterface;
+use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Site\Settings;
 use Drupal\extension_shield_pilot\AccessToken;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,6 +26,7 @@ final class AccessGate implements HttpKernelInterface {
   public function __construct(
     private readonly HttpKernelInterface $app,
     private readonly CacheBackendInterface $cache,
+    private readonly LockBackendInterface $lock,
   ) {}
 
   public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = TRUE): Response {
@@ -59,17 +61,27 @@ final class AccessGate implements HttpKernelInterface {
    */
   private function certs(string $team, bool $refresh = FALSE): array {
     $cached = $this->cache->get(self::CACHE_ID);
-    if ($cached && ($cached->data['team'] ?? NULL) === $team
-      && (!$refresh || time() - ($cached->data['fetched'] ?? 0) < 60)) {
-      return $cached->data['certs'];
+    $previous = $cached && ($cached->data['team'] ?? NULL) === $team ? $cached->data : NULL;
+    if ($previous && (!$refresh || time() - ($previous['fetched'] ?? 0) < 60)) {
+      return $previous['certs'];
     }
-    $context = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => FALSE]]);
-    $json = @file_get_contents("https://$team/cdn-cgi/access/certs", FALSE, $context);
-    $certs = is_string($json) ? AccessToken::parseCerts($json) : [];
-    // A failed fetch is remembered for a minute, so a burst of requests does
-    // not turn into a burst of fetches.
-    $this->cache->set(self::CACHE_ID, ['team' => $team, 'certs' => $certs, 'fetched' => time()], time() + ($certs ? 3600 : 60));
-    return $certs;
+    // One request fetches; the others use what is cached meanwhile.
+    if (!$this->lock->acquire(self::CACHE_ID, 10)) {
+      return $previous['certs'] ?? [];
+    }
+    try {
+      $context = stream_context_create(['http' => ['timeout' => 5]]);
+      $json = @file_get_contents("https://$team/cdn-cgi/access/certs", FALSE, $context);
+      $certs = is_string($json) ? AccessToken::parseCerts($json) : [];
+      // A failed fetch keeps the keys we had, so it cannot lock editors out,
+      // and is retried after a minute rather than on every request.
+      $kept = $certs ?: ($previous['certs'] ?? []);
+      $this->cache->set(self::CACHE_ID, ['team' => $team, 'certs' => $kept, 'fetched' => time()], time() + ($certs ? 3600 : 60));
+      return $kept;
+    }
+    finally {
+      $this->lock->release(self::CACHE_ID);
+    }
   }
 
 }
