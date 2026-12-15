@@ -97,6 +97,20 @@ describe("scan history read", () => {
     });
   });
 
+  it("keeps a private upload's report, whatever its id looks like, but only store extensions in public lists", async () => {
+    vi.doMock("@/report/model/reportLead", () => ({ buildReportLead: () => ({ verdict: "ALLOW", verdictLabel: "Allow" }) }));
+    vi.stubEnv("SCAN_API_ORIGIN", "http://api.test");
+    const upload = { extension_id: "3f2a9c1e-5b7d-4e1f-9a2b-0c1d2e3f4a5b", extension_name: "My build", timestamp: "2026-12-02T00:00:00Z" };
+    vi.stubGlobal("fetch", async (url: string) => reply(200, url.includes("/api/history") ? { history: [upload] } : { recent: [upload] }));
+    const { getScanHistory, getRecentScans } = await import("@/scan/server");
+    expect(await getScanHistory("tok")).toMatchObject({
+      kind: "ok",
+      rows: [{ status: "report", id: upload.extension_id, name: "My build", verdict: "ALLOW" }],
+    });
+    expect(await getRecentScans(10)).toEqual([]);
+    vi.doUnmock("@/report/model/reportLead");
+  });
+
   it("tells signed-out, turned-off and failing APIs apart", async () => {
     vi.stubEnv("SCAN_API_ORIGIN", "http://api.test");
     const { getScanHistory } = await import("@/scan/server");

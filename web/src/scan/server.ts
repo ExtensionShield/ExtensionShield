@@ -100,12 +100,16 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
  * per-check levels come from the record's assessments, which match the
  * report's decision table.
  */
-/** A scan record from /api/recent or /api/history as a list row, or null if it has no verdict to show. */
-function scanRow(row: unknown): RecentScan | null {
+/**
+ * A scan record from /api/recent or /api/history as a list row, or null if it
+ * has no verdict to show. Public lists take store extensions only; a user's
+ * history also has private uploads, whose ids are any report identifier.
+ */
+function scanRow(row: unknown, validId: (id: string) => boolean = isExtensionId): RecentScan | null {
   if (!row || typeof row !== "object") return null;
   const r = row as Record<string, unknown>;
   const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
-  const id = typeof r.extension_id === "string" && isExtensionId(r.extension_id) ? r.extension_id : null;
+  const id = typeof r.extension_id === "string" && validId(r.extension_id) ? r.extension_id : null;
   const name = [r.extension_name, meta.title].find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim();
   const lead = buildReportLead(r);
   if (!id || !name || !lead.verdict) return null;
@@ -160,7 +164,7 @@ function historyRow(row: unknown): HistoryRow | null {
   const r = row as Record<string, unknown>;
   const pending = r.needs_rescan === true ? "rescan" : r.unavailable === true ? "unavailable" : null;
   if (!pending) {
-    const scan = scanRow(row);
+    const scan = scanRow(row, isReportIdentifier);
     return scan ? { status: "report", ...scan } : null;
   }
   const id = typeof r.extension_id === "string" && isReportIdentifier(r.extension_id) ? r.extension_id : null;
