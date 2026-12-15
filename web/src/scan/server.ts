@@ -101,8 +101,8 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
  * The API answers with whole scan records (about 200 KB each), well over the
  * 2 MB that Next.js keeps in its fetch cache, so the fetch itself is never
  * cached. The parsed rows are small and are cached for five minutes instead,
- * one entry per limit. A failed read throws inside the cache, so it is not
- * kept, and is retried on the next visit.
+ * one entry per limit. A failed read, or one with no reports, throws inside
+ * the cache, so it is not kept, and is retried on the next visit.
  */
 const readRecentScans = unstable_cache(
   async (limit: number): Promise<RecentScan[]> => {
@@ -114,7 +114,7 @@ const readRecentScans = unstable_cache(
     if (!res.ok) throw new Error(`GET /api/recent answered ${res.status}`);
     const body = (await res.json()) as { recent?: unknown };
     const rows = Array.isArray(body.recent) ? body.recent : [];
-    return rows.flatMap((row): RecentScan[] => {
+    const parsed = rows.flatMap((row): RecentScan[] => {
       if (!row || typeof row !== "object") return [];
       const r = row as Record<string, unknown>;
       const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
@@ -133,6 +133,10 @@ const readRecentScans = unstable_cache(
         checks: readChecks(r.assessments),
       }];
     });
+    // An empty list is more likely a failed read than an empty database; throw
+    // so it is not cached and the next visit asks again.
+    if (parsed.length === 0) throw new Error("GET /api/recent returned no reports");
+    return parsed;
   },
   ["recent-scans", "v1"],
   { revalidate: 300 },
