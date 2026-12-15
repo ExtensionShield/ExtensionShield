@@ -15,7 +15,7 @@ import styles from "./PageLayout.module.css";
  * Basic pages. Each public path has its own Next.js route, so Drupal can only
  * fill in pages the site already has; it cannot create new URLs.
  */
-const loadPage = cache(async (path: string): Promise<PublishedPage> => {
+export const loadPage = cache(async (path: string): Promise<PublishedPage> => {
   const preview = await previewFor("page", path);
   if (preview) return preview.content;
   const page = await getContentSource().getPage(path);
@@ -57,6 +57,7 @@ const PARENTS: Record<string, { label: string; href: string }[]> = {
   "/research/methodology": [{ label: "Research", href: "/research" }],
   "/chrome-extension-permissions": [{ label: "Is this extension safe?", href: "/is-this-chrome-extension-safe" }],
   "/challenge/nexus-spring-2026": [{ label: "Challenge", href: "/challenge" }],
+  "/careers/apply": [{ label: "Careers", href: "/careers" }],
 };
 
 /** A page from Drupal (or its fixture), with preview support. */

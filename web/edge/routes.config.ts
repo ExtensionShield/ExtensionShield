@@ -25,6 +25,8 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   // /community (leaderboard, review queue, sign-in) stays on the current site.
   { name: "community", paths: ["/community"], live: false },
   { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
+  // The application form, which posts to /api/careers/apply.
+  { name: "careers-apply", paths: ["/careers/apply"], live: false },
   {
     name: "landing",
     paths: [
@@ -37,8 +39,9 @@ export const ROUTE_GROUPS: RouteGroup[] = [
     ],
     live: true,
   },
-  // One challenge edition. The /challenge hub and its sign-in flow stay on the current site.
+  // One challenge edition, and the hub that lists the editions.
   { name: "challenge-editions", paths: ["/challenge/nexus-spring-2026"], live: true },
+  { name: "challenge", paths: ["/challenge"], live: false },
   { name: "sitemap", paths: ["/sitemap.xml", "/sitemaps", "/robots.txt"], live: true },
   { name: "homepage", paths: ["/"], live: true },
   // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together

@@ -39,6 +39,8 @@ import governance from "./fixtures/pages/extension-governance.json";
 import glossary from "./fixtures/pages/glossary.json";
 import careers from "./fixtures/pages/careers.json";
 import nexusSpring2026 from "./fixtures/pages/challenge--nexus-spring-2026.json";
+import challenge from "./fixtures/pages/challenge.json";
+import careersApply from "./fixtures/pages/careers--apply.json";
 
 /**
  * Where published content comes from. The app depends on this interface and
@@ -80,6 +82,7 @@ const fixtureArticles: readonly PublishedContent[] = [
 const fixturePages: readonly PublishedPage[] = [
   openSource, programs, contribute, gsocIdeas, community, about, privacyPolicy,
   freeScanner, isItSafe, permissions, extensionSecurity, governance, glossary, careers, nexusSpring2026,
+  challenge, careersApply,
 ].map((raw) => parsePublishedPage(raw));
 
 export const fixtureSource: ContentSource = {

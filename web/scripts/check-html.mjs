@@ -20,7 +20,7 @@ const CASE_STUDIES = ["honey", "fake-ad-blockers"];
 const PAGES = [
   "open-source", "open-source--programs", "contribute", "gsoc--ideas", "community", "about", "privacy-policy",
   "free-extension-scanner", "is-this-chrome-extension-safe", "chrome-extension-permissions", "extension-security",
-  "extension-governance", "glossary", "careers", "challenge--nexus-spring-2026",
+  "extension-governance", "glossary", "careers", "challenge--nexus-spring-2026", "challenge", "careers--apply",
 ];
 const pages = PAGES.map((name) =>
   JSON.parse(readFileSync(new URL(`../src/content/fixtures/pages/${name}.json`, import.meta.url), "utf8")),
@@ -292,8 +292,8 @@ for (const path of [
   check("/ ships a prefers-reduced-motion rule", css.some((c) => c.includes("prefers-reduced-motion")));
 }
 
-// 5. Basic pages: Open Source and its subpages
-for (const p of pages) {
+// 5. Basic pages: Open Source and its subpages. The careers form has its own checks below.
+for (const p of pages.filter((page) => page.path !== "/careers/apply")) {
   const { res, html } = await get(p.path);
   check(`${p.path} returns 200`, res.status === 200, String(res.status));
   const h1 = attr(html, /<h1[^>]*>([\s\S]*?)<\/h1>/);
@@ -389,6 +389,33 @@ for (const path of ["/open-source", "/research/methodology"]) {
     !/clean[- ]room|independent(ly)?|not a derivative|from scratch|fork/i.test(text));
 }
 
+
+// 5b. The careers form: noindex; ?role= shows that role's section above the form, from the page in Drupal.
+{
+  const apply = pages.find((page) => page.path === "/careers/apply");
+  const { res, html } = await get("/careers/apply");
+  check("/careers/apply: 200, noindex, canonical, its own title, no role picked",
+    res.status === 200 && /<meta name="robots" content="noindex/.test(html) &&
+    attr(html, /<link rel="canonical" href="([^"]*)"/) === `${SITE}/careers/apply` &&
+    attr(html, /<title>([\s\S]*?)<\/title>/) === tabTitle(apply) &&
+    apply.sections.every((s) => !html.includes(`id="${s.id}"`)));
+  check("/careers/apply: the form posts to the API and offers every role",
+    /<form[^>]*aria-label="Application"/.test(html) &&
+    ["fullName", "email", "role", "linkedin", "github", "resumeLink", "note"].every((n) => html.includes(`name="${n}"`)) &&
+    apply.sections.every((s) => html.includes(`<option value="${s.id}">`)));
+  for (const role of apply.sections) {
+    const { html: page } = await get(`/careers/apply?role=${role.id}`);
+    const expected = [role.heading, ...expectedText({ ...apply, sections: [role], keyFindings: [], description: apply.description })];
+    const missing = expected.filter((t) => !decode(page).includes(t));
+    check(`/careers/apply?role=${role.id}: that role's section only, with its text (${expected.length} strings)`,
+      page.includes(`id="${role.id}"`) && missing.length === 0 &&
+      apply.sections.filter((s) => s.id !== role.id).every((s) => !page.includes(`id="${s.id}"`)),
+      missing.slice(0, 3).map((t) => t.slice(0, 60)).join(" | "));
+  }
+  const { html: unknown } = await get("/careers/apply?role=__proto__");
+  check("/careers/apply?role=<unknown>: the form without a role section", apply.sections.every((s) => !unknown.includes(`id="${s.id}"`)));
+}
+
 // 6. Header and footer reach every migrated section
 {
   const { html } = await get("/open-source");
@@ -467,9 +494,9 @@ for (const path of ["/open-source", "/research/methodology"]) {
     listed.push(...[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, "")));
   }
   const expected = [
-    ...pages.map((p) => p.path),
+    ...pages.map((p) => p.path).filter((p) => p !== "/careers/apply"),
     "/guides", "/research", "/research/case-studies", ...articles.map((a) => a.path),
-    "/", "/scan", "/scan/upload", "/challenge", "/research/methodology",
+    "/", "/scan", "/scan/upload", "/research/methodology",
   ].sort();
   check(`sitemap lists exactly the ${expected.length} published URLs`, JSON.stringify([...listed].sort()) === JSON.stringify(expected),
     listed.filter((u) => !expected.includes(u)).concat(expected.filter((u) => !listed.includes(u)).map((u) => `missing ${u}`)).join(", "));

@@ -61,7 +61,7 @@ describe("route groups", () => {
   });
 
   it("ships with every group live except those that wait for cutover", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "community", "old-paths", "upload"]);
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "careers-apply", "challenge", "community", "old-paths", "upload"]);
     expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
     for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/auth/callback", "/api/recent"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
@@ -93,8 +93,8 @@ describe("route groups", () => {
     expect(decide("/community", "", M, allLive)).toMatchObject({ site: "next", group: "community" });
   });
 
-  it("keeps the pages not built here yet and the scan API on the current site", () => {
-    for (const path of ["/challenge", "/api/recent", "/api/scan/results/x"]) {
+  it("keeps the scan API on the current site", () => {
+    for (const path of ["/api/recent", "/api/scan/results/x", "/api/careers/apply"]) {
       expect(decide(path, "", M, allLive), path).toMatchObject({ site: "legacy" });
     }
     // The inspector has its own switch inside /scan.
@@ -122,14 +122,18 @@ describe("route groups", () => {
     expect(decide("/scanx", "", M, scan)).toMatchObject({ site: "legacy" });
   });
 
-  it("serves the landing pages, careers and one challenge edition from Next.js, but not the apply form or the challenge hub", () => {
-    const all = ROUTE_GROUPS.map((g) => ({ ...g, live: true }));
+  it("serves the landing pages, careers and one challenge edition from Next.js; the form and the hub have their own switches", () => {
+    const shipped = ROUTE_GROUPS;
     for (const path of ["/free-extension-scanner", "/glossary", "/careers", "/challenge/nexus-spring-2026"]) {
-      expect(decide(path, "", M, all), path).toMatchObject({ site: "next" });
+      expect(decide(path, "", M, shipped), path).toMatchObject({ site: "next" });
     }
     for (const path of ["/careers/apply", "/challenge", "/challenge/other-edition"]) {
-      expect(decide(path, "", M, all), path).toMatchObject({ site: "legacy" });
+      expect(decide(path, "", M, shipped), path).toMatchObject({ site: "legacy" });
     }
+    const all = ROUTE_GROUPS.map((g) => ({ ...g, live: true }));
+    expect(decide("/careers/apply", "", M, all)).toMatchObject({ site: "next", group: "careers-apply", noindex: true });
+    expect(decide("/challenge", "", M, all)).toMatchObject({ site: "next", group: "challenge" });
+    expect(decide("/challenge/nexus-spring-2026", "", M, all)).toMatchObject({ site: "next", group: "challenge-editions" });
   });
 
   it("homepage group matches only /", () => {

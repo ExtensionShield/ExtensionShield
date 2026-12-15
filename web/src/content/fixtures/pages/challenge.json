@@ -1,0 +1,41 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/challenge",
+  "revisionId": "sha256:ea519d675b77cab1",
+  "status": "published",
+  "path": "/challenge",
+  "title": "ExtensionShield Threat Report Challenge",
+  "searchTitle": "Threat Report Challenge — Browser Extension Safety",
+  "description": "The ExtensionShield Threat Report Challenge: learn to spot risky browser extensions, investigate permissions and privacy signals responsibly, and submit an evidence-backed report. Free to scan, no coding required.",
+  "intro": [
+    "Choose a challenge to view its brief, rules, and how to enter."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "editions",
+      "heading": "Challenges",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Threat Report Challenge",
+              "text": "Choose real Chrome Web Store extensions, investigate the evidence, and turn what you find into a fair, evidence-backed threat report.",
+              "href": "/challenge/nexus-spring-2026",
+              "tag": "Edition 2",
+              "chips": [
+                "Nexus Spring of Code · Hackathon 2.0"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Future editions will appear here as the challenge program grows."
+        }
+      ]
+    }
+  ],
+  "internalLinks": []
+}
