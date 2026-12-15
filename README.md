@@ -33,9 +33,9 @@ Install the **ExtensionShield Chrome extension** to review installed extensions 
 open ExtensionShield scan reports from the browser.
 
 - Manifest source: [`packages/extension/src/manifest.json`](packages/extension/src/manifest.json)
-- Popup labels reflect scan scores and verdicts. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
+- The popup shows each extension's verdict. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
 - The extension requests `storage` and optional `management` permission
-- The web scanner and report UI live in [`frontend/`](frontend/)
+- The website, including the scanner and reports, lives in [`web/`](web/). The pages still on the older Vite site are in [`frontend/`](frontend/)
 
 <p>
   <a href="https://www.linkedin.com/company/extensionshield/posts/?feedView=all">

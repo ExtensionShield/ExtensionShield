@@ -164,7 +164,7 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY_HERE
 ```
 
-**In `frontend/.env`:**
+**In `frontend/.env`** (sign-in and the account pages still run on the older Vite site):
 
 ```bash
 VITE_AUTH_ENABLED=true
