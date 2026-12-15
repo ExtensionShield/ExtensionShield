@@ -952,7 +952,10 @@ class CareersApplyRequest(BaseModel):
 
 
 def _send_careers_apply_email(item: Dict[str, Any]) -> None:
-    """Send careers application to team email (and optional confirmation to applicant) via Resend. No-op if RESEND_API_KEY unset."""
+    """Send a careers application to the team via Resend; no-op if RESEND_API_KEY is unset.
+
+    A confirmation to the applicant is sent only when CAREERS_CONFIRM_TO_APPLICANT is true.
+    """
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     if not api_key or api_key.startswith("re_xxxx"):
         return
@@ -988,7 +991,7 @@ def _send_careers_apply_email(item: Dict[str, Any]) -> None:
         html = f"""
         <p><strong>New careers application</strong></p>
         <p><strong>Name:</strong> {full_name}<br/>
-        <strong>Email:</strong> {email}<br/>
+        <strong>Email:</strong> {esc(email)}<br/>
         <strong>Role:</strong> {role_id}<br/>
         <strong>LinkedIn:</strong> {linkedin}<br/>
         <strong>GitHub:</strong> {github}<br/>
@@ -1007,8 +1010,8 @@ def _send_careers_apply_email(item: Dict[str, Any]) -> None:
             }
         )
 
-        # Optional confirmation to applicant
-        confirm_to = os.getenv("CAREERS_CONFIRM_TO_APPLICANT", "true").strip().lower() in (
+        # Optional confirmation to the applicant: off unless configured.
+        confirm_to = os.getenv("CAREERS_CONFIRM_TO_APPLICANT", "false").strip().lower() in (
             "1",
             "true",
             "yes",
