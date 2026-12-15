@@ -1,0 +1,14 @@
+# Only what the Drupal image copies (see Dockerfile).
+*
+!web/content/
+!web/public/
+!web/scripts/export-fixture.mjs
+!web/scripts/bundle-pages.mjs
+!web/scripts/content-repo.mjs
+!web/src/content/fixtures/
+!web/drupal/extension_shield_pilot/
+!web/drupal/extensionshield_studio/
+!web/drupal/bootstrap.php
+!web/drupal/image/
+**/node_modules
+**/.DS_Store
