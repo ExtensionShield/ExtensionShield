@@ -12,7 +12,11 @@ export const hasSessionCookie = (request: NextRequest): boolean =>
  * response. Visitors without a session cookie are not touched, so public pages
  * stay cacheable for them.
  */
-export async function refreshSession(request: NextRequest, response: NextResponse): Promise<NextResponse> {
+export async function refreshSession(
+  request: NextRequest,
+  response: NextResponse,
+  requestHeaders: Record<string, string> = {},
+): Promise<NextResponse> {
   if (!authConfigured || !hasSessionCookie(request)) return response;
   let out = response;
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -21,7 +25,9 @@ export async function refreshSession(request: NextRequest, response: NextRespons
       getAll: () => request.cookies.getAll(),
       setAll: (list) => {
         for (const { name, value } of list) request.cookies.set(name, value);
-        out = NextResponse.next({ request });
+        const headers = new Headers(request.headers);
+        for (const [key, value] of Object.entries(requestHeaders)) headers.set(key, value);
+        out = NextResponse.next({ request: { headers } });
         for (const [key, value] of response.headers) out.headers.set(key, value);
         for (const { name, value, options } of list) out.cookies.set(name, value, options);
       },
