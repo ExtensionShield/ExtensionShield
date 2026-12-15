@@ -60,13 +60,10 @@ describe("route groups", () => {
     }
   });
 
-  it("ships with every group live except those that wait for cutover", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "community", "upload"]);
-    expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
-    for (const path of ["/scan/upload", "/scan/history", "/settings", "/auth/callback", "/api/recent"]) {
-      expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
-    }
-    for (const path of ["/challenge", "/careers/apply", "/history"]) {
+  it("ships with every group live; only the API stays on the current site", () => {
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name)).toEqual([]);
+    expect(decide("/api/recent", "", M)).toMatchObject({ kind: "origin", site: "legacy" });
+    for (const path of ["/challenge", "/careers/apply", "/history", "/community", "/scan/upload", "/scan/history", "/settings", "/auth/callback"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "next" });
     }
   });
@@ -90,7 +87,7 @@ describe("route groups", () => {
   });
 
   it("keeps the community dashboard on the current site when open source cuts over", () => {
-    const openSource = ROUTE_GROUPS.map((g) => g.name === "open-source" ? { ...g, live: true } : g);
+    const openSource = ROUTE_GROUPS.map((g) => ({ ...g, live: g.name === "open-source" }));
     expect(decide("/open-source", "", M, openSource)).toMatchObject({ site: "next", group: "open-source" });
     expect(decide("/community", "?tab=queue", M, openSource)).toMatchObject({ site: "legacy" });
     expect(decide("/community", "", M, allLive)).toMatchObject({ site: "next", group: "community" });
@@ -101,7 +98,8 @@ describe("route groups", () => {
       expect(decide(path, "", M, allLive), path).toMatchObject({ site: "legacy" });
     }
     // The inspector has its own switch inside /scan.
-    expect(decide("/scan/upload", "", M)).toMatchObject({ site: "legacy" });
+    const noUpload = ROUTE_GROUPS.map((g) => ({ ...g, live: g.name !== "upload" }));
+    expect(decide("/scan/upload", "", M, noUpload)).toMatchObject({ site: "legacy" });
     expect(decide("/scan/upload", "", M, allLive)).toMatchObject({ site: "next", group: "upload" });
   });
 
@@ -169,10 +167,9 @@ describe("worker", () => {
     }
   });
 
-  it("previews a page on the dedicated host with its public group off", async () => {
+  it("previews a page on the dedicated host, never indexed or cached, and ignores a forged preview header", async () => {
     const upstream = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 200 }));
     const previewEnv = { ...env, PREVIEW_HOST: "preview.test" };
-    // /community's group is off, so the public host sends it to the current site.
     const path = "/community";
     const preview = await worker.fetch(new Request(`https://preview.test${path}`), previewEnv);
     expect(upstream).toHaveBeenLastCalledWith(expect.objectContaining({ url: `https://next.test${path}` }), { redirect: "manual" });
@@ -180,7 +177,7 @@ describe("worker", () => {
     expect(preview.headers.get("x-robots-tag")).toBe("noindex");
     expect(preview.headers.get("cache-control")).toBe("private, no-store");
     await worker.fetch(new Request(`https://extensionshield.com${path}`, { headers: { "X-ES-Preview-Host": "preview.test" } }), previewEnv);
-    expect(upstream).toHaveBeenLastCalledWith(expect.objectContaining({ url: `https://legacy.test${path}` }), { redirect: "manual" });
+    expect(upstream).toHaveBeenLastCalledWith(expect.objectContaining({ url: `https://next.test${path}` }), { redirect: "manual" });
     expect((upstream.mock.lastCall?.[0] as Request).headers.has("x-es-preview-host")).toBe(false);
   });
 
@@ -243,9 +240,9 @@ describe("worker", () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok", { status: 200, headers: { "x-up": "1" } }));
     const r = await worker.fetch(new Request("https://extensionshield.com/settings?tab=a"), env);
     const sent = spy.mock.calls[0]![0] as Request;
-    expect(sent.url).toBe("https://legacy.test/settings?tab=a");
+    expect(sent.url).toBe("https://next.test/settings?tab=a");
     expect(r.headers.get("x-robots-tag")).toBe("noindex");
-    expect(r.headers.get("x-es-origin")).toBe("legacy");
+    expect(r.headers.get("x-es-origin")).toBe("next");
     expect(r.headers.get("x-up")).toBe("1");
   });
 

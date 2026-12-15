@@ -5,13 +5,7 @@ import MovedPage from "./MovedPage";
 
 // Pages this app still serves. Everything else public moved to the Next.js
 // site (web/); see MovedPage.
-const ScanUploadPage = React.lazy(() => import("../pages/scanner/ScanUploadPage"));
-const ScanHistoryPage = React.lazy(() => import("../pages/ScanHistoryPage"));
 const NotFoundPage = React.lazy(() => import("../pages/NotFoundPage"));
-const SettingsPage = React.lazy(() => import("../pages/SettingsPage"));
-const AuthCallbackPage = React.lazy(() => import("../pages/auth/AuthCallbackPage"));
-const AuthDiagnosticsPage = React.lazy(() => import("../pages/auth/AuthDiagnosticsPage"));
-const LeadershipDashboardPage = React.lazy(() => import("../pages/community/LeadershipDashboardPage"));
 
 /**
  * Route Configuration
@@ -56,7 +50,8 @@ export const routes = [
   },
   {
     path: "/scan/upload",
-    element: <ScanUploadPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Inspect CRX and ZIP Files | ExtensionShield",
       description: "Open a Chrome extension CRX or ZIP archive and inspect its manifest and source files on your device.",
@@ -67,7 +62,8 @@ export const routes = [
   },
   {
     path: "/scan/history",
-    element: <ScanHistoryPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Scan History | ExtensionShield",
       description: "View your Chrome extension scan history and past security reports. Track extension risk assessments and security audits.",
@@ -294,7 +290,8 @@ export const routes = [
   },
   {
     path: "/community",
-    element: <LeadershipDashboardPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Community | ExtensionShield",
       description: "Join the ExtensionShield community: connect with contributors, run scans, earn karma, and help make the web safer for everyone.",
@@ -366,17 +363,20 @@ export const routes = [
   // ============ AUTHENTICATION ============
   {
     path: "/auth/callback",
-    element: <AuthCallbackPage />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/auth/diagnostics",
-    element: <AuthDiagnosticsPage />
+    element: <MovedPage />,
+    moved: true
   },
 
   // ============ SETTINGS ============
   {
     path: "/settings",
-    element: <SettingsPage />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/privacy-policy",

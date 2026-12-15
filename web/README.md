@@ -339,12 +339,10 @@ Vite site imports the same file.
   var in `wrangler.toml`. The API counts its per-address limits by that
   address only when the secret matches and the connection comes from
   Cloudflare; with either side unset it counts by the connecting address.
-- Since 2026-12-15 every group in `edge/routes.config.ts` is live except
-  `auth`, `community`, `upload` and `account`. Roll a group back by setting it to `false` and deploying
+- Since 2026-12-15 every group in `edge/routes.config.ts` is live. Roll a group back by setting it to `false` and deploying
   (it takes effect within seconds), or delete the route in the Cloudflare
   dashboard (Workers Routes) to take the Worker out entirely.
-- These stay on the current site: `/community`, sign-in, settings,
-  `/scan/upload`, `/scan/history` and `/api`.
+- Only `/api` stays on the current site (FastAPI).
 - Analytics: `src/components/Analytics.tsx` loads the current site's Google
   Tag Manager container and Google Ads tag and counts page views at
   `/api/telemetry/pageview`, only on extensionshield.com (`src/lib/analytics.ts`).
