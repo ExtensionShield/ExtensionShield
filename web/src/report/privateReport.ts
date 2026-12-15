@@ -32,8 +32,8 @@ type SessionStore = Pick<Storage, "length" | "key" | "getItem">;
 
 /**
  * The signed-in user's access token, if this browser holds one that is not
- * about to expire. An expired one is not sent: the current site refreshes it
- * the next time one of its pages is open.
+ * about to expire. An expired one, or one without an expiry, is not sent: the
+ * current site refreshes it the next time one of its pages is open.
  */
 export function storedAccessToken(storage: SessionStore, now = Date.now()): string | null {
   for (let i = 0; i < storage.length; i++) {
@@ -50,7 +50,7 @@ export function storedAccessToken(storage: SessionStore, now = Date.now()): stri
     const token = session?.access_token;
     if (typeof token !== "string" || !token) continue;
     const expiresAt = Number(session?.expires_at);
-    if (Number.isFinite(expiresAt) && expiresAt * 1000 <= now + 30_000) continue;
+    if (!Number.isFinite(expiresAt) || expiresAt * 1000 <= now + 30_000) continue;
     return token;
   }
   return null;

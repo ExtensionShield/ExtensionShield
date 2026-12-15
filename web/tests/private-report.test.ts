@@ -38,6 +38,7 @@ describe("private reports: the stored sign-in", () => {
     expect(storedAccessToken(storage({ "sb-abcref-auth-token": session("tok", NOW / 1000 - 60) }), NOW)).toBeNull();
     expect(storedAccessToken(storage({ "other-auth-token": session("tok"), "sb-abcref-code-verifier": "x" }), NOW)).toBeNull();
     expect(storedAccessToken(storage({ "sb-abcref-auth-token": "{not json" }), NOW)).toBeNull();
+    expect(storedAccessToken(storage({ "sb-abcref-auth-token": JSON.stringify({ access_token: "tok" }) }), NOW)).toBeNull();
     expect(storedAccessToken(storage({}), NOW)).toBeNull();
   });
 });
