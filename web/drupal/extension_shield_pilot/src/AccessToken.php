@@ -19,8 +19,10 @@ final class AccessToken {
    *   The team domain, e.g. example.cloudflareaccess.com.
    * @param string $audience
    *   The application's AUD tag.
-   * @param callable(): array<string, string> $certs
-   *   Returns the team's signing certificates (PEM) by key id.
+   * @param callable(bool): array<string, string> $certs
+   *   Returns the team's signing certificates (PEM) by key id. Called with
+   *   TRUE when a token names a key it did not return, to fetch them again
+   *   (Cloudflare rotates its keys).
    */
   public function __construct(
     private readonly string $team,
@@ -50,7 +52,7 @@ final class AccessToken {
     if (($header['alg'] ?? NULL) !== 'RS256' || !is_string($header['kid'] ?? NULL)) {
       return FALSE;
     }
-    $cert = ($this->certs)()[$header['kid']] ?? NULL;
+    $cert = ($this->certs)(FALSE)[$header['kid']] ?? ($this->certs)(TRUE)[$header['kid']] ?? NULL;
     if (!is_string($cert) || openssl_verify("$head.$body", $signature, $cert, OPENSSL_ALGO_SHA256) !== 1) {
       return FALSE;
     }

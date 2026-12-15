@@ -32,9 +32,7 @@ $sign = static function (array $claims, array $header = [], $with = NULL) use ($
   return $input . '.' . $b64($signature);
 };
 $claims = ['iss' => "https://$team", 'aud' => [$aud], 'exp' => $now + 600, 'iat' => $now - 10, 'nbf' => $now - 10, 'sub' => ''];
-$fetches = 0;
-$token = new AccessToken($team, $aud, static function () use ($cert, &$fetches): array {
-  $fetches++;
+$token = new AccessToken($team, $aud, static function (bool $refresh) use ($cert): array {
   return ['k1' => $cert];
 });
 
@@ -57,6 +55,17 @@ $unsigned = explode('.', $sign($claims));
 $check('refuses an empty signature', !$token->valid($unsigned[0] . '.' . $unsigned[1] . '.', $now));
 $check('refuses a changed body', !$token->valid($unsigned[0] . '.' . $b64(json_encode(['aud' => ['other']] + $claims)) . '.' . $unsigned[2], $now));
 $check('refuses a very long token', !$token->valid(str_repeat('a', 9000), $now));
+
+// After a key rotation the cached keys lack the new one: fetch again once.
+$calls = [];
+$rotated = new AccessToken($team, $aud, static function (bool $refresh) use ($cert, &$calls): array {
+  $calls[] = $refresh;
+  return $refresh ? ['k2' => $cert] : ['k1' => 'stale'];
+});
+$check('fetches the keys again for a new key id', $rotated->valid($sign($claims, ['kid' => 'k2']), $now) && $calls === [FALSE, TRUE]);
+$calls = [];
+$rotated->valid($sign($claims, ['kid' => 'k1']), $now);
+$check('does not fetch again for a known key id', $calls === [FALSE]);
 
 $check('team accepts a team domain', AccessToken::team($team) === $team);
 $check('team refuses another domain', AccessToken::team('evil.example.com') === NULL);

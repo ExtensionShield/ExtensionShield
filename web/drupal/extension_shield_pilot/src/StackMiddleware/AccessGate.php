@@ -37,7 +37,7 @@ final class AccessGate implements HttpKernelInterface {
     if ($type === self::MAIN_REQUEST) {
       $token = $request->headers->get('Cf-Access-Jwt-Assertion');
       $ok = $team !== NULL && is_string($audience) && $audience !== ''
-        && (new AccessToken($team, $audience, fn (): array => $this->certs($team)))->valid($token);
+        && (new AccessToken($team, $audience, fn (bool $refresh): array => $this->certs($team, $refresh)))->valid($token);
       if (!$ok) {
         return new Response('Forbidden', 403, [
           'Content-Type' => 'text/plain; charset=utf-8',
@@ -51,11 +51,16 @@ final class AccessGate implements HttpKernelInterface {
   /**
    * The team's signing certificates, cached for an hour.
    *
+   * With $refresh (a token named an unknown key, as after a key rotation),
+   * fetched again, but at most once a minute, so forged key ids cannot turn
+   * into a stream of fetches.
+   *
    * @return array<string, string>
    */
-  private function certs(string $team): array {
+  private function certs(string $team, bool $refresh = FALSE): array {
     $cached = $this->cache->get(self::CACHE_ID);
-    if ($cached && ($cached->data['team'] ?? NULL) === $team) {
+    if ($cached && ($cached->data['team'] ?? NULL) === $team
+      && (!$refresh || time() - ($cached->data['fetched'] ?? 0) < 60)) {
       return $cached->data['certs'];
     }
     $context = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => FALSE]]);
@@ -63,7 +68,7 @@ final class AccessGate implements HttpKernelInterface {
     $certs = is_string($json) ? AccessToken::parseCerts($json) : [];
     // A failed fetch is remembered for a minute, so a burst of requests does
     // not turn into a burst of fetches.
-    $this->cache->set(self::CACHE_ID, ['team' => $team, 'certs' => $certs], time() + ($certs ? 3600 : 60));
+    $this->cache->set(self::CACHE_ID, ['team' => $team, 'certs' => $certs, 'fetched' => time()], time() + ($certs ? 3600 : 60));
     return $certs;
   }
 
