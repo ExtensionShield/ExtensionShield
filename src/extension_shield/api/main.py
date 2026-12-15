@@ -465,21 +465,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Static files directory for React frontend (in container)
-# IMPORTANT: Define STATIC_DIR BEFORE CSP middleware so it can detect production mode
+# Static files directory for the current site's pages (in container)
 STATIC_DIR = Path(__file__).parent.parent.parent.parent / "static"
 # Frontend public directory for development (serves data files)
 FRONTEND_PUBLIC_DIR = Path(__file__).parent.parent.parent.parent / "frontend" / "public"
 
-# Add CSP middleware (after CORS, after STATIC_DIR is defined)
-# Check if we're in development mode (when STATIC_DIR doesn't exist or is empty)
-_is_dev = not (STATIC_DIR.exists() and (STATIC_DIR / "index.html").exists())
-if _is_dev:
-    print(
-        f"⚠️  CSP: Development mode detected (STATIC_DIR={STATIC_DIR}, exists={STATIC_DIR.exists()})"
-    )
-else:
-    print(f"✅ CSP: Production mode detected (STATIC_DIR={STATIC_DIR}, index.html exists)")
+# CSP middleware (after CORS). The strict policy follows the deployment
+# setting (ENV=prod), not whether a built site happens to be on disk.
+def _csp_is_dev() -> bool:
+    """True unless the deployment says it is production (ENV=prod)."""
+    return not get_settings().is_prod()
+
+
+_is_dev = _csp_is_dev()
+print(f"CSP: {'development' if _is_dev else 'production'} policy (from ENV)")
 app.add_middleware(CSPMiddleware, is_dev=_is_dev)
 
 # Trust X-Forwarded-Proto / X-Forwarded-For from Railway/Cloudflare so request.url.scheme is correct
