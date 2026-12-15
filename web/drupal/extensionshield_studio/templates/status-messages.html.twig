@@ -1,0 +1,25 @@
+{#
+/**
+ * @file
+ * Status messages with type classes, so the sign-in card can style them.
+ * Same markup and roles as core, plus "messages messages--TYPE".
+ */
+#}
+<div data-drupal-messages>
+{% for type, messages in message_list %}
+  <div role="{{ type in ['error', 'warning'] ? 'alert' : 'status' }}" aria-label="{{ status_headings[type] }}"{{ attributes|without('role', 'aria-label').addClass('messages', 'messages--' ~ type) }}>
+    {% if status_headings[type] %}
+      <h2 class="visually-hidden">{{ status_headings[type] }}</h2>
+    {% endif %}
+    {% if messages|length > 1 %}
+      <ul>
+        {% for message in messages %}
+          <li>{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      {{ messages|first }}
+    {% endif %}
+  </div>
+{% endfor %}
+</div>

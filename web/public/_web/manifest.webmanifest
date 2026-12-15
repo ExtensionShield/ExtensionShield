@@ -1,0 +1,15 @@
+{
+  "name": "ExtensionShield",
+  "short_name": "ExtensionShield",
+  "description": "Free, open-source Chrome extension scanner. Paste a Web Store URL to check permissions, host access, and network endpoints, and get a verdict (Allow, Needs review, or Block) with evidence for every finding.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/_web/favicon-48x48.png", "sizes": "48x48", "type": "image/png" },
+    { "src": "/_web/favicon-128x128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "/_web/apple-touch-icon.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/_web/favicon-512x512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

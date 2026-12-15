@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "fixture:export": "node scripts/export-fixture.mjs",
-    "check:html": "node scripts/check-html.mjs"
+    "check:html": "node scripts/check-html.mjs",
+    "check:routes": "node scripts/check-routes.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

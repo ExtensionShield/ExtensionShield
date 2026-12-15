@@ -1,0 +1,134 @@
+/* /scan and the extension report. Light theme; verdict colours keep AA on white. */
+
+.page {
+  --allow: #15803d;
+  --review: var(--verdict-review-text);
+  --block: #b91c1c;
+  width: min(100% - 2.5rem, 1040px);
+  margin-inline: auto;
+  padding-block: clamp(1.75rem, 5vw, 4rem);
+}
+
+.intro {
+  max-width: 46rem;
+  margin-bottom: 1.6rem;
+}
+
+.intro p {
+  color: var(--text-muted);
+  font-size: var(--font-size-lead);
+}
+
+.headline {
+  max-width: 15em;
+  margin: 0 0 1rem;
+  color: var(--es-ink);
+  font-size: clamp(2.1rem, 1.5rem + 2.6vw, 3.4rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* Scan progress */
+
+.progress {
+  max-width: 46rem;
+  margin-top: 2rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+
+.progressTitle {
+  margin: 0;
+  font-size: var(--font-size-subheading);
+}
+
+.bar {
+  position: relative;
+  height: 6px;
+  margin-top: 1.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--brand-emerald);
+}
+
+.status {
+  margin: 1rem 0 0;
+  font-weight: var(--weight-medium);
+}
+
+.progress[data-state="stopped"] .status {
+  color: var(--block);
+}
+
+.elapsed {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0 0;
+}
+
+.stepsTitle {
+  margin: 1.5rem 0 0.5rem;
+  font-size: var(--font-size-small);
+}
+
+.steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar span {
+    animation: slide 1.4s var(--ease) infinite;
+  }
+}
+
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}

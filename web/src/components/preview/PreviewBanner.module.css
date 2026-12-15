@@ -1,0 +1,18 @@
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 1rem;
+  background: #78350f;
+  color: #fffbeb;
+  font-size: 0.9375rem;
+  text-align: center;
+}
+.banner p { margin: 0; }
+.banner a { color: #fffbeb; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+.banner a:focus-visible { outline: 2px solid #fffbeb; outline-offset: 3px; border-radius: 0.25rem; }

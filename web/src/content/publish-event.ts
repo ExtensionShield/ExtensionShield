@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { isGuideSlug } from "./contract";
+import { isCollection, isGuideSlug, isPagePath } from "./contract";
 
 const maxBytes = 1024;
 const replayWindowSeconds = 300;
@@ -46,10 +46,23 @@ export async function verifyPublishEvent(request: Request, secret: string) {
     return { status: 400 } as const;
   }
   if (
-    !event || typeof event !== "object" || Object.keys(event).length !== 2 ||
-    !("action" in event) || (event.action !== "publish" && event.action !== "withdraw") ||
-    !("slug" in event) || !isGuideSlug(event.slug)
+    !event || typeof event !== "object" ||
+    !("action" in event) || (event.action !== "publish" && event.action !== "withdraw")
   ) return { status: 400 } as const;
 
-  return { status: 200, slug: event.slug } as const;
+  const keys = Object.keys(event).sort().join(",");
+  // Article: {action, collection, slug}; page: {action, collection: "page",
+  // path}; homepage: {action, collection: "homepage"}. Anything else is refused.
+  if (keys === "action,collection,slug" && "collection" in event && isCollection(event.collection) &&
+      "slug" in event && isGuideSlug(event.slug)) {
+    return { status: 200, collection: event.collection, slug: event.slug } as const;
+  }
+  if (keys === "action,collection,path" && "collection" in event && event.collection === "page" &&
+      "path" in event && isPagePath(event.path)) {
+    return { status: 200, collection: "page", path: event.path } as const;
+  }
+  if (keys === "action,collection" && "collection" in event && event.collection === "homepage") {
+    return { status: 200, collection: "homepage" } as const;
+  }
+  return { status: 400 } as const;
 }

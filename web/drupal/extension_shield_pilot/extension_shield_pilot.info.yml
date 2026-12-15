@@ -1,11 +1,19 @@
 name: ExtensionShield Editorial Pilot
 type: module
-description: Guide workflow and published content delivery for the local Next.js pilot.
+description: Homepage and Guide workflows and published content delivery for the local Next.js pilot.
 core_version_requirement: ^11
 package: ExtensionShield
 dependencies:
   - drupal:basic_auth
+  - drupal:ckeditor5
   - drupal:content_moderation
+  - drupal:datetime
+  - drupal:editor
+  - drupal:file
+  - drupal:filter
+  - drupal:image
   - drupal:options
   - drupal:taxonomy
+  - drupal:text
   - drupal:views
+  - paragraphs:paragraphs

@@ -1,0 +1,10 @@
+auth:
+  version: 1.0
+  css:
+    theme:
+      css/studio.css: {}
+  js:
+    js/password-toggle.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

@@ -1,0 +1,69 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/contribute",
+  "revisionId": "sha256:79fcd7190f814b54",
+  "status": "published",
+  "path": "/contribute",
+  "title": "Everyone can contribute",
+  "searchTitle": "Everyone Can Contribute",
+  "description": "Help build a safer web. Scan extensions, report threats, help others—every contribution matters, no coding required.",
+  "intro": [
+    "Help build a safer web. Scan extensions, report threats, help others—every contribution matters, no coding required."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "ways-to-contribute",
+      "heading": "Ways to contribute",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Scan extensions",
+              "text": "Run scans on extensions you use or discover. Every scan improves our data and helps others see risk before they install.",
+              "href": "/scan",
+              "tag": "No coding"
+            },
+            {
+              "title": "Report threats",
+              "text": "See something suspicious? Report it so we can flag risky extensions and protect the community.",
+              "href": "/scan",
+              "tag": "Critical"
+            },
+            {
+              "title": "Join the community",
+              "text": "Connect with contributors, share findings, and help shape how we make the web safer for everyone.",
+              "href": "/community"
+            },
+            {
+              "title": "Share & recommend",
+              "text": "Tell others about ExtensionShield. Recommend safe alternatives when you find risky extensions.",
+              "href": "/research"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contribute-code",
+      "heading": "Contribute code",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Want to contribute code? Check out our open source page and GSoC project ideas."
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Open source",
+      "href": "/open-source"
+    },
+    {
+      "label": "GSoC project ideas",
+      "href": "/gsoc/ideas"
+    }
+  ]
+}

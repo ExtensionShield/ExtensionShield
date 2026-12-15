@@ -1,0 +1,220 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/is-this-chrome-extension-safe",
+  "revisionId": "sha256:dc7e70cbd1802136",
+  "status": "published",
+  "path": "/is-this-chrome-extension-safe",
+  "title": "Is this Chrome extension safe?",
+  "searchTitle": "Is This Chrome Extension Safe?",
+  "description": "How to tell if a Chrome extension is safe: check permissions, network access, and updates. A simple guide and free scanner to see risk before you install.",
+  "intro": [
+    "“Safe” means the extension only gets the access it needs, doesn’t talk to shady domains, and hasn’t been caught doing something bad. Here’s how to check before you install—and how ExtensionShield helps."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "checklist",
+      "heading": "A simple 3-step checklist",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ol",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Check permissions."
+                      ]
+                    },
+                    " On the Chrome Web Store page, look at what the extension can do. Access to “all your data on all websites” or “read and change your data” is a big deal—make sure it matches what the extension claims to do."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "See what it can connect to."
+                      ]
+                    },
+                    " Extensions can send data to external servers. You want to know which domains they use. A scanner that lists network access helps you spot data going somewhere you don’t expect."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Remember: extensions can change."
+                      ]
+                    },
+                    " They update automatically. One day it’s fine; the next it might request new permissions or new domains. Re-check after major updates."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/scan",
+                  "children": [
+                    "Try it now — scan an extension"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Paste a Chrome Web Store URL on our scanner page. You’ll get a verdict (Allow, Needs review, or Block), a permission breakdown, and a list of domains the extension can contact—typically in well under a minute."
+        }
+      ]
+    },
+    {
+      "id": "what-we-check",
+      "heading": "What ExtensionShield checks",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We don’t just list permissions. We analyze the extension and combine several signals into one report:"
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ul",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Permissions"
+                      ]
+                    },
+                    " — What the extension can access (tabs, storage, cookies, etc.) and how risky that is for its stated purpose."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Network domains"
+                      ]
+                    },
+                    " — Which servers the extension can talk to, so you can spot data leaving your browser."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Code quality"
+                      ]
+                    },
+                    " — Static analysis (SAST) to flag suspicious patterns, obfuscation, and known bad behavior."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Store listing signals"
+                      ]
+                    },
+                    " — Publisher, update history, and listing information when available."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Governance"
+                      ]
+                    },
+                    " — Policy alignment, disclosure, and consistency (especially useful for enterprises)."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "You get a verdict (Allow, Needs review, or Block) with the Security, Privacy, and Governance evidence behind it, and you can click into each finding."
+        }
+      ]
+    },
+    {
+      "id": "examples",
+      "heading": "Real examples",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "See how risky behavior shows up in real extensions we’ve analyzed."
+        },
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Honey",
+              "text": "Reported affiliate attribution practices on a 17M-user extension. Why star ratings aren’t enough.",
+              "href": "/research/case-studies/honey"
+            },
+            {
+              "title": "Fake ad blockers",
+              "text": "Ad blocker clones that inject ads instead of blocking them—20M+ installs across five extensions.",
+              "href": "/research/case-studies/fake-ad-blockers"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Scan an extension",
+      "href": "/scan"
+    },
+    {
+      "label": "Chrome extension permissions explained",
+      "href": "/chrome-extension-permissions"
+    },
+    {
+      "label": "How verdicts are decided",
+      "href": "/research/methodology"
+    },
+    {
+      "label": "Case studies: real extension risks",
+      "href": "/research/case-studies"
+    },
+    {
+      "label": "Extension governance",
+      "href": "/extension-governance"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+/* The changing word: the active one sits in the line, the leaving one lies
+   over it while its letters lift away, then the next one's letters rise into
+   place one after another. */
+.slot {
+  position: relative;
+  display: inline-block;
+  color: var(--brand-emerald);
+  white-space: nowrap;
+}
+
+.word {
+  display: inline-block;
+}
+
+.word[data-state="out"],
+.word[data-state="idle"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.word[data-state="idle"] {
+  visibility: hidden;
+}
+
+.ch {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .word[data-state="in"] .ch {
+    animation: rise 0.66s cubic-bezier(0.2, 0.85, 0.25, 1) calc(0.3s + var(--i) * 0.035s) both;
+  }
+
+  .word[data-state="out"] .ch {
+    animation: lift 0.34s cubic-bezier(0.55, 0, 0.75, 0.3) calc(var(--i) * 0.02s) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word[data-state="out"] {
+    visibility: hidden;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(0.45em);
+  }
+}
+
+@keyframes lift {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-0.35em);
+  }
+}

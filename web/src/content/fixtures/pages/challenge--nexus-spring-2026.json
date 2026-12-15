@@ -1,0 +1,330 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/challenge/nexus-spring-2026",
+  "revisionId": "sha256:08ef1a953f259332",
+  "status": "published",
+  "path": "/challenge/nexus-spring-2026",
+  "title": "Investigate risky browser extensions",
+  "searchTitle": "Threat Report Challenge — Nexus Spring of Code (Hackathon 2.0)",
+  "description": "The ExtensionShield Threat Report Challenge at Nexus Spring of Code (Hackathon 2.0): investigate real Chrome extensions, reach a verdict on the evidence, and submit an evidence-backed report. Free to scan, no coding required.",
+  "eyebrow": "Nexus Spring of Code · Hackathon 2.0",
+  "intro": [
+    "Browser extensions can be genuinely useful — but some may be able to read the pages you visit, change what you see, or reach data tied to your accounts, depending on the permissions they request and how they behave. In this challenge you'll learn to read those signals, tell evidence from assumption, and document real risks in a clear, fair report."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "the-challenge",
+      "heading": "The challenge",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Choose real Chrome Web Store extensions, investigate the evidence, and turn what you find into a fair, clear, actionable threat report. ExtensionShield is the free research tool you'll use to scan extensions, inspect permissions, and document your findings."
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/scan",
+                  "children": [
+                    "Open the scanner"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "playbook",
+      "heading": "Make the report useful, fair, and hard to ignore.",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "The strongest reports explain both what the evidence shows and what it does not. A verdict is not a guess — support every recommendation with verifiable facts."
+        },
+        {
+          "type": "steps",
+          "items": [
+            {
+              "title": "Scan",
+              "text": "Scan extensions you use, or paste any Chrome Web Store URL. No account needed to scan."
+            },
+            {
+              "title": "Investigate",
+              "text": "Review permissions, privacy signals, developer details, reviews, and observable evidence."
+            },
+            {
+              "title": "Report",
+              "text": "Reach a verdict and make a proportional recommendation you can defend."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-5-step-mission",
+      "heading": "The 5-step mission",
+      "blocks": [
+        {
+          "type": "steps",
+          "items": [
+            {
+              "title": "Choose",
+              "text": "Pick 5–10 Chrome Web Store extensions. Popular or previously scanned ones are allowed."
+            },
+            {
+              "title": "Scan",
+              "text": "Scan each with ExtensionShield — in the extension as you browse, or via the web scanner."
+            },
+            {
+              "title": "Inspect",
+              "text": "Review permissions, privacy policy, developer, reviews, and observable evidence."
+            },
+            {
+              "title": "Decide",
+              "text": "Reach a verdict (Allow, Needs review or Block) based on the evidence you gathered."
+            },
+            {
+              "title": "Save & submit",
+              "text": "Sign in to save your work, export your report, and submit your official entry."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "verdict",
+      "heading": "Verdict",
+      "blocks": [
+        {
+          "type": "table",
+          "columns": [
+            "Verdict",
+            "When"
+          ],
+          "rows": [
+            [
+              "Allow",
+              "Limited access and clear privacy signals."
+            ],
+            [
+              "Needs review",
+              "Broader access or unresolved questions."
+            ],
+            [
+              "Block",
+              "Sensitive access or material trust gaps."
+            ],
+            [
+              "Block, and report it",
+              "Strong, documented evidence of harmful behavior."
+            ]
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Your verdict reflects your evidence-based judgment. A scan signals concerns to investigate — it does not by itself prove an extension is malicious."
+        }
+      ]
+    },
+    {
+      "id": "what-judges-look-for",
+      "heading": "What judges look for",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Accuracy",
+              "text": "Factually correct and proportionate."
+            },
+            {
+              "title": "Evidence",
+              "text": "Screenshots, permissions, logs, sources."
+            },
+            {
+              "title": "Analysis",
+              "text": "Why the signal matters."
+            },
+            {
+              "title": "Recommendation",
+              "text": "A practical next step."
+            },
+            {
+              "title": "Presentation",
+              "text": "Clear, structured, easy to follow."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scan-as-you-browse",
+      "heading": "Scan as you browse",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "The ExtensionShield Chrome extension gives you quicker access to scan extensions you already use and investigate Chrome Web Store listings while you browse."
+        },
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Scan installed extensions",
+              "text": "Review extensions already in your browser."
+            },
+            {
+              "title": "Save to your workspace",
+              "text": "Keep the extensions you want to investigate in one place."
+            },
+            {
+              "title": "Finish your report online",
+              "text": "Use your saved work when preparing your final report."
+            }
+          ]
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd",
+                  "children": [
+                    "Add ExtensionShield to Chrome ↗"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sign-in-to-enter",
+      "heading": "Sign in to enter",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Scanning is free and needs no account. To submit an official entry you'll sign in — it's how we keep the challenge fair for everyone."
+        },
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Save your work to your workspace",
+              "text": "Sign in to save the extensions you want to review and keep your challenge work organized."
+            },
+            {
+              "title": "One-click PDF report",
+              "text": "Export your saved scans as a ready-to-submit PDF report — no rebuilding your findings by hand."
+            },
+            {
+              "title": "Official entries are account-linked",
+              "text": "Sign in to save, export, and submit an official report. Your account links the entry to its author and helps keep judging fair."
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "When your report is ready, export the PDF and attach it to the challenge submission sheet."
+        }
+      ]
+    },
+    {
+      "id": "submission-integrity",
+      "heading": "Submission integrity",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Same extension, your own work. You may analyze the same extension as another participant. When possible, choose an extension not yet covered in ExtensionShield to help expand community coverage."
+        },
+        {
+          "type": "p",
+          "text": "Your saved report, written analysis, screenshots, and recommendation must be your own. Signing in links your official entry to your account, helping keep judging fair."
+        }
+      ]
+    },
+    {
+      "id": "cash-prizes-and-opportunities",
+      "heading": "Cash prizes & opportunities",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "The top three eligible reports receive cash prizes. Prize amounts and distribution are administered through Nexus Spring of Code."
+        },
+        {
+          "type": "p",
+          "text": "Strong participants may also be invited to discuss a separate, paid part-time role with ExtensionShield — subject to availability and a separate selection process."
+        }
+      ]
+    },
+    {
+      "id": "before-you-submit",
+      "heading": "Before you submit",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Write what you observed. Attach your evidence. Explain why it matters. Then make the most responsible recommendation the facts support."
+        }
+      ]
+    },
+    {
+      "id": "challenge-details",
+      "heading": "Challenge details",
+      "blocks": [
+        {
+          "type": "table",
+          "columns": [
+            "Detail",
+            "Value"
+          ],
+          "rows": [
+            [
+              "Extensions",
+              "Choose 5–10 Chrome Web Store extensions."
+            ],
+            [
+              "Submission deadline",
+              "To be announced"
+            ],
+            [
+              "Eligibility",
+              "Anyone"
+            ],
+            [
+              "Submit",
+              "To be announced"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "All challenges",
+      "href": "/challenge"
+    },
+    {
+      "label": "How we decide",
+      "href": "/research/methodology"
+    },
+    {
+      "label": "Real-world case studies",
+      "href": "/research/case-studies"
+    },
+    {
+      "label": "Permissions explained",
+      "href": "/chrome-extension-permissions"
+    }
+  ]
+}

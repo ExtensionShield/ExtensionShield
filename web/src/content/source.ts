@@ -1,7 +1,44 @@
 import "server-only";
-import { parsePublishedContent, type PublishedContent } from "./contract";
+import {
+  byNewest,
+  parseHomepageContent,
+  parsePublishedContent,
+  parsePublishedPage,
+  summarize,
+  type ArticleSummary,
+  type Collection,
+  type HomepageContent,
+  type PageSummary,
+  type PublishedContent,
+  type Preview,
+  type PublishedPage,
+} from "./contract";
 import { createDrupalSource } from "./drupal";
-import auditCrx from "./fixtures/guides/audit-crx-zip-before-release.json";
+import homepage from "./fixtures/homepage.json";
+import auditCrx from "./fixtures/articles/audit-crx-zip-before-release.json";
+import supplyChain from "./fixtures/articles/browser-extension-supply-chain-attacks.json";
+import stealData from "./fixtures/articles/can-chrome-extensions-steal-data.json";
+import allowlist from "./fixtures/articles/chrome-extension-allowlist-policy.json";
+import manifestV3 from "./fixtures/articles/manifest-v3-extension-security.json";
+import riskPatterns from "./fixtures/articles/chrome-extension-risk-patterns-2026.json";
+import ratings from "./fixtures/articles/chrome-web-store-ratings-do-not-prove-extension-safety.json";
+import honey from "./fixtures/articles/honey.json";
+import fakeAdBlockers from "./fixtures/articles/fake-ad-blockers.json";
+import openSource from "./fixtures/pages/open-source.json";
+import programs from "./fixtures/pages/open-source--programs.json";
+import contribute from "./fixtures/pages/contribute.json";
+import gsocIdeas from "./fixtures/pages/gsoc--ideas.json";
+import community from "./fixtures/pages/community.json";
+import about from "./fixtures/pages/about.json";
+import privacyPolicy from "./fixtures/pages/privacy-policy.json";
+import freeScanner from "./fixtures/pages/free-extension-scanner.json";
+import isItSafe from "./fixtures/pages/is-this-chrome-extension-safe.json";
+import permissions from "./fixtures/pages/chrome-extension-permissions.json";
+import extensionSecurity from "./fixtures/pages/extension-security.json";
+import governance from "./fixtures/pages/extension-governance.json";
+import glossary from "./fixtures/pages/glossary.json";
+import careers from "./fixtures/pages/careers.json";
+import nexusSpring2026 from "./fixtures/pages/challenge--nexus-spring-2026.json";
 
 /**
  * Where published content comes from. The app depends on this interface and
@@ -9,29 +46,58 @@ import auditCrx from "./fixtures/guides/audit-crx-zip-before-release.json";
  */
 export interface ContentSource {
   readonly name: string;
-  listGuideSlugs(): Promise<string[]>;
-  getGuide(slug: string): Promise<PublishedContent | null>;
+  getHomepage(): Promise<HomepageContent | null>;
+  /** Index entries for one collection, newest first. */
+  listArticles(collection: Collection): Promise<ArticleSummary[]>;
+  /** A published article, or null when the slug is not published in that collection. */
+  getArticle(collection: Collection, slug: string): Promise<PublishedContent | null>;
+  /** A published basic page, or null when nothing is published at that path. */
+  getPage(path: string): Promise<PublishedPage | null>;
+  /** Every published basic page, for the sitemap. */
+  listPages(): Promise<PageSummary[]>;
+  /**
+   * One saved revision for an editor's "Preview on website", by signed token.
+   * Only the Drupal source supports it.
+   */
+  getPreview?(token: string): Promise<Preview | null>;
+  /**
+   * An uploaded image used by published content, or by the revision a valid
+   * preview token names. Null when it is not, or does not exist.
+   */
+  getMedia?(id: string, name: string, previewToken?: string): Promise<Response | null>;
 }
 
 /**
- * Approved fixture exported from content already published at the baseline
- * commit (see scripts/export-fixture.mjs). Validated at load, so a malformed
- * fixture fails the build instead of rendering.
+ * Approved fixtures exported from the articles published on the current site
+ * (see scripts/export-fixture.mjs). Validated at load, so a malformed fixture
+ * fails the build instead of rendering.
  */
-const fixtureGuides: ReadonlyMap<string, PublishedContent> = new Map(
-  [auditCrx].map((raw) => {
-    const c = parsePublishedContent(raw);
-    return [c.slug, c] as const;
-  }),
-);
+const fixtureArticles: readonly PublishedContent[] = [
+  auditCrx, supplyChain, stealData, allowlist, manifestV3, riskPatterns, ratings, honey, fakeAdBlockers,
+].map((raw) => parsePublishedContent(raw));
+
+/** Pages extracted from the current site (see scripts/extract-legacy.mjs). */
+const fixturePages: readonly PublishedPage[] = [
+  openSource, programs, contribute, gsocIdeas, community, about, privacyPolicy,
+  freeScanner, isItSafe, permissions, extensionSecurity, governance, glossary, careers, nexusSpring2026,
+].map((raw) => parsePublishedPage(raw));
 
 export const fixtureSource: ContentSource = {
   name: "fixture",
-  async listGuideSlugs() {
-    return [...fixtureGuides.keys()];
+  async getHomepage() {
+    return parseHomepageContent(homepage);
   },
-  async getGuide(slug) {
-    return fixtureGuides.get(slug) ?? null;
+  async listArticles(collection) {
+    return fixtureArticles.filter((a) => a.collection === collection).map(summarize).sort(byNewest);
+  },
+  async getArticle(collection, slug) {
+    return fixtureArticles.find((a) => a.collection === collection && a.slug === slug) ?? null;
+  },
+  async getPage(path) {
+    return fixturePages.find((p) => p.path === path) ?? null;
+  },
+  async listPages() {
+    return fixturePages.map(({ path, dateModified }) => ({ path, dateModified }));
   },
 };
 

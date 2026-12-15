@@ -1,0 +1,91 @@
+/* The verdict seal. Arcs: green nothing found or a note, amber concern, red violation, grey unknown. */
+.seal {
+  --tone: var(--es-ink-subtle);
+  --tone-bg: var(--es-surface);
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.seal[data-tone="allow"] { --tone: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 9%); }
+.seal[data-tone="review"] { --tone: var(--verdict-review); --tone-bg: rgb(217 119 6 / 10%); }
+.seal[data-tone="block"] { --tone: #b91c1c; --tone-bg: rgb(185 28 28 / 8%); }
+
+.track {
+  fill: none;
+  stroke: var(--es-line);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+}
+
+.arc {
+  --c: var(--es-line-strong);
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.arc[data-level="none"],
+.arc[data-level="note"] { --c: var(--brand-emerald); }
+.arc[data-level="concern"] { --c: var(--verdict-review); }
+.arc[data-level="violation"] { --c: #b91c1c; }
+
+/* Partly analyzed: the arc is drawn in dashes. Dash lengths are in path-length units. */
+.arc[data-partial] {
+  stroke-dasharray: 0.06 0.045;
+  stroke-linecap: butt;
+}
+
+.shield {
+  fill: var(--tone-bg);
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mark {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arc:not([data-partial]) {
+    stroke-dasharray: 1;
+    animation: draw 620ms cubic-bezier(0.22, 1, 0.36, 1) calc(120ms + var(--i) * 260ms) both;
+  }
+
+  .arc[data-partial] {
+    animation: fade 520ms ease-out calc(120ms + var(--i) * 260ms) both;
+  }
+
+  .shield {
+    animation: settle 560ms cubic-bezier(0.22, 1, 0.36, 1) 760ms both;
+  }
+
+  .mark {
+    stroke-dasharray: 1;
+    animation: draw 420ms cubic-bezier(0.22, 1, 0.36, 1) 1180ms both;
+  }
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}

@@ -1,0 +1,130 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/extension-governance",
+  "revisionId": "sha256:4ad87c13211a623a",
+  "status": "published",
+  "path": "/extension-governance",
+  "title": "Extension Governance Platform",
+  "searchTitle": "Extension Governance Platform | Browser Extension Compliance",
+  "description": "Browser extension scanner with governance checks for pre-install review, and a verdict with evidence attached to each finding.",
+  "intro": [
+    "ExtensionShield helps teams assess browser extensions before they reach production browsers: each scan produces a verdict (Allow, Needs review, or Block) from Security, Privacy, and Governance findings, with evidence attached to every finding to support a security review."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "from-scanner-output-to-governance-decisions",
+      "heading": "From scanner output to governance decisions",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Security teams do not need another raw finding list. They need findings they can act on: each ExtensionShield scan produces a verdict from Security, Privacy, and Governance findings, and each finding includes evidence you can use to support a security review."
+        }
+      ]
+    },
+    {
+      "id": "how-extensionshield-helps-today",
+      "heading": "How ExtensionShield helps today",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ul",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Pre-install review:"
+                      ]
+                    },
+                    " scan Chrome Web Store extensions before users install them."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Verdict and report:"
+                      ]
+                    },
+                    " see the verdict and the Security, Privacy, and Governance findings behind it to inform your own organizational policy."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Local build review:"
+                      ]
+                    },
+                    " inspect CRX or ZIP files in your browser or scan them with the CLI."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Re-review by re-scanning:"
+                      ]
+                    },
+                    " re-scan an extension and review its current findings."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Evidence per finding:"
+                      ]
+                    },
+                    " each finding includes evidence you can use to support a security review."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "browser-extension-compliance",
+      "heading": "Browser extension compliance",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Browser extension compliance is not just whether an extension exists in inventory. It is whether the extension's access, disclosures, and claimed-vs-actual behavior match your acceptable risk policy. ExtensionShield checks Terms-of-Service alignment, disclosure and privacy-policy consistency, and claimed-vs-actual behavior, and each finding includes evidence you can use to support a security review."
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Review an extension",
+      "href": "/scan"
+    },
+    {
+      "label": "How verdicts are decided",
+      "href": "/research/methodology"
+    },
+    {
+      "label": "Inspect a CRX or ZIP",
+      "href": "/scan/upload"
+    },
+    {
+      "label": "Chrome extension allowlist policy",
+      "href": "/guides/chrome-extension-allowlist-policy"
+    }
+  ]
+}

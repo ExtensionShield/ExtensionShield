@@ -1,0 +1,219 @@
+/* The latest public reports on /scan: a quiet table, one row per report. */
+.section {
+  margin-top: clamp(3rem, 7vw, 5rem);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--es-ink);
+}
+
+.title {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.note {
+  margin: 0;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-small);
+}
+
+.table thead th {
+  padding: 0.85rem 0.75rem 0.6rem;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table thead th:first-child {
+  padding-left: 0;
+}
+
+.table tbody tr {
+  position: relative;
+  border-top: 1px solid var(--es-line);
+  transition: background var(--duration-fast) var(--ease);
+}
+
+.table tbody tr:hover {
+  background: var(--es-surface);
+}
+
+.table tbody th,
+.table tbody td {
+  padding: 0.85rem 0.75rem;
+  color: var(--es-ink-muted);
+  font-weight: var(--weight-regular);
+  text-align: left;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.table tbody th {
+  padding-left: 0;
+}
+
+.table td:last-child,
+.table th:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.ext {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--es-line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--es-ink-subtle);
+  object-fit: contain;
+}
+
+.icon[data-placeholder] svg {
+  width: 18px;
+  height: 18px;
+}
+
+.name {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.name a {
+  overflow: hidden;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole row opens the report. */
+.name a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.name a:focus-visible {
+  outline: none;
+}
+
+.table tbody tr:has(a:focus-visible) {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: -2px;
+}
+
+.name time {
+  color: var(--es-ink-subtle);
+  font-size: 0.75rem;
+}
+
+.checks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+
+.verdict {
+  --tone: var(--es-ink-muted);
+  --tone-bg: var(--es-surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: 999px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.verdict::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.verdict[data-tone="allow"] { --tone: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 7%); }
+.verdict[data-tone="review"] { --tone: var(--verdict-review-text); --tone-bg: var(--verdict-review-bg); }
+.verdict[data-tone="block"] { --tone: #b91c1c; --tone-bg: rgb(185 28 28 / 6%); }
+
+/* What the marks mean, under the table. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-subtle);
+  font-size: 0.8125rem;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+@media (max-width: 860px) {
+  .table [data-col="users"],
+  .table [data-col="rating"] {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .table [data-col="checks"],
+  .table thead,
+  .legend {
+    display: none;
+  }
+
+  .table tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .name a {
+    white-space: normal;
+  }
+}

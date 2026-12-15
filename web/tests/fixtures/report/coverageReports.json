@@ -1,0 +1,128 @@
+{
+  "fresh_allow": {
+    "extension_id": "coveragefixture",
+    "code_coverage": {
+      "status": "complete",
+      "current": true,
+      "recorded_state": "complete",
+      "inventory_version": 5,
+      "required_inventory_version": 5,
+      "code_files": 12,
+      "unanalyzed_files": 0
+    },
+    "scoring_v2": {
+      "overall_score": 100,
+      "decision": "ALLOW",
+      "coverage_cap_applied": false,
+      "coverage_cap_reason": null,
+      "insufficient_data": false
+    },
+    "governance_bundle": {
+      "decision": {
+        "final_verdict": "ALLOW",
+        "final_authority": "score_pass",
+        "final_reasons": [
+          "No blocking issue in the checks performed. Overall score: 100/100",
+          "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
+        ]
+      },
+      "signal_pack": {
+        "sast": {
+          "scan_error": false,
+          "files_scanned": 12,
+          "coverage_state": "complete",
+          "coverage_version": 5,
+          "code_files": 12,
+          "unanalyzed_files": 0
+        },
+        "network": {
+          "enabled": false
+        }
+      }
+    }
+  },
+  "saved_previous_inventory_allow": {
+    "extension_id": "coveragefixture",
+    "code_coverage": {
+      "status": "outdated",
+      "current": false,
+      "recorded_state": "complete",
+      "inventory_version": 4,
+      "required_inventory_version": 5,
+      "code_files": 12,
+      "unanalyzed_files": 0
+    },
+    "scoring_v2": {
+      "overall_score": 65,
+      "decision": "NEEDS_REVIEW",
+      "coverage_cap_applied": true,
+      "coverage_cap_reason": "SAST coverage was recorded by an older code inventory; a rescan is needed to confirm every code unit was analyzed",
+      "insufficient_data": false
+    },
+    "governance_bundle": {
+      "decision": {
+        "final_verdict": "NEEDS_REVIEW",
+        "final_authority": "score_threshold",
+        "final_reasons": [
+          "SAST coverage was recorded by an older code inventory; a rescan is needed to confirm every code unit was analyzed",
+          "Overall score 65/100 below threshold"
+        ]
+      },
+      "signal_pack": {
+        "sast": {
+          "scan_error": false,
+          "files_scanned": 12,
+          "coverage_state": "complete",
+          "coverage_version": 4,
+          "code_files": 12,
+          "unanalyzed_files": 0
+        },
+        "network": {
+          "enabled": false
+        }
+      }
+    }
+  },
+  "partial": {
+    "extension_id": "coveragefixture",
+    "code_coverage": {
+      "status": "partial",
+      "current": true,
+      "recorded_state": "partial",
+      "inventory_version": 5,
+      "required_inventory_version": 5,
+      "code_files": 15,
+      "unanalyzed_files": 3
+    },
+    "scoring_v2": {
+      "overall_score": 65,
+      "decision": "NEEDS_REVIEW",
+      "coverage_cap_applied": true,
+      "coverage_cap_reason": "SAST coverage was partial: 3 of 15 code units were not analyzed",
+      "insufficient_data": false
+    },
+    "governance_bundle": {
+      "decision": {
+        "final_verdict": "NEEDS_REVIEW",
+        "final_authority": "score_threshold",
+        "final_reasons": [
+          "SAST coverage was partial: 3 of 15 code units were not analyzed",
+          "Overall score 65/100 below threshold"
+        ]
+      },
+      "signal_pack": {
+        "sast": {
+          "scan_error": false,
+          "files_scanned": 12,
+          "coverage_state": "partial",
+          "coverage_version": 5,
+          "code_files": 15,
+          "unanalyzed_files": 3
+        },
+        "network": {
+          "enabled": false
+        }
+      }
+    }
+  }
+}

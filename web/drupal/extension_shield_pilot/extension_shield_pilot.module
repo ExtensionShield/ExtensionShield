@@ -2,23 +2,40 @@
 
 /**
  * @file
- * Guide editor preview and publication events.
+ * Editorial access, field rules, the website preview button and publication
+ * events.
  */
 
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
-use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Url;
+use Drupal\extension_shield_pilot\Controller\EditorLinks;
+use Drupal\extension_shield_pilot\EditorialModel;
+use Drupal\extension_shield_pilot\Plugin\Validation\Constraint\EditorialContentValidator;
+use Drupal\extension_shield_pilot\PublishEvents;
+use Drupal\file\FileInterface;
 use Drupal\node\NodeInterface;
+
+/**
+ * Implements hook_entity_type_alter().
+ */
+function extension_shield_pilot_entity_type_alter(array &$entity_types): void {
+  $entity_types['node']->addConstraint('ExtensionShieldEditorial');
+}
 
 /**
  * Implements hook_entity_bundle_field_info_alter().
  */
 function extension_shield_pilot_entity_bundle_field_info_alter(array &$fields, EntityTypeInterface $entity_type, string $bundle): void {
+  $pagePath = EditorialModel::field('page_path');
+  if ($entity_type->id() === 'node' && $bundle === 'pilot_page' && isset($fields[$pagePath])) {
+    $fields[$pagePath]->addConstraint('UniqueField');
+  }
   if ($entity_type->id() === 'node' && $bundle === 'guide' && isset($fields['field_pilot_slug'])) {
     $fields['field_pilot_slug']->addConstraint('UniqueField');
     $fields['field_pilot_slug']->addPropertyConstraints('value', [
@@ -31,16 +48,42 @@ function extension_shield_pilot_entity_bundle_field_info_alter(array &$fields, E
  * Implements hook_entity_field_access().
  */
 function extension_shield_pilot_entity_field_access(string $operation, FieldDefinitionInterface $field, AccountInterface $account, ?FieldItemListInterface $items = NULL): AccessResultInterface {
+  $bundle = $items?->getEntity()->bundle() ?? $field->getTargetBundle();
+  $name = $field->getName();
   if ($operation !== 'edit' || $field->getTargetEntityTypeId() !== 'node' ||
-      ($items?->getEntity()->bundle() ?? $field->getTargetBundle()) !== 'guide' ||
-      !in_array($field->getName(), ['title', 'field_pilot_slug', 'field_pilot_summary', 'field_pilot_topics', 'field_pilot_details'], TRUE)) {
+      !in_array($bundle, ['guide', 'homepage', 'pilot_page'], TRUE) ||
+      ($name !== 'title' && !str_starts_with($name, 'field_pilot_'))) {
     return AccessResult::neutral();
   }
 
-  // Reviewers and publishers act on the revision the writer submitted.
   return AccessResult::forbiddenIf(
     !$account->hasPermission('create guide content') && !$account->hasPermission('administer nodes'),
   )->cachePerPermissions();
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_access() for files.
+ *
+ * Core lets a private file be seen through the published revision that uses
+ * it. A header image added in a draft is used only by that draft, so editors
+ * who may see the draft may see its image too (to review and approve it).
+ * Visitors and the website's reader have no node access and get nothing.
+ */
+function extension_shield_pilot_file_access(FileInterface $file, string $operation, AccountInterface $account): AccessResultInterface {
+  if (!in_array($operation, ['view', 'download'], TRUE) || !str_starts_with($file->getFileUri(), 'private://pilot/')) {
+    return AccessResult::neutral();
+  }
+  $storage = \Drupal::entityTypeManager()->getStorage('node');
+  $vids = $storage->getQuery()->allRevisions()->accessCheck(FALSE)
+    ->condition('type', 'pilot_page')
+    ->condition(EditorialModel::field('image') . '.target_id', $file->id())
+    ->execute();
+  foreach (array_keys($vids) as $vid) {
+    if ($storage->loadRevision($vid)?->access('view', $account)) {
+      return AccessResult::allowed()->cachePerUser()->addCacheableDependency($file);
+    }
+  }
+  return AccessResult::neutral()->cachePerUser()->addCacheableDependency($file);
 }
 
 /**
@@ -48,72 +91,60 @@ function extension_shield_pilot_entity_field_access(string $operation, FieldDefi
  */
 function extension_shield_pilot_form_node_form_alter(array &$form, FormStateInterface $form_state): void {
   $node = $form_state->getFormObject()->getEntity();
-  if ($node->bundle() !== 'guide') {
-    return;
+  if (!$node->isNew() && in_array($node->bundle(), ['guide', 'pilot_page', 'homepage'], TRUE)
+    && EditorLinks::previewUrl() && $node->access('update')) {
+    $form['actions']['website_preview'] = [
+      '#type' => 'link',
+      '#title' => t('Preview on website'),
+      '#url' => Url::fromRoute('extension_shield_pilot.website_preview', ['node' => $node->id()]),
+      '#attributes' => [
+        'class' => ['button'],
+        'target' => '_blank',
+        'rel' => 'noopener noreferrer',
+        'title' => t('Opens the last saved version in the website design. Save first to include your latest changes.'),
+      ],
+      '#weight' => 90,
+    ];
   }
-  if (!$node->isNew() && isset($form['field_pilot_slug'])) {
-    $form['field_pilot_slug']['#disabled'] = TRUE;
+  if (in_array($node->bundle(), ['guide', 'pilot_page'], TRUE) && !$node->isNew()) {
+    foreach (['field_pilot_slug', EditorialModel::field('collection'), EditorialModel::field('page_path')] as $name) {
+      if (isset($form[$name])) {
+        $form[$name]['#disabled'] = TRUE;
+      }
+    }
   }
-  if (isset($form['field_pilot_details'])) {
-    $form['#validate'][] = 'extension_shield_pilot_validate_details';
-  }
-}
-
-/**
- * Requires a JSON object with sections when an editor saves or previews.
- */
-function extension_shield_pilot_validate_details(array &$form, FormStateInterface $form_state): void {
-  $value = $form_state->getValue('field_pilot_details')[0]['value'] ?? '';
-  if (extension_shield_pilot_decode_details($value) === NULL) {
-    $form_state->setError($form['field_pilot_details'], t('Enter a JSON object with a nonempty sections array.'));
-  }
-}
-
-/**
- * Parses the structured editor field for form validation and preview.
- */
-function extension_shield_pilot_decode_details(string $value): ?array {
-  $details = json_decode($value, TRUE, 64);
-  $sections = $details['sections'] ?? NULL;
-  return is_array($sections) && array_is_list($sections) && $sections ? $details : NULL;
 }
 
 /**
  * Implements hook_node_presave().
  */
 function extension_shield_pilot_node_presave(NodeInterface $node): void {
-  if ($node->bundle() === 'guide' && !$node->isNew() &&
-      $node->getOriginal()->get('field_pilot_slug')->value !== $node->get('field_pilot_slug')->value) {
-    throw new \LogicException('A saved Guide slug is immutable.');
-  }
-}
-
-/**
- * Implements hook_node_view().
- */
-function extension_shield_pilot_node_view(array &$build, NodeInterface $node, EntityViewDisplayInterface $display, string $view_mode): void {
-  if ($node->bundle() !== 'guide' || $view_mode !== 'full') {
+  $bundle = $node->bundle();
+  // Syncing saves are data maintenance by updates and imports, not edits.
+  if (!in_array($bundle, ['guide', 'homepage', 'pilot_page'], TRUE) || $node->isSyncing()) {
     return;
   }
-  $details = extension_shield_pilot_decode_details($node->get('field_pilot_details')->value ?? '');
-  if ($details !== NULL) {
-    $build['pilot_guide_preview'] = [
-      '#theme' => 'extension_shield_pilot_guide',
-      '#summary' => $node->get('field_pilot_summary')->value,
-      '#sections' => $details['sections'],
-    ];
+  if ($bundle === 'pilot_page' && !$node->isNew()) {
+    $field = EditorialModel::field('page_path');
+    if ($node->getOriginal()->get($field)->value !== $node->get($field)->value) {
+      throw new \LogicException('A saved Basic page path is immutable.');
+    }
   }
-}
-
-/**
- * Implements hook_theme().
- */
-function extension_shield_pilot_theme(): array {
-  return [
-    'extension_shield_pilot_guide' => [
-      'variables' => ['summary' => '', 'sections' => []],
-    ],
-  ];
+  if ($bundle === 'guide' && !$node->isNew()) {
+    $original = $node->getOriginal();
+    if ($original->get('field_pilot_slug')->value !== $node->get('field_pilot_slug')->value) {
+      throw new \LogicException('A saved Article slug is immutable.');
+    }
+    // The collection decides the public path, so it is fixed like the slug.
+    if (EditorialModel::collection($original) !== EditorialModel::collection($node)) {
+      throw new \LogicException('A saved Article collection is immutable.');
+    }
+  }
+  if (in_array($node->moderation_state->value, ['review', 'approved', 'published'], TRUE)) {
+    foreach (EditorialContentValidator::issues($node) as [, $label, $reason]) {
+      throw new \DomainException("$label: $reason");
+    }
+  }
 }
 
 /**
@@ -127,16 +158,55 @@ function extension_shield_pilot_node_insert(NodeInterface $node): void {
  * Implements hook_node_update().
  */
 function extension_shield_pilot_node_update(NodeInterface $node): void {
-  if ($node->bundle() !== 'guide' || !$node->isDefaultRevision()) {
+  // Syncing saves change no public content, so they send no event. The queue
+  // delivers after the transaction commits.
+  if ($node->isDefaultRevision() && !$node->isSyncing() && ($event = PublishEvents::forNode($node))) {
+    PublishEvents::enqueue($event);
+  }
+}
+
+/**
+ * Implements hook_node_delete().
+ */
+function extension_shield_pilot_node_delete(NodeInterface $node): void {
+  if ($node->isPublished() && ($event = PublishEvents::forNode($node)) && $event['action'] === 'publish') {
+    $event['action'] = 'withdraw';
+    PublishEvents::enqueue($event);
+  }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_login_form.
+ *
+ * Editors may sign in with their email address, and land on the content
+ * list. Core still checks the password, flood limits and blocked accounts.
+ */
+function extension_shield_pilot_form_user_login_form_alter(array &$form, FormStateInterface $form_state): void {
+  array_unshift($form['#validate'], 'extension_shield_pilot_login_email');
+  $form['#submit'][] = 'extension_shield_pilot_login_redirect';
+}
+
+/**
+ * Turns an email address into the account's username before core checks it.
+ */
+function extension_shield_pilot_login_email(array &$form, FormStateInterface $form_state): void {
+  $name = trim((string) $form_state->getValue('name'));
+  if (!str_contains($name, '@')) {
     return;
   }
-  $state = $node->moderation_state->value;
-  if ($state === 'published' || $state === 'withdrawn') {
-    // Enqueue inside the save transaction. Delivery runs after the save, when
-    // the default revision is visible to the separate HTTP reader.
-    \Drupal::queue('extension_shield_pilot_publish')->createItem([
-      'action' => $state === 'published' ? 'publish' : 'withdraw',
-      'slug' => $node->get('field_pilot_slug')->value,
-    ]);
+  $accounts = \Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['mail' => $name]);
+  if (count($accounts) === 1) {
+    $form_state->setValue('name', reset($accounts)->getAccountName());
+  }
+}
+
+/**
+ * Sends editors to the content list after signing in.
+ *
+ * A ?destination= in the URL still wins.
+ */
+function extension_shield_pilot_login_redirect(array &$form, FormStateInterface $form_state): void {
+  if (\Drupal::currentUser()->hasPermission('access content overview')) {
+    $form_state->setRedirect('system.admin_content');
   }
 }

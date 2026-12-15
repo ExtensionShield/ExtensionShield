@@ -1,0 +1,23 @@
+{#
+/**
+ * @file
+ * Core's flood lockout page ("too many failed sign-in attempts").
+ */
+#}
+<div class="studio">
+  <main class="studio__card" id="main-content" aria-labelledby="studio-heading">
+    <header class="studio__brand">
+      <img src="{{ studio_logo }}" alt="" width="40" height="40">
+      <div>
+        <p class="studio__name">ExtensionShield</p>
+        <p class="studio__tag">Content studio</p>
+      </div>
+    </header>
+    <h1 id="studio-heading" class="studio__heading">{{ 'Too many attempts'|t }}</h1>
+    <div class="messages messages--error" role="alert">{{ page.content }}</div>
+    <p class="studio__back"><a href="{{ studio_login_url }}">← Back to sign in</a></p>
+  </main>
+  <footer class="studio__foot">
+    <p>ExtensionShield editorial · Authorized staff only</p>
+  </footer>
+</div>

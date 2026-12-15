@@ -1,0 +1,2685 @@
+{
+ "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+ "extension_name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+ "url": "https://chromewebstore.google.com/detail/youtube-dj-effects-eq-vol/defekohaofmambflfpfoojkmfdpcbgko",
+ "timestamp": "2026-12-12T23:51:34.774618+00:00",
+ "status": "completed",
+ "metadata": {
+  "title": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+  "user_count": 200000,
+  "rating": 4.3,
+  "ratings_count": 4300,
+  "last_updated": "May 3, 2024",
+  "version": null,
+  "size": "932KiB",
+  "developer_name": "WebsiteEmailsupport@you.dj",
+  "developer_email": "support@you.dj",
+  "developer_website": "https://you.dj",
+  "privacy_policy": "Manage extensions and learn how they're being used in your organization\nTry Chrome Enterprise Core\nThe developer has disclosed that it will not collect or use your data. To learn more, see the developer\u2019s\nprivacy policy\n.\nThis developer declares that your data is\nNot being sold to third parties, outside of the\napproved use cases\nNot being used or transferred for purposes that are unrelated to the item's core functionality\nNot being used or transferred to determine creditworthiness or for lending purposes",
+  "privacy_policy_url": "http://you.dj/support",
+  "trader_status": "NON_TRADER",
+  "follows_best_practices": true,
+  "is_featured": true,
+  "category": "Extension > Tools",
+  "extension_id": "defekohaofmambflfpfoojkmfdpcbgko"
+ },
+ "manifest": {
+  "name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+  "version": "121",
+  "manifest_version": 3,
+  "description": "This extension brings DJ tools such Equalizer, Volume Booster, Sound Effects, to YouTube but also any other website!",
+  "permissions": [
+   "tabCapture",
+   "offscreen"
+  ],
+  "host_permissions": [],
+  "optional_permissions": [],
+  "content_scripts": [],
+  "background": {
+   "type": "service_worker",
+   "service_worker": "service.min.js",
+   "type_module": false
+  },
+  "action": {
+   "default_popup": "popup.html",
+   "default_icon": {
+    "128": "icons/128x128.png",
+    "16": "icons/16x16.png",
+    "32": "icons/32x32.png",
+    "64": "icons/64x64.png",
+    "48": "icons/48x48.png"
+   }
+  },
+  "options_page": null,
+  "web_accessible_resources": [],
+  "externally_connectable": null,
+  "content_security_policy": null,
+  "update_url": "https://clients2.google.com/service/update2/crx",
+  "icons": {
+   "128": "icons/128x128.png",
+   "16": "icons/16x16.png",
+   "32": "icons/32x32.png",
+   "64": "icons/64x64.png",
+   "48": "icons/48x48.png"
+  },
+  "homepage_url": null,
+  "author": null
+ },
+ "permissions_analysis": {
+  "permissions_analysis": "The extension requests the following permissions:\n- tabCapture\n- offscreen\n\n\u2139\ufe0f Permission reasonableness could not be assessed for: tabCapture, offscreen (analysis unavailable).",
+  "permissions_details": {
+   "tabCapture": {
+    "is_reasonable": null,
+    "status": "unavailable",
+    "justification_reasoning": "Analysis unavailable."
+   },
+   "offscreen": {
+    "is_reasonable": null,
+    "status": "unavailable",
+    "justification_reasoning": "Analysis unavailable."
+   }
+  },
+  "host_permissions_analysis": "\u2705 No critical host permissions detected.",
+  "screenshot_capture_analysis": {
+   "detected": true,
+   "detection_method": "Manifest permission",
+   "evidence": [
+    {
+     "permission": "tabCapture",
+     "source": "manifest_permissions"
+    }
+   ],
+   "risk_score": 1,
+   "description": "Screenshot capture capability detected"
+  }
+ },
+ "sast_results": {
+  "sast_analysis": "[RISK: LOW] No security findings detected in SAST analysis.",
+  "sast_findings": {
+   "background1.min.js": [],
+   "background2.min.js": [],
+   "popup.min.js": [],
+   "service.min.js": []
+  },
+  "scan_error": false,
+  "scan_error_detail": null,
+  "coverage": {
+   "inventory_version": 7,
+   "state": "complete",
+   "code_files": 4,
+   "analyzed_files": 4,
+   "unanalyzed_files": 0,
+   "unanalyzed_examples": [],
+   "skipped_files": [],
+   "inline_code": 0,
+   "unresolved_references": 0,
+   "absent_references": 0,
+   "pattern_references": 0,
+   "remote_references": 0,
+   "unreadable_files": 0,
+   "archive_anomalies": 0,
+   "nested_archives": 0
+  }
+ },
+ "webstore_analysis": {},
+ "entropy_analysis": {
+  "files_analyzed": 0,
+  "files_skipped": 4,
+  "obfuscated_files": 0,
+  "suspicious_files": 0,
+  "file_results": [],
+  "summary": {
+   "overall_risk": "normal",
+   "obfuscation_detected": false,
+   "high_entropy_files": [],
+   "pattern_summary": {},
+   "recommendation": "No JavaScript files found to analyze."
+  }
+ },
+ "summary": {
+  "governance_bundle": {
+   "facts": {
+    "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "artifact_hash": "sha256:126f3b44c68a4a168acde896c79aeb3d3977bd764e0bb14214c0ffb8d6329908",
+    "created_at": "2026-12-12T23:51:33.191642+00:00",
+    "manifest": {
+     "name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+     "version": "121",
+     "manifest_version": 3,
+     "description": "This extension brings DJ tools such Equalizer, Volume Booster, Sound Effects, to YouTube but also any other website!",
+     "permissions": [
+      "tabCapture",
+      "offscreen"
+     ],
+     "host_permissions": [],
+     "optional_permissions": [],
+     "content_scripts": [],
+     "background": {
+      "type": "service_worker",
+      "service_worker": "service.min.js",
+      "scripts": [],
+      "page": null,
+      "persistent": true,
+      "type_module": false
+     },
+     "externally_connectable": null,
+     "web_accessible_resources": [],
+     "content_security_policy": null,
+     "update_url": "https://clients2.google.com/service/update2/crx"
+    },
+    "host_access_patterns": [],
+    "file_inventory": [],
+    "security_findings": {
+     "permission_findings": [
+      {
+       "permission_name": "tabCapture",
+       "is_reasonable": null,
+       "justification_reasoning": "Analysis unavailable."
+      },
+      {
+       "permission_name": "offscreen",
+       "is_reasonable": null,
+       "justification_reasoning": "Analysis unavailable."
+      }
+     ],
+     "dangerous_permissions": [],
+     "sast_findings": [],
+     "sast_risk_level": "low",
+     "entropy_findings": [],
+     "entropy_risk_level": "normal",
+     "obfuscation_detected": false,
+     "webstore_risk_level": "unknown",
+     "webstore_analysis": null,
+     "total_findings": 0
+    },
+    "metadata": {
+     "title": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+     "user_count": 200000,
+     "rating": 4.3,
+     "ratings_count": 4300,
+     "last_updated": "May 3, 2024",
+     "developer_name": "WebsiteEmailsupport@you.dj",
+     "developer_email": "support@you.dj",
+     "developer_website": "https://you.dj",
+     "category": "Extension > Tools",
+     "is_featured": true,
+     "follows_best_practices": true
+    }
+   },
+   "signals": {
+    "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "signals": [
+     {
+      "signal_id": "sig_001",
+      "type": "SENSITIVE_API",
+      "confidence": 0.9,
+      "evidence_refs": [],
+      "description": "Sensitive APIs detected: tabCapture",
+      "severity": "high"
+     }
+    ]
+   },
+   "context": {
+    "regions_in_scope": [
+     "GLOBAL"
+    ],
+    "rulepacks": [
+     "ENTERPRISE_GOV_BASELINE",
+     "CWS_LIMITED_USE",
+     "PROTECTED_SERVICE_AUTOMATION"
+    ],
+    "domain_categories": [
+     "general"
+    ],
+    "cross_border_risk": false
+   },
+   "store_listing": {
+    "extraction": {
+     "status": "ok",
+     "reason": "Successfully extracted from Chrome Web Store",
+     "extracted_at": "2026-12-12T23:51:33.192997Z"
+    },
+    "declared_data_categories": [],
+    "declared_purposes": [
+     "functionality"
+    ],
+    "declared_third_parties": [],
+    "privacy_policy_url": "http://you.dj/support",
+    "privacy_policy_hash": "sha256:61673999610969ba6768b087e9a759e6d659abfe501cc58786e8a1c39a2f6281"
+   },
+   "signal_pack": {
+    "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "sast": {
+     "raw_findings": {},
+     "deduped_findings": [],
+     "counts_by_severity": {
+      "CRITICAL": 0,
+      "ERROR": 0,
+      "WARNING": 0,
+      "INFO": 0
+     },
+     "confidence": 0.9,
+     "files_scanned": 4,
+     "files_with_findings": 0,
+     "scan_error": false,
+     "coverage_state": "complete",
+     "coverage_version": 7,
+     "code_files": 4,
+     "unanalyzed_files": 0,
+     "unanalyzed_examples": []
+    },
+    "entropy": {
+     "file_entropy_map": {},
+     "suspected_obfuscation_files": [],
+     "minified_files": [],
+     "high_risk_patterns": {},
+     "thresholds_used": {
+      "normal_max": 5.5,
+      "suspicious_min": 6.5,
+      "high_risk_min": 7.5
+     },
+     "files_analyzed": 0,
+     "obfuscated_count": 0,
+     "suspicious_count": 0,
+     "overall_risk": "normal"
+    },
+    "webstore_stats": {
+     "installs": 200000,
+     "rating_avg": 4.3,
+     "rating_count": 4300,
+     "last_updated": "May 3, 2024",
+     "developer": "WebsiteEmailsupport@you.dj",
+     "developer_email": "support@you.dj",
+     "developer_website": "https://you.dj",
+     "developer_profile": {
+      "name": "WebsiteEmailsupport@you.dj",
+      "email": "support@you.dj",
+      "website": "https://you.dj",
+      "verified": false
+     },
+     "category": "Extension > Tools",
+     "is_featured": true,
+     "follows_best_practices": true,
+     "has_privacy_policy": true
+    },
+    "webstore_reviews": {
+     "sampled_reviews": [],
+     "complaint_clusters": [],
+     "keyword_hits": {},
+     "time_trend": {},
+     "manipulation_flags": [],
+     "total_reviews_sampled": 0,
+     "negative_review_ratio": 0.0
+    },
+    "permissions": {
+     "api_permissions": [
+      "tabCapture",
+      "offscreen"
+     ],
+     "host_permissions": [],
+     "optional_permissions": [],
+     "permission_analysis": [
+      {
+       "permission_name": "tabCapture",
+       "risk_level": "low",
+       "is_reasonable": null,
+       "justification": "Analysis unavailable.",
+       "category": "other"
+      },
+      {
+       "permission_name": "offscreen",
+       "risk_level": "low",
+       "is_reasonable": null,
+       "justification": "Analysis unavailable.",
+       "category": "other"
+      }
+     ],
+     "unreasonable_permissions": [],
+     "high_risk_permissions": [
+      "tabCapture"
+     ],
+     "has_broad_host_access": false,
+     "broad_host_patterns": [],
+     "total_permissions": 2
+    },
+    "chromestats": {
+     "enabled": false,
+     "risk_indicators": [],
+     "total_risk_score": 0,
+     "overall_risk_level": "low",
+     "install_trends": {},
+     "rating_patterns": {},
+     "developer_reputation": {},
+     "provider_version": null,
+     "scanned_version": null,
+     "version_match": null
+    },
+    "network": {
+     "enabled": false,
+     "domains": [],
+     "has_runtime_url_construction": false,
+     "suspicious_flags": {
+      "http_unencrypted": false,
+      "base64_encoded_urls": false,
+      "high_entropy_payload": false,
+      "dynamic_url_construction": false,
+      "credential_exfil_pattern": false,
+      "data_harvest_pattern": false
+     },
+     "external_request_count": 0,
+     "data_sending_patterns": [],
+     "confidence": 0.0
+    },
+    "evidence": [],
+    "created_at": "2026-12-12T23:51:33.188728Z"
+   },
+   "evidence_index": {
+    "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "evidence": {}
+   },
+   "rule_results": {
+    "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+    "rule_results": [
+     {
+      "rule_id": "CWS_LIMITED_USE::R1",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.9,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_1"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require developer justification or reduce scope to specific domains",
+      "finding": "Can access every website",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.258187Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R2",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "NEEDS_REVIEW",
+      "confidence": 0.85,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_2"
+      ],
+      "explanation": "Matched: the store listing was read; Sensitive APIs detected: tabCapture; the listing declares no data categories. Verdict: NEEDS_REVIEW",
+      "recommended_action": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+      "finding": "Uses a sensitive browser API, and the listing declares no data categories",
+      "advisory": false,
+      "matched": [
+       "the store listing was read",
+       "Sensitive APIs detected: tabCapture",
+       "the listing declares no data categories"
+      ],
+      "triggered_at": "2026-12-12T23:51:33.258575Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R3",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.75,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_3"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Manual review required to confirm data handling practices",
+      "finding": "Sends data out, and the listing declares third parties that receive it",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.258972Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R4",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_4"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review \u2014 Limited Use requires an explicit third-party data sharing declaration",
+      "finding": "Sends data out, and the listing declares no third parties",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.259145Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R5",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_5"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Verify clipboard access is limited to user-initiated copy/paste operations",
+      "finding": "Can read or write the clipboard",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.259237Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R6",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_6"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require justification for unlimited storage use",
+      "finding": "Asks for unlimited storage",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.259287Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R7",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.85,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_7"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Manual security review required for sensitive domain access",
+      "finding": "Runs on banking, payment or health sites and uses a sensitive browser API",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.259568Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R8",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_8"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require developer to disclose all external endpoints in store listing",
+      "finding": "Contacts external servers, and the listing declares no third parties",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.259745Z"
+     },
+     {
+      "rule_id": "CWS_LIMITED_USE::R9",
+      "rulepack": "CWS_LIMITED_USE",
+      "verdict": "NEEDS_REVIEW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "CWS_LIMITED_USE::SECTION_9"
+      ],
+      "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+      "recommended_action": "Require disclosure of network interception capabilities",
+      "finding": "Uses a sensitive browser API",
+      "advisory": false,
+      "matched": [
+       "Sensitive APIs detected: tabCapture"
+      ],
+      "triggered_at": "2026-12-12T23:51:33.259959Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R1",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.95,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_1",
+       "NIST-SP-800-53::AC-3"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require explicit business justification from developer before allowing org-wide",
+      "finding": "Can access every website",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260032Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R2",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.85,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_1"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Verify extension purpose aligns with sensitive domain access",
+      "finding": "Can access banking, government or health sites",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260150Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R3",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.9,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_2",
+       "CWS_LIMITED_USE::SECTION_5"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration",
+      "finding": "Sends data out, and the listing declares no data categories",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260282Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R4",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require manual verification of store listing or source code review",
+      "finding": "Sends data out, and the store listing could not be read",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260374Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R5",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "NEEDS_REVIEW",
+      "confidence": 0.75,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_3"
+      ],
+      "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+      "recommended_action": "Require security review of API usage and network behavior",
+      "finding": "Uses a sensitive browser API",
+      "advisory": false,
+      "matched": [
+       "Sensitive APIs detected: tabCapture"
+      ],
+      "triggered_at": "2026-12-12T23:51:33.260475Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R6",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review external endpoints and require declaration on Chrome Web Store",
+      "finding": "Contacts external servers, and the listing declares no third parties",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260605Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R7",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_4"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require source code transparency or additional dynamic analysis",
+      "finding": "Has obfuscated code",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260850Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R9",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_6"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Verify justification for each dangerous permission",
+      "finding": "Uses storage or clipboard permissions",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.260968Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R10",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [
+       "ENTERPRISE_GOV_BASELINE::GUIDE_7"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Require developer to publish privacy policy",
+      "finding": "The listing has no privacy policy link",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261032Z"
+     },
+     {
+      "rule_id": "ENTERPRISE_GOV_BASELINE::R11",
+      "rulepack": "ENTERPRISE_GOV_BASELINE",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Manually review the extension's ChromeStats risk indicators before approval",
+      "finding": "ChromeStats lists risk indicators for it",
+      "advisory": true,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261060Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R1",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.95,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::TOS",
+       "CWS_LIMITED_USE::SECTION_2"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Block \u2014 automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)",
+      "finding": "Automates a protected government site and captures or sends its data",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261272Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R2",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.9,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Block \u2014 captures government-portal credentials/security answers",
+      "finding": "Captures credentials on a protected government site",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261416Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R3",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review \u2014 intercepts a protected portal's API responses",
+      "finding": "Intercepts a protected government site's responses",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261514Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R4",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.8,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::CAPTURE"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review \u2014 captures screenshots of a protected portal (possible passport/identity exposure)",
+      "finding": "Takes screenshots of a protected government site",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261768Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R5",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.75,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::EXFIL",
+       "CWS_LIMITED_USE::SECTION_4"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review \u2014 sends data to an external third-party processor",
+      "finding": "Sends identity data to a third party",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261803Z"
+     },
+     {
+      "rule_id": "PROTECTED_SERVICE_AUTOMATION::R6",
+      "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+      "verdict": "ALLOW",
+      "confidence": 0.7,
+      "evidence_refs": [],
+      "citations": [
+       "PROTECTED_SERVICE_AUTOMATION::SABOTAGE"
+      ],
+      "explanation": "Condition not matched. Verdict: ALLOW",
+      "recommended_action": "Review \u2014 deceptive manipulation of other extensions (CWS deceptive behavior policy)",
+      "finding": "Interferes with other extensions",
+      "advisory": false,
+      "matched": [],
+      "triggered_at": "2026-12-12T23:51:33.261917Z"
+     }
+    ]
+   },
+   "scoring_v2": {
+    "decision": "NEEDS_REVIEW",
+    "reasons": [
+     "Uses a sensitive browser API, and the listing declares no data categories",
+     "Uses a sensitive browser API"
+    ],
+    "decision_authority": "table_concern"
+   },
+   "decision": {
+    "final_verdict": "NEEDS_REVIEW",
+    "final_authority": "table_concern",
+    "final_reasons": [
+     "Uses a sensitive browser API, and the listing declares no data categories",
+     "Uses a sensitive browser API"
+    ],
+    "insufficient_data": false,
+    "decision_version": "2.3.0",
+    "deciding_row": "R4",
+    "policy_version": "0+3b9d0bd25b09",
+    "assessments": [
+     {
+      "dimension": "security",
+      "level": "none",
+      "coverage": "complete",
+      "deciding": [],
+      "missing": []
+     },
+     {
+      "dimension": "privacy",
+      "level": "none",
+      "coverage": "complete",
+      "deciding": [],
+      "missing": []
+     },
+     {
+      "dimension": "governance",
+      "level": "concern",
+      "coverage": "complete",
+      "deciding": [
+       "rulepack.review:CWS_LIMITED_USE::R2#830e8542",
+       "rulepack.review:CWS_LIMITED_USE::R9#3c11f28d",
+       "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#b8ee0dea"
+      ],
+      "missing": []
+     }
+    ]
+   }
+  },
+  "scoring_v2": {
+   "decision": "NEEDS_REVIEW",
+   "reasons": [
+    "Uses a sensitive browser API, and the listing declares no data categories",
+    "Uses a sensitive browser API"
+   ],
+   "decision_authority": "table_concern"
+  },
+  "final_verdict": "NEEDS_REVIEW",
+  "governance_verdict": "NEEDS_REVIEW",
+  "final_authority": "table_concern",
+  "final_reasons": [
+   "Uses a sensitive browser API, and the listing declares no data categories",
+   "Uses a sensitive browser API"
+  ],
+  "summary": "Uses a sensitive browser API, and the listing declares no data categories Uses a sensitive browser API"
+ },
+ "impact_analysis": {},
+ "privacy_compliance": {
+  "privacy_snapshot": "No website access requested in manifest.",
+  "data_categories": [
+   "Screenshots / screen capture"
+  ],
+  "governance_checks": [
+   {
+    "check": "Host access scope",
+    "status": "PASS",
+    "note": "No website host access requested."
+   },
+   {
+    "check": "External endpoints (evidence)",
+    "status": "PASS",
+    "note": "No external endpoints detected in provided evidence."
+   },
+   {
+    "check": "Sensitive data access capabilities",
+    "status": "WARN",
+    "note": "Some sensitive read capabilities are present."
+   },
+   {
+    "check": "High-control capabilities",
+    "status": "PASS",
+    "note": "No high-control capabilities detected from flags."
+   },
+   {
+    "check": "Store privacy policy",
+    "status": "PASS",
+    "note": "Privacy policy URL is present in metadata."
+   }
+  ],
+  "compliance_notes": [
+   {
+    "framework": "GDPR",
+    "status": "WARN",
+    "note": "Broad access may require clear disclosure and controls."
+   },
+   {
+    "framework": "CCPA",
+    "status": "WARN",
+    "note": "Review disclosures if personal data could be accessed."
+   },
+   {
+    "framework": "SOC2",
+    "status": "UNKNOWN",
+    "note": "Not assessed from available evidence."
+   }
+  ]
+ },
+ "extracted_path": "extracted_defekohaofmambflfpfoojkmfdpcbgko.crx_0au24eqs",
+ "extracted_files": [
+  "popup.min.js",
+  "popup.css",
+  "manifest.json",
+  "background2.min.js",
+  "service.min.js",
+  "popup.html",
+  "background1.min.js",
+  "background.html",
+  "_metadata/verified_contents.json",
+  "sounds/Are_You_Ready.mp3",
+  "sounds/A_This_Is_Your_DJ.mp3",
+  "sounds/Backspin.mp3",
+  "sounds/Scratch_4.mp3",
+  "sounds/Pikachuuu.mp3",
+  "sounds/Pikachu.mp3",
+  "sounds/Horn.mp3",
+  "sounds/Lets_Gooo.mp3",
+  "sounds/Scratch_5.mp3",
+  "sounds/Ah_Yeah!.mp3",
+  "sounds/Scratch_6.mp3",
+  "sounds/Scratch_2.mp3",
+  "sounds/Oh_My_God.mp3",
+  "sounds/Hey_DJ.mp3",
+  "sounds/Scratch_1.mp3",
+  "sounds/Scratch_3.mp3",
+  "sounds/In_The_Mix.mp3",
+  "images/knob_youdj9.png",
+  "images/player9x.png",
+  "images/vinyl_default1.png",
+  "images/vinyl_back.jpg",
+  "images/all10o.png",
+  "images/backspin.png",
+  "images/vinyl_default2.png",
+  "icons/48x48.png",
+  "icons/16x16.png",
+  "icons/32x32.png",
+  "icons/64x64.png",
+  "icons/icon.png",
+  "icons/128x128.png"
+ ],
+ "icon_path": "icons/128x128.png",
+ "icon_media_type": "image/png",
+ "report_view_model": {
+  "meta": {
+   "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+   "version": "121",
+   "description": "This extension brings DJ tools such Equalizer, Volume Booster, Sound Effects, to YouTube but also any other website!",
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "scanned_at": "2026-12-12T23:51:40+00:00",
+   "host_scope_label": "NONE"
+  },
+  "scorecard": {},
+  "highlights": {
+   "what_to_watch": [
+    "Watch for updates that add new permissions or expand site access."
+   ]
+  },
+  "impact_cards": [
+   {
+    "id": "data_access",
+    "risk_level": "HIGH",
+    "bullets": [
+     "Could capture screenshots of web pages or tabs."
+    ],
+    "mitigations": [
+     "Restrict site access to only the domains required.",
+     "Use a separate browser profile for sensitive accounts."
+    ],
+    "title": "Data Access"
+   },
+   {
+    "id": "browser_control",
+    "risk_level": "UNKNOWN",
+    "bullets": [],
+    "mitigations": [
+     "Monitor for unexpected page changes or blocked requests.",
+     "Limit use to non-sensitive workflows if possible."
+    ],
+    "title": "Browser Control"
+   },
+   {
+    "id": "external_sharing",
+    "risk_level": "UNKNOWN",
+    "bullets": [],
+    "mitigations": [],
+    "title": "External Sharing"
+   }
+  ],
+  "privacy_snapshot": {
+   "privacy_snapshot": "No website access requested in manifest.",
+   "data_categories": [
+    "Screenshots / screen capture"
+   ],
+   "governance_checks": [
+    {
+     "check": "Host access scope",
+     "status": "PASS",
+     "note": "No website host access requested."
+    },
+    {
+     "check": "External endpoints (evidence)",
+     "status": "PASS",
+     "note": "No external endpoints detected in provided evidence."
+    },
+    {
+     "check": "Sensitive data access capabilities",
+     "status": "WARN",
+     "note": "Some sensitive read capabilities are present."
+    },
+    {
+     "check": "High-control capabilities",
+     "status": "PASS",
+     "note": "No high-control capabilities detected from flags."
+    },
+    {
+     "check": "Store privacy policy",
+     "status": "PASS",
+     "note": "Privacy policy URL is present in metadata."
+    }
+   ],
+   "compliance_notes": [
+    {
+     "framework": "GDPR",
+     "status": "WARN",
+     "note": "Broad access may require clear disclosure and controls."
+    },
+    {
+     "framework": "CCPA",
+     "status": "WARN",
+     "note": "Review disclosures if personal data could be accessed."
+    },
+    {
+     "framework": "SOC2",
+     "status": "UNKNOWN",
+     "note": "Not assessed from available evidence."
+    }
+   ]
+  },
+  "evidence": {
+   "host_access_summary": {
+    "host_scope_label": "NONE",
+    "patterns_count": 0,
+    "domains": [],
+    "has_all_urls": false
+   },
+   "capability_flags": {
+    "can_read_all_sites": false,
+    "can_read_specific_sites": false,
+    "can_read_page_content": false,
+    "can_read_cookies": false,
+    "can_read_history": false,
+    "can_read_clipboard": false,
+    "can_read_downloads": false,
+    "can_read_tabs": false,
+    "can_capture_screenshots": true,
+    "can_modify_page_content": false,
+    "can_inject_scripts": false,
+    "can_block_or_modify_network": false,
+    "can_manage_extensions": false,
+    "can_control_proxy": false,
+    "can_debugger": false,
+    "can_connect_external_domains": false,
+    "has_external_domains": false,
+    "has_externally_connectable": false,
+    "has_web_accessible_resources": false
+   },
+   "external_domains": [],
+   "network_evidence": [],
+   "webstore_metadata": {
+    "title": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+    "user_count": 200000,
+    "rating": 4.3,
+    "ratings_count": 4300,
+    "last_updated": "May 3, 2024",
+    "version": null,
+    "size": "932KiB",
+    "developer_name": "WebsiteEmailsupport@you.dj",
+    "developer_email": "support@you.dj",
+    "developer_website": "https://you.dj",
+    "privacy_policy": "Manage extensions and learn how they're being used in your organization\nTry Chrome Enterprise Core\nThe developer has disclosed that it will not collect or use your data. To learn more, see the developer\u2019s\nprivacy policy\n.\nThis developer declares that your data is\nNot being sold to third parties, outside of the\napproved use cases\nNot being used or transferred for purposes that are unrelated to the item's core functionality\nNot being used or transferred to determine creditworthiness or for lending purposes",
+    "privacy_policy_url": "http://you.dj/support",
+    "trader_status": "NON_TRADER",
+    "follows_best_practices": true,
+    "is_featured": true,
+    "category": "Extension > Tools",
+    "extension_id": "defekohaofmambflfpfoojkmfdpcbgko"
+   },
+   "sast_summary_or_findings": "[RISK: LOW] No security findings detected in SAST analysis.",
+   "permissions_summary": {
+    "permissions_analysis": "The extension requests the following permissions:\n- tabCapture\n- offscreen\n\n\u2139\ufe0f Permission reasonableness could not be assessed for: tabCapture, offscreen (analysis unavailable).",
+    "permissions_details": {
+     "tabCapture": {
+      "is_reasonable": null,
+      "status": "unavailable",
+      "justification_reasoning": "Analysis unavailable."
+     },
+     "offscreen": {
+      "is_reasonable": null,
+      "status": "unavailable",
+      "justification_reasoning": "Analysis unavailable."
+     }
+    },
+    "host_permissions_analysis": "\u2705 No critical host permissions detected.",
+    "screenshot_capture_analysis": {
+     "detected": true,
+     "detection_method": "Manifest permission",
+     "evidence": [
+      {
+       "permission": "tabCapture",
+       "source": "manifest_permissions"
+      }
+     ],
+     "risk_score": 1,
+     "description": "Screenshot capture capability detected"
+    }
+   }
+  },
+  "raw": {
+   "executive_summary": {
+    "one_liner": "Needs review before you install it.",
+    "what_to_watch": [
+     "Watch for updates that add new permissions or expand site access."
+    ],
+    "confidence": "MEDIUM",
+    "summary": "Needs review before you install it.",
+    "key_findings": [
+     "Uses a sensitive browser API, and the listing declares no data categories",
+     "Uses a sensitive browser API",
+     "The full findings are listed in the report below."
+    ],
+    "recommendations": [
+     "Watch for updates that add new permissions or expand site access."
+    ]
+   },
+   "impact_analysis": {
+    "data_access": {
+     "risk_level": "HIGH",
+     "bullets": [
+      "Could capture screenshots of web pages or tabs."
+     ],
+     "mitigations": [
+      "Restrict site access to only the domains required.",
+      "Use a separate browser profile for sensitive accounts."
+     ]
+    },
+    "browser_control": {
+     "risk_level": "UNKNOWN",
+     "bullets": [],
+     "mitigations": [
+      "Monitor for unexpected page changes or blocked requests.",
+      "Limit use to non-sensitive workflows if possible."
+     ]
+    },
+    "external_sharing": {
+     "risk_level": "UNKNOWN",
+     "bullets": [],
+     "mitigations": []
+    }
+   },
+   "privacy_compliance": {
+    "privacy_snapshot": "No website access requested in manifest.",
+    "data_categories": [
+     "Screenshots / screen capture"
+    ],
+    "governance_checks": [
+     {
+      "check": "Host access scope",
+      "status": "PASS",
+      "note": "No website host access requested."
+     },
+     {
+      "check": "External endpoints (evidence)",
+      "status": "PASS",
+      "note": "No external endpoints detected in provided evidence."
+     },
+     {
+      "check": "Sensitive data access capabilities",
+      "status": "WARN",
+      "note": "Some sensitive read capabilities are present."
+     },
+     {
+      "check": "High-control capabilities",
+      "status": "PASS",
+      "note": "No high-control capabilities detected from flags."
+     },
+     {
+      "check": "Store privacy policy",
+      "status": "PASS",
+      "note": "Privacy policy URL is present in metadata."
+     }
+    ],
+    "compliance_notes": [
+     {
+      "framework": "GDPR",
+      "status": "WARN",
+      "note": "Broad access may require clear disclosure and controls."
+     },
+     {
+      "framework": "CCPA",
+      "status": "WARN",
+      "note": "Review disclosures if personal data could be accessed."
+     },
+     {
+      "framework": "SOC2",
+      "status": "UNKNOWN",
+      "note": "Not assessed from available evidence."
+     }
+    ]
+   }
+  },
+  "consumer_insights": {
+   "safety_label": [
+    {
+     "id": "host_scope",
+     "title": "Runs on all websites",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "Host access scope is NONE (not all websites).",
+     "evidence_ids": []
+    },
+    {
+     "id": "cookies",
+     "title": "Can access cookies",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "No cookies permission detected.",
+     "evidence_ids": []
+    },
+    {
+     "id": "history_tabs",
+     "title": "Can access history or tabs",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "No history or tab-access capability detected.",
+     "evidence_ids": []
+    },
+    {
+     "id": "page_modification",
+     "title": "Can modify web pages",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "No page-modification capability detected.",
+     "evidence_ids": []
+    },
+    {
+     "id": "external_sharing",
+     "title": "Connects to external domains",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "No external domain evidence was found.",
+     "evidence_ids": []
+    },
+    {
+     "id": "obfuscation",
+     "title": "Obfuscated code detected",
+     "value": "NO",
+     "severity": "LOW",
+     "why": "No obfuscation signals were detected.",
+     "evidence_ids": []
+    },
+    {
+     "id": "privacy_policy",
+     "title": "Privacy policy present",
+     "value": "YES",
+     "severity": "LOW",
+     "why": "A privacy policy is present in webstore metadata.",
+     "evidence_ids": []
+    },
+    {
+     "id": "recently_updated",
+     "title": "Recently updated",
+     "value": "NO",
+     "severity": "MEDIUM",
+     "why": "Not recently updated based on available maintenance signals. (days since update: 953)",
+     "evidence_ids": [
+      "maintenance:days:953"
+     ]
+    }
+   ],
+   "scenarios": [],
+   "top_drivers": []
+  },
+  "layer_details": {
+   "security": {
+    "one_liner": "No security findings in the checks performed.",
+    "key_points": [],
+    "what_to_watch": [
+     "Watch for updates that add new permissions or site access."
+    ]
+   },
+   "privacy": {
+    "one_liner": "No privacy findings in the checks performed.",
+    "key_points": [],
+    "what_to_watch": [
+     "Watch for updates that add new permissions or site access."
+    ]
+   },
+   "governance": {
+    "one_liner": "Governance findings that need review before you install it.",
+    "key_points": [
+     "Matches a policy rule that needs review."
+    ],
+    "what_to_watch": [
+     "Review these findings before you install it.",
+     "Watch for updates that add new permissions or site access."
+    ]
+   }
+  },
+  "consumer_summary": {
+   "verdict": "Not safe yet \u2014 review unresolved risks before installing.",
+   "reasons": [
+    "Uses a sensitive browser API, and the listing declares no data categories",
+    "Uses a sensitive browser API"
+   ],
+   "access": "No special data access detected.",
+   "action": "Do not treat as safe; review the flagged risks before installing."
+  },
+  "unified_summary": {
+   "headline": "Do not install yet \u2014 YouTube DJ effects / EQ / Volume Booster / Bass Booster has unresolved risks...",
+   "narrative": "This extension has unresolved risks that must be reviewed before it can be considered safe. Matches a policy rule that needs review. Do not treat this as safe yet \u2014 review the flagged risks before installing.",
+   "tldr": "This extension has unresolved risks that must be reviewed before it can be considered safe.",
+   "concerns": [
+    "Matches a policy rule that needs review."
+   ],
+   "recommendation": "Do not treat this as safe yet \u2014 review the flagged risks before installing.",
+   "source": "fallback"
+  }
+ },
+ "decision_v2": "NEEDS_REVIEW",
+ "decision_reasons_v2": [
+  "Uses a sensitive browser API, and the listing declares no data categories",
+  "Uses a sensitive browser API"
+ ],
+ "insufficient_data": false,
+ "decision_authority": "table_concern",
+ "scoring_v2": {
+  "decision": "NEEDS_REVIEW",
+  "reasons": [
+   "Uses a sensitive browser API, and the listing declares no data categories",
+   "Uses a sensitive browser API"
+  ],
+  "decision_authority": "table_concern"
+ },
+ "total_findings": 0,
+ "risk_distribution": {
+  "high": 0,
+  "medium": 0,
+  "low": 0
+ },
+ "overall_risk": "medium",
+ "total_risk_score": 0,
+ "governance_verdict": "NEEDS_REVIEW",
+ "governance_bundle": {
+  "facts": {
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "artifact_hash": "sha256:126f3b44c68a4a168acde896c79aeb3d3977bd764e0bb14214c0ffb8d6329908",
+   "created_at": "2026-12-12T23:51:33.191642+00:00",
+   "manifest": {
+    "name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+    "version": "121",
+    "manifest_version": 3,
+    "description": "This extension brings DJ tools such Equalizer, Volume Booster, Sound Effects, to YouTube but also any other website!",
+    "permissions": [
+     "tabCapture",
+     "offscreen"
+    ],
+    "host_permissions": [],
+    "optional_permissions": [],
+    "content_scripts": [],
+    "background": {
+     "type": "service_worker",
+     "service_worker": "service.min.js",
+     "scripts": [],
+     "page": null,
+     "persistent": true,
+     "type_module": false
+    },
+    "externally_connectable": null,
+    "web_accessible_resources": [],
+    "content_security_policy": null,
+    "update_url": "https://clients2.google.com/service/update2/crx"
+   },
+   "host_access_patterns": [],
+   "file_inventory": [],
+   "security_findings": {
+    "permission_findings": [
+     {
+      "permission_name": "tabCapture",
+      "is_reasonable": null,
+      "justification_reasoning": "Analysis unavailable."
+     },
+     {
+      "permission_name": "offscreen",
+      "is_reasonable": null,
+      "justification_reasoning": "Analysis unavailable."
+     }
+    ],
+    "dangerous_permissions": [],
+    "sast_findings": [],
+    "sast_risk_level": "low",
+    "entropy_findings": [],
+    "entropy_risk_level": "normal",
+    "obfuscation_detected": false,
+    "webstore_risk_level": "unknown",
+    "webstore_analysis": null,
+    "total_findings": 0
+   },
+   "metadata": {
+    "title": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+    "user_count": 200000,
+    "rating": 4.3,
+    "ratings_count": 4300,
+    "last_updated": "May 3, 2024",
+    "developer_name": "WebsiteEmailsupport@you.dj",
+    "developer_email": "support@you.dj",
+    "developer_website": "https://you.dj",
+    "category": "Extension > Tools",
+    "is_featured": true,
+    "follows_best_practices": true
+   }
+  },
+  "signals": {
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "signals": [
+    {
+     "signal_id": "sig_001",
+     "type": "SENSITIVE_API",
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "description": "Sensitive APIs detected: tabCapture",
+     "severity": "high"
+    }
+   ]
+  },
+  "context": {
+   "regions_in_scope": [
+    "GLOBAL"
+   ],
+   "rulepacks": [
+    "ENTERPRISE_GOV_BASELINE",
+    "CWS_LIMITED_USE",
+    "PROTECTED_SERVICE_AUTOMATION"
+   ],
+   "domain_categories": [
+    "general"
+   ],
+   "cross_border_risk": false
+  },
+  "store_listing": {
+   "extraction": {
+    "status": "ok",
+    "reason": "Successfully extracted from Chrome Web Store",
+    "extracted_at": "2026-12-12T23:51:33.192997Z"
+   },
+   "declared_data_categories": [],
+   "declared_purposes": [
+    "functionality"
+   ],
+   "declared_third_parties": [],
+   "privacy_policy_url": "http://you.dj/support",
+   "privacy_policy_hash": "sha256:61673999610969ba6768b087e9a759e6d659abfe501cc58786e8a1c39a2f6281"
+  },
+  "signal_pack": {
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "sast": {
+    "raw_findings": {},
+    "deduped_findings": [],
+    "counts_by_severity": {
+     "CRITICAL": 0,
+     "ERROR": 0,
+     "WARNING": 0,
+     "INFO": 0
+    },
+    "confidence": 0.9,
+    "files_scanned": 4,
+    "files_with_findings": 0,
+    "scan_error": false,
+    "coverage_state": "complete",
+    "coverage_version": 7,
+    "code_files": 4,
+    "unanalyzed_files": 0,
+    "unanalyzed_examples": []
+   },
+   "entropy": {
+    "file_entropy_map": {},
+    "suspected_obfuscation_files": [],
+    "minified_files": [],
+    "high_risk_patterns": {},
+    "thresholds_used": {
+     "normal_max": 5.5,
+     "suspicious_min": 6.5,
+     "high_risk_min": 7.5
+    },
+    "files_analyzed": 0,
+    "obfuscated_count": 0,
+    "suspicious_count": 0,
+    "overall_risk": "normal"
+   },
+   "webstore_stats": {
+    "installs": 200000,
+    "rating_avg": 4.3,
+    "rating_count": 4300,
+    "last_updated": "May 3, 2024",
+    "developer": "WebsiteEmailsupport@you.dj",
+    "developer_email": "support@you.dj",
+    "developer_website": "https://you.dj",
+    "developer_profile": {
+     "name": "WebsiteEmailsupport@you.dj",
+     "email": "support@you.dj",
+     "website": "https://you.dj",
+     "verified": false
+    },
+    "category": "Extension > Tools",
+    "is_featured": true,
+    "follows_best_practices": true,
+    "has_privacy_policy": true
+   },
+   "webstore_reviews": {
+    "sampled_reviews": [],
+    "complaint_clusters": [],
+    "keyword_hits": {},
+    "time_trend": {},
+    "manipulation_flags": [],
+    "total_reviews_sampled": 0,
+    "negative_review_ratio": 0.0
+   },
+   "permissions": {
+    "api_permissions": [
+     "tabCapture",
+     "offscreen"
+    ],
+    "host_permissions": [],
+    "optional_permissions": [],
+    "permission_analysis": [
+     {
+      "permission_name": "tabCapture",
+      "risk_level": "low",
+      "is_reasonable": null,
+      "justification": "Analysis unavailable.",
+      "category": "other"
+     },
+     {
+      "permission_name": "offscreen",
+      "risk_level": "low",
+      "is_reasonable": null,
+      "justification": "Analysis unavailable.",
+      "category": "other"
+     }
+    ],
+    "unreasonable_permissions": [],
+    "high_risk_permissions": [
+     "tabCapture"
+    ],
+    "has_broad_host_access": false,
+    "broad_host_patterns": [],
+    "total_permissions": 2
+   },
+   "chromestats": {
+    "enabled": false,
+    "risk_indicators": [],
+    "total_risk_score": 0,
+    "overall_risk_level": "low",
+    "install_trends": {},
+    "rating_patterns": {},
+    "developer_reputation": {},
+    "provider_version": null,
+    "scanned_version": null,
+    "version_match": null
+   },
+   "network": {
+    "enabled": false,
+    "domains": [],
+    "has_runtime_url_construction": false,
+    "suspicious_flags": {
+     "http_unencrypted": false,
+     "base64_encoded_urls": false,
+     "high_entropy_payload": false,
+     "dynamic_url_construction": false,
+     "credential_exfil_pattern": false,
+     "data_harvest_pattern": false
+    },
+    "external_request_count": 0,
+    "data_sending_patterns": [],
+    "confidence": 0.0
+   },
+   "evidence": [],
+   "created_at": "2026-12-12T23:51:33.188728Z"
+  },
+  "evidence_index": {
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "evidence": {}
+  },
+  "rule_results": {
+   "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+   "rule_results": [
+    {
+     "rule_id": "CWS_LIMITED_USE::R1",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_1"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require developer justification or reduce scope to specific domains",
+     "finding": "Can access every website",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.258187Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R2",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "NEEDS_REVIEW",
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "explanation": "Matched: the store listing was read; Sensitive APIs detected: tabCapture; the listing declares no data categories. Verdict: NEEDS_REVIEW",
+     "recommended_action": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+     "finding": "Uses a sensitive browser API, and the listing declares no data categories",
+     "advisory": false,
+     "matched": [
+      "the store listing was read",
+      "Sensitive APIs detected: tabCapture",
+      "the listing declares no data categories"
+     ],
+     "triggered_at": "2026-12-12T23:51:33.258575Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R3",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_3"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Manual review required to confirm data handling practices",
+     "finding": "Sends data out, and the listing declares third parties that receive it",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.258972Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R4",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review \u2014 Limited Use requires an explicit third-party data sharing declaration",
+     "finding": "Sends data out, and the listing declares no third parties",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.259145Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R5",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Verify clipboard access is limited to user-initiated copy/paste operations",
+     "finding": "Can read or write the clipboard",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.259237Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R6",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_6"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require justification for unlimited storage use",
+     "finding": "Asks for unlimited storage",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.259287Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R7",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_7"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Manual security review required for sensitive domain access",
+     "finding": "Runs on banking, payment or health sites and uses a sensitive browser API",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.259568Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R8",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_8"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require developer to disclose all external endpoints in store listing",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.259745Z"
+    },
+    {
+     "rule_id": "CWS_LIMITED_USE::R9",
+     "rulepack": "CWS_LIMITED_USE",
+     "verdict": "NEEDS_REVIEW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_9"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+     "recommended_action": "Require disclosure of network interception capabilities",
+     "finding": "Uses a sensitive browser API",
+     "advisory": false,
+     "matched": [
+      "Sensitive APIs detected: tabCapture"
+     ],
+     "triggered_at": "2026-12-12T23:51:33.259959Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R1",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1",
+      "NIST-SP-800-53::AC-3"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require explicit business justification from developer before allowing org-wide",
+     "finding": "Can access every website",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260032Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R2",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Verify extension purpose aligns with sensitive domain access",
+     "finding": "Can access banking, government or health sites",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260150Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R3",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2",
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration",
+     "finding": "Sends data out, and the listing declares no data categories",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260282Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R4",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require manual verification of store listing or source code review",
+     "finding": "Sends data out, and the store listing could not be read",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260374Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R5",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "NEEDS_REVIEW",
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_3"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+     "recommended_action": "Require security review of API usage and network behavior",
+     "finding": "Uses a sensitive browser API",
+     "advisory": false,
+     "matched": [
+      "Sensitive APIs detected: tabCapture"
+     ],
+     "triggered_at": "2026-12-12T23:51:33.260475Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R6",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review external endpoints and require declaration on Chrome Web Store",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260605Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R7",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_4"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require source code transparency or additional dynamic analysis",
+     "finding": "Has obfuscated code",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260850Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R9",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_6"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Verify justification for each dangerous permission",
+     "finding": "Uses storage or clipboard permissions",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.260968Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R10",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_7"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Require developer to publish privacy policy",
+     "finding": "The listing has no privacy policy link",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261032Z"
+    },
+    {
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R11",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Manually review the extension's ChromeStats risk indicators before approval",
+     "finding": "ChromeStats lists risk indicators for it",
+     "advisory": true,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261060Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R1",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::TOS",
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Block \u2014 automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)",
+     "finding": "Automates a protected government site and captures or sends its data",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261272Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R2",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Block \u2014 captures government-portal credentials/security answers",
+     "finding": "Captures credentials on a protected government site",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261416Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R3",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review \u2014 intercepts a protected portal's API responses",
+     "finding": "Intercepts a protected government site's responses",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261514Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R4",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CAPTURE"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review \u2014 captures screenshots of a protected portal (possible passport/identity exposure)",
+     "finding": "Takes screenshots of a protected government site",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261768Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R5",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::EXFIL",
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review \u2014 sends data to an external third-party processor",
+     "finding": "Sends identity data to a third party",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261803Z"
+    },
+    {
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R6",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "verdict": "ALLOW",
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::SABOTAGE"
+     ],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "recommended_action": "Review \u2014 deceptive manipulation of other extensions (CWS deceptive behavior policy)",
+     "finding": "Interferes with other extensions",
+     "advisory": false,
+     "matched": [],
+     "triggered_at": "2026-12-12T23:51:33.261917Z"
+    }
+   ]
+  },
+  "scoring_v2": {
+   "decision": "NEEDS_REVIEW",
+   "reasons": [
+    "Uses a sensitive browser API, and the listing declares no data categories",
+    "Uses a sensitive browser API"
+   ],
+   "decision_authority": "table_concern"
+  },
+  "decision": {
+   "final_verdict": "NEEDS_REVIEW",
+   "final_authority": "table_concern",
+   "final_reasons": [
+    "Uses a sensitive browser API, and the listing declares no data categories",
+    "Uses a sensitive browser API"
+   ],
+   "insufficient_data": false,
+   "decision_version": "2.3.0",
+   "deciding_row": "R4",
+   "policy_version": "0+3b9d0bd25b09",
+   "assessments": [
+    {
+     "dimension": "security",
+     "level": "none",
+     "coverage": "complete",
+     "deciding": [],
+     "missing": []
+    },
+    {
+     "dimension": "privacy",
+     "level": "none",
+     "coverage": "complete",
+     "deciding": [],
+     "missing": []
+    },
+    {
+     "dimension": "governance",
+     "level": "concern",
+     "coverage": "complete",
+     "deciding": [
+      "rulepack.review:CWS_LIMITED_USE::R2#830e8542",
+      "rulepack.review:CWS_LIMITED_USE::R9#3c11f28d",
+      "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#b8ee0dea"
+     ],
+     "missing": []
+    }
+   ]
+  }
+ },
+ "governance_report": {
+  "scan_id": "defekohaofmambflfpfoojkmfdpcbgko",
+  "extension_id": "defekohaofmambflfpfoojkmfdpcbgko",
+  "extension_name": "YouTube DJ effects / EQ / Volume Booster / Bass Booster",
+  "created_at": "2026-12-12T23:51:33.262392Z",
+  "decision": {
+   "verdict": "NEEDS_REVIEW",
+   "rationale": "1. [CWS_LIMITED_USE::R2] Matched: the store listing was read; Sensitive APIs detected: tabCapture; the listing declares no data categories. Verdict: NEEDS_REVIEW\n2. [CWS_LIMITED_USE::R9] Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW\n3. [ENTERPRISE_GOV_BASELINE::R5] Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+   "action_required": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+   "triggered_rules": [
+    "CWS_LIMITED_USE::R2",
+    "CWS_LIMITED_USE::R9",
+    "ENTERPRISE_GOV_BASELINE::R5"
+   ],
+   "block_rules": [],
+   "review_rules": [
+    "CWS_LIMITED_USE::R2",
+    "CWS_LIMITED_USE::R9",
+    "ENTERPRISE_GOV_BASELINE::R5"
+   ]
+  },
+  "rule_results": [
+   {
+    "rule_id": "CWS_LIMITED_USE::R1",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.9,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_1"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require developer justification or reduce scope to specific domains",
+    "finding": "Can access every website",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.258187Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R2",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "NEEDS_REVIEW",
+    "confidence": 0.85,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_2"
+    ],
+    "explanation": "Matched: the store listing was read; Sensitive APIs detected: tabCapture; the listing declares no data categories. Verdict: NEEDS_REVIEW",
+    "recommended_action": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+    "finding": "Uses a sensitive browser API, and the listing declares no data categories",
+    "advisory": false,
+    "matched": [
+     "the store listing was read",
+     "Sensitive APIs detected: tabCapture",
+     "the listing declares no data categories"
+    ],
+    "triggered_at": "2026-12-12T23:51:33.258575Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R3",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.75,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_3"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Manual review required to confirm data handling practices",
+    "finding": "Sends data out, and the listing declares third parties that receive it",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.258972Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R4",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_4"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review \u2014 Limited Use requires an explicit third-party data sharing declaration",
+    "finding": "Sends data out, and the listing declares no third parties",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.259145Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R5",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_5"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Verify clipboard access is limited to user-initiated copy/paste operations",
+    "finding": "Can read or write the clipboard",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.259237Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R6",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_6"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require justification for unlimited storage use",
+    "finding": "Asks for unlimited storage",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.259287Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R7",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.85,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_7"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Manual security review required for sensitive domain access",
+    "finding": "Runs on banking, payment or health sites and uses a sensitive browser API",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.259568Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R8",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_8"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require developer to disclose all external endpoints in store listing",
+    "finding": "Contacts external servers, and the listing declares no third parties",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.259745Z"
+   },
+   {
+    "rule_id": "CWS_LIMITED_USE::R9",
+    "rulepack": "CWS_LIMITED_USE",
+    "verdict": "NEEDS_REVIEW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "CWS_LIMITED_USE::SECTION_9"
+    ],
+    "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+    "recommended_action": "Require disclosure of network interception capabilities",
+    "finding": "Uses a sensitive browser API",
+    "advisory": false,
+    "matched": [
+     "Sensitive APIs detected: tabCapture"
+    ],
+    "triggered_at": "2026-12-12T23:51:33.259959Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R1",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.95,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_1",
+     "NIST-SP-800-53::AC-3"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require explicit business justification from developer before allowing org-wide",
+    "finding": "Can access every website",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260032Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R2",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.85,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_1"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Verify extension purpose aligns with sensitive domain access",
+    "finding": "Can access banking, government or health sites",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260150Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R3",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.9,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_2",
+     "CWS_LIMITED_USE::SECTION_5"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration",
+    "finding": "Sends data out, and the listing declares no data categories",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260282Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R4",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require manual verification of store listing or source code review",
+    "finding": "Sends data out, and the store listing could not be read",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260374Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R5",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "NEEDS_REVIEW",
+    "confidence": 0.75,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_3"
+    ],
+    "explanation": "Matched: Sensitive APIs detected: tabCapture. Verdict: NEEDS_REVIEW",
+    "recommended_action": "Require security review of API usage and network behavior",
+    "finding": "Uses a sensitive browser API",
+    "advisory": false,
+    "matched": [
+     "Sensitive APIs detected: tabCapture"
+    ],
+    "triggered_at": "2026-12-12T23:51:33.260475Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R6",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review external endpoints and require declaration on Chrome Web Store",
+    "finding": "Contacts external servers, and the listing declares no third parties",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260605Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R7",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_4"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require source code transparency or additional dynamic analysis",
+    "finding": "Has obfuscated code",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260850Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R9",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_6"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Verify justification for each dangerous permission",
+    "finding": "Uses storage or clipboard permissions",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.260968Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R10",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [
+     "ENTERPRISE_GOV_BASELINE::GUIDE_7"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Require developer to publish privacy policy",
+    "finding": "The listing has no privacy policy link",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261032Z"
+   },
+   {
+    "rule_id": "ENTERPRISE_GOV_BASELINE::R11",
+    "rulepack": "ENTERPRISE_GOV_BASELINE",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Manually review the extension's ChromeStats risk indicators before approval",
+    "finding": "ChromeStats lists risk indicators for it",
+    "advisory": true,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261060Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R1",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.95,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::TOS",
+     "CWS_LIMITED_USE::SECTION_2"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Block \u2014 automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)",
+    "finding": "Automates a protected government site and captures or sends its data",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261272Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R2",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.9,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Block \u2014 captures government-portal credentials/security answers",
+    "finding": "Captures credentials on a protected government site",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261416Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R3",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review \u2014 intercepts a protected portal's API responses",
+    "finding": "Intercepts a protected government site's responses",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261514Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R4",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.8,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::CAPTURE"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review \u2014 captures screenshots of a protected portal (possible passport/identity exposure)",
+    "finding": "Takes screenshots of a protected government site",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261768Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R5",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.75,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::EXFIL",
+     "CWS_LIMITED_USE::SECTION_4"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review \u2014 sends data to an external third-party processor",
+    "finding": "Sends identity data to a third party",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261803Z"
+   },
+   {
+    "rule_id": "PROTECTED_SERVICE_AUTOMATION::R6",
+    "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+    "verdict": "ALLOW",
+    "confidence": 0.7,
+    "evidence_refs": [],
+    "citations": [
+     "PROTECTED_SERVICE_AUTOMATION::SABOTAGE"
+    ],
+    "explanation": "Condition not matched. Verdict: ALLOW",
+    "recommended_action": "Review \u2014 deceptive manipulation of other extensions (CWS deceptive behavior policy)",
+    "finding": "Interferes with other extensions",
+    "advisory": false,
+    "matched": [],
+    "triggered_at": "2026-12-12T23:51:33.261917Z"
+   }
+  ],
+  "total_rules_evaluated": 25,
+  "rules_triggered": 3,
+  "block_count": 0,
+  "review_count": 3,
+  "allow_count": 22
+ },
+ "governance_error": null,
+ "publisher_disclosures": {
+  "trader_status": "NON_TRADER",
+  "developer_website_url": "https://you.dj",
+  "support_email": "support@you.dj",
+  "privacy_policy_url": "http://you.dj/support",
+  "user_count": 200000,
+  "rating_value": 4.3,
+  "rating_count": 4300,
+  "last_updated_iso": "May 3, 2024"
+ },
+ "artifact": {
+  "container": "crx3",
+  "file_sha256": "126f3b44c68a4a168acde896c79aeb3d3977bd764e0bb14214c0ffb8d6329908",
+  "payload_sha256": "1994cba40e4bf3f2665bb8f7eb0fb3f67d15b59711f0c27d2230350eb7a31cc5",
+  "size_bytes": 954132,
+  "key_id": "defekohaofmambflfpfoojkmfdpcbgko",
+  "signature": "verified",
+  "artifact_id": "sha256:126f3b44c68a4a168acde896c79aeb3d3977bd764e0bb14214c0ffb8d6329908"
+ },
+ "final_verdict": "NEEDS_REVIEW",
+ "final_authority": "table_concern",
+ "final_reasons": [
+  "Uses a sensitive browser API, and the listing declares no data categories",
+  "Uses a sensitive browser API"
+ ],
+ "user_id": null,
+ "visibility": "public",
+ "source": "webstore",
+ "risk_level": "medium",
+ "code_coverage": {
+  "status": "complete",
+  "current": true,
+  "recorded_state": "complete",
+  "inventory_version": 7,
+  "required_inventory_version": 7,
+  "code_files": 4,
+  "unanalyzed_files": 0
+ },
+ "store_status": {
+  "status": "unknown",
+  "reason": "Artifact served by the update endpoint; storefront status unverified",
+  "checked_at": "2026-12-12T23:56:18.060622+00:00",
+  "first_detected_unavailable_at": null
+ },
+ "decision_table": {
+  "authoritative": true,
+  "verdict": "NEEDS_REVIEW",
+  "authority": "table_concern",
+  "reasons": [
+   "Uses a sensitive browser API, and the listing declares no data categories",
+   "Uses a sensitive browser API"
+  ],
+  "deciding_row": "R4",
+  "policy_version": "0+3b9d0bd25b09",
+  "assessments": [
+   {
+    "dimension": "security",
+    "level": "none",
+    "coverage": "complete",
+    "deciding": [],
+    "missing": []
+   },
+   {
+    "dimension": "privacy",
+    "level": "none",
+    "coverage": "complete",
+    "deciding": [],
+    "missing": []
+   },
+   {
+    "dimension": "governance",
+    "level": "concern",
+    "coverage": "complete",
+    "deciding": [
+     "rulepack.review:CWS_LIMITED_USE::R2#830e8542",
+     "rulepack.review:CWS_LIMITED_USE::R9#3c11f28d",
+     "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#b8ee0dea"
+    ],
+    "missing": []
+   }
+  ],
+  "findings": [
+   {
+    "id": "rulepack.review:CWS_LIMITED_USE::R2#830e8542",
+    "claim": "rulepack.review:CWS_LIMITED_USE::R2",
+    "dimension": "governance",
+    "basis": "declared",
+    "level": "concern",
+    "grant": true,
+    "qualifiers": [],
+    "derived_from": [],
+    "rule": null,
+    "observations": 1,
+    "examples": [],
+    "facts": [
+     {
+      "source": "policy rule",
+      "item": "the store listing was read"
+     },
+     {
+      "source": "policy rule",
+      "item": "Sensitive APIs detected: tabCapture"
+     },
+     {
+      "source": "policy rule",
+      "item": "the listing declares no data categories"
+     }
+    ],
+    "title": "Uses a sensitive browser API, and the listing declares no data categories"
+   },
+   {
+    "id": "rulepack.review:CWS_LIMITED_USE::R9#3c11f28d",
+    "claim": "rulepack.review:CWS_LIMITED_USE::R9",
+    "dimension": "governance",
+    "basis": "declared",
+    "level": "concern",
+    "grant": true,
+    "qualifiers": [],
+    "derived_from": [],
+    "rule": null,
+    "observations": 1,
+    "examples": [],
+    "facts": [
+     {
+      "source": "policy rule",
+      "item": "Sensitive APIs detected: tabCapture"
+     }
+    ],
+    "title": "Uses a sensitive browser API"
+   },
+   {
+    "id": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#b8ee0dea",
+    "claim": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5",
+    "dimension": "governance",
+    "basis": "declared",
+    "level": "concern",
+    "grant": true,
+    "qualifiers": [],
+    "derived_from": [],
+    "rule": null,
+    "observations": 1,
+    "examples": [],
+    "facts": [
+     {
+      "source": "policy rule",
+      "item": "Sensitive APIs detected: tabCapture"
+     }
+    ],
+    "title": "Uses a sensitive browser API"
+   }
+  ]
+ },
+ "assessments": [
+  {
+   "dimension": "security",
+   "level": "none",
+   "coverage": "complete"
+  },
+  {
+   "dimension": "privacy",
+   "level": "none",
+   "coverage": "complete"
+  },
+  {
+   "dimension": "governance",
+   "level": "concern",
+   "coverage": "complete"
+  }
+ ],
+ "risk_and_signals": {
+  "total_findings": 0
+ }
+}

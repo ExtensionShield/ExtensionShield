@@ -1,0 +1,227 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/chrome-extension-permissions",
+  "revisionId": "sha256:becd6b1c4091d2ee",
+  "status": "published",
+  "path": "/chrome-extension-permissions",
+  "title": "Chrome extension permissions explained",
+  "searchTitle": "Chrome Extension Permissions Explained | What to Allow",
+  "description": "Understand Chrome extension permissions: which are risky, red flags to watch, and how to review before you install. Plus a free scanner to check any extension.",
+  "intro": [
+    "Extensions declare what they can access in the Chrome Web Store and in the browser. Here’s what common permissions mean, which ones are red flags, and how to review them before you install."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "common-permissions-and-what-they-allow",
+      "heading": "Common permissions and what they allow",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ul",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Read and change your data on all websites"
+                      ]
+                    },
+                    " — The broadest access. The extension can read and modify pages you visit, including form data and content. Needed for ad blockers and productivity tools; also used by trackers and malware."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Read your browsing history"
+                      ]
+                    },
+                    " — Can see which sites you’ve visited. Often used for analytics or “recommendations”; can be a privacy risk."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Manage your downloads"
+                      ]
+                    },
+                    " — Can add, remove, or read downloaded files. Necessary for download managers; risky if the extension is malicious."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Access your tabs and browsing activity"
+                      ]
+                    },
+                    " — Can see open tabs and sometimes tab content. Common in tab managers and note-taking extensions."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Read and change data you copy and paste"
+                      ]
+                    },
+                    " — Clipboard access. Useful for clipboard managers; dangerous if the extension exfiltrates data."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Storage"
+                      ]
+                    },
+                    " — Local storage and sometimes sync. Usually lower risk but can hold sensitive data."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "red-flags-when-reviewing-permissions",
+      "heading": "Red flags when reviewing permissions",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ul",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    "Request for ",
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "all websites"
+                      ]
+                    },
+                    " when the extension’s description only needs a few (e.g. a “price checker” that wants full page access)."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    "Combinations that enable data exfiltration: e.g. “read data on all sites” + “communicate with external servers” without a clear, limited purpose."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    "Permissions that don’t match the stated feature (e.g. a simple icon pack asking for history or tabs)."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    "Vague or missing privacy policy when the extension accesses personal or sensitive data."
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "how-to-review-before-you-install",
+      "heading": "How to review before you install",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "ol",
+              "children": [
+                {
+                  "tag": "li",
+                  "children": [
+                    "On the Chrome Web Store listing, scroll to ",
+                    {
+                      "tag": "strong",
+                      "children": [
+                        "Permissions"
+                      ]
+                    },
+                    ". Expand the list and read each one."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    "Ask whether each permission is needed for the feature the extension claims. When in doubt, look for alternatives that request less."
+                  ]
+                },
+                {
+                  "tag": "li",
+                  "children": [
+                    "Use a scanner like ExtensionShield to see not only permissions but also which domains the extension can contact, plus code-quality and threat signals. One report gives you evidence before you install."
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "a",
+                  "href": "/scan",
+                  "children": [
+                    "Scan an extension — see permissions and risk"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Is this Chrome extension safe?",
+      "href": "/is-this-chrome-extension-safe"
+    },
+    {
+      "label": "Scan an extension",
+      "href": "/scan"
+    },
+    {
+      "label": "How verdicts are decided",
+      "href": "/research/methodology"
+    },
+    {
+      "label": "Glossary: permissions and security terms",
+      "href": "/glossary"
+    }
+  ]
+}

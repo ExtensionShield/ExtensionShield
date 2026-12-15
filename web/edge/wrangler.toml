@@ -1,0 +1,37 @@
+# Edge router for extensionshield.com. Only [env.production] has a route;
+# see README, "Going live". Test locally with `npx wrangler dev`.
+# The default (no --env) is a local-only name so it can never replace the
+# production Worker with placeholder origins.
+name = "extensionshield-router-dev"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+LEGACY_ORIGIN = "https://legacy-origin.invalid"
+NEXT_ORIGIN = "https://web-origin.invalid"
+PREVIEW_HOST = "preview-origin.invalid"
+
+# Staging, also not deployed: npx wrangler dev --env staging
+[env.staging.vars]
+LEGACY_ORIGIN = "https://legacy-staging.invalid"
+NEXT_ORIGIN = "https://web-staging.invalid"
+PREVIEW_HOST = "preview-staging.invalid"
+# Every response on the staging hostname is noindex (worker.ts). Never in [vars].
+STAGING_HOST = "staging.invalid"
+
+# Production: npx wrangler deploy --env production
+# LEGACY_ORIGIN is the zone itself. A Worker's request to its own zone goes
+# straight to the origin (Railway) and keeps the visitor's IP in
+# CF-Connecting-IP, so the scanner sees exactly what it sees today.
+[env.production]
+name = "extensionshield-router"
+workers_dev = false
+# Every production deploy keeps this route. With every group in
+# routes.config.ts off, all pages still come from the current site.
+routes = [{ pattern = "extensionshield.com/*", zone_name = "extensionshield.com" }]
+
+[env.production.vars]
+LEGACY_ORIGIN = "https://extensionshield.com"
+NEXT_ORIGIN = "https://web-production-d762b842.up.railway.app"
+PREVIEW_HOST = "preview-origin.invalid"

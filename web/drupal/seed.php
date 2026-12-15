@@ -2,10 +2,12 @@
 
 /**
  * @file
- * Creates local editorial users and imports the already-public Guide fixture.
+ * Creates the local editorial users and the Homepage entry. Articles and
+ * Basic pages come from import.php.
  */
 
 use Drupal\Core\Site\Settings;
+use Drupal\extension_shield_pilot\EditorialModel;
 use Drupal\node\Entity\Node;
 use Drupal\user\Entity\User;
 
@@ -29,35 +31,35 @@ foreach (['writer', 'reviewer', 'publisher', 'reader'] as $role) {
   }
 }
 
-$fixture = json_decode(file_get_contents(__DIR__ . '/guide.json'), TRUE, 64, JSON_THROW_ON_ERROR);
 $nodeStorage = \Drupal::entityTypeManager()->getStorage('node');
-if ($nodeStorage->loadByProperties(['type' => 'guide', 'field_pilot_slug' => $fixture['slug']])) {
-  return;
-}
-
-$termStorage = \Drupal::entityTypeManager()->getStorage('taxonomy_term');
-$topics = [];
-foreach ($fixture['topics'] as $key) {
-  $matches = $termStorage->loadByProperties(['vid' => 'guide_topics', 'field_pilot_key' => $key]);
-  if (count($matches) !== 1) {
-    throw new LogicException("Expected one pilot topic with slug '$key'.");
+$home = json_decode(file_get_contents(__DIR__ . '/homepage.json'), TRUE, 64, JSON_THROW_ON_ERROR);
+$homepages = $nodeStorage->loadByProperties(['type' => 'homepage']);
+if ($homepages) {
+  // Fill Homepage fields added after the entry was created. Fields that
+  // already hold a value are never overwritten, so the seed is safe to repeat.
+  $node = reset($homepages);
+  $missing = array_filter(
+    EditorialModel::HOME,
+    static fn (array $definition): bool => $node->get(EditorialModel::field($definition[0]))->isEmpty(),
+  );
+  if ($missing && $node->moderation_state->value === 'published') {
+    if ((int) $nodeStorage->getLatestRevisionId($node->id()) !== (int) $node->getRevisionId()) {
+      throw new LogicException('The Homepage has an unpublished revision. Publish it or return it to the published copy, then repeat the seed.');
+    }
+    EditorialModel::write($node, $missing, array_intersect_key($home, $missing));
+    $node->setNewRevision();
+    $node->setRevisionUserId($accounts['writer']->id());
+    $node->setRevisionLogMessage('Seed: add approved copy for new Homepage fields.');
+    $node->save();
   }
-  $topics[] = reset($matches)->id();
 }
-$detailKeys = [
-  'datePublished', 'dateModified', 'readingTimeMinutes', 'author',
-  'keyFindings', 'sections', 'sources', 'faq', 'internalLinks',
-];
-
-// The fixture is already public. Normal editorial changes use the workflow.
-Node::create([
-  'type' => 'guide',
-  'uid' => $accounts['writer']->id(),
-  'title' => $fixture['title'],
-  'created' => strtotime($fixture['datePublished'] . 'T00:00:00Z'),
-  'field_pilot_slug' => $fixture['slug'],
-  'field_pilot_summary' => $fixture['description'],
-  'field_pilot_topics' => $topics,
-  'field_pilot_details' => json_encode(array_intersect_key($fixture, array_flip($detailKeys)), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
-  'moderation_state' => 'published',
-])->save();
+else {
+  $node = Node::create([
+    'type' => 'homepage',
+    'uid' => $accounts['writer']->id(),
+    'title' => $home['title'],
+    'moderation_state' => 'published',
+  ]);
+  EditorialModel::write($node, EditorialModel::HOME, $home);
+  $node->save();
+}

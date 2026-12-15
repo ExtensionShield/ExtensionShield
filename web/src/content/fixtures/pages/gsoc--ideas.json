@@ -1,0 +1,114 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/gsoc/ideas",
+  "revisionId": "sha256:670bfebf4076e963",
+  "status": "published",
+  "path": "/gsoc/ideas",
+  "title": "Project Ideas",
+  "searchTitle": "Google Summer of Code Ideas",
+  "description": "GSoC project ideas: Help build open-source tools that scan Chrome extensions for risky behavior and empower community-driven security through shared visibility.",
+  "eyebrow": "Google Summer of Code 2026",
+  "intro": [
+    "ExtensionShield scans Chrome extensions for risky behavior—security, privacy, and governance signals—then lets the community report, review, and recommend extensions. This shared visibility helps catch issues earlier and makes risk more transparent.",
+    "We're open source because transparency matters. These projects help build that vision."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "project-ideas",
+      "heading": "Project ideas",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Decision Table & Evidence Quality",
+              "text": "Strengthen the evidence behind every verdict. ExtensionShield grades each finding by what supports it (a declaration, a code pattern, or a traced data flow) and a fixed decision table turns the graded findings into Allow, Needs review, or Block. Help add stronger evidence and the test packages that prove each table row behaves as documented.",
+              "tag": "Hard",
+              "chips": [
+                "Python",
+                "Semgrep",
+                "Testing"
+              ],
+              "points": [
+                "Build a labeled set of test packages that exercises every decision-table row",
+                "Add data-flow evidence for claims that today rest on a code pattern",
+                "Write new detection rules with fixtures that show what they match and what they must not",
+                "Make every deciding finding explainable in the report, with its rule and evidence"
+              ]
+            },
+            {
+              "title": "Community Reporting & Review System",
+              "text": "Build the community feedback layer that lets users report risky behavior, review extensions, and recommend safe alternatives. This creates a feedback loop where real-world reports improve our automated detection over time.",
+              "tag": "Medium",
+              "chips": [
+                "React",
+                "Node.js",
+                "PostgreSQL"
+              ],
+              "points": [
+                "Design and implement structured issue reporting flow",
+                "Build review and recommendation submission system",
+                "Create moderation queue for community submissions",
+                "Show verified community reports as context in scan reports"
+              ]
+            },
+            {
+              "title": "QA & Site Reliability",
+              "text": "Build comprehensive testing infrastructure to ensure scan reliability and site stability. Create automated test suites for the scanner, API, and frontend to catch issues before they reach users.",
+              "tag": "Medium",
+              "chips": [
+                "Playwright",
+                "Jest",
+                "CI/CD",
+                "Python"
+              ],
+              "points": [
+                "Write end-to-end tests for critical scan workflows",
+                "Build API integration test suite with mock extensions",
+                "Set up automated regression testing in CI/CD pipeline",
+                "Create monitoring and alerting for scan failures"
+              ]
+            },
+            {
+              "title": "Developer Tools & Documentation",
+              "text": "Make it easier for developers to integrate ExtensionShield into their workflows. Build SDK libraries, improve API documentation, and create code examples that help teams adopt extension scanning.",
+              "tag": "Easy",
+              "chips": [
+                "TypeScript",
+                "Technical Writing",
+                "API Design"
+              ],
+              "points": [
+                "Create JavaScript/TypeScript SDK for the API",
+                "Write comprehensive API documentation with examples",
+                "Build sample integrations (GitHub Action, CLI tool)",
+                "Add interactive API explorer to the docs site"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "your-own-idea",
+      "heading": "Have your own idea?",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "We welcome proposals that align with our mission—automated scanning + community feedback = better extension safety."
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Contributor Guide",
+      "href": "/contribute"
+    },
+    {
+      "label": "Join Community",
+      "href": "/community"
+    }
+  ]
+}

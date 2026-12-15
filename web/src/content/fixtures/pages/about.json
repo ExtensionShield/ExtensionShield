@@ -1,0 +1,149 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/about",
+  "revisionId": "sha256:7231bb6f84c0109d",
+  "status": "published",
+  "path": "/about",
+  "title": "Stanzin Norzang",
+  "searchTitle": "Stanzin Norzang | Founder of ExtensionShield",
+  "description": "Stanzin Norzang is the founder of ExtensionShield, an open-source browser extension security scanner that gives Chrome extensions an evidence-backed verdict from security, privacy and governance checks, with a published method.",
+  "eyebrow": "About",
+  "intro": [
+    "Founder & Engineer"
+  ],
+  "image": {
+    "src": "/_web/img/stanzin-norzang.webp",
+    "width": 660,
+    "height": 880,
+    "alt": "Stanzin Norzang - Founder of ExtensionShield"
+  },
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "why-i-built-this",
+      "heading": "Why I built this",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "An extension that looks harmless can still ask for your browsing history, your clipboard, and the ability to read and change every page you open."
+        },
+        {
+          "type": "p",
+          "text": "In December 2025 I installed an extension that looked completely normal, then read its permissions. They did not match what it claimed to do. So I went looking for a simple answer:"
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                {
+                  "tag": "strong",
+                  "children": [
+                    "Is this extension actually safe?"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "What I found were tools that were either too technical, too vague, or confidently wrong. I could not find one that combined permission analysis, privacy signals and policy alignment into a result you could actually act on — and check."
+        },
+        {
+          "type": "p",
+          "text": "Deciding whether an extension is safe is genuinely hard, and getting it wrong has a cost in both directions. Marking legitimate software as risky harms real developers; being too permissive leaves users exposed. That tension is why the decision rules, the evidence behind every verdict and the limits are public: you should be able to check our work rather than take it on trust."
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "heading": "Background",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "I got my start in open source (Google Summer of Code, Drupal), then worked on enterprise systems at Hanover Insurance—where security, privacy, and compliance aren't optional. That's how ExtensionShield ended up practical: less vibes, more evidence."
+        }
+      ]
+    },
+    {
+      "id": "beyond-extensionshield",
+      "heading": "Beyond ExtensionShield",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "I'm from Ladakh, India, and a big part of my work is about building useful products that connect technology, trust, and local economic growth."
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                "Outside cybersecurity, I also co-founded ",
+                {
+                  "tag": "a",
+                  "href": "https://cherker.in/",
+                  "children": [
+                    "Cherker"
+                  ]
+                },
+                ", a Himalayan sea buckthorn brand from Ladakh focused on wild-grown sea buckthorn juice, tea, and wellness products sourced from the Himalayan region."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "heading": "Links",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "GitHub",
+              "text": "github.com/ExtensionShield/ExtensionShield",
+              "href": "https://github.com/ExtensionShield/ExtensionShield"
+            },
+            {
+              "title": "LinkedIn",
+              "text": "linkedin.com/in/stanzin-norzang7",
+              "href": "https://www.linkedin.com/in/stanzin-norzang7/"
+            }
+          ]
+        },
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                "Email: ",
+                {
+                  "tag": "a",
+                  "href": "mailto:support@extensionshield.com",
+                  "children": [
+                    "support@extensionshield.com"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Open source",
+      "href": "/open-source"
+    },
+    {
+      "label": "How we decide",
+      "href": "/research/methodology"
+    }
+  ]
+}

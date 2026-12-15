@@ -1,20 +1,87 @@
-extension_shield_pilot.guides:
-  path: '/extension-shield-pilot/guides'
+extension_shield_pilot.articles:
+  path: '/extension-shield-pilot/{collection}'
   defaults:
     _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::listing'
+  requirements:
+    _permission: 'read published pilot guides'
+    collection: 'guides|research|case-studies'
+  methods: [GET]
+  options:
+    _auth: [basic_auth]
+    no_cache: TRUE
+extension_shield_pilot.article:
+  path: '/extension-shield-pilot/{collection}/{slug}'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::article'
+  requirements:
+    _permission: 'read published pilot guides'
+    collection: 'guides|research|case-studies'
+    slug: '[a-z0-9]+(?:-[a-z0-9]+)*'
+  methods: [GET]
+  options:
+    _auth: [basic_auth]
+    no_cache: TRUE
+extension_shield_pilot.homepage:
+  path: '/extension-shield-pilot/homepage'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::homepage'
   requirements:
     _permission: 'read published pilot guides'
   methods: [GET]
   options:
     _auth: [basic_auth]
     no_cache: TRUE
-extension_shield_pilot.guide:
-  path: '/extension-shield-pilot/guides/{slug}'
+extension_shield_pilot.page:
+  path: '/extension-shield-pilot/page'
   defaults:
-    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::guide'
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::page'
   requirements:
     _permission: 'read published pilot guides'
-    slug: '[a-z0-9]+(?:-[a-z0-9]+)*'
+  methods: [GET]
+  options:
+    _auth: [basic_auth]
+    no_cache: TRUE
+extension_shield_pilot.pages:
+  path: '/extension-shield-pilot/pages'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::pages'
+  requirements:
+    _permission: 'read published pilot guides'
+  methods: [GET]
+  options:
+    _auth: [basic_auth]
+    no_cache: TRUE
+extension_shield_pilot.website_preview:
+  path: '/node/{node}/website-preview'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\EditorLinks::preview'
+    _title: 'Preview on website'
+  requirements:
+    _entity_access: 'node.update'
+    node: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+    no_cache: TRUE
+extension_shield_pilot.preview:
+  path: '/extension-shield-pilot/preview'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::preview'
+  requirements:
+    _permission: 'read published pilot guides'
+  methods: [GET]
+  options:
+    _auth: [basic_auth]
+    no_cache: TRUE
+extension_shield_pilot.media:
+  path: '/extension-shield-pilot/media/{uuid}/{name}'
+  defaults:
+    _controller: '\Drupal\extension_shield_pilot\Controller\PublishedGuides::media'
+  requirements:
+    _permission: 'read published pilot guides'
+    uuid: '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    name: '[A-Za-z0-9._-]+'
   methods: [GET]
   options:
     _auth: [basic_auth]

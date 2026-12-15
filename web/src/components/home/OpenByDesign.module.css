@@ -1,0 +1,289 @@
+/*
+ * Open by design: the decision rules as readable code, beside three plain
+ * points. No cards; hairlines and type do the work.
+ */
+.section {
+  width: min(100% - 2 * var(--gutter), 1040px);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 7vw, 5.5rem);
+  scroll-margin-top: var(--header-height);
+}
+
+.intro {
+  max-width: 40rem;
+  margin-bottom: clamp(1.75rem, 4vw, 2.75rem);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  align-items: start;
+  gap: clamp(2rem, 5vw, 4rem);
+}
+
+/* The code view */
+.code {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--es-line);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow:
+    0 1px 2px rgba(28, 26, 23, 0.05),
+    0 24px 48px -30px rgba(28, 26, 23, 0.32);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  height: 2.6rem;
+  padding: 0 0.9rem;
+  border-bottom: 1px solid var(--es-line);
+  background: var(--es-surface);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.dots i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--es-line-strong);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--es-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.tab svg {
+  color: var(--es-ink-subtle);
+}
+
+.simplified {
+  margin-left: 0.25rem;
+  color: var(--es-ink-subtle);
+}
+
+.licence {
+  margin-left: auto;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--es-line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.pre {
+  margin: 0;
+  padding: 1rem 0 1.1rem;
+  overflow-x: auto;
+  color: var(--es-ink-soft);
+  font-family: var(--font-mono);
+  font-size: clamp(0.78rem, 0.74rem + 0.18vw, 0.875rem);
+  line-height: 1.95;
+}
+
+.pre code {
+  display: grid;
+  font: inherit;
+}
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  padding-right: 1.25rem;
+  white-space: pre;
+}
+
+.num {
+  padding-right: 1rem;
+  color: var(--es-ink-subtle);
+  text-align: right;
+  opacity: 0.7;
+  user-select: none;
+}
+
+.line b {
+  color: var(--es-ink);
+  font-weight: 600;
+}
+
+.line em {
+  color: var(--brand-emerald);
+  font-style: normal;
+}
+
+.line i {
+  color: var(--es-ink-subtle);
+  font-style: normal;
+}
+
+.indent {
+  padding-left: 2ch;
+}
+
+.indent2 {
+  padding-left: 4ch;
+}
+
+.str { color: var(--verdict-review-text); }
+.str[data-tone="allow"] { color: var(--brand-emerald); }
+.str[data-tone="block"] { color: #b91c1c; }
+
+.caption {
+  padding: 0.85rem 1.1rem 0.95rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.caption code {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}
+
+.caption a {
+  color: var(--brand-emerald);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* The three points */
+.points {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  column-gap: 0.9rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--es-line);
+}
+
+.points li:first-child {
+  padding-top: 0.2rem;
+  border-top: 0;
+}
+
+.points li > :not(.icon) {
+  grid-column: 2;
+}
+
+.icon {
+  display: inline-grid;
+  grid-row: span 3;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--brand-emerald-subtle);
+  color: var(--brand-emerald);
+}
+
+.points h3 {
+  margin: 0.35rem 0 0;
+  color: var(--es-ink);
+  font-size: 1.0625rem;
+  letter-spacing: -0.01em;
+}
+
+.points p {
+  margin: 0.35rem 0 0.55rem;
+  color: var(--es-ink-muted);
+  line-height: var(--leading-reading);
+}
+
+.points a {
+  justify-self: start;
+  color: var(--brand-emerald);
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.points a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* On first view: lines arrive, then each rule is checked in order. */
+.code[data-reveal="armed"] .line {
+  opacity: 0;
+}
+
+.code[data-reveal="play"] .line {
+  animation: arrive 420ms var(--ease) calc(var(--i) * 70ms) both;
+}
+
+.line[data-checked]::before {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--brand-emerald) 9%, transparent);
+  opacity: 0;
+  content: "";
+  pointer-events: none;
+}
+
+.code[data-reveal="play"] .line[data-checked]::before {
+  animation: check 700ms var(--ease) calc(900ms + var(--r) * 420ms) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes check {
+  0%, 100% { opacity: 0; }
+  35% { opacity: 1; }
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone, long lines wrap (under their indent) instead of scrolling. */
+@media (max-width: 520px) {
+  .line {
+    grid-template-columns: 2.1rem minmax(0, 1fr);
+    padding-right: 0.9rem;
+    white-space: pre-wrap;
+  }
+
+  .num {
+    padding-right: 0.7rem;
+  }
+
+  .dots {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code *,
+  .code *::before {
+    animation: none !important;
+  }
+}

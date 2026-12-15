@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ContractError, parsePublishedContent } from "@/content/contract";
-import fixture from "@/content/fixtures/guides/audit-crx-zip-before-release.json";
+import fixture from "@/content/fixtures/articles/audit-crx-zip-before-release.json";
 
 const clone = () => JSON.parse(JSON.stringify(fixture));
 
@@ -47,6 +47,16 @@ describe("published-content contract", () => {
     const d = clone();
     d.sections[1].id = d.sections[0].id;
     expect(() => parsePublishedContent(d)).toThrow(/duplicate anchor/);
+  });
+
+  it("serves research under /research and rejects a research path for a guide", () => {
+    const d = clone();
+    d.collection = "research";
+    expect(() => parsePublishedContent(d)).toThrow(/path/);
+    d.path = `/research/${d.slug}`;
+    expect(parsePublishedContent(d).path).toBe("/research/audit-crx-zip-before-release");
+    d.collection = "blog";
+    expect(() => parsePublishedContent(d)).toThrow(/collection/);
   });
 
   it("rejects an unknown contract version", () => {

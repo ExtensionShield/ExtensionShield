@@ -1,0 +1,233 @@
+/* The scan field, on the homepage hero and on /scan: a light rectangle with a
+   quiet Scan button inside, left-aligned under the page's heading. The button
+   turns green once the field holds a valid link or ID. */
+
+.box {
+  position: relative;
+  width: min(100%, 40rem);
+  color: var(--es-ink);
+}
+
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.625rem;
+  padding: 0.4rem 0.4rem 0.4rem clamp(0.75rem, 2.5vw, 1rem);
+  border: 1px solid var(--es-line-strong);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 4%);
+}
+
+/* The focus ring lives on a pseudo-element so it can fade with opacity only. */
+.field::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px var(--brand-emerald-subtle);
+  opacity: 0;
+  pointer-events: none;
+}
+
+
+.field:focus-within,
+.box[data-state="valid"] .field {
+  border-color: var(--brand-emerald);
+}
+
+.field:focus-within::before,
+.box[data-state="valid"] .field::before {
+  opacity: 1;
+}
+
+.box[data-state="invalid"] .field {
+  border-color: var(--verdict-review);
+}
+
+.glyph {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: var(--es-ink-subtle);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--es-ink);
+  font: inherit;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.field input::placeholder {
+  color: var(--es-ink-subtle);
+  opacity: 1;
+}
+
+.submit {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem 0 1.05rem;
+  border: 1px solid var(--es-line);
+  border-radius: 10px;
+  background: var(--es-surface);
+  color: var(--es-ink-soft);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.arrow {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.submit:hover {
+  border-color: color-mix(in srgb, var(--brand-emerald) 45%, var(--es-line));
+  color: var(--brand-emerald);
+}
+
+/* A valid link or ID makes the button the obvious next step. */
+.box[data-state="valid"] .submit {
+  border-color: var(--brand-emerald);
+  background: var(--brand-emerald);
+  color: #fff;
+}
+
+.submit:disabled {
+  cursor: progress;
+}
+
+.submit:focus-visible {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 2px;
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+
+/* Name suggestions (search mode). In the flow, so it never covers the page. */
+.list {
+  margin: 0.5rem 0 0;
+  padding: 0.35rem;
+  list-style: none;
+  border: 1px solid var(--es-line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 14px 32px -20px rgb(23 32 28 / 30%);
+}
+
+.list[hidden] {
+  display: none;
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  color: var(--es-ink);
+  cursor: pointer;
+}
+
+.option .mono {
+  color: var(--es-ink-subtle);
+}
+
+.option:hover,
+.option[aria-selected="true"] {
+  background: var(--es-surface);
+  box-shadow: inset 0 0 0 1px var(--brand-emerald);
+}
+
+.hint {
+  margin: 0.55rem 0.85rem 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.hint:empty {
+  margin: 0;
+}
+
+.box[data-state="invalid"] .hint {
+  color: var(--verdict-review-text);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .field::before {
+    transition: opacity 200ms var(--ease, ease);
+  }
+
+  .submit {
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+  }
+
+  .arrow {
+    transition: transform 200ms var(--ease, ease);
+  }
+
+  .submit:hover .arrow {
+    transform: translateX(2px);
+  }
+
+  .spinner {
+    animation: spin 700ms linear infinite;
+  }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 360px) {
+  .glyph {
+    display: none;
+  }
+}

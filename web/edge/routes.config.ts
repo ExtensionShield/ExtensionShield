@@ -1,0 +1,50 @@
+/**
+ * Which public paths the new Next.js site answers. Everything else goes to
+ * the current site (FastAPI + Vite) unchanged.
+ *
+ * Cutover is one line per group: set `live: true`. Rolling back is setting it
+ * to `false` again. When groups overlap, the most specific path decides, so
+ * /research/methodology keeps its own switch inside /research. Nothing here changes redirects, 410s or noindex, which
+ * come from routing-manifest.json for both sites.
+ */
+export type RouteGroup = {
+  /** Short name used in logs and the report. */
+  name: string;
+  /** Exact paths and path prefixes (a prefix also matches everything below it). */
+  paths: string[];
+  /** Paths and prefixes inside `paths` that the group never answers. */
+  except?: string[];
+  /** true = served by Next.js. */
+  live: boolean;
+};
+
+export const ROUTE_GROUPS: RouteGroup[] = [
+  { name: "articles", paths: ["/guides", "/research"], live: true },
+  { name: "methodology", paths: ["/research/methodology"], live: true },
+  { name: "open-source", paths: ["/open-source", "/contribute", "/gsoc/ideas"], live: true },
+  // /community (leaderboard, review queue, sign-in) stays on the current site.
+  { name: "community", paths: ["/community"], live: false },
+  { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
+  {
+    name: "landing",
+    paths: [
+      "/free-extension-scanner",
+      "/is-this-chrome-extension-safe",
+      "/chrome-extension-permissions",
+      "/extension-security",
+      "/extension-governance",
+      "/glossary",
+    ],
+    live: true,
+  },
+  // One challenge edition. The /challenge hub and its sign-in flow stay on the current site.
+  { name: "challenge-editions", paths: ["/challenge/nexus-spring-2026"], live: true },
+  { name: "sitemap", paths: ["/sitemap.xml", "/sitemaps", "/robots.txt"], live: true },
+  { name: "homepage", paths: ["/"], live: true },
+  // The scanner and extension reports. Upload and scan history need sign-in,
+  // which stays on the current site.
+  { name: "scan", paths: ["/scan"], except: ["/scan/upload", "/scan/history"], live: true },
+];
+
+/** Next.js's assets and editorial endpoints, independent of public cutover. */
+export const NEXT_ONLY_PREFIXES = ["/_next", "/_web", "/api/preview", "/api/drupal"];

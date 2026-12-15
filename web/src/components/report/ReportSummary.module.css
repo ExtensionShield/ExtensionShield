@@ -1,0 +1,414 @@
+/*
+ * The report for everyone. One reading column: the verdict with its seal,
+ * then what the scan found, what the extension could reach, how much was
+ * analyzed and what to do. Hairlines between rows, no boxes inside boxes.
+ */
+.summary {
+  --tone: var(--es-ink-muted);
+  --tone-text: var(--es-ink);
+  --tone-bg: var(--es-surface);
+  --concern: var(--verdict-review);
+  --violation: #b91c1c;
+
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 3.5rem);
+}
+
+.summary[data-tone="allow"] { --tone: var(--brand-emerald); --tone-text: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 6%); }
+.summary[data-tone="review"] { --tone: var(--verdict-review); --tone-text: var(--verdict-review-text); --tone-bg: var(--verdict-review-bg); }
+.summary[data-tone="block"] { --tone: #b91c1c; --tone-text: #b91c1c; --tone-bg: rgb(185 28 28 / 5%); }
+
+.summary code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* Verdict */
+.verdict {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(6.5rem, 14vw, 8.75rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 2.5rem);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--es-line));
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 140% at 0% 50%, var(--tone-bg), transparent 62%),
+    var(--bg);
+  box-shadow:
+    0 1px 2px rgb(23 32 28 / 5%),
+    0 28px 60px -40px rgb(23 32 28 / 38%);
+}
+
+.verdictText {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kicker::before {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 1px;
+  background: var(--tone);
+  transform: rotate(45deg);
+  content: "";
+}
+
+.word {
+  margin: 0.1rem 0 0;
+  color: var(--tone-text);
+  font-size: clamp(2.4rem, 1.8rem + 2.6vw, 3.6rem);
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.sentence {
+  max-width: 34rem;
+  margin: 0.5rem 0 0;
+  color: var(--es-ink);
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.decided {
+  margin: 0.35rem 0 0;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.rescan {
+  max-width: 34rem;
+  margin: 0.75rem 0 0;
+  color: var(--es-ink-muted);
+}
+
+.rescan strong {
+  color: var(--verdict-review-text);
+}
+
+/* The reading column, and next steps beside it on wide screens. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  align-items: start;
+  gap: clamp(2rem, 5vw, 4.5rem);
+}
+
+.main {
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 3.5rem);
+  min-width: 0;
+}
+
+.aside {
+  position: sticky;
+  top: calc(var(--header-height, 4.5rem) + 1.5rem);
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* Sections */
+.blockHead {
+  display: grid;
+  gap: 0.3rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--es-ink);
+}
+
+.blockHead h2,
+.next h2 {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.blockHead p {
+  margin: 0;
+  color: var(--es-ink-subtle);
+}
+
+.quiet {
+  margin: 0.9rem 0 0;
+  color: var(--es-ink-muted);
+}
+
+/* What the scan found */
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  --c: var(--brand-emerald);
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark question result"
+    ".    name     result"
+    ".    why      why";
+  align-items: start;
+  gap: 0.15rem 1rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--es-line);
+}
+
+.check[data-level="concern"] { --c: var(--concern); }
+.check[data-level="violation"] { --c: var(--violation); }
+.check[data-level="unknown"] { --c: var(--es-line-strong); }
+
+.decides {
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  color: color-mix(in srgb, var(--c) 70%, var(--es-ink));
+  letter-spacing: 0.04em;
+}
+
+.mark {
+  grid-area: mark;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.3rem;
+  border: 2px solid var(--c);
+  border-radius: 4px;
+  background: var(--c);
+}
+
+.mark[data-partial] {
+  background: transparent;
+}
+
+.question {
+  grid-area: question;
+  margin: 0;
+  color: var(--es-ink);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+
+.checkName {
+  grid-area: name;
+  margin: 0;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.why {
+  grid-area: why;
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  color: var(--es-ink-muted);
+  list-style: none;
+}
+
+.why li {
+  position: relative;
+  padding-left: 1rem;
+}
+
+.why li::before {
+  position: absolute;
+  top: 0.72em;
+  left: 0;
+  width: 0.45rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--c);
+  content: "";
+}
+
+.result {
+  grid-area: result;
+  display: grid;
+  justify-items: end;
+  gap: 0.15rem;
+  text-align: right;
+}
+
+.level {
+  margin: 0;
+  color: color-mix(in srgb, var(--c) 78%, var(--es-ink));
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.check[data-level="none"] .level,
+.check[data-level="note"] .level {
+  color: var(--brand-emerald);
+}
+
+.coverage {
+  margin: 0;
+  color: var(--es-ink-subtle);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.coverage[data-partial] {
+  color: var(--verdict-review-text);
+}
+
+/* What it could reach */
+.reach {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reach li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--es-line);
+}
+
+.reachName {
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.reachMeaning {
+  color: var(--es-ink-muted);
+}
+
+.sensitivity {
+  grid-column: 3;
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.reach li[data-sensitivity="High"] .sensitivity {
+  color: var(--verdict-review-text);
+}
+
+/* What you can do */
+.next {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  border-radius: 22px;
+  background: var(--es-surface);
+}
+
+.next p {
+  margin: 0;
+  color: var(--es-ink-muted);
+  line-height: 1.55;
+}
+
+.next .actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.next .actions :global(.button) {
+  justify-self: stretch;
+  justify-content: center;
+  text-align: center;
+}
+
+.actions a:not([class]) {
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 960px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aside {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .verdict {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .verdict svg {
+    width: 5.5rem;
+  }
+
+  .check {
+    grid-template-columns: 14px minmax(0, 1fr);
+    grid-template-areas:
+      "mark question"
+      ".    name"
+      ".    result"
+      ".    why";
+  }
+
+  .result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.6rem;
+    margin-top: 0.35rem;
+    text-align: left;
+  }
+
+  .reach li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .reachMeaning {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .sensitivity {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .verdictText > * {
+    animation: rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .verdictText > :nth-child(2) { animation-delay: 80ms; }
+  .verdictText > :nth-child(3) { animation-delay: 160ms; }
+  .verdictText > :nth-child(n + 4) { animation-delay: 240ms; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}

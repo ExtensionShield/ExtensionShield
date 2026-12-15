@@ -1,0 +1,52 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/open-source/programs",
+  "revisionId": "sha256:cd7d4364549a558b",
+  "status": "published",
+  "path": "/open-source/programs",
+  "title": "Programs & Events for 2026",
+  "searchTitle": "Open Source Programs & Events 2026",
+  "description": "Open-source and community programs and events ExtensionShield takes part in for 2026: Google Summer of Code, the Nexus Spring of Code challenge, and more. Explore project ideas and how to get involved.",
+  "eyebrow": "Programs & Events",
+  "intro": [
+    "Programs and events ExtensionShield takes part in for 2026 — from mentorship programs we've applied to, to challenges we run with partners. Select one to learn more."
+  ],
+  "dateModified": "2026-12-12",
+  "sections": [
+    {
+      "id": "programs",
+      "heading": "Programs",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Google Summer of Code",
+              "text": "Project ideas for GSoC contributors. ExtensionShield ideas: extension security, SAST, and community tooling.",
+              "href": "/gsoc/ideas"
+            },
+            {
+              "title": "Nexus Spring of Code",
+              "text": "A 60-day open-source program where maintainers bring real projects and contributors ship production-ready code. ExtensionShield runs the Threat Report Challenge as part of NSoC'26.",
+              "href": "/challenge"
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "text": "Additional 2026 programs may be listed as applications are submitted. Have a program to suggest? Join our community or open an issue on GitHub."
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Join the community",
+      "href": "/community"
+    },
+    {
+      "label": "Open source",
+      "href": "/open-source"
+    }
+  ]
+}

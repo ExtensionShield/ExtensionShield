@@ -1,0 +1,277 @@
+/*
+ * ExtensionShield content studio: sign-in screens.
+ * Colours follow the public site (warm neutrals, emerald accent).
+ * Every text colour below meets WCAG AA on its background.
+ */
+@font-face {
+  font-family: "DM Sans";
+  src: url("../fonts/dm-sans-latin-standard-normal.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+.studio-body {
+  --s-bg: #151412;
+  --s-card: #1f1d1a;
+  --s-line: rgba(245, 241, 234, 0.14);
+  --s-field: rgba(245, 241, 234, 0.42);
+  --s-text: #f5f1ea;
+  --s-muted: #b9b1a5;
+  --s-subtle: #9c958a;
+  --s-emerald: #15803d;
+  --s-emerald-hover: #166534;
+  --s-bright: #4ade80;
+  --s-error-bg: rgba(248, 113, 113, 0.1);
+  --s-error: #fca5a5;
+  --s-ok-bg: rgba(74, 222, 128, 0.1);
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(60rem 40rem at 15% -10%, rgba(21, 128, 61, 0.22), transparent 60%),
+    radial-gradient(40rem 30rem at 110% 110%, rgba(21, 128, 61, 0.1), transparent 60%),
+    var(--s-bg);
+  color: var(--s-text);
+  font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-body *,
+.studio-body *::before,
+.studio-body *::after { box-sizing: border-box; }
+
+.studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 3rem 1.25rem 2rem;
+  overflow: hidden;
+}
+
+.studio__motif {
+  position: absolute;
+  top: -4rem;
+  left: -4rem;
+  width: min(44rem, 90vw);
+  height: auto;
+  color: rgba(245, 241, 234, 0.06);
+  pointer-events: none;
+}
+.studio__shield {
+  fill: none;
+  stroke: rgba(74, 222, 128, 0.22);
+  stroke-width: 1.5;
+}
+.studio__shield--inner { stroke: rgba(74, 222, 128, 0.12); stroke-dasharray: 4 8; }
+
+.studio__card {
+  position: relative;
+  width: 100%;
+  max-width: 27rem;
+  padding: 2.5rem 2.25rem 2rem;
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.studio__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 2rem;
+}
+.studio__brand img { display: block; width: 2.5rem; height: 2.5rem; }
+.studio__brand p { margin: 0; }
+.studio__name { font-weight: 700; font-size: 1.0625rem; letter-spacing: -0.01em; }
+.studio__tag {
+  color: var(--s-muted);
+  font-size: 0.8125rem;
+}
+
+.studio__heading {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.studio__lede {
+  margin: 0 0 1.75rem;
+  color: var(--s-muted);
+  font-size: 0.9375rem;
+}
+
+/* Drupal form */
+.studio-form .form-item,
+.studio-form .js-form-item { position: relative; margin: 0 0 1.375rem; }
+.studio-form label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--s-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.studio-form label.form-required::after,
+.studio-form .form-required::after { content: none; }
+.studio-form input.form-text,
+.studio-form input.form-email,
+.studio-form input[type="password"],
+.studio-form input[type="text"] {
+  display: block;
+  width: 100%;
+  padding: 0.625rem 2.75rem 0.625rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--s-field);
+  border-radius: 0;
+  background: transparent;
+  color: var(--s-text);
+  font: inherit;
+  font-size: 1rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.studio-form input:hover { border-bottom-color: rgba(245, 241, 234, 0.6); }
+.studio-form input:focus {
+  outline: none;
+  border-bottom-color: var(--s-bright);
+  box-shadow: 0 1px 0 0 var(--s-bright);
+}
+.studio-form input:focus-visible { outline: none; }
+.studio-form input.error,
+.studio-form input[aria-invalid="true"] {
+  border-bottom-color: var(--s-error);
+  box-shadow: 0 1px 0 0 var(--s-error);
+}
+.studio-form input:-webkit-autofill {
+  -webkit-text-fill-color: var(--s-text);
+  -webkit-box-shadow: 0 0 0 40px var(--s-card) inset;
+  caret-color: var(--s-text);
+}
+.studio-form .description,
+.studio-form .form-item__description {
+  margin-top: 0.375rem;
+  color: var(--s-subtle);
+  font-size: 0.8125rem;
+}
+
+.studio-reveal {
+  position: absolute;
+  right: 0;
+  bottom: 0.25rem;
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--s-muted);
+  cursor: pointer;
+}
+.studio-reveal:hover { color: var(--s-text); background: rgba(245, 241, 234, 0.06); }
+.studio-reveal svg { width: 1.25rem; height: 1.25rem; }
+.studio-reveal .studio-eye-off { display: none; }
+.studio-reveal[aria-pressed="true"] .studio-eye-on { display: none; }
+.studio-reveal[aria-pressed="true"] .studio-eye-off { display: block; }
+
+.studio-forgot {
+  display: inline-block;
+  margin: -0.5rem 0 1.5rem;
+  font-size: 0.875rem;
+}
+
+.studio-form .form-actions { margin: 0.25rem 0 0; }
+.studio-form .form-submit,
+.studio-form input[type="submit"] {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--s-emerald);
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.studio-form .form-submit:hover { background: var(--s-emerald-hover); }
+.studio-form .form-submit:active { transform: translateY(1px); }
+
+/* Links and focus */
+.studio a {
+  color: var(--s-bright);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.studio a:hover { color: #86efac; }
+.studio a:focus-visible,
+.studio button:focus-visible,
+.studio input[type="submit"]:focus-visible {
+  outline: 2px solid var(--s-bright);
+  outline-offset: 3px;
+  border-radius: 0.375rem;
+}
+
+.studio__back { margin: 1.5rem 0 0; font-size: 0.875rem; }
+
+.studio__foot {
+  position: relative;
+  margin-top: 1.75rem;
+  color: var(--s-subtle);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.studio__foot p { margin: 0; }
+
+/* Drupal status messages */
+.studio [data-drupal-messages] { margin: 0 0 1.5rem; }
+.studio .messages {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border-left: 3px solid var(--s-bright);
+  border-radius: 0.5rem;
+  background: var(--s-ok-bg);
+  color: var(--s-text);
+  font-size: 0.875rem;
+}
+.studio .messages--error { border-left-color: var(--s-error); background: var(--s-error-bg); }
+.studio .messages--error a { color: var(--s-error); }
+.studio .messages--warning { border-left-color: #fcd34d; background: rgba(252, 211, 77, 0.1); }
+.studio .messages h2,
+.studio .visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(1px, 1px, 1px, 1px);
+  white-space: nowrap;
+}
+.studio .messages ul { margin: 0; padding-left: 1.1rem; }
+
+/* One-time login page: the "Log in" button and its text */
+.studio-body--one-time .studio-form p { color: var(--s-muted); font-size: 0.9375rem; }
+
+@media (max-width: 30rem) {
+  .studio { justify-content: flex-start; padding: 1.5rem 1rem; }
+  .studio__card { padding: 1.75rem 1.25rem 1.5rem; border-radius: 1rem; }
+  .studio__heading { font-size: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio * { transition: none !important; }
+}
+
+@media (forced-colors: active) {
+  .studio__card { border: 1px solid CanvasText; }
+  .studio-form input { border-bottom: 1px solid CanvasText; }
+}

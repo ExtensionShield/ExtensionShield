@@ -1,16 +1,70 @@
-import type { Block } from "@/content/contract";
+import type { Block, Card } from "@/content/contract";
+import { RichText } from "./RichText";
 
 /**
- * Renders contract blocks as plain React text nodes. Nothing here uses
+ * Renders contract blocks as React elements. Nothing here uses
  * dangerouslySetInnerHTML: content is data, never markup.
  * Block set mirrors frontend/src/components/article/ArticleBlocks.jsx.
  */
 const CALLOUT_LABEL = { note: "Note", warning: "Caution", key: "Key finding" } as const;
 
+function CardBody({ card }: { card: Card }) {
+  return (
+    <>
+      <span className="a-card-head">
+        <strong className="a-card-title">{card.title}</strong>
+        {card.tag && <span className="a-card-tag">{card.tag}</span>}
+      </span>
+      <span className="a-card-text">{card.text}</span>
+      {card.chips && (
+        <span className="a-card-chips">
+          {card.chips.map((c) => (
+            <span key={c}>{c}</span>
+          ))}
+        </span>
+      )}
+      {card.points && (
+        <>
+          <span className="a-card-label">Goals</span>
+          <ul className="a-card-points">
+            {card.points.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function CardView({ card }: { card: Card }) {
+  if (!card.href) {
+    return (
+      <div className="a-card">
+        <CardBody card={card} />
+      </div>
+    );
+  }
+  const external = /^https?:/.test(card.href);
+  return (
+    <a
+      className="a-card a-card-link"
+      href={card.href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+    >
+      <CardBody card={card} />
+      <span className="a-card-arrow" aria-hidden="true">{external ? "↗" : "→"}</span>
+      {external && <span className="visually-hidden"> (opens in a new tab)</span>}
+    </a>
+  );
+}
+
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
     case "p":
       return <p className="a-p">{block.text}</p>;
+    case "rich":
+      return <RichText blocks={block.content} />;
     case "h3":
       return <h3 className="a-h3">{block.text}</h3>;
     case "list": {
@@ -87,6 +141,16 @@ function BlockView({ block }: { block: Block }) {
             </div>
           ))}
         </dl>
+      );
+    case "cards":
+      return (
+        <ul className="a-cards">
+          {block.items.map((card, i) => (
+            <li key={i}>
+              <CardView card={card} />
+            </li>
+          ))}
+        </ul>
       );
     case "steps":
       return (

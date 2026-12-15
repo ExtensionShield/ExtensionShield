@@ -1,181 +1,311 @@
-# ExtensionShield public frontend
+# ExtensionShield public site (web/)
 
-A local Next.js App Router pilot for one published guide and the `noindex`
-homepage preview. Drupal 11 manages editorial revisions, approvals, and
-taxonomy. Next.js renders the same `PublishedContent` contract from Drupal or
-from the approved fixture.
+Next.js 16 (App Router, React 19, TypeScript strict, CSS Modules) renders the
+public pages. Drupal 11 is the editorial back office: writers, reviewers and
+publishers edit and approve content there, and Next.js reads only published
+revisions through a small JSON API. The scanner pages (`/scan` and the
+extension reports) read the FastAPI scan API; upload, history, settings and
+sign-in stay on the current Vite app.
 
-## Fixture setup
+## Layout
 
-Use Node 22 from `.nvmrc`. The fixture is the default content source.
+| Path | What it is |
+| --- | --- |
+| `app/` | Routes. Each public path has its own route, so Drupal fills pages but cannot create URLs. |
+| `src/content/contract.ts` | The content contract: types and validators for every payload. Fixtures and Drupal both pass through it. |
+| `src/content/source.ts`, `drupal.ts` | The two content sources (`CONTENT_SOURCE=fixture` or `drupal`). |
+| `src/content/methodology.ts` | `/research/methodology`, kept in git because it describes the decision code. |
+| `src/content/fixtures/` | Approved copy exported from the current site. The default source. |
+| `src/components/` | Shared layout and block renderers. `ArticleBlocks` renders every block type. |
+| `src/scan/` | The scan API: `report.ts` reads a report (verdict, decision table, evidence; never a score), `server.ts` fetches it, `client.ts` makes the browser's search, start and status calls. |
+| `proxy.ts`, `edge/` | 301 / 410 / noindex rules from one manifest, and the not-deployed Cloudflare Worker. |
+| `scripts/` | Fixture export and drift checks, and the raw-HTML check. |
+| `drupal/extension_shield_pilot` | The Drupal module: content model, workflow, read API, publish events, preview links. |
+| `drupal/extensionshield_studio` | The Drupal theme for the sign-in screens only. Editors otherwise use Claro. |
+
+## Run it
+
+Node 22 (`.nvmrc`). Without `.env.local` the site reads the fixtures.
 
 ```bash
-cd web
 npm ci
-CONTENT_SOURCE=fixture NEXT_TELEMETRY_DISABLED=1 npm run build
-CONTENT_SOURCE=fixture npm run start -- --hostname 127.0.0.1 --port 3100
-# In a second terminal in web/
-BASE=http://127.0.0.1:3100 npm run check:html
+npm run lint && npm run typecheck && npm test
+npm run build
+npm run start -- --hostname 127.0.0.1 --port 3100
+BASE=http://127.0.0.1:3100 npm run check:html   # second terminal
 ```
 
-`npm run dev` starts the development server. `node scripts/export-fixture.mjs --check`
-compares the fixture with the approved source in `frontend/src/data/articles`.
-The exporter also requires that the slug appear in the existing sitemap.
+`.env.example` lists every setting. For Drupal mode copy it to `.env.local`
+and fill in the reader password and the two shared secrets. A hosted Drupal
+sits behind Cloudflare Access: set `DRUPAL_ACCESS_CLIENT_ID` and
+`DRUPAL_ACCESS_CLIENT_SECRET` (a service token), which every read sends. The
+reader refuses a non-local `DRUPAL_ORIGIN` without them.
 
-## Drupal setup
-
-Use Docker and DDEV. Run the install commands in a fresh, separate directory
-from a shell currently in this worktree's `web/` directory.
+Drift checks, all safe to repeat:
 
 ```bash
-pilot_web_dir="$PWD"
-mkdir -p ~/Developer/ExtensionShield-drupal-local
-cd ~/Developer/ExtensionShield-drupal-local
+node scripts/export-fixture.mjs --check       # article fixtures vs frontend/src/data/articles
+node scripts/extract-legacy.mjs --check       # Basic page and case-study fixtures vs the prerendered site
+node scripts/sync-routing-manifest.mjs --check
+```
+
+They read the content checkout from `scripts/content-repo.mjs`: `CONTENT_REPO`,
+else this repository. `npm test` includes `tests/methodology.test.ts`,
+which fails when `DECISION_VERSION` or the decision-table rows in the engine
+(`src/extension_shield/governance/decision_refresh.py`,
+`src/extension_shield/scoring/decision.py`) no longer match the methodology page.
+
+Dev dependencies are build and test tools only.
+
+## Content model (Drupal)
+
+| Drupal type | Public paths | Fields |
+| --- | --- | --- |
+| Article (`guide`) | `/guides/<slug>`, `/research/<slug>`, `/research/case-studies/<slug>` | Collection and slug (fixed after first save), category, summary, dates, author, key findings, sections, citations, FAQ, related links |
+| Basic page (`pilot_page`) | `/open-source`, `/open-source/programs`, `/contribute`, `/gsoc/ideas`, `/community`, `/about`, `/privacy-policy` | Path (fixed), description, intro, sections, related links |
+| Homepage | `/` | Hero copy, "What we check" items, sections, featured links, FAQ |
+
+Sections hold typed blocks (text, formatted text, subheading, list, table,
+code, callout, statistics, steps, cards), stored as Paragraphs. Formatted text
+is the one place editors use CKEditor: links, bold, italic, code and lists in
+the "Formatted text" format. Drupal stores restricted HTML and publishes typed
+nodes (`RichText.php`, `src/content/rich-text.ts`); anything else, including
+`javascript:` and `data:` links, is refused on save and again by the contract.
+A Basic page may have a header image with required alternative text. Images
+are private Drupal files: the website serves them at `/_web/media/<id>/<name>`
+through the read API, only while a published page (or an editor's preview)
+uses them. Visitors never reach Drupal. The model is defined once in
+`EditorialModel.php` and created by `EditorialSchema::install()`, which only
+adds what is missing. Every Drupal-side check runs before a revision can enter
+review; Next.js validates the payload again before rendering.
+
+Workflow: Writer drafts and submits, Reviewer approves or returns, Publisher
+publishes or withdraws. A published revision stays live until the next one is
+published. On publish or withdrawal Drupal queues a signed event
+(HMAC-SHA256 over timestamp and body, five-minute window); Next.js expires the
+cached reads of what changed, reads the new revision and revalidates the
+affected paths. Published reads are cached for up to an hour under those tags,
+so pages keep working while Drupal is slow, restarting or down.
+
+Delivery (`PublishGuide` queue worker, run by cron): Next.js answers 204 when
+the page is refreshed. No answer, 408, 429 or 5xx is retried with a growing
+delay (1, 2, 4 … minutes, at most an hour between tries, 10 attempts) and
+logged as a warning. Any other status is a refusal: logged as an error and
+dropped, so it never holds up later events. If events were lost (Next.js down
+longer than the retries, a wrong secret), re-send every page:
+`drush extension-shield:revalidate-all && drush queue:run extension_shield_pilot_publish`.
+Log messages are under the `extension_shield_pilot` channel.
+
+## Drupal setup (DDEV)
+
+```bash
+mkdir -p ~/Developer/ExtensionShield-drupal-local && cd ~/Developer/ExtensionShield-drupal-local
 ddev config --project-name=extensionshield-drupal-local --project-type=drupal11 \
   --docroot=web --php-version=8.4 --host-webserver-port=18445 --performance-mode=none
 ddev start
 ddev composer create-project 'drupal/recommended-project:^11' --no-interaction
-ddev composer require 'drush/drush:^13' --no-interaction
-ddev drush site:install minimal --site-name='ExtensionShield Local Editorial' \
+ddev composer require 'drush/drush:^13' 'drupal/paragraphs:1.23.0' --no-interaction
+ddev drush site:install minimal --site-name='ExtensionShield Editorial' \
   --account-name=pilot_admin --account-pass="$(openssl rand -hex 24)" -y
+```
 
-mkdir -p web/modules/custom pilot
-cp -R "$pilot_web_dir/drupal/extension_shield_pilot" web/modules/custom/
-cp "$pilot_web_dir/drupal/seed.php" pilot/
-cp "$pilot_web_dir/src/content/fixtures/guides/audit-crx-zip-before-release.json" pilot/guide.json
+Copy the module and theme, then enable the module:
+
+```bash
+web_dir=<path to this web/ directory>
+rsync -a --delete "$web_dir/drupal/extension_shield_pilot/" web/modules/custom/extension_shield_pilot/
+rsync -a --delete "$web_dir/drupal/extensionshield_studio/" web/themes/custom/extensionshield_studio/
+mkdir -p pilot && cp "$web_dir"/drupal/{seed,import,check-editorial,check-publish-queue,check-public-withdrawal}.php pilot/
+cp "$web_dir/src/content/fixtures/homepage.json" pilot/
 ddev drush en extension_shield_pilot -y
 ```
 
-Create these two local configuration files once, using the same generated
-secret on each side. The example assumes port 3100 for Next.js. DDEV reaches
-that port through `host.docker.internal`.
+Settings go in `.ddev/settings.pilot.php`, required from
+`web/sites/default/settings.php`. Use new random values; the same secrets go
+into `.env.local` (`DRUPAL_READER_PASSWORD`, `DRUPAL_PUBLISH_SECRET`,
+`DRUPAL_PREVIEW_SECRET`):
 
-```bash
-umask 077
-pilot_reader_password="$(openssl rand -hex 24)"
-pilot_publish_secret="$(openssl rand -hex 32)"
-cat > "$pilot_web_dir/.env.local" <<ENV
-CONTENT_SOURCE=drupal
-DRUPAL_ORIGIN=http://127.0.0.1:18445
-DRUPAL_READER_USER=pilot_reader
-DRUPAL_READER_PASSWORD=$pilot_reader_password
-DRUPAL_PUBLISH_SECRET=$pilot_publish_secret
-NEXT_TELEMETRY_DISABLED=1
-ENV
-cat > .ddev/settings.pilot.php <<PHP
-<?php
-\$settings['extension_shield_pilot_reader_password'] = '$pilot_reader_password';
-\$settings['extension_shield_pilot_publish_secret'] = '$pilot_publish_secret';
-\$settings['extension_shield_pilot_publish_url'] = 'http://host.docker.internal:3100/api/drupal/publish';
-PHP
-chmod u+w web/sites/default/settings.php
-cat >> web/sites/default/settings.php <<'PHP'
-
-require dirname(__DIR__, 3) . '/.ddev/settings.pilot.php';
-PHP
-ddev drush php:script pilot/seed.php
-unset pilot_reader_password pilot_publish_secret
-```
-
-Run Next.js from `web/`. Use the Drupal configuration at both build and start.
-
-```bash
-cd "$pilot_web_dir"
-npm run lint && npm run typecheck && npm test
-npm run build
-npm run start -- --hostname 127.0.0.1 --port 3100
-```
-
-In a second terminal, run `BASE=http://127.0.0.1:3100 npm run check:html` before
-changing the imported guide. In the Drupal directory, run
-`ddev drush queue:run extension_shield_pilot_publish` once Next.js is ready to
-deliver the seed event. Re-run the worker after each publish or withdrawal
-during local testing. The queue worker signs the event at delivery time.
-Deliveries that fail stay queued for retry.
-
-## Editorial workflow
-
-Use a one-time Drupal login for each role. Run the command in the Drupal
-project and substitute `pilot_reviewer` or `pilot_publisher` as needed.
-
-```bash
-ddev drush --uri=http://127.0.0.1:18445 uli --name=pilot_writer
-```
-
-Open `/admin/content` or `/node/add/guide` in Drupal. The Guide form has a
-title, a summary, a public slug, a topic selection, and a plain-text JSON
-field for the dates and typed article blocks. The first topic supplies the
-category label. Copy the seed guide's structured JSON for an example, and set
-`dateModified` when editing a guide. Drupal's **Preview** button renders the
-draft body inside the CMS.
-
-| Role | Actions |
+| Setting | Purpose |
 | --- | --- |
-| Writer | Save a draft, edit their own Guide, submit it for review |
-| Reviewer | Open the latest revision, return it to draft, or approve it |
-| Publisher | Publish an approved revision or withdraw a Guide |
+| `extension_shield_pilot_reader_password` | Password of `pilot_reader`, the read-only API account |
+| `extension_shield_pilot_publish_secret` | Signs publish events |
+| `extension_shield_pilot_publish_url` | `http://host.docker.internal:3100/api/drupal/publish` |
+| `extension_shield_pilot_site_url` | `http://127.0.0.1:3100`, for View and Preview links |
+| `extension_shield_pilot_preview_url` | Access-protected preview origin in hosted deployments. Local HTTP previews use the loopback site URL. |
+| `extension_shield_pilot_preview_secret` | Signs preview links |
+| `file_private_path` | Private files (header images), outside the web root, e.g. `/var/www/html/private` |
 
-A Guide's slug is fixed on first save. Draft, review, and approved revisions
-of a published Guide leave the published default revision visible.
-Only the Writer edits article fields during the workflow. Withdrawal makes
-an unpublished revision the default, including when an edit is in progress.
-To republish, send a new draft through review and approval.
+Then create the users and the Homepage, and import the published copy:
 
-To repeat the live test, edit the imported Guide as Writer and verify the
-original public HTML. Submit, approve, then publish the revision. Run the
-queue worker and confirm the edit is in the HTML. Repeat with a new slug,
-fetching it while it is still a draft to verify the 404. After it publishes,
-verify the body, H1, title, and canonical. Finally withdraw it, run the
-queue worker, and verify the 404. Keep the same `next start` process running
-through all of these steps.
+```bash
+ddev drush php:script pilot/seed.php
+node "$web_dir/scripts/export-fixture.mjs" --bundle pilot/articles.json
+node "$web_dir/scripts/extract-legacy.mjs" --bundle pilot/pages.json
+ddev drush php:script pilot/import.php
+ddev drush queue:run extension_shield_pilot_publish   # once Next.js is running
+```
 
-## Publishing boundary
+`ddev drush php:script pilot/check-editorial.php` checks the formatted-text
+rules (including script-injection attempts) and who can reach header images.
+`ddev drush php:script pilot/check-publish-queue.php` checks publish delivery
+(signature, retries, refusals, giving up, revalidate-all) against a mock
+Next.js, with an empty queue.
 
-- A dedicated Drupal Basic Auth account can GET the pilot Guide endpoints.
-  Those endpoints read published default revisions from the Guide bundle.
-  Next.js validates each payload before passing it to the existing typed React
-  blocks. The Drupal reader credentials stay in server configuration.
-- Drupal queues a signed event on publish or withdrawal. The event contains
-  the action and slug. Next.js checks the HMAC-SHA256 of the Unix timestamp,
-  a period, and the raw body. It uses a five-minute window and a constant-time
-  comparison, refetches from the configured Drupal origin, and invalidates
-  the affected path. Duplicate and out-of-order deliveries read current
-  Drupal state and can invalidate that path again safely.
-- Fixture guides are prerendered. Drupal-backed guides render on demand
-  without persistent response caching, including slugs created after build.
-  Unknown slugs and guides without a published revision return HTTP 404.
-  Canonicals continue to use `https://extensionshield.com`.
-- Content uses the types in `src/content/contract.ts`. React renders block text
-  as text nodes. The existing JSON-LD serializer escapes content for its
-  script element. Drupal owns draft preview and approval.
+`ddev drush php:script pilot/check-public-withdrawal.php` checks a temporary
+guide's removal from Next.js and checks image withdrawal at the origin. Run
+it against the local Drupal-mode Next.js server with an empty publish queue.
 
-## Local results (2026-12-11)
+For an existing site, copy the module again and run `ddev drush updb -y`,
+`ddev drush cr`, and `pilot/seed.php` (it only fills empty Homepage fields,
+as one new published revision).
 
-Tested with Node 22.22.1, Next.js 16.5.1, Drupal 11.5.0, Drush 13.8.1, and
-DDEV 1.24.2.
+The import matches entries by their source id, adds no revision when nothing
+changed, and leaves entries edited in Drupal alone unless they are named in
+`IMPORT_REPLACE_EDITED=<slug or path>,...`. Changed copy goes through the same
+draft → review → approve → publish steps as an editor's change.
+`extract-legacy.mjs` reads the prerendered pages of the content checkout, so
+build and prerender its frontend first. It only reads paths in the live sitemap.
 
-- Lint, TypeScript, PHP syntax checks, and all 23 unit tests passed.
-- Both content sources passed `next build` and all 27 raw-HTML checks under
-  `next start`, including the imported guide's body, H1, title, and canonical.
-- On one running Drupal-backed server, the authenticated Drupal preview
-  showed the edit while draft, review, and approval left the public revision
-  unchanged. Publishing exposed the edited body.
-- A new slug returned 404 through approval, rendered complete HTML after
-  publish, and returned 404 after withdrawal. Signed events delivered
-  successfully, an unsigned event returned 401, and repeating the earlier
-  publish event left the slug withdrawn. The Next.js process stayed the same
-  throughout.
+## Hosted Drupal (staging, then production)
 
-## Pending before staging or cutover
+- `drupal/bootstrap.php` prepares a hosted site instead of `seed.php`: the
+  `pilot_reader` account (password from settings), one identified
+  `content_import` account that imports run under, the Homepage if there is
+  none, then the bundled Articles and Basic pages. It creates no shared test
+  logins and refuses to run while they exist. Order: enable the module,
+  `drush updatedb`, `drush php:script bootstrap.php`,
+  `drush extension-shield:revalidate-all`.
+- Publish delivery needs an always-on worker in the Drupal service. Every 15–30 seconds it runs
+  `drush queue:run extension_shield_pilot_publish`, and `drush cron` every five minutes as the backup.
+- Drupal sits behind Cloudflare Access. Next.js reads it with an Access service
+  token (`DRUPAL_ACCESS_CLIENT_ID`, `DRUPAL_ACCESS_CLIENT_SECRET`) as well as
+  Basic auth as `pilot_reader`.
+- The edge Worker's `STAGING_HOST` marks every response on the staging
+  hostname `noindex` and `no-store`. Before the Worker is attached to the live
+  zone, `npm run check:routes -- <origin>` must pass on the current site and,
+  with `--staging`, through the staging edge.
 
-- Approve a staging host, protect the Drupal origin and webhook, assign Drupal
-  and Next.js patch ownership, and verify queued delivery and retry monitoring.
-- Build the guide index and migrate the remaining guides. Keep the scanner
-  and homepage on their existing routes until each handoff is approved.
-- Verify Railway watch paths on a nonproduction service. The scanner's
-  build inputs include `frontend/**`, `src/**`, `scripts/**`, `Dockerfile`,
-  `pyproject.toml`, `uv.lock`, `README.md`, and `.dockerignore`.
-  Keep the `/_next/` and `/_web/` asset prefixes separate from `/assets/`.
-- Validate the cutover sitemap, all 41 existing redirects, raw HTML, and
-  true 404s. Rehearse rollback and confirm that edge routing and any CDN
-  caching respect withdrawal throughout rollout and rollback.
+## Editors
+
+- Sign in at `/user/login` on Drupal (locally
+  `http://extensionshield-drupal-local.ddev.site/user/login`) with a username
+  or email address. Only an administrator creates accounts.
+  `ddev drush uli --name=pilot_writer` prints a one-time link.
+- "View" on an entry opens the live page on the website, or the preview when
+  it is unpublished. "Preview on website" and "Latest version" open the last
+  saved revision in the site's design: Drupal signs a ten-minute token,
+  `/api/preview` checks it and turns on draft mode for that browser. Preview
+  responses are `noindex` and `no-store`. Drupal renders no pages of its own
+  for this content.
+
+## Routing
+
+`frontend/src/routes/redirects.js` on the current site is the only place
+redirect, 410 and noindex rules are edited. Its build writes
+`routing-manifest.json`; `scripts/sync-routing-manifest.mjs` copies it to
+`edge/`.
+
+- `edge/worker.ts` (`wrangler.toml` has no routes; see "Going live") answers 301s
+  and 410s itself and forwards everything else to `NEXT_ORIGIN` or
+  `LEGACY_ORIGIN`.
+- `edge/routes.config.ts` has one switch per route group. Since 2026-12-15
+  every group is live except `community`. The most
+  specific group wins, so `/research/methodology` keeps its own switch inside
+  `/research`. A group's `except` paths are never sent to Next.js. Cut over by setting `live: true`; roll back by setting `false`.
+- Groups: articles, methodology, open-source, company (with `/careers`, not
+  its apply form), landing (five landing pages and `/glossary`), one
+  challenge edition (the `/challenge` hub stays), homepage, scan, sitemap.
+- The header and footer carry the current site's destinations. The GitHub
+  star count is fetched on the server and cached for an hour
+  (`src/lib/github.ts`). Sign in links to `/scan/history` on the current
+  site, which offers sign-in to signed-out visitors.
+- `proxy.ts` applies the same 301s and 410s inside Next.js for direct and
+  staging access.
+- Unknown paths get the 404 page in the site shell. Removed paths get the
+  self-contained 410 page from `edge/router.ts`, the same from the Worker and
+  from Next.js.
+
+## Going live
+
+- Next.js runs on Railway as the `web` service of the ExtensionShield
+  project (production environment), built from this folder with
+  `railway.json` (Railpack, Node from `.nvmrc`). Its settings are
+  `CONTENT_SOURCE=fixture`, `SCAN_API_ORIGIN` (the scanner's Railway
+  address), `NEXT_TELEMETRY_DISABLED=1` and `PORT=3000`. Its own address,
+  `web-production-d762b842.up.railway.app`, is the Worker's `NEXT_ORIGIN`;
+  every page there carries its extensionshield.com canonical.
+- Deploy the Worker with `npx wrangler deploy --env production` from `edge/`.
+  `[env.production]` in `wrangler.toml` carries the route
+  `extensionshield.com/*`, so every production deploy keeps the Worker
+  attached. After a deploy, `npm run check:routes -- https://extensionshield.com`
+  must pass every rule. The account is on the Workers free plan (100,000
+  requests a day).
+- Since 2026-12-15 every group in `edge/routes.config.ts` is live except
+  `community`. Roll a group back by setting it to `false` and deploying
+  (it takes effect within seconds), or delete the route in the Cloudflare
+  dashboard (Workers Routes) to take the Worker out entirely.
+- These stay on the current site: `/community`, sign-in, settings,
+  `/scan/upload`, `/scan/history`, `/challenge`, `/careers/apply` and `/api`.
+- Analytics: `src/components/Analytics.tsx` loads the current site's Google
+  Tag Manager container and Google Ads tag and counts page views at
+  `/api/telemetry/pageview`, only on extensionshield.com (`src/lib/analytics.ts`).
+  The IDs are public by design; nothing else is sent from Railway's address,
+  previews or local copies.
+
+## Scanner and reports
+
+- `/scan` is the scan field (`ScanBox` with `search`: a store
+  link or ID starts a scan, a name lists extensions that already have a
+  report). `/scan?url=…` starts the scan and follows it.
+- `/scan/results/<extension id or slug>` is server-rendered from
+  `GET /api/scan/results/…` on every request, noindex with a self canonical.
+  It leads with the verdict, the deciding finding, its basis and decision
+  row, then the three assessments and the evidence by layer. A report without
+  a deciding decision table (older scanner versions) shows its verdict, the
+  recorded reasons and "Rescan needed". A running scan shows progress and
+  then the report; a report the API no longer serves offers a rescan; anything
+  else is a 404. `/scan/progress/<id>` redirects to the report URL.
+- The browser calls `/api/recent`, `/api/scan/trigger`, `/api/scan/status`,
+  `/api/scan/icon` and `/api/scan/report` (PDF) on the same origin. In
+  production the edge sends `/api` to FastAPI. Locally, `SCAN_API_ORIGIN` at
+  build time makes Next.js forward those paths (`next.config.ts`); the server
+  reads use it at runtime. Scans are anonymous, so the API's anonymous limits
+  apply (1 deep scan a day, a 3-minute cooldown, 6 starts a minute); its 429
+  messages are shown as they are.
+- The `scan` route group is off. `/scan/upload` and `/scan/history` are
+  excluded from it and stay on the current site.
+
+Whole-site local review: set `LEGACY_ORIGIN=http://127.0.0.1:8007` (the local
+FastAPI serving the current site) at build time. Any path this app has no page
+or file for is then answered by the current site, so one port shows the site
+as the edge router will with every group live: `/challenge` (the hub and its
+sign-in flow stay on the current site), `/scan/upload`, `/scan/history`,
+`/careers/apply`, and the current site's scripts and API. Unknown paths get
+the current site's 404, as through the Worker. Never set it in production.
+
+Local scanner: `make api` in the repository (or `uv run uvicorn
+extension_shield.api.main:app --port 8007`) after `make install`, which also
+installs the pinned Semgrep; without it every scan reports code coverage as
+failed. `check:html` checks report pages when given IDs the API holds:
+`SCAN_REPORTS=assessed:<id>,older:<id>`.
+
+## Sitemap and indexing
+
+`/sitemap.xml` indexes `/sitemaps/pages.xml` (published Basic pages and the
+methodology), `/sitemaps/articles.xml` (published articles and their indexes)
+and `/sitemaps/app.xml` (`/`, the scanner entry points and `/challenge`,
+which the current site serves until their own cutover). Together they list
+exactly the current site's indexable pages, without the retired
+`/extension-risk-score` and the noindex `/careers/apply`. Drafts and withdrawn
+entries are never listed. `robots.txt` closes only
+`/api/drupal/` and `/api/preview`.
+
+## Homepage
+
+The homepage's illustrations (the hero, the access demo and the
+pipeline) are components in `src/components/home/`. Every example is a
+made-up extension, labelled as one, and its verdict follows the decision
+table. Motion runs only when the illustration is on screen, has a pause
+control, and does not start under `prefers-reduced-motion`. The headline and
+illustrations are in code; Drupal supplies the hero note, the sections, the
+FAQ and the featured links.

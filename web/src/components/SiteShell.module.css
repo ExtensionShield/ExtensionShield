@@ -1,0 +1,635 @@
+/* Shared header and footer. The header is a full-bleed band with a 1200px content column. */
+
+.headerBand {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: saturate(1.4) blur(10px);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+}
+
+.header {
+  width: min(100% - 2 * var(--gutter), var(--container));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--header-height);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand:hover {
+  color: var(--text);
+}
+
+.brand img {
+  display: block;
+}
+
+/* Navigation: disclosure menus on wide screens, one "Menu" panel below 900px. */
+.navPanel {
+  display: contents;
+}
+
+.header > .brand {
+  justify-self: start;
+}
+
+.primaryNav,
+.menuPanel {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.primaryNav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.navLink,
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.7rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: var(--weight-medium) var(--font-size-small)/var(--leading-ui) var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease);
+}
+
+.navLink:hover,
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.navLink[aria-current="page"],
+.menuButton[data-current] {
+  color: var(--text);
+}
+
+.menuButton svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menuButton[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: relative;
+}
+
+.menuPanel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  min-width: 18rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 16px 40px -16px rgba(28, 26, 23, 0.25);
+}
+
+.menuPanel[hidden] {
+  display: none;
+}
+
+.menuPanel a {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  gap: 0.1rem 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.menuPanel a:hover,
+.menuPanel a[aria-current="page"] {
+  background: var(--bg-subtle);
+}
+
+.menuIcon {
+  grid-row: span 2;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.menuLabel {
+  display: inline-flex;
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.menuBadge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-semibold);
+}
+
+.menuNote {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-self: end;
+}
+
+.github {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.github:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.github > svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding-inline-start: 0.45rem;
+  border-inline-start: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.stars svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  fill: none;
+  stroke: var(--verdict-review-text);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+  font-size: 0.875rem;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.signIn:hover {
+  background: var(--brand-emerald-hover);
+  color: var(--brand-on-emerald);
+}
+
+.menuToggle {
+  display: none;
+}
+
+/*
+ * Footer: the current site's footer (extensionshield.com) with its sizes,
+ * spacing and colors, without the copyright line. The colors are that site's
+ * warm grays, kept here so the footer matches it exactly.
+ */
+.footer {
+  --footer-ink: #24221e;
+  --footer-ink-soft: #2f2c25;
+  --footer-muted: #49463f;
+  --footer-line: rgb(73 70 63 / 22%);
+  --footer-raised: #fbf9f5;
+
+  position: relative;
+  z-index: 1;
+  margin-top: var(--section-space);
+  padding: clamp(2rem, 4vw, 3.25rem) clamp(0.75rem, 5vw, 2.5rem) 2rem;
+  overflow: hidden;
+  background-image: radial-gradient(circle, rgb(73 70 63 / 8%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* A hairline that turns green in the middle, and a faint green glow at the bottom. */
+.footer::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  max-width: var(--container);
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--footer-line) 15%, var(--brand-emerald) 50%, var(--footer-line) 85%, transparent 100%);
+  opacity: 0.85;
+  transform: translateX(-50%);
+  content: "";
+}
+
+.footer::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 80%;
+  max-width: 600px;
+  height: 120px;
+  background: radial-gradient(ellipse 80% 100% at 50% 100%, color-mix(in srgb, var(--brand-emerald) 8%, transparent) 0%, transparent 70%);
+  transform: translateX(-50%);
+  content: "";
+  pointer-events: none;
+}
+
+.footerInner {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 0 4rem;
+}
+
+.footerGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem 2.5rem;
+  align-items: start;
+  max-width: 1040px;
+  margin: 0 auto clamp(2rem, 4vw, 3rem);
+}
+
+.footerBrandCol {
+  min-width: 0;
+  max-width: 400px;
+}
+
+.footerBrand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: fit-content;
+  margin-bottom: 1rem;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+}
+
+.footerBrand:hover {
+  opacity: 0.92;
+}
+
+.footerLogo {
+  display: block;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  transition: transform 0.2s ease;
+}
+
+.footerBrand:hover .footerLogo {
+  transform: scale(1.06);
+}
+
+.footerName {
+  color: var(--footer-ink);
+  font-size: 1.25rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
+  letter-spacing: -0.02em;
+}
+
+.footerTagline {
+  margin: 0 0 0.75rem;
+  color: var(--brand-emerald);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.footerAbout {
+  margin: 0 0 1rem;
+  color: var(--footer-muted);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.6;
+  opacity: 0.95;
+}
+
+.footerSocial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.socialLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--footer-line);
+  border-radius: 8px;
+  background: var(--footer-raised);
+  color: var(--footer-ink-soft);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
+  text-decoration: none;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.socialLink:hover {
+  border-color: color-mix(in srgb, var(--brand-emerald) 35%, var(--footer-line));
+  color: var(--footer-ink);
+}
+
+.socialLink > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.socialStars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.15rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--footer-line);
+  color: var(--footer-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.socialStars svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: #f59e0b;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.footerLinks {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.footerGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 150px));
+  gap: 0.75rem 2.5rem;
+}
+
+.footerGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.footerGroup h2 {
+  margin: 0 0 0.25rem;
+  color: var(--footer-muted);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-bold);
+  line-height: 1.6;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.footerGroup ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footerGroup a {
+  display: inline-block;
+  color: var(--footer-ink-soft);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.6;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.footerGroup a:hover {
+  color: var(--brand-emerald);
+}
+
+.footerBottom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.footerAccent {
+  width: 60px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--brand-emerald), transparent);
+  opacity: 0.9;
+}
+
+.footerBottom p {
+  max-width: 620px;
+  margin: 0 auto;
+  color: var(--footer-muted);
+  font-size: 0.75rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.55;
+  opacity: 0.8;
+}
+
+@media (max-width: 900px) {
+  .header {
+    position: relative;
+    display: flex;
+  }
+
+  .menuToggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-inline-start: auto;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    font: var(--weight-semibold) var(--font-size-small)/var(--leading-ui) var(--font-sans);
+    cursor: pointer;
+  }
+
+  .menuToggle svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  .navPanel {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: var(--bg);
+    box-shadow: 0 20px 40px -20px rgba(28, 26, 23, 0.3);
+  }
+
+  .navPanel[data-open] {
+    display: flex;
+  }
+
+  .primaryNav {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+  }
+
+
+  .navLink,
+  .menuButton {
+    width: 100%;
+    justify-content: space-between;
+    padding: 0.7rem 0.6rem;
+    font-size: var(--font-size-body);
+  }
+
+  .menuPanel {
+    position: static;
+    min-width: 0;
+    border: 0;
+    box-shadow: none;
+    padding: 0 0 0 0.6rem;
+  }
+
+  .actions {
+    margin: 0;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 720px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    padding-block: 0.6rem 0.2rem;
+  }
+
+  .brand {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .footerGrid {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    margin-bottom: 2rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .footerInner {
+    padding: 0 0.75rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .footerGroups {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .footer {
+    padding: 3rem 1rem 4rem;
+  }
+
+  /* A smaller mark in the same 40px slot, as there. */
+  .footerLogo {
+    width: 32px;
+    height: 32px;
+    margin: 4px;
+  }
+
+  .footerName {
+    font-size: 1.0625rem;
+  }
+
+  .footerTagline {
+    font-size: 0.875rem;
+  }
+
+  .footerAbout,
+  .footerGroup a {
+    font-size: 0.8125rem;
+  }
+}
