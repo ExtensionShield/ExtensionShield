@@ -63,8 +63,10 @@ export const signInCsp = (nonce: string) =>
 /** Pages that get signInCsp instead of SITE_CSP, and never load Google tags. */
 export const STRICT_PATHS = ["/auth/sign-in", "/scan/upload", "/scan/history", "/settings"];
 
-export const isStrictPath = (pathname: string) =>
-  STRICT_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+export const isStrictPath = (pathname: string) => {
+  const path = pathname.toLowerCase();
+  return STRICT_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+};
 
 /** next.config.ts headers() source: every path except STRICT_PATHS (and below them). */
 export const SITE_CSP_SOURCE = `/((?!(?:${STRICT_PATHS.map((p) => p.slice(1)).join("|")})(?:/|$)).*)`;

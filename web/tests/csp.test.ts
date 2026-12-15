@@ -33,6 +33,7 @@ describe("content security policy", () => {
     const strict = ["/auth/sign-in", "/scan/upload", "/scan/history", "/scan/history/x", "/settings"];
     const site = ["/", "/scan", "/scan/results/x", "/settingsx", "/scan/uploads", "/community", "/auth/callback"];
     for (const p of strict) expect(isStrictPath(p), p).toBe(true);
+    expect(isStrictPath("/Scan/Upload")).toBe(true);
     for (const p of site) expect(isStrictPath(p), p).toBe(false);
     // next.config.ts's source pattern excludes exactly the strict paths.
     const re = new RegExp(`^${SITE_CSP_SOURCE}$`);

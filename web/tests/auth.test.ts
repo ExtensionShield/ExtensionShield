@@ -107,6 +107,9 @@ describe("/auth/callback", () => {
     expect(authErrorMessage("cancelled")).toBe("Sign-in was cancelled.");
     expect(authErrorMessage("Call 555 to verify your account")).toBe(AUTH_ERRORS.failed);
     expect(authErrorMessage(undefined)).toBeUndefined();
+    for (const name of ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"]) {
+      expect(authErrorMessage(name), name).toBe(AUTH_ERRORS.failed);
+    }
   });
 
   it("ignores token-hash links, which would let another browser's link sign this one in", async () => {

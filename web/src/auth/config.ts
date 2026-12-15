@@ -63,4 +63,5 @@ export const AUTH_ERRORS = {
 export type AuthErrorCode = keyof typeof AUTH_ERRORS;
 
 export const authErrorMessage = (code: string | undefined): string | undefined =>
-  code ? (AUTH_ERRORS[code as AuthErrorCode] ?? AUTH_ERRORS.failed) : undefined;
+  // Object.hasOwn: "__proto__", "toString" and the like are not codes.
+  code ? (Object.hasOwn(AUTH_ERRORS, code) ? AUTH_ERRORS[code as AuthErrorCode] : AUTH_ERRORS.failed) : undefined;
