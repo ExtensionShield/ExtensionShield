@@ -38,6 +38,8 @@ export const PAGES = [
   "/glossary",
   "/careers",
   "/challenge/nexus-spring-2026",
+  "/challenge",
+  "/careers/apply",
 ];
 export const CASE_STUDIES = ["honey", "fake-ad-blockers"];
 

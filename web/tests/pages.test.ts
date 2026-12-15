@@ -20,7 +20,8 @@ describe("basic pages and cards", () => {
   it("serves every Basic page from the fixture, with no retired score wording", async () => {
     const paths = (await fixtureSource.listPages()).map((p) => p.path).sort();
     expect(paths).toEqual([
-      "/about", "/careers", "/challenge/nexus-spring-2026", "/chrome-extension-permissions", "/community", "/contribute",
+      "/about", "/careers", "/careers/apply", "/challenge", "/challenge/nexus-spring-2026", "/chrome-extension-permissions",
+      "/community", "/contribute",
       "/extension-governance", "/extension-security", "/free-extension-scanner", "/glossary", "/gsoc/ideas",
       "/is-this-chrome-extension-safe", "/open-source", "/open-source/programs", "/privacy-policy",
     ]);

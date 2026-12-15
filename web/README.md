@@ -251,12 +251,13 @@ Vite site imports the same file.
   and 410s itself and forwards everything else to `NEXT_ORIGIN` or
   `LEGACY_ORIGIN`.
 - `edge/routes.config.ts` has one switch per route group. Since 2026-12-15
-  every group is live except `community`. The most
+  every group is live except `community`, `careers-apply` and `challenge`. The most
   specific group wins, so `/research/methodology` keeps its own switch inside
   `/research`. A group's `except` paths are never sent to Next.js. Cut over by setting `live: true`; roll back by setting `false`.
 - Groups: articles, methodology, open-source, company (with `/careers`, not
-  its apply form), landing (five landing pages and `/glossary`), one
-  challenge edition (the `/challenge` hub stays), homepage, scan, sitemap.
+  its apply form), careers-apply (the form, which posts to
+  `/api/careers/apply`), landing (five landing pages and `/glossary`), one
+  challenge edition, the `/challenge` hub, homepage, scan, sitemap.
 - The header and footer carry the current site's destinations. The GitHub
   star count is fetched on the server and cached for an hour
   (`src/lib/github.ts`). Sign in links to `/scan/history` on the current
@@ -292,7 +293,7 @@ Vite site imports the same file.
   address only when the secret matches and the connection comes from
   Cloudflare; with either side unset it counts by the connecting address.
 - Since 2026-12-15 every group in `edge/routes.config.ts` is live except
-  `community`. Roll a group back by setting it to `false` and deploying
+  `community`, `careers-apply` and `challenge`. Roll a group back by setting it to `false` and deploying
   (it takes effect within seconds), or delete the route in the Cloudflare
   dashboard (Workers Routes) to take the Worker out entirely.
 - These stay on the current site: `/community`, sign-in, settings,
@@ -329,9 +330,9 @@ Vite site imports the same file.
 Whole-site local review: set `LEGACY_ORIGIN=http://127.0.0.1:8007` (the local
 FastAPI serving the current site) at build time. Any path this app has no page
 or file for is then answered by the current site, so one port shows the site
-as the edge router will with every group live: `/challenge` (the hub and its
-sign-in flow stay on the current site), `/scan/upload`, `/scan/history`,
-`/careers/apply`, and the current site's scripts and API. Unknown paths get
+as the edge router will with every group live: `/scan/upload`,
+`/scan/history`, and the current site's scripts and API. `/api/careers/apply`
+is forwarded to `SCAN_API_ORIGIN` like the scan calls. Unknown paths get
 the current site's 404, as through the Worker. Never set it in production.
 
 Local scanner: `make api` in the repository (or `uv run uvicorn
@@ -344,10 +345,10 @@ failed. `check:html` checks report pages when given IDs the API holds:
 
 `/sitemap.xml` indexes `/sitemaps/pages.xml` (published Basic pages and the
 methodology), `/sitemaps/articles.xml` (published articles and their indexes)
-and `/sitemaps/app.xml` (`/`, the scanner entry points and `/challenge`,
-which the current site serves until their own cutover). Together they list
-exactly the current site's indexable pages, without the retired
-`/extension-risk-score` and the noindex `/careers/apply`. Drafts and withdrawn
+and `/sitemaps/app.xml` (`/` and the scanner entry points). Together they
+list exactly the current site's indexable pages, without the retired
+`/extension-risk-score`. A Basic page under a noindex path in the routing
+manifest, such as `/careers/apply`, is never listed. Drafts and withdrawn
 entries are never listed. `robots.txt` closes only
 `/api/drupal/` and `/api/preview`.
 

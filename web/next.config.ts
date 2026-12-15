@@ -38,7 +38,7 @@ const nextConfig: NextConfig = {
     const api = process.env.SCAN_API_ORIGIN?.trim();
     const legacy = process.env.LEGACY_ORIGIN?.trim();
     const fallback = [
-      ...(api ? ["/api/scan/:path*", "/api/recent", "/api/feedback"].map((source) => ({ source, destination: `${new URL(api).origin}${source}` })) : []),
+      ...(api ? ["/api/scan/:path*", "/api/recent", "/api/feedback", "/api/careers/apply"].map((source) => ({ source, destination: `${new URL(api).origin}${source}` })) : []),
       ...(legacy ? [{ source: "/:path*", destination: `${new URL(legacy).origin}/:path*` }] : []),
     ];
     return { beforeFiles: [], afterFiles: [], fallback };

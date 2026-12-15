@@ -1,5 +1,6 @@
 import "server-only";
 import basicPagePaths from "../../drupal/extension_shield_pilot/basic-page-paths.json";
+import manifest from "../../edge/routing-manifest.json";
 import { COLLECTIONS, collectionIndexPath, type Collection } from "@/content/contract";
 import { METHODOLOGY } from "@/content/methodology";
 import { getContentSource } from "@/content/source";
@@ -15,11 +16,11 @@ export interface Entry {
   lastmod?: string;
 }
 
-/**
- * Indexable pages that are not CMS content: the scanner, and the homepage and
- * challenge hub, which the current site serves until their own cutover.
- */
-const APP_PATHS = ["/", "/scan", "/scan/upload", "/challenge"] as const;
+/** Indexable pages that are not CMS content: the homepage and the scanner. */
+const APP_PATHS = ["/", "/scan", "/scan/upload"] as const;
+
+/** A page the routing manifest marks noindex, such as the careers form, is never listed. */
+const noindex = (path: string) => manifest.noindex.some((p) => path === p || path.startsWith(`${p}/`));
 
 /** Pages this site keeps in git rather than in the CMS. */
 const GIT_PAGES = [METHODOLOGY];
@@ -27,7 +28,7 @@ const GIT_PAGES = [METHODOLOGY];
 export const SECTIONS = {
   async pages(): Promise<Entry[]> {
     const cms = await getContentSource().listPages();
-    return [...cms.filter((p) => basicPagePaths.includes(p.path)), ...GIT_PAGES]
+    return [...cms.filter((p) => basicPagePaths.includes(p.path) && !noindex(p.path)), ...GIT_PAGES]
       .map((p) => ({ path: p.path, lastmod: p.dateModified }));
   },
   async articles(): Promise<Entry[]> {

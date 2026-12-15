@@ -1,0 +1,76 @@
+/* /careers/apply */
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 36rem;
+  margin-top: 2rem;
+}
+
+.row {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.row input,
+.row select,
+.row textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: normal;
+}
+
+.row textarea {
+  resize: vertical;
+}
+
+.row input:focus-visible,
+.row select:focus-visible,
+.row textarea:focus-visible {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 1px;
+}
+
+.submit {
+  min-height: 2.75rem;
+  padding: 0 1.2rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--brand-emerald-hover);
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.message {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-size: var(--font-size-small);
+}
+
+.message[data-tone="ok"] {
+  background: var(--brand-emerald-subtle);
+  color: var(--es-ink);
+}
+
+.message[data-tone="error"] {
+  background: #fef2f2;
+  color: #991b1b;
+}
