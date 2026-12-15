@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
-import { safeReturnPath } from "@/auth/config";
+import { AUTH_ERRORS, authErrorMessage, safeReturnPath } from "@/auth/config";
 import { hasSessionCookie, refreshSession } from "@/auth/proxy-session";
 import { isLive, ROUTE_GROUPS } from "../edge/routes.config";
 import { decide, type RoutingManifest } from "../edge/router";
@@ -92,14 +92,21 @@ describe("/auth/callback", () => {
     const res = await callback(req("/auth/callback?code=abc"));
     const location = new URL(res.headers.get("location")!, origin);
     expect(location.pathname).toBe("/");
-    expect(location.searchParams.get("authError")).toMatch(/expired or was opened in a different browser/);
-    expect(location.searchParams.get("authError")).not.toContain("bad verifier");
+    expect(location.searchParams.get("authError")).toBe("failed");
   });
 
-  it("passes the provider's error back without exchanging anything", async () => {
-    const res = await callback(req("/auth/callback?error=access_denied&error_description=User%20cancelled"));
-    expect(new URL(res.headers.get("location")!, origin).searchParams.get("authError")).toBe("User cancelled");
+  it("maps the provider's error to a fixed code without exchanging anything", async () => {
+    const res = await callback(req("/auth/callback?error=access_denied&error_description=Visit%20evil.example"));
+    expect(new URL(res.headers.get("location")!, origin).searchParams.get("authError")).toBe("cancelled");
+    const other = await callback(req("/auth/callback?error=server_error&error_description=anything"));
+    expect(new URL(other.headers.get("location")!, origin).searchParams.get("authError")).toBe("failed");
     expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  it("shows only fixed messages for an error code", () => {
+    expect(authErrorMessage("cancelled")).toBe("Sign-in was cancelled.");
+    expect(authErrorMessage("Call 555 to verify your account")).toBe(AUTH_ERRORS.failed);
+    expect(authErrorMessage(undefined)).toBeUndefined();
   });
 
   it("ignores token-hash links, which would let another browser's link sign this one in", async () => {

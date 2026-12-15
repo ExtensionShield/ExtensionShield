@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { analyticsEnabled, GOOGLE_ADS_ID, GTM_ID, PAGEVIEW_ENDPOINT } from "@/lib/analytics";
+import { isStrictPath } from "@/lib/csp";
 
 declare global {
   interface Window {
@@ -55,8 +56,10 @@ function countPageview(path: string) {
 export function Analytics() {
   const pathname = usePathname();
   useEffect(() => {
-    // No Google tags on the sign-in page: its policy (src/lib/csp.ts) blocks them.
-    if (analyticsEnabled(window.location.hostname) && !window.location.pathname.startsWith("/auth/")) loadGoogleTags();
+    // No Google tags on the private pages or the sign-in routes: their policy
+    // (src/lib/csp.ts) blocks them, and they hold credentials, source and email.
+    const path = window.location.pathname;
+    if (analyticsEnabled(window.location.hostname) && !isStrictPath(path) && !path.startsWith("/auth/")) loadGoogleTags();
   }, []);
   useEffect(() => {
     if (analyticsEnabled(window.location.hostname)) countPageview(pathname || "/");

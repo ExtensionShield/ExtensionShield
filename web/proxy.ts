@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import manifest from "./edge/routing-manifest.json";
 import { decide, GONE_HTML, type RoutingManifest } from "./edge/router";
 import { refreshSession } from "./src/auth/proxy-session";
-import { SIGN_IN_PATH, signInCsp } from "./src/lib/csp";
+import { isStrictPath, signInCsp } from "./src/lib/csp";
 
 /**
  * Same 301s and 410s as the edge router and FastAPI, from the same manifest,
@@ -31,7 +31,7 @@ export async function proxy(request: NextRequest) {
     response.headers.set("Referrer-Policy", "no-referrer");
     return refreshSession(request, response);
   }
-  if (pathname === SIGN_IN_PATH || pathname.startsWith(`${SIGN_IN_PATH}/`)) {
+  if (isStrictPath(pathname)) {
     // A fresh nonce per request. Next.js reads the policy from the request and
     // puts the nonce on its own scripts; the browser gets the same policy.
     const nonce = btoa(crypto.randomUUID());

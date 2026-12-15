@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { safeReturnPath } from "@/auth/config";
+import { authErrorMessage, safeReturnPath } from "@/auth/config";
 import { currentUser } from "@/auth/server";
 import { SignInPanel } from "@/components/auth/SignInPanel";
 import styles from "./page.module.css";
@@ -23,7 +23,7 @@ export default async function SignInPage({ searchParams }: Props) {
       <div className={styles.card}>
         <h1 className={styles.title}>Sign in to ExtensionShield</h1>
         <p className={styles.lead}>Keep your scan history, upload a CRX or ZIP, and take part in the community.</p>
-        <SignInPanel next={returnTo} initialError={authError?.slice(0, 300)} />
+        <SignInPanel next={returnTo} initialError={authErrorMessage(authError)} />
       </div>
     </div>
   );
