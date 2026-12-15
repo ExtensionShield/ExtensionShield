@@ -222,6 +222,24 @@ it on; they are built into the client bundle.
   live, `SessionHandover` moves a session the current site kept in
   localStorage into cookies, once, so nobody is signed out by the switch.
 
+### Signed-in pages
+
+- `/scan/history` reads `GET /api/history` on the server with the user's access
+  token (never cached). Rows whose report must be re-run are re-run from the
+  browser, at most eight a visit, as on the current site. `?signin` opens the
+  sign-in page.
+- `/settings` shows the account and the community contributor switch
+  (`is_contributor` in the user's Supabase metadata).
+- A private report's owner sees it through the report 404 (`PrivateReport`),
+  using the cookie session, or the current site's stored session until the
+  cutover. Scans started while signed in here carry the user's token, so they
+  appear in scan history.
+- Old addresses answer from here once their group is live: `/history`,
+  `/scan-history` and `/reports` with 307 to `/scan/history`, and
+  `/reports/<id>`, `/extension/<id>` and `/scanner/{results,progress}/<id>` with
+  301 to the report. They stay out of the public routing manifest.
+- The `account` and `old-paths` groups go live together with `auth`.
+
 ## Routing
 
 `frontend/src/routes/redirects.js` on the current site is the only place

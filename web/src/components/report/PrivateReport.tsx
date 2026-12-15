@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import styles from "@/components/scan/Scan.module.css";
-import { fetchPrivateReport, reportIdFromPath, storedAccessToken } from "@/report/privateReport";
+import { accessToken } from "@/auth/token";
+import { fetchPrivateReport, reportIdFromPath } from "@/report/privateReport";
 import type { ReportPageView } from "@/report/view";
 
 // Loaded only when a signed-in owner's report comes back.
@@ -19,8 +20,9 @@ type State =
 
 /**
  * The report 404. The server renders `fallback` (status 404, as for any
- * visitor); in a browser signed in on the current site it asks the scan API
- * again as that user, and shows the report if it is theirs.
+ * visitor); in a signed-in browser (this site's cookie session, or the current
+ * site's stored one) it asks the scan API again as that user, and shows the
+ * report if it is theirs.
  */
 export function PrivateReport({ fallback }: { fallback: ReactNode }) {
   const pathname = usePathname();
@@ -28,15 +30,11 @@ export function PrivateReport({ fallback }: { fallback: ReactNode }) {
 
   useEffect(() => {
     const id = reportIdFromPath(pathname);
-    let token: string | null = null;
-    try {
-      token = storedAccessToken(window.localStorage);
-    } catch {
-      // Storage blocked: stay on the 404.
-    }
-    if (!id || !token) return;
+    if (!id) return;
     let live = true;
     (async () => {
+      const token = await accessToken({ legacy: true });
+      if (!token || !live) return;
       setState({ kind: "loading" });
       try {
         const result = await fetchPrivateReport(id, token);

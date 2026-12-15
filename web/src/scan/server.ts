@@ -8,9 +8,10 @@ import { buildReportView, type ReportPageView } from "@/report/view";
 /**
  * Server-side reads from the scan API (FastAPI). SCAN_API_ORIGIN is its
  * origin, e.g. http://127.0.0.1:8007 locally or the API's private address in
- * production. No credentials are sent: the page shows public reports only, as
- * an anonymous visitor would see them. A private report's owner sees it through
- * the 404 page (components/report/PrivateReport).
+ * production. Reports are read without credentials: the page shows public
+ * reports only, as an anonymous visitor would see them. A private report's
+ * owner sees it through the 404 page (components/report/PrivateReport). Scan
+ * history is the one read made as the signed-in user.
  */
 function origin(): string {
   const value = process.env.SCAN_API_ORIGIN?.trim();
@@ -99,6 +100,35 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
  * per-check levels come from the record's assessments, which match the
  * report's decision table.
  */
+/** A scan record from /api/recent or /api/history as a list row, or null if it has no verdict to show. */
+function scanRow(row: unknown): RecentScan | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
+  const id = typeof r.extension_id === "string" && isExtensionId(r.extension_id) ? r.extension_id : null;
+  const name = [r.extension_name, meta.title].find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim();
+  const lead = buildReportLead(r);
+  if (!id || !name || !lead.verdict) return null;
+  return {
+    id,
+    name,
+    scannedAt: typeof r.timestamp === "string" ? r.timestamp : null,
+    users: num(meta.user_count),
+    rating: num(meta.rating),
+    verdict: lead.verdict,
+    verdictLabel: lead.verdictLabel,
+    checks: readChecks(r.assessments),
+  };
+}
+
+/**
+ * The latest public reports, for the list on /scan. Each row's verdict is read
+ * the way its report reads it (buildReportLead), so the two always agree. The
+ * API answers with whole scan records, so the read is cached for five minutes
+ * rather than made on every visit. The
+ * per-check levels come from the record's assessments, which match the
+ * report's decision table.
+ */
 export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
   try {
     const res = await fetch(`${origin()}/api/recent?limit=${limit}`, {
@@ -109,27 +139,51 @@ export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> =>
     if (!res.ok) return [];
     const body = (await res.json()) as { recent?: unknown };
     const rows = Array.isArray(body.recent) ? body.recent : [];
-    return rows.flatMap((row): RecentScan[] => {
-      if (!row || typeof row !== "object") return [];
-      const r = row as Record<string, unknown>;
-      const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
-      const id = typeof r.extension_id === "string" && isExtensionId(r.extension_id) ? r.extension_id : null;
-      const name = [r.extension_name, meta.title].find((v): v is string => typeof v === "string" && v.trim() !== "")?.trim();
-      const lead = buildReportLead(r);
-      if (!id || !name || !lead.verdict) return [];
-      return [{
-        id,
-        name,
-        scannedAt: typeof r.timestamp === "string" ? r.timestamp : null,
-        users: num(meta.user_count),
-        rating: num(meta.rating),
-        verdict: lead.verdict,
-        verdictLabel: lead.verdictLabel,
-        checks: readChecks(r.assessments),
-      }];
-    });
+    return rows.flatMap((row) => scanRow(row) ?? []);
   } catch (error) {
     console.error("Recent scans read failed", error instanceof Error ? error.message : error);
     return [];
   }
 });
+
+/** A scan-history row: a report with its verdict, or one whose report is being re-run or cannot be shown. */
+export type HistoryRow =
+  | ({ status: "report" } & RecentScan)
+  | { status: "rescan" | "unavailable"; id: string; name: string; scannedAt: string | null };
+
+export type HistoryResult = { kind: "ok"; rows: HistoryRow[] } | { kind: "signed-out" } | { kind: "off" } | { kind: "error" };
+
+const HISTORY_LIMIT = 100;
+
+function historyRow(row: unknown): HistoryRow | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const pending = r.needs_rescan === true ? "rescan" : r.unavailable === true ? "unavailable" : null;
+  if (!pending) {
+    const scan = scanRow(row);
+    return scan ? { status: "report", ...scan } : null;
+  }
+  const id = typeof r.extension_id === "string" && isReportIdentifier(r.extension_id) ? r.extension_id : null;
+  if (!id) return null;
+  const name = typeof r.extension_name === "string" && r.extension_name.trim() ? r.extension_name.trim() : id;
+  const when = [r.timestamp, r.scanned_at, r.created_at].find((v): v is string => typeof v === "string");
+  return { status: pending, id, name, scannedAt: when ?? null };
+}
+
+/**
+ * The signed-in user's scan history (GET /api/history, newest first), read
+ * with their access token on every request; never cached.
+ */
+export async function getScanHistory(token: string): Promise<HistoryResult> {
+  try {
+    const { status, body } = await getJson(`/api/history?limit=${HISTORY_LIMIT}`, { authorization: `Bearer ${token}` });
+    if (status === 401) return { kind: "signed-out" };
+    if (status === 404 || status === 501 || status === 503) return { kind: "off" };
+    if (status !== 200) return { kind: "error" };
+    const rows = (body as { history?: unknown } | null)?.history;
+    return { kind: "ok", rows: Array.isArray(rows) ? rows.flatMap((row) => historyRow(row) ?? []) : [] };
+  } catch (error) {
+    console.error("Scan history read failed", error instanceof Error ? error.message : error);
+    return { kind: "error" };
+  }
+}
