@@ -1,0 +1,11 @@
+{
+  "name": "extensionshield-extension-tests",
+  "private": true,
+  "description": "Test dependencies for the browser extension (node --test).",
+  "scripts": {
+    "test": "node --test test_extension_verdict_risk.js"
+  },
+  "devDependencies": {
+    "jsdom": "23.2.0"
+  }
+}

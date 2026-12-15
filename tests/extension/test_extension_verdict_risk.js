@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const extensionRoot = path.join(repoRoot, 'packages/extension/src');
-const { JSDOM } = require(path.join(repoRoot, 'frontend/node_modules/jsdom'));
+const { JSDOM } = require('jsdom');
 
 const fixtures = require('../fixtures/consumer_verdicts.json');
 
