@@ -39,8 +39,8 @@ jobs:
       - name: Lint (pylint)
         run: uv run pylint src/extension_shield --exit-zero
 
-      - name: Run tests
-        run: uv run pytest tests/ -v --tb=short
+      - name: Run tests (parity check P)
+        run: uv run python tools/parity.py P
 
   secrets-check:
     name: Secrets Check

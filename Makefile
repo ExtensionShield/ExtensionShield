@@ -9,7 +9,7 @@ DB_ENV = DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-Exten
 
 .DEFAULT_GOAL := help
 .PHONY: help install api start dev web web-check frontend static build-and-serve \
-	format lint test precommit secrets-check clean \
+	format lint test parity precommit secrets-check clean \
 	docker-build docker-up docker-up-d docker-down docker-logs
 
 help: ## List these commands
@@ -63,6 +63,9 @@ lint: ## Pylint on src/
 
 test: ## Python tests
 	uv run pytest
+
+parity: ## Parity checks (see tools/parity.py; add BUNDLES=dir SITE=url for B and R)
+	uv run python tools/parity.py $(if $(BUNDLES),--bundles $(BUNDLES)) $(if $(SITE),--site $(SITE))
 
 precommit: ## All pre-commit hooks on every file
 	pre-commit run --all-files
