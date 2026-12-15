@@ -53,12 +53,17 @@ $settings['trusted_host_patterns'] = array_map(
 );
 
 // The site is reached only through its host's proxy (and Cloudflare in
-// front of that), so the immediate peer is trusted for the client address
-// and scheme.
+// front of that), so the immediate peer is trusted, for the client address
+// and scheme only.
 if (PHP_SAPI !== 'cli' && isset($_SERVER['REMOTE_ADDR'])) {
   $settings['reverse_proxy'] = TRUE;
   $settings['reverse_proxy_addresses'] = [$_SERVER['REMOTE_ADDR']];
+  $settings['reverse_proxy_trusted_headers'] = \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_FOR
+    | \Symfony\Component\HttpFoundation\Request::HEADER_X_FORWARDED_PROTO;
 }
+// Behind shared proxies the client address is not a reliable key, so failed
+// sign-ins are limited per account.
+$config['user.flood']['uid_only'] = TRUE;
 
 $settings['file_public_path'] = 'sites/default/files';
 $settings['file_private_path'] = '/data/private';

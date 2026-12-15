@@ -14,6 +14,7 @@ compose() { docker compose -p es-drupal-check -f "$here/compose.yml" --env-file 
 drush() { compose exec -T -u www-data drupal drush "$@"; }
 
 compose up -d --build --wait
+compose exec -T drupal composer audit --locked --no-interaction
 drush site:install minimal --site-name='ExtensionShield Editorial' --account-name=admin --account-pass="$(openssl rand -hex 24)" -y
 drush en extension_shield_pilot -y
 drush updatedb -y
@@ -33,4 +34,8 @@ check "settings.php is not served" "$(curl -s -o /dev/null -w '%{http_code}' "$b
 check "no PHP version header" "$(curl -sI "$base/user/login" | grep -ci '^x-powered-by' || true)" 0
 check "publish worker is running" "$(compose exec -T drupal sh -c 'pgrep -f worker.sh >/dev/null && echo yes || echo no')" yes
 check "private files are not world-readable" "$(compose exec -T drupal stat -c '%a %U' /data/private)" "750 www-data"
+for path in core/install.php update.php core/rebuild.php core/authorize.php core/CHANGELOG.txt core/scripts/drupal; do
+  check "/$path is not served" "$(curl -s -o /dev/null -w '%{http_code}' "$base/$path")" 403
+done
+check "code is not writable by the web server" "$(compose exec -T -u www-data drupal sh -c 'test -w web/modules/custom || test -w web/sites/default && echo writable || echo read-only')" read-only
 exit $fail

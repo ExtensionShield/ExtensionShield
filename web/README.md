@@ -197,7 +197,10 @@ Settings come only from the environment (`drupal/image/settings.php`):
 Mount one volume at `/data`; public files go to `/data/public` and private
 files (header images) to `/data/private`. The container runs the publish
 worker beside Apache (`drupal/image/worker.sh`): the queue every 20 seconds and
-cron every five minutes. It never installs or updates the site on start. On a
+cron every five minutes. It never installs or updates the site on start,
+and the web installer and update scripts are not served: both run only
+through Drush. Code and settings belong to root; the web server writes only
+`/data` and `config/sync`. On a
 fresh site, as `www-data` in `/opt/drupal`:
 
 ```bash
