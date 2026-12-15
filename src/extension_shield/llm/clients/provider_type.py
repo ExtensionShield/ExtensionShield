@@ -1,11 +1,9 @@
-"""LLM provider type enumeration module."""
+"""Model providers ExtensionShield can call."""
 
 from enum import Enum
 
 
 class LLMProviderType(Enum):
-    """Enumeration of supported LLM provider types."""
-
     OLLAMA = "ollama"
     WATSONX = "watsonx"
     RITS = "rits"

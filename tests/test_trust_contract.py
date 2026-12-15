@@ -24,10 +24,10 @@ class TestFallbackExecutiveSummary:
     @pytest.mark.parametrize("score,label", [(95, "LOW RISK"), (60, "MEDIUM RISK"), (10, "HIGH RISK")])
     def test_text_never_depends_on_score(self, verdict, score, label):
         result = _fallback_executive_summary(
-            score=score, score_label=label, host_scope_label="NONE", verdict=verdict
+            host_scope_label="NONE", verdict=verdict
         )
         baseline = _fallback_executive_summary(
-            score=50, score_label="MEDIUM RISK", host_scope_label="NONE", verdict=verdict
+            host_scope_label="NONE", verdict=verdict
         )
         for key in ("one_liner", "why_this_score", "what_to_watch"):
             assert result[key] == baseline[key]
@@ -35,7 +35,7 @@ class TestFallbackExecutiveSummary:
 
     @pytest.mark.parametrize("score,label", [(95, "LOW RISK"), (60, "MEDIUM RISK"), (10, "HIGH RISK")])
     def test_no_verdict_has_no_risk_tone(self, score, label):
-        result = _fallback_executive_summary(score=score, score_label=label, host_scope_label="NONE")
+        result = _fallback_executive_summary(host_scope_label="NONE")
         text = " ".join([result["one_liner"], *result["why_this_score"], *result["what_to_watch"]])
         for word in ("low risk", "high risk", "caution", "safe", "avoid"):
             assert word not in text.lower()
@@ -43,12 +43,12 @@ class TestFallbackExecutiveSummary:
     @pytest.mark.parametrize("label", LABELS)
     def test_fallback_summary_field_matches_one_liner(self, label):
         """Legacy 'summary' key must equal 'one_liner' (they are aliases)."""
-        result = _fallback_executive_summary(score=50, score_label=label, host_scope_label="NONE")
+        result = _fallback_executive_summary(host_scope_label="NONE")
         assert result["summary"] == result["one_liner"]
 
     def test_all_websites_only_in_what_to_watch(self):
         result = _fallback_executive_summary(
-            score=85, score_label="LOW RISK", host_scope_label="ALL_WEBSITES", verdict="ALLOW"
+            host_scope_label="ALL_WEBSITES", verdict="ALLOW"
         )
         assert any("all websites" in w.lower() for w in result["what_to_watch"])
         assert not summary_contradicts_verdict(result["one_liner"], "ALLOW")
@@ -56,15 +56,13 @@ class TestFallbackExecutiveSummary:
     @pytest.mark.parametrize("verdict", (None, *VERDICTS))
     def test_fallback_returns_required_keys(self, verdict):
         result = _fallback_executive_summary(
-            score=50, score_label="MEDIUM RISK", host_scope_label="NONE", verdict=verdict
+            host_scope_label="NONE", verdict=verdict
         )
         for key in (
             "one_liner",
             "why_this_score",
             "what_to_watch",
             "confidence",
-            "score",
-            "score_label",
             "summary",
             "key_findings",
             "recommendations",

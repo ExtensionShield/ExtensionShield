@@ -1,15 +1,19 @@
 import pytest
-"""Aggregate score and risk metrics must use independent scan snapshots."""
+"""Aggregate metrics use independent scan snapshots and never a score.
+
+The score average, the score-based risk distribution and the high-risk count were
+removed from the endpoint in 7.7 and from the database in 7.6.
+"""
 
 import httpx
 from fastapi.testclient import TestClient
 from postgrest import SyncPostgrestClient
 
 from extension_shield.api import main as api
+from extension_shield.api.retired_score_fields import STATISTICS_FIELDS
 from extension_shield.api.database import Database, SupabaseDatabase
 from extension_shield.governance.decision_refresh import DECISION_VERSION
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.weights import DEFAULT_PRESET
+from extension_shield.scoring.stored_block import SCORING_VERSION, WEIGHTS_VERSION
 
 
 def _scan(extension_id, scoring, decision):
@@ -26,6 +30,15 @@ def _scan(extension_id, scoring, decision):
     }
 
 
+def _served(response, db):
+    """The served statistics, which equal the database's: no score-derived figure
+    is served (7.7) or computed (7.6)."""
+    served = response.json()
+    assert not set(STATISTICS_FIELDS) & set(served)
+    assert served == db.get_statistics()
+    return served
+
+
 def test_statistics_preserve_historical_counts_without_using_their_scores(monkeypatch, tmp_path):
     db = Database(str(tmp_path / "statistics.db"))
     monkeypatch.setattr(api, "db", db)
@@ -38,17 +51,14 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
 
     response = client.get("/api/statistics")
     assert response.status_code == 200
-    assert response.json() == {
+    assert _served(response, db) == {
         "total_scans": 1,
         "total_files_analyzed": 1,
         "total_vulnerabilities": 2,
-        "avg_security_score": None,
-        "high_risk_extensions": 0,
-        "risk_distribution": {"high": 0, "medium": 0, "low": 0},
         "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 0},
     }
 
-    score = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
+    score = {"overall_score": 98, "scoring_version": SCORING_VERSION, "weights_version": WEIGHTS_VERSION}
     allow = {"final_verdict": "ALLOW", "final_authority": "score_pass", "decision_version": "2.2.0"}
     assert db.save_scan_result(_scan("b" * 32, score, allow))
     assert db.save_scan_result(_scan(
@@ -62,21 +72,18 @@ def test_statistics_preserve_historical_counts_without_using_their_scores(monkey
 
     response = client.get("/api/statistics")
     assert response.status_code == 200
-    assert response.json() == {
+    assert _served(response, db) == {
         "total_scans": 5,
         "total_files_analyzed": 5,
         "total_vulnerabilities": 10,
-        "avg_security_score": 49,
-        "high_risk_extensions": 1,
-        "risk_distribution": {"high": 1, "medium": 0, "low": 1},
         "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 1},
     }
     with db.get_connection() as conn:
         row = conn.execute(
             "SELECT metric_value FROM statistics WHERE metric_name = 'high_risk_extensions'"
         ).fetchone()
-    assert row["metric_value"] == 1
-    assert db.get_scan_result("a" * 32)["security_score"] == 8
+    # The seeded row stays for older databases; nothing updates it any more.
+    assert row["metric_value"] == 0
 
 
 def test_supabase_statistics_use_nested_snapshots_across_pages():
@@ -89,7 +96,7 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
         }],
         f"gt.{legacy_id}": [{
             "extension_id": independent_id, "total_files": 3, "total_findings": 0, "overall_score": 85,
-            "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET,
+            "scoring_version": SCORING_VERSION, "weights_version": WEIGHTS_VERSION,
             "decision_version": DECISION_VERSION,
             "final_verdict": "NEEDS_REVIEW", "final_authority": "score_threshold",
         }],
@@ -100,7 +107,7 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
     def handle(request):
         query = request.url.params
         fields = query["select"].split(",")
-        assert "overall_score:summary->governance_bundle->scoring_v2->overall_score" in fields
+        assert not any("overall_score" in field or "scoring_version" in field for field in fields)
         assert "final_verdict:summary->governance_bundle->decision->final_verdict" in fields
         assert "security_score" not in fields
         assert query["status"] == "eq.completed"
@@ -118,26 +125,9 @@ def test_supabase_statistics_use_nested_snapshots_across_pages():
             "total_scans": 2,
             "total_files_analyzed": 4,
             "total_vulnerabilities": 2,
-            "avg_security_score": 85,
-            "high_risk_extensions": 0,
-            "risk_distribution": {"high": 0, "medium": 1, "low": 0},
             "verdict_counts": {"ALLOW": 0, "NEEDS_REVIEW": 1, "BLOCK": 0},
         }
     assert seen == list(pages)
-
-
-@pytest.mark.parametrize("previous", ["2.2.5", "2.2.6", "2.2.7"])
-def test_statistics_keep_scans_from_the_previous_decision_version(monkeypatch, tmp_path, previous):
-    db = Database(str(tmp_path / "statistics.db"))
-    monkeypatch.setattr(api, "db", db)
-    score = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
-    allow = {"final_verdict": "ALLOW", "final_authority": "score_pass"}
-    assert db.save_scan_result(_scan("f" * 32, score, {**allow, "decision_version": previous}))
-    assert db.save_scan_result(_scan("g" * 32, score, {**allow, "decision_version": DECISION_VERSION}))
-
-    stats = TestClient(api.app).get("/api/statistics").json()
-    assert stats["avg_security_score"] == 98
-    assert stats["risk_distribution"] == {"high": 0, "medium": 0, "low": 2}
 
 
 def test_verdict_counts_count_the_served_verdict_of_current_reports(monkeypatch, tmp_path):
@@ -146,7 +136,7 @@ def test_verdict_counts_count_the_served_verdict_of_current_reports(monkeypatch,
     rescan; an organization's own verdict is not public."""
     db = Database(str(tmp_path / "statistics.db"))
     monkeypatch.setattr(api, "db", db)
-    current = {"overall_score": 98, "scoring_version": ScoringEngine.VERSION, "weights_version": DEFAULT_PRESET}
+    current = {"overall_score": 98, "scoring_version": SCORING_VERSION, "weights_version": WEIGHTS_VERSION}
     rows = {
         "a": (current, "ALLOW", "decision_table", DECISION_VERSION),
         "b": (current, "NEEDS_REVIEW", "decision_table", DECISION_VERSION),
@@ -169,28 +159,7 @@ def test_verdict_counts_count_the_served_verdict_of_current_reports(monkeypatch,
     stats = TestClient(api.app).get("/api/statistics").json()
     assert stats["total_scans"] == 10
     assert stats["verdict_counts"] == {"ALLOW": 2, "NEEDS_REVIEW": 2, "BLOCK": 2}
-    # The score-derived fields are unchanged until they are removed.
+    # The score-derived fields are no longer served (7.7).
     assert set(stats) == {
-        "total_scans", "high_risk_extensions", "total_files_analyzed",
-        "total_vulnerabilities", "avg_security_score", "risk_distribution", "verdict_counts",
+        "total_scans", "total_files_analyzed", "total_vulnerabilities", "verdict_counts",
     }
-
-
-# Every decision version that has decided production scans since 2.2.0, the first
-# based on independent evidence. When DECISION_VERSION is bumped, add the old value
-# here: its reports stay independent. 2.3.0 is the decision table's version, kept
-# by the rollback build (2.3.1) for the reports the switched build wrote.
-SHIPPED_DECISION_VERSIONS = ("2.2.0", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.2.5", "2.2.6", "2.2.7", "2.3.0")
-
-
-def _parts(version):
-    return tuple(int(part) for part in version.split("."))
-
-
-def test_every_shipped_decision_version_stays_independent_after_a_bump():
-    from extension_shield.api.database import _INDEPENDENT_DECISION_VERSIONS
-
-    missing = [v for v in SHIPPED_DECISION_VERSIONS if v not in _INDEPENDENT_DECISION_VERSIONS]
-    assert missing == []
-    assert DECISION_VERSION in _INDEPENDENT_DECISION_VERSIONS
-    assert _parts(DECISION_VERSION) >= max(map(_parts, SHIPPED_DECISION_VERSIONS))

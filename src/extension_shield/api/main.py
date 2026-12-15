@@ -6,6 +6,7 @@ and retrieve results.
 """
 
 import asyncio
+import functools
 import base64
 import mimetypes
 import os
@@ -27,23 +28,13 @@ from typing import Optional, Dict, Any, List, Tuple
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 
-from fastapi import (
-    FastAPI,
-    HTTPException,
-    BackgroundTasks,
-    Response,
-    UploadFile,
-    File,
-    Request,
-    Depends,
-)
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Response, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from enum import Enum
 from pydantic import BaseModel, Field, model_validator
-import shutil
 import uuid
 
 from slowapi import Limiter
@@ -52,7 +43,6 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from extension_shield.core.report_generator import ReportGenerator
-from extension_shield.core.extension_metadata import ExtensionMetadata
 from extension_shield.core import store_liveness
 
 from extension_shield.workflow.graph import build_graph
@@ -67,7 +57,6 @@ from extension_shield.utils.client_errors import (
 from extension_shield.api.supabase_auth import get_current_user_id as _get_current_user_id
 from extension_shield.core.config import get_settings
 from extension_shield.utils.mode import (
-    require_cloud,
     get_feature_flags,
     is_oss_telemetry_allowed,
     require_cloud_dep,
@@ -95,8 +84,6 @@ from extension_shield.api.payload_helpers import (
     sync_governance_decision_fields,
     upgrade_legacy_payload,
 )
-from extension_shield.governance.tool_adapters import SignalPackBuilder
-from extension_shield.scoring.engine import ScoringEngine
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -113,11 +100,7 @@ def _internal_error_detail(exc: Exception, context: str) -> str:
     return f"An internal error occurred (ref {error_id}). Contact support with this reference if it persists."
 
 # Import safe JSON utilities from shared module
-from extension_shield.utils.json_encoder import (
-    safe_json_dumps,
-    safe_json_dump,
-    sanitize_for_json,
-)
+from extension_shield.utils.json_encoder import safe_json_dump, sanitize_for_json
 
 # Request/response models and in-memory state live in shared.py to avoid
 # circular imports when route modules are split out.
@@ -715,11 +698,6 @@ def _parse_iso_datetime(value: Any) -> Optional[datetime]:
         return None
 
 
-def _build_public_store_url(extension_id: str) -> str:
-    """Build a canonical Chrome Web Store URL from an extension ID."""
-    return f"https://chromewebstore.google.com/detail/_/{extension_id}"
-
-
 def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """Normalize a datetime to an aware UTC value (assume UTC when naive)."""
     if dt is None:
@@ -1098,7 +1076,6 @@ load_existing_results()
 # Directory for storing analysis results
 # Use centralized config (maps current behavior)
 _settings = get_settings()
-STORAGE_PATH = _settings.extension_storage_path
 RESULTS_DIR = _settings.paths.results_dir  # Convert to absolute path
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -1651,78 +1628,13 @@ async def run_analysis_workflow(
                 extracted_path=extracted_path,
             )
 
-            # =================================================================
-            # V2 SCORING: Build SignalPack and compute scores via ScoringEngine
-            # =================================================================
-            signal_pack_builder = SignalPackBuilder()
-            signal_pack = signal_pack_builder.build(
-                scan_id=extension_id,
-                analysis_results=analysis_results,
-                metadata=metadata,
-                manifest=manifest,
-                extension_id=extension_id,
-            )
-
-            # Determine user count for context-aware scoring
-            user_count = signal_pack.webstore_stats.installs
-            if user_count is None:
-                # Fallback to metadata if available
-                user_count = metadata.get("users") or metadata.get("user_count")
-
-            # Compute v2 scores
-            logger.info("[TIMELINE] computing_scores → extension_id=%s", extension_id)
-            scoring_engine = ScoringEngine()
-            scoring_result = scoring_engine.calculate_scores(
-                signal_pack=signal_pack,
-                manifest=manifest,
-                user_count=user_count,
-            )
-            logger.info(
-                "[TIMELINE] scores_computed → extension_id=%s, overall_score=%s",
-                extension_id,
-                scoring_result.overall_score,
-            )
-
-            # Build scoring_v2 payload for API response (include gate/override breakdown for QA)
-            scoring_v2_payload = {
-                # Stamp the real engine version (not a stale "v2" literal): a
-                # mismatch here made every GET force a degraded recompute.
-                "scoring_version": ScoringEngine.VERSION,
-                "weights_version": scoring_engine.weights_version,
-                "security_score": scoring_result.security_score,
-                "privacy_score": scoring_result.privacy_score,
-                "governance_score": scoring_result.governance_score,
-                "overall_score": scoring_result.overall_score,
-                "overall_confidence": scoring_result.overall_confidence,
-                "decision": scoring_result.decision.value,
-                "decision_reasons": scoring_result.reasons,
-                "coverage_review_reasons": scoring_result.coverage_review_reasons,
-                "insufficient_data": scoring_result.insufficient_data,
-                "decision_authority": scoring_result.decision_authority,
-                "hard_gates_triggered": scoring_result.hard_gates_triggered,
-                "risk_level": scoring_result.risk_level.value,
-                "explanation": scoring_result.explanation,
-            }
-            if scoring_result.insufficient_data_reason is not None:
-                scoring_v2_payload["insufficient_data_reason"] = (
-                    scoring_result.insufficient_data_reason
-                )
-            if scoring_result.base_overall is not None:
-                scoring_v2_payload["base_overall"] = scoring_result.base_overall
-            if scoring_result.gate_penalty is not None:
-                scoring_v2_payload["gate_penalty"] = scoring_result.gate_penalty
-            if scoring_result.gate_reasons is not None:
-                scoring_v2_payload["gate_reasons"] = scoring_result.gate_reasons
-            if scoring_result.coverage_cap_applied is not None:
-                scoring_v2_payload["coverage_cap_applied"] = scoring_result.coverage_cap_applied
-            if scoring_result.coverage_cap_reason is not None:
-                scoring_v2_payload["coverage_cap_reason"] = scoring_result.coverage_cap_reason
-
-            # The governance bundle carries the inputs used on replay.
-            # Use its scoring snapshot for the matching top-level report fields.
-            governance_scoring = (final_state.get("governance_bundle") or {}).get("scoring_v2")
-            if isinstance(governance_scoring, dict):
-                scoring_v2_payload = governance_scoring
+            # The decision table decided in the governance step, which stored the
+            # scoring block: the decision copies, the verdict's risk level and
+            # coverage. No score is computed. Without that block there
+            # is no verdict, and the scan fails.
+            scoring_v2_payload = (final_state.get("governance_bundle") or {}).get("scoring_v2")
+            if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
+                raise RuntimeError("The decision step did not produce a verdict")
 
             # Build scan results - sanitize complex objects to prevent circular references
             raw_results = {
@@ -1759,13 +1671,6 @@ async def run_analysis_workflow(
                     scan_id=extension_id,
                     decision_payload=final_state,
                 ),
-                # V2 scoring - overall_security_score for backward compatibility
-                "overall_security_score": scoring_v2_payload["overall_score"],
-                # Explicit v2 keys for new consumers
-                "security_score": scoring_v2_payload["security_score"],
-                "privacy_score": scoring_v2_payload["privacy_score"],
-                "governance_score": scoring_v2_payload["governance_score"],
-                "overall_confidence": scoring_v2_payload["overall_confidence"],
                 "decision_v2": scoring_v2_payload["decision"],
                 "decision_reasons_v2": scoring_v2_payload.get(
                     "decision_reasons", scoring_v2_payload.get("reasons")
@@ -1774,7 +1679,7 @@ async def run_analysis_workflow(
                 "decision_authority": scoring_v2_payload["decision_authority"],
                 # Full v2 scoring payload
                 "scoring_v2": scoring_v2_payload,
-                # Legacy helper outputs (kept for backward compatibility)
+                # Finding counts
                 "total_findings": count_total_findings(final_state),
                 "risk_distribution": calculate_risk_distribution(final_state),
                 "overall_risk": scoring_v2_payload["risk_level"],
@@ -1903,7 +1808,6 @@ async def run_analysis_workflow(
                 "error": _sanitize_error_for_client(final_state.get("error") or "Unknown error"),
                 "metadata": ext_meta,
                 "manifest": {},
-                "overall_security_score": 0,
                 "overall_risk": "unknown",
                 "total_findings": 0,
                 "risk_distribution": {"high": 0, "medium": 0, "low": 0},
@@ -1993,7 +1897,6 @@ async def run_analysis_workflow(
             "error_code": error_code,
             "metadata": {},
             "manifest": {},
-            "overall_security_score": 0,
             "overall_risk": "unknown",
             "total_findings": 0,
             "risk_distribution": {"high": 0, "medium": 0, "low": 0},
@@ -2021,8 +1924,31 @@ def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
     return files
 
 
-# Legacy scoring helpers (used by the scan-result builder below).
-from extension_shield.api.scoring_legacy import (  # noqa: E402
+from extension_shield.api import retired_score_fields  # noqa: E402
+
+
+def _without_score_fields(strip):
+    """Serve a route's response without the retired score fields."""
+
+    def decorate(route):
+        @functools.wraps(route)
+        async def serve(*args, **kwargs):
+            response = await route(*args, **kwargs)
+            # The strip copies what it changes and leaves the route's object
+            # alone: a route may return a cached report that later reads use.
+            return strip(response)
+
+        return serve
+
+    return decorate
+
+
+def _strip_rows(key):
+    return functools.partial(retired_score_fields.strip_rows, key=key)
+
+
+# Finding counts (used by the scan-result builder below).
+from extension_shield.api.finding_counts import (  # noqa: E402
     count_total_findings,
     calculate_total_risk_score,
 )
@@ -2311,7 +2237,6 @@ async def robots_txt(request: Request):
     - Note: extensionaudit.com will be added in the future
     """
     host = request.headers.get("host", "").lower()
-    canonical_domain = "extensionshield.com"
     # Note: extensionaudit.com will be added in the future
     non_canonical_domains = ["extensionscanner.com"]
 
@@ -2870,10 +2795,6 @@ async def upload_and_scan(
     # slurping an arbitrary body into memory first.
     file_content = await _read_upload_with_limit(file, settings.upload_max_bytes)
 
-    # Validate MIME type (additional security check)
-    import mimetypes
-
-    detected_mime, _ = mimetypes.guess_type(safe_filename)
     # Check content magic bytes for CRX (Chrome Extension) or ZIP
     is_crx = file_content[:4] == b"Cr24"  # CRX v3 magic bytes
     is_zip = file_content[:2] == b"PK"  # ZIP magic bytes
@@ -3037,6 +2958,7 @@ def _read_persisted_scan_file(path: Path) -> Dict[str, Any]:
 
 
 @app.get("/api/scan/results/{identifier}")
+@_without_score_fields(retired_score_fields.strip_report)
 async def get_scan_results(identifier: str, http_request: Request):
     """
     Get the results of a completed scan.
@@ -3250,6 +3172,7 @@ def _lookup_scan_result(
 
 @app.post("/api/scan/batch-results")
 @_rate_limit("30/minute")
+@_without_score_fields(retired_score_fields.strip_batch)
 async def batch_scan_results(req: BatchResultsRequest, request: Request):
     """
     Batch lookup of scan results for multiple extensions.
@@ -3320,6 +3243,7 @@ async def batch_scan_status(req: BatchStatusRequest, request: Request):
 
 
 @app.get("/api/scan/enforcement_bundle/{extension_id}")
+@_without_score_fields(retired_score_fields.strip_enforcement)
 async def get_enforcement_bundle(extension_id: str, http_request: Request):
     """
     Get the governance enforcement bundle for an analyzed extension.
@@ -3605,6 +3529,7 @@ async def get_file_content(
 
 
 @app.get("/api/statistics")
+@_without_score_fields(retired_score_fields.strip_statistics)
 async def get_statistics():
     """
     Get aggregated statistics.
@@ -3616,11 +3541,8 @@ async def get_statistics():
 
     return {
         "total_scans": stats.get("total_scans", 0),
-        "high_risk_extensions": stats.get("high_risk_extensions", 0),
         "total_files_analyzed": stats.get("total_files_analyzed", 0),
         "total_vulnerabilities": stats.get("total_vulnerabilities", 0),
-        "avg_security_score": stats.get("avg_security_score"),
-        "risk_distribution": stats.get("risk_distribution", {"high": 0, "medium": 0, "low": 0}),
         "verdict_counts": stats.get("verdict_counts", {"ALLOW": 0, "NEEDS_REVIEW": 0, "BLOCK": 0}),
     }
 
@@ -3713,8 +3635,9 @@ def _project_scan_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
                 continue
             projected["risk_and_signals"] = _extract_risk_and_signals(projected)
         if projected is not None:
-            projected["security_score"] = projected["overall_security_score"]
-            projected["risk_level"] = projected["overall_risk"]
+            # No score is computed since 7.6, so history rows carry no
+            # security_score (removed from responses in 7.7).
+            projected["risk_level"] = projected.get("overall_risk")
             for flag in ("needs_rescan", "unavailable"):
                 if isinstance(row.get(flag), bool):
                     projected[flag] = row[flag]
@@ -3728,6 +3651,7 @@ HISTORY_MAX_LIMIT = 100
 
 
 @app.get("/api/history", dependencies=[require_cloud_dep("history")])
+@_without_score_fields(_strip_rows("history"))
 async def get_history(http_request: Request, limit: int = 50):
     """
     Get scan history.
@@ -3752,6 +3676,7 @@ async def get_history(http_request: Request, limit: int = 50):
 
 
 @app.get("/api/history/private", dependencies=[require_cloud_dep("history")])
+@_without_score_fields(_strip_rows("history"))
 async def get_private_history(http_request: Request, limit: int = 50):
     """
     Get user's private scan history (uploaded CRX/ZIP builds only).
@@ -3796,6 +3721,7 @@ RECENT_SCANS_MAX_LIMIT = 60
 
 @app.get("/api/recent")
 @app.get("/api/recent/")  # Allow trailing slash (proxies/CDNs sometimes add it)
+@_without_score_fields(_strip_rows("recent"))
 async def get_recent_scans(limit: int = 10, search: str = None):
     """
     Get recent scans with summary info including risk and signals mapping.
@@ -4238,7 +4164,7 @@ async def database_health_check(request: Request):
                 test_path = "/__healthcheck"
 
                 # Call RPC to test function existence and write capability
-                test_resp = db.client.rpc(
+                db.client.rpc(
                     "increment_page_view", {"p_day": today, "p_path": test_path}
                 ).execute()
 
@@ -4371,7 +4297,7 @@ async def database_health_check(request: Request):
             if tables_info.get("scan_results", {}).get("exists", False):
                 try:
                     # Try to query scanned_at column (should exist after migration 001b)
-                    test_resp = (
+                    (
                         db.client.table(db.table_scan_results)
                         .select("scanned_at")
                         .limit(1)
@@ -4802,6 +4728,57 @@ if _REDIRECTS:
     logger.info("Loaded %d permanent redirects", len(_REDIRECTS))
 
 
+# --- Gone (410) and noindex paths. Generated at build time with the redirect
+# map, from frontend/src/routes/redirects.js -> routing-manifest.json.
+def _load_routing_rules() -> tuple[frozenset, tuple]:
+    """Return (gone_paths, noindex_prefixes). Empty when the manifest is absent."""
+    try:
+        manifest_file = STATIC_DIR / "routing-manifest.json"
+        if not manifest_file.is_file():
+            return frozenset(), ()
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return frozenset(), ()
+
+        def paths(key):
+            values = data.get(key, [])
+            if not isinstance(values, list):
+                return []
+            return ["/" + v.strip("/") for v in values if isinstance(v, str) and v.strip("/")]
+
+        return frozenset(paths("gone")), tuple(paths("noindex"))
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning("Could not load routing-manifest.json: %s", exc)
+        return frozenset(), ()
+
+
+_GONE, _NOINDEX = _load_routing_rules()
+
+_GONE_HTML = (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"robots\" content=\"noindex\">"
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+    "<title>Page removed | ExtensionShield</title></head>"
+    "<body style=\"font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;line-height:1.5\">"
+    "<h1>This page has been removed</h1>"
+    "<p>It is no longer part of ExtensionShield and will not come back.</p>"
+    "<p><a href=\"/\">Go to the homepage</a> or <a href=\"/scan\">scan an extension</a>.</p>"
+    "</body></html>"
+)
+
+
+def _is_gone(full_path: str) -> bool:
+    return ("/" + full_path.strip("/")) in _GONE
+
+
+def _noindex_headers(full_path: str) -> dict:
+    """X-Robots-Tag for app, account and report pages (and everything below)."""
+    path = "/" + full_path.strip("/")
+    if any(path == p or path.startswith(p + "/") for p in _NOINDEX):
+        return {"X-Robots-Tag": "noindex"}
+    return {}
+
+
 def _redirect_target(full_path: str) -> str | None:
     """Return the 301 target for a retired URL, or None."""
     if not _REDIRECTS:
@@ -4842,6 +4819,10 @@ async def serve_spa(request: Request, full_path: str):
             url=f"{redirect_to}?{query}" if query else redirect_to,
             status_code=301,
         )
+
+    # Retired with no replacement -> 410 Gone, so search engines drop it.
+    if _is_gone(full_path):
+        return HTMLResponse(_GONE_HTML, status_code=410, headers={"X-Robots-Tag": "noindex"})
 
     # Don't intercept data files (should be handled by static mount above)
     if full_path.startswith("data/"):
@@ -4893,13 +4874,13 @@ async def serve_spa(request: Request, full_path: str):
         except Exception:
             within = False
         if within and nested_index.is_file():
-            return FileResponse(nested_index)
+            return FileResponse(nested_index, headers=_noindex_headers(full_path))
 
     # Serve index.html for all other routes (SPA routing).
     index_file = STATIC_DIR / "index.html"
     if STATIC_DIR.exists() and index_file.exists():
         if _is_known_route(full_path):
-            return FileResponse(index_file)
+            return FileResponse(index_file, headers=_noindex_headers(full_path))
         # Unknown URL -> real HTTP 404 (the SPA still renders its NotFoundPage),
         # plus an explicit noindex header so crawlers drop it. Kills the soft-404.
         return FileResponse(index_file, status_code=404, headers={"X-Robots-Tag": "noindex"})

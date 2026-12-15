@@ -20,13 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
-from .schemas import (
-    EvidenceItem,
-    EvidenceIndex,
-    Facts,
-    SastFinding,
-    EntropyFileFinding,
-)
+from .schemas import EvidenceItem, EvidenceIndex, Facts
 
 
 logger = logging.getLogger(__name__)
@@ -100,10 +94,6 @@ class EvidenceIndexBuilder:
         """Generate the next evidence ID."""
         self._evidence_counter += 1
         return f"ev_{self._evidence_counter:03d}"
-    
-    def _compute_content_hash(self, content: str) -> str:
-        """Compute SHA256 hash of content."""
-        return f"sha256:{hashlib.sha256(content.encode()).hexdigest()}"
     
     def _get_file_hash(self, facts: Facts, file_path: str) -> str:
         """

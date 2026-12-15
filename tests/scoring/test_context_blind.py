@@ -1,13 +1,13 @@
 """ADR 0006 §8 and §10 (context-blind): the decision table takes no number and
 no reputation, maintenance or store-statistics input. Changing any of them
 leaves its verdict, its deciding row and every concern or violation unchanged.
-A reputation signal may appear only as a note, for a reviewer to read."""
+A reputation signal may appear only as a note, for a reviewer to read. (No
+number exists to change since phase 7.6, when the score was removed.)"""
 
 import copy
 
 import pytest
 
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.workflow.governance_nodes import governance_node
 
 BASE = {
@@ -58,17 +58,7 @@ def _with(metadata=None, chromestats=None):
     return state
 
 
-def _table(state, monkeypatch=None, score=None):
-    if score is not None:
-        real = ScoringEngine.calculate_scores
-
-        def fixed(self, *args, **kwargs):
-            result = real(self, *args, **kwargs)
-            for field in ("overall_score", "security_score", "privacy_score", "governance_score"):
-                setattr(result, field, score)
-            return result
-
-        monkeypatch.setattr(ScoringEngine, "calculate_scores", fixed)
+def _table(state):
     record = governance_node(state).update["governance_bundle"]["decision_table"]
     claims = sorted(
         claim.split("#")[0]
@@ -105,12 +95,6 @@ def _notes(state):
 )
 def test_reputation_and_store_statistics_never_change_the_table(variant):
     assert _table(_with(**variant)) == _table(_with())
-
-
-@pytest.mark.parametrize("score", [0, 100])
-def test_the_number_never_changes_the_table(monkeypatch, score):
-    baseline = _table(_with())
-    assert _table(_with(), monkeypatch, score) == baseline
 
 
 def test_a_chromestats_rating_is_only_a_note():

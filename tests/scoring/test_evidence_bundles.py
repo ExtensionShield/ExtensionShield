@@ -100,7 +100,7 @@ def test_replay_is_deterministic():
     "path, value",
     [
         (("governance_bundle", "decision", "final_verdict"), "ALLOW"),
-        (("governance_bundle", "scoring_v2", "overall_score"), 100),
+        (("governance_bundle", "scoring_v2", "coverage_review_reasons"), ["Changed"]),
         (("shadow_decisions", "models", "decision_table", "verdict"), "BLOCK"),
     ],
 )
@@ -112,6 +112,14 @@ def test_a_changed_stored_value_is_reported(path, value):
         target = target[key]
     target[path[-1]] = value
     assert eb.compare(eb.stored_view(tampered), eb.replay_record(record))
+
+
+def test_a_stored_score_is_not_compared():
+    """The score was removed in phase 7.6: a bundle that stores one still replays."""
+    record = _record(REVIEW_STATE)
+    stored = copy.deepcopy(record)
+    stored["governance_bundle"]["scoring_v2"]["overall_score"] = 100
+    assert eb.compare(eb.stored_view(stored), eb.replay_record(record)) == []
 
 
 def test_a_signal_pack_that_does_not_round_trip_is_refused():
@@ -143,16 +151,15 @@ def test_no_network_refuses_and_records():
 
 
 def test_recorded_store_serves_saved_page_and_a_copy_of_the_package(tmp_path):
-    from extension_shield.core.extension_downloader import ExtensionDownloader
-    from extension_shield.core.extension_metadata import ExtensionMetadata
+    from extension_shield.core import store_download, store_page
 
     package = tmp_path / "pkg.zip"
     package.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
     work = tmp_path / "work"
     work.mkdir()
     with eb.recorded_store(package, "<html><h1>Saved</h1></html>", work):
-        assert ExtensionMetadata(extension_url=STORE).fetch_metadata()["title"] == "Saved"
-        downloaded = ExtensionDownloader().download_extension(STORE)
+        assert store_page.read_listing(STORE)["title"] == "Saved"
+        downloaded = store_download.download_from_store(STORE)
     assert downloaded["file_path"] != str(package)
     assert open(downloaded["file_path"], "rb").read() == package.read_bytes()
 
@@ -295,15 +302,19 @@ def test_table_check_reports_a_difference_where_a_gate_decided(tmp_path, monkeyp
         ("low_confidence", "NEEDS_REVIEW", False, "low_confidence"),
         ("insufficient_data", "NEEDS_REVIEW", False, "coverage"),
         ("score_pass", "ALLOW", False, "threshold"),
+        ("table_violation", "BLOCK", False, "rule_or_gate"),
+        ("table_concern", "NEEDS_REVIEW", False, "rule_or_gate"),
+        ("table_coverage", "NEEDS_REVIEW", False, "coverage"),
+        ("table_pass", "ALLOW", False, "threshold"),
     ],
 )
 def test_live_cause(authority, verdict, warn, cause):
+    stored = {"final_authority": authority, "final_verdict": verdict}
     replayed = {
-        "weighted_decision": {"final_authority": authority, "final_verdict": verdict},
         "scoring": {
             "gate_results": [{"triggered": warn, "decision": "WARN"}],
             "coverage_review_reasons": [],
         },
         "rules": [],
     }
-    assert eb.live_cause(replayed) == cause
+    assert eb.live_cause(stored, replayed) == cause

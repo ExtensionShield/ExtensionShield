@@ -74,20 +74,6 @@ from .tool_adapters import (
     ChromeStatsAdapter,
 )
 
-# Layer 1: Security Scorecards
-from .scorecard import (
-    FactorResult,
-    SecurityScorecard,
-    GovernanceScorecard,
-    ScorecardBuilder,
-    SastSemgrepFactor,
-    EntropyObfuscationFactor,
-    ManifestSecurityFactor,
-    NetworkBehaviorLiteFactor,
-    WebstoreReputationBehaviorFactor,
-    ChromeStatsBehaviorFactor,
-)
-
 from .facts_builder import FactsBuilder
 from .signal_extractor import SignalExtractor, SignalType
 from .evidence_index_builder import EvidenceIndexBuilder, EvidenceSource, link_evidence_to_signals
@@ -118,17 +104,6 @@ __all__ = [
     "WebstoreReviewsAdapter",
     "PermissionsAdapter",
     "ChromeStatsAdapter",
-    # Layer 1: Security Scorecards
-    "FactorResult",
-    "SecurityScorecard",
-    "GovernanceScorecard",
-    "ScorecardBuilder",
-    "SastSemgrepFactor",
-    "EntropyObfuscationFactor",
-    "ManifestSecurityFactor",
-    "NetworkBehaviorLiteFactor",
-    "WebstoreReputationBehaviorFactor",
-    "ChromeStatsBehaviorFactor",
     # Stage 2
     "Facts",
     "ManifestFacts",

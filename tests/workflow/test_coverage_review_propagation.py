@@ -41,34 +41,39 @@ def workflow_fixture(monkeypatch):
     return pack, state
 
 
-def test_missing_sast_at_80_reaches_the_final_workflow_verdict(synthetic_workflow):
-    """Keep the 80-point review decision aligned with the shared example."""
+def test_missing_sast_reaches_the_final_workflow_verdict(synthetic_workflow):
+    """Keep the missing-SAST review decision aligned with the shared example.
+
+    The example was stored while the score decided, with the reason "SAST
+    coverage missing; score capped at 80". No score exists since phase 7.6: a new
+    scan words the same gap "SAST coverage missing; code was not analyzed", and
+    the verdict and every other field stay as the example has them.
+    """
     _, state = synthetic_workflow
     bundle = governance_node(state).update["governance_bundle"]
 
     scoring = bundle["scoring_v2"]
-    assert scoring["overall_score"] == 80
-    assert scoring["overall_confidence"] >= 0.5
+    assert "overall_score" not in scoring
     assert scoring["decision"] == "NEEDS_REVIEW"
-    assert scoring["coverage_review_reasons"] == [scoring["coverage_cap_reason"]]
+    assert scoring["coverage_review_reasons"] == ["SAST coverage missing; code was not analyzed"]
     decision = bundle["decision"]
     example = json.loads(
         (Path(__file__).parents[1] / "fixtures/consumer_verdicts.json").read_text()
     )[0]
     assert example["id"] == "coverage_at_80"
+    reworded = {"SAST coverage missing; score capped at 80": "SAST coverage missing; code was not analyzed"}
     expected_scoring = example["payload"]["scoring_v2"]
-    for field in (
-        "overall_score",
-        "coverage_cap_applied",
-        "coverage_review_reasons",
-    ):
-        assert scoring[field] == expected_scoring[field]
+    assert scoring["coverage_review_reasons"] == [
+        reworded.get(r, r) for r in expected_scoring["coverage_review_reasons"]
+    ]
     expected_decision = example["payload"]["governance_bundle"]["decision"]
     # The shared example was decided by a score threshold; the table reaches the
     # same verdict and reasons from the coverage gap.
     authority = "table_coverage"
     assert {key: decision[key] for key in expected_decision} == {
-        **expected_decision, "final_authority": authority
+        **expected_decision,
+        "final_authority": authority,
+        "final_reasons": [reworded.get(r, r) for r in expected_decision["final_reasons"]],
     }
     assert decision["final_verdict"] == "NEEDS_REVIEW"
     assert decision["final_reasons"] == scoring["coverage_review_reasons"]
@@ -115,7 +120,7 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
     bundle = governance_node(state).update["governance_bundle"]
 
     scoring = bundle["scoring_v2"]
-    assert scoring["overall_score"] == 65
+    assert "overall_score" not in scoring
     assert len(scoring["coverage_review_reasons"]) == 2
     assert all(
         reason in bundle["decision"]["final_reasons"]
@@ -134,8 +139,7 @@ def test_multiple_coverage_reasons_survive_workflow_and_replay(synthetic_workflo
 def test_negative_file_count_keeps_the_recorded_coverage_reason(synthetic_workflow):
     """Regression: a pack with files_scanned = -1, no findings and network analysis.
 
-    Both chains keep master's score, reason and verdict; the table's reasons are
-    the engine's coverage reasons word for word.
+    The table keeps the recorded coverage reason, word for word, and the verdict.
     """
     pack, state = synthetic_workflow
     pack.sast.files_scanned = -1
@@ -146,7 +150,7 @@ def test_negative_file_count_keeps_the_recorded_coverage_reason(synthetic_workfl
         "every code unit was analyzed"
     )
     scoring = bundle["scoring_v2"]
-    assert scoring["overall_score"] == 65
+    assert "overall_score" not in scoring
     assert scoring["coverage_review_reasons"] == [reason]
     assert scoring["decision"] == "NEEDS_REVIEW"
     decision = bundle["decision"]

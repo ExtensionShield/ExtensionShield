@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from extension_shield.utils.http_safety import safe_get
@@ -52,7 +52,6 @@ REASON_UNAVAILABLE = "Chrome Web Store item unavailable"
 # An "available" reason is only ever set by a CURATED record — the auto probe never
 # confirms availability (a 302 only proves an artifact is served, not that the
 # storefront listing exists).
-REASON_AVAILABLE = "Marked available"
 # A 302 means the update endpoint served an artifact, but that does not establish
 # storefront availability — so the storefront status stays UNKNOWN (fail-open).
 REASON_ARTIFACT_SERVED = "Artifact served by the update endpoint; storefront status unverified"
@@ -73,7 +72,7 @@ def _now_iso() -> str:
 
 
 def _update_url(extension_id: str) -> str:
-    """Same update2/crx endpoint the downloader uses (core/extension_downloader.py),
+    """Same update2/crx endpoint the downloader uses (core/store_download.py),
     built here so the probe stays independent of the download machinery."""
     chrome_version = os.getenv("CHROME_VERSION", "131.0.0.0")
     return (

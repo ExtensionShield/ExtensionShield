@@ -12,11 +12,9 @@ governance decisions (ALLOW/BLOCK/NEEDS_REVIEW).
 """
 
 import logging
-from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional
 
-from langgraph.graph import END
 from langgraph.types import Command
 
 from extension_shield.governance import (
@@ -29,19 +27,13 @@ from extension_shield.governance import (
     ReportGenerator,
     link_evidence_to_signals,
     get_context_for_rules_engine,
-    # Layer 0: Signal Pack
     SignalPackBuilder,
-    SignalPack,
-    # Layer 1: Security Scorecard + Governance Scorecard
-    ScorecardBuilder,
-    SecurityScorecard,
-    GovernanceScorecard,
 )
-from extension_shield.scoring.coverage import evaluate_coverage, worded_gaps
-from extension_shield.scoring.engine import ScoringEngine
+from extension_shield.scoring.coverage import evaluate_coverage
 from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
+from extension_shield.scoring.stored_block import scoring_block
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.workflow.node_types import SUMMARY_GENERATION_NODE
 
@@ -83,7 +75,6 @@ def governance_node(state: dict) -> Command:
     analysis_results = state.get("analysis_results", {})
     extension_metadata = state.get("extension_metadata", {})
     extracted_files = state.get("extracted_files", [])
-    extension_dir = state.get("extension_dir")
     chrome_extension_path = state.get("chrome_extension_path", "")
     extension_id = _extract_extension_id(chrome_extension_path)
     if extension_id is None:
@@ -111,105 +102,12 @@ def governance_node(state: dict) -> Command:
             len(signal_pack.sast.deduped_findings),
         )
 
-        # =====================================================================
-        # LAYER 1 (V2): ScoringEngine - Single Source of Truth
-        # =====================================================================
-        # Compute v2 scoring via the new Phase 1 ScoringEngine pipeline
-        logger.info("Layer 1 (V2): Computing v2 scores via ScoringEngine...")
-
-        # Hard gates and coverage read only the signal pack and the manifest. They
-        # are evaluated once, outside the engine, because the decision table reads
-        # them directly; the engine receives the same gate results for its caps.
-        manifest_for_scoring = manifest_data if manifest_data else None
-        evaluated_gates = HardGates().evaluate_all(signal_pack, manifest_for_scoring)
+        # Hard gates and coverage read only the signal pack and the manifest;
+        # the decision table reads them directly. No score is computed (the
+        # weighted-score engine was removed).
+        manifest_for_gates = manifest_data if manifest_data else None
+        evaluated_gates = HardGates().evaluate_all(signal_pack, manifest_for_gates)
         coverage = evaluate_coverage(signal_pack)
-
-        user_count = signal_pack.webstore_stats.installs  # May be None
-        scoring_engine = ScoringEngine()
-        scoring_result = scoring_engine.calculate_scores(
-            signal_pack=signal_pack,
-            manifest=manifest_for_scoring,
-            user_count=user_count,
-            as_of=signal_pack.created_at,
-            gate_results=evaluated_gates,
-        )
-
-        # Get explanation and gate results for full transparency
-        scoring_v2_explanation = scoring_engine.get_explanation()
-        scoring_v2_gate_results = evaluated_gates
-
-        logger.info(
-            "Layer 1 (V2) complete: overall=%d, security=%d, privacy=%d, governance=%d, decision=%s, confidence=%.2f",
-            scoring_result.overall_score,
-            scoring_result.security_score,
-            scoring_result.privacy_score,
-            scoring_result.governance_score,
-            scoring_result.decision.value,
-            scoring_result.overall_confidence,
-        )
-
-        if scoring_result.hard_gates_triggered:
-            logger.warning(
-                "V2 hard gates triggered: %s",
-                scoring_result.hard_gates_triggered,
-            )
-
-        # =====================================================================
-        # LAYER 1 (Legacy): Security Scorecard + Governance Scorecard
-        # =====================================================================
-        logger.info("Layer 1: Building security scorecard...")
-        scorecard_builder = ScorecardBuilder()
-        security_scorecard = scorecard_builder.build(signal_pack)
-
-        logger.info(
-            "Security scorecard: score=%d, risk=%s, factors=%d",
-            security_scorecard.security_score,
-            security_scorecard.risk_level,
-            len(security_scorecard.factors),
-        )
-
-        # Compute Governance Scorecard (verdict logic)
-        logger.info("Layer 1: Computing governance scorecard...")
-        governance_scorecard = GovernanceScorecard.compute(signal_pack, security_scorecard)
-
-        logger.info(
-            "Governance scorecard: verdict=%s, confidence=%.0f%%, blocking=%s, warning=%s",
-            governance_scorecard.verdict,
-            governance_scorecard.confidence * 100,
-            governance_scorecard.blocking_factors,
-            governance_scorecard.warning_factors,
-        )
-
-        # =====================================================================
-        # PHASE 2.2: Attach v2 scoring to legacy scorecards for serialization
-        # =====================================================================
-        # This does NOT change points-based scoring, only adds v2 data for to_dict()
-        scoring_v2_data = {
-            "security_score": scoring_result.security_score,
-            "privacy_score": scoring_result.privacy_score,
-            "governance_score": scoring_result.governance_score,
-            "overall_score": scoring_result.overall_score,
-            "overall_confidence": scoring_result.overall_confidence,
-            "decision": scoring_result.decision.value,
-            "risk_level": scoring_result.risk_level.value,
-            "hard_gates_triggered": scoring_result.hard_gates_triggered,
-        }
-
-        # Attach to SecurityScorecard
-        security_scorecard.v2 = scoring_v2_data
-
-        # Attach to GovernanceScorecard with additional decision context
-        governance_scorecard.v2 = {
-            "decision": scoring_result.decision.value,
-            "decision_reasons": scoring_result.reasons,
-            "scores": scoring_v2_data,
-            "hard_gates": scoring_result.hard_gates_triggered,
-            "overall_confidence": scoring_result.overall_confidence,
-        }
-
-        # Now serialize (to_dict will include v2 if present)
-        security_scorecard_dict = security_scorecard.to_dict()
-        governance_scorecard_dict = governance_scorecard.to_dict()
 
         # =====================================================================
         # LEGACY STAGES 2-4 (for backward compatibility)
@@ -343,31 +241,33 @@ def governance_node(state: dict) -> Command:
         # =====================================================================
         # SINGLE DECISION AUTHORITY (final verdict)
         # =====================================================================
-        gate_results = scoring_v2_gate_results or []
+        gate_results = evaluated_gates or []
 
         # The decision table (ADR 0006) reads the same gate results, rule results
         # and code findings, and decides the verdict. A failure here fails the
         # scan: there is no verdict without it.
         table_decision, table_findings, table_observations = decision_table.evaluate(
-            extension_id=scoring_result.extension_id or "",
+            extension_id=signal_pack.extension_id or "",
             gate_results=gate_results,
             rule_results=rule_results.rule_results,
             sast_findings=signal_pack.sast.deduped_findings,
             subject_id=facts.artifact_hash,
-            coverage_gaps=list(
-                worded_gaps(coverage, scoring_result.coverage_review_reasons)
-            ),
+            coverage_gaps=list(coverage.gaps),
             analyzed=coverage.analyzed,
         )
         table_summary = decision_table.summarize(
-            table_decision, table_findings, table_observations
+            table_decision,
+            table_findings,
+            table_observations,
+            rule_results=rule_results.rule_results,
         )
         final_decision = table_decision
         final_verdict = final_decision.verdict.value
         # Practice mode: what the other models would decide on this evidence.
         # Stored beside the scan record; never part of the report.
         shadow_decisions = evaluate_shadow(
-            scoring_result=scoring_result,
+            extension_id=signal_pack.extension_id or "",
+            coverage=coverage,
             live_decision=final_decision,
             table_summary=table_summary,
             gate_results=gate_results,
@@ -381,70 +281,19 @@ def governance_node(state: dict) -> Command:
             final_verdict,
         )
 
-        # Compile governance bundle (includes Layer 0 SignalPack + Layer 1 Scorecards)
+        # Compile governance bundle (includes the Layer 0 SignalPack)
         governance_bundle = {
             # Layer 0: Signal Pack (new 3-layer architecture)
             "signal_pack": signal_pack_dict,
-            # Layer 1 (V2): ScoringEngine results - SINGLE SOURCE OF TRUTH
-            "scoring_v2": {
-                "security_score": scoring_result.security_score,
-                "privacy_score": scoring_result.privacy_score,
-                "governance_score": scoring_result.governance_score,
-                "overall_score": scoring_result.overall_score,
-                "overall_confidence": scoring_result.overall_confidence,
-                "decision": scoring_result.decision.value,
-                "risk_level": scoring_result.risk_level.value,
-                "reasons": scoring_result.reasons,
-                "hard_gates_triggered": scoring_result.hard_gates_triggered,
-                "scoring_version": scoring_result.scoring_version,
-                "weights_version": scoring_engine.weights_version,
-                "base_overall": getattr(scoring_result, "base_overall", None),
-                "gate_penalty": getattr(scoring_result, "gate_penalty", None),
-                "gate_reasons": getattr(scoring_result, "gate_reasons", None),
-                "coverage_cap_applied": getattr(scoring_result, "coverage_cap_applied", None),
-                "coverage_cap_reason": scoring_result.coverage_cap_reason,
-                "coverage_review_reasons": scoring_result.coverage_review_reasons,
-                "insufficient_data": scoring_result.insufficient_data,
-                "insufficient_data_reason": scoring_result.insufficient_data_reason,
-                "decision_authority": scoring_result.decision_authority,
-                # Full layer breakdowns for transparency
-                "security_layer": (
-                    scoring_result.security_layer.model_dump_for_api()
-                    if scoring_result.security_layer
-                    else None
-                ),
-                "privacy_layer": (
-                    scoring_result.privacy_layer.model_dump_for_api()
-                    if scoring_result.privacy_layer
-                    else None
-                ),
-                "governance_layer": (
-                    scoring_result.governance_layer.model_dump_for_api()
-                    if scoring_result.governance_layer
-                    else None
-                ),
-                # Explanation for UI/API
-                "explanation": scoring_v2_explanation.to_dict() if scoring_v2_explanation else None,
-                # Gate results for debugging
-                "gate_results": (
-                    [
-                        {
-                            "gate_id": g.gate_id,
-                            "decision": g.decision,
-                            "triggered": g.triggered,
-                            "confidence": g.confidence,
-                            "reasons": g.reasons,
-                        }
-                        for g in scoring_v2_gate_results
-                    ]
-                    if scoring_v2_gate_results
-                    else []
-                ),
-            },
-            # Layer 1 (Legacy): Security Scorecard - kept for backward compatibility
-            "security_scorecard": security_scorecard_dict,
-            # Layer 1 (Legacy): Governance Scorecard - kept for backward compatibility
-            "governance_scorecard": governance_scorecard_dict,
+            # The served decision copies, the verdict's risk level, coverage and
+            # gate results. No score (stored_block.py).
+            "scoring_v2": scoring_block(
+                verdict=final_verdict,
+                reasons=list(final_decision.reasons),
+                authority=final_decision.authority,
+                coverage=coverage,
+                gate_results=gate_results,
+            ),
             # Legacy stages
             "facts": facts_dict,
             "evidence_index": evidence_dict,
@@ -453,7 +302,7 @@ def governance_node(state: dict) -> Command:
             "context": context_dict,
             "rule_results": rule_results_dict,
             "report": report_dict,
-            # Decision (combines rules engine + governance scorecard)
+            # Decision (the decision authority's verdict, plus rules-engine detail)
             "decision": {
                 # FINAL verdict from the single Decision Authority (authoritative)
                 "final_verdict": final_verdict,
@@ -471,35 +320,12 @@ def governance_node(state: dict) -> Command:
                 "verdict": report.decision.verdict,
                 "rationale": report.decision.rationale,
                 "action_required": report.decision.action_required,
-                # From security scorecard (legacy)
-                "security_score": security_scorecard.security_score,
-                "risk_level_from_scorecard": security_scorecard.risk_level,
-                # From governance scorecard (legacy)
-                "governance_verdict": governance_scorecard.verdict,
-                "governance_confidence": governance_scorecard.confidence,
-                "governance_recommendation": governance_scorecard.recommendation,
-                "blocking_factors": governance_scorecard.blocking_factors,
-                "warning_factors": governance_scorecard.warning_factors,
-                # From scoring_v2 (new single source of truth)
-                "v2_decision": scoring_result.decision.value,
-                "v2_overall_score": scoring_result.overall_score,
-                "v2_hard_gates": scoring_result.hard_gates_triggered,
             },
-            # UI-friendly explanation of "why" (webstore reputation for display)
-            "webstore_reputation_behavior": governance_scorecard_dict.get(
-                "webstore_reputation_behavior"
-            ),
         }
         # The decision table's findings, assessments, deciding row and policy
         # version (ADR 0006), marked as the one that produced the verdict.
         governance_bundle["decision_table"] = decision_table.stored_record(
             table_summary, authoritative=True
-        )
-        # One verdict everywhere: the scoring block repeats the final decision.
-        governance_bundle["scoring_v2"].update(
-            decision=final_verdict,
-            reasons=list(final_decision.reasons),
-            decision_authority=final_decision.authority,
         )
 
         return Command(

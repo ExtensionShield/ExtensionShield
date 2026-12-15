@@ -101,7 +101,7 @@ export async function enrichScan(scan, options = {}) {
   // If metadata is already available in scan, use it directly (avoids N+1 queries)
   const metadata = parseMetadata(scan);
   const summary = parseObjectField(scan.summary);
-  // The API serves no score (7.7); only the finding count is read from here.
+  // The API serves no score; only the finding count is read from here.
   const riskAndSignals = scan.risk_and_signals || {};
   const totalFindings = riskAndSignals.total_findings ?? scan.total_findings ?? 0;
 

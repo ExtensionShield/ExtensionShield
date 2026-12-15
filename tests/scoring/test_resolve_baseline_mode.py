@@ -7,30 +7,26 @@ import pytest
 import extension_shield.governance.decision_refresh as decision_refresh
 from extension_shield.api.payload_helpers import refresh_governance_decision
 from extension_shield.scoring.decision import RESCAN_NEEDED, resolve
-from extension_shield.scoring.engine import _weighted_decision
 from tests.api.test_public_decision_isolation import SCENARIOS
-
-SCORES = dict(overall_score=100, security_score=100)
-
 
 def _gates(*reasons):
     return [SimpleNamespace(reasons=[r]) for r in reasons]
 
 
 @pytest.mark.parametrize(
-    "inputs",
+    "inputs, authority, reasons",
     [
-        dict(blocking_gates=_gates("Saved gate reason")),
-        dict(baseline_block_reasons=["Saved rule reason"]),
-        dict(blocking_gates=_gates("Gate"), baseline_block_reasons=["Rule"]),
+        (dict(blocking_gates=_gates("Saved gate reason")), "hard_gate", ["Saved gate reason"]),
+        (dict(baseline_block_reasons=["Saved rule reason"]), "baseline_governance", ["Saved rule reason"]),
+        (dict(blocking_gates=_gates("Gate"), baseline_block_reasons=["Rule"]), "baseline_governance", ["Rule"]),
     ],
 )
-def test_a_block_keeps_its_authority_and_reasons(inputs):
-    """The same block authority and reasons as the weighted chain gave."""
+def test_a_block_keeps_its_authority_and_reasons(inputs, authority, reasons):
+    """The block authority and reasons the weighted chain gave, recorded from it
+    before it was removed (phase 7.6)."""
     baseline = resolve(**inputs)
-    scored = _weighted_decision(**inputs, **SCORES)
-    assert baseline.verdict.value == scored.verdict.value == "BLOCK"
-    assert (baseline.authority, baseline.reasons) == (scored.authority, scored.reasons)
+    assert baseline.verdict.value == "BLOCK"
+    assert (baseline.authority, baseline.reasons) == (authority, reasons)
 
 
 @pytest.mark.parametrize(

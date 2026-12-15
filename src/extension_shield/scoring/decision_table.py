@@ -160,7 +160,7 @@ POLICY: Dict[str, Any] = {
         ),
         "no_privacy_policy": _claim("privacy", "moderate", "SENSITIVE_EXFIL no privacy policy"),
         # Derived claims. `established_by` is the gate condition that checked the
-        # join or count; gates are ported to registry rules later (plan phase 6).
+        # join or count; gates are ported to registry rules later.
         "secret_sent_out": _claim(
             "governance",
             "critical",
@@ -680,7 +680,7 @@ def plain_reasons(
 
     resolve() names the deciding findings by id. A report needs sentences, so
     each deciding finding is replaced by what produced it: the gate's reasons, the
-    rule's recommended action, or a count of unclassified code matches. A coverage
+    rule's finding sentence, or a count of unclassified code matches. A coverage
     review gives every gap. The ids stay in the assessments.
     """
     if decision.deciding_row == "R5":
@@ -713,7 +713,11 @@ def plain_reasons(
             continue
         if finding.claim_id.startswith("rulepack."):
             rule = rules.get(finding.claim_id.split(":", 1)[1])
-            text = getattr(rule, "recommended_action", None) or getattr(rule, "explanation", None)
+            text = (
+                getattr(rule, "finding", None)
+                or getattr(rule, "recommended_action", None)
+                or getattr(rule, "explanation", None)
+            )
             if text:
                 from_rules.append(text)
         elif finding.claim_id.startswith("unclassified_code_finding."):
@@ -731,13 +735,50 @@ def plain_reasons(
     return list(dict.fromkeys(reasons)) or list(decision.reasons)
 
 
+# Where a manifest or listing fact came from, as a report names it.
+_FACT_SOURCE = {"manifest_fact": "manifest", "listing_fact": "store listing"}
+MAX_FACTS = 8
+
+
+def _facts(
+    finding: Finding,
+    observations: Dict[str, Observation],
+    matched: Dict[str, List[str]],
+) -> List[Dict[str, str]]:
+    """What a finding rests on besides code locations: the permission, host or
+    listing fact a gate saw, or what a policy rule's condition matched.
+
+    A rulepack observation's item is the rule id, which names the rule and not the
+    fact, so a rule's facts come from its result instead.
+    """
+    if finding.claim_id.startswith("rulepack."):
+        rule_id = finding.claim_id.split(":", 1)[1]
+        return [{"source": "policy rule", "item": m} for m in matched.get(rule_id, [])][:MAX_FACTS]
+    seen = sorted(
+        {
+            (observations[i].kind, observations[i].item)
+            for i in finding.observation_ids
+            if i in observations and observations[i].kind in _FACT_SOURCE
+        }
+    )
+    return [{"source": _FACT_SOURCE[kind], "item": item} for kind, item in seen][:MAX_FACTS]
+
+
 def summarize(
     decision: Any,
     findings: Sequence[Finding],
     observations: Dict[str, Observation],
     policy: Dict[str, Any] = POLICY,
+    rule_results: Iterable[Any] = (),
 ) -> Dict[str, Any]:
-    """The stored practice-mode record for one scan."""
+    """The stored practice-mode record for one scan.
+
+    `rule_results` gives a rulepack finding what its rule matched. Facts and
+    examples describe a finding; they never change an id, a level or the verdict.
+    """
+    rule_results = [r for r in rule_results or [] if getattr(r, "rule_id", None)]
+    matched = {r.rule_id: list(getattr(r, "matched", None) or []) for r in rule_results}
+    stated = {r.rule_id: getattr(r, "finding", None) or None for r in rule_results}
     rows = []
     for f in findings:
         level, granted = grade(f.claim_id, f.basis, policy)
@@ -759,6 +800,13 @@ def summarize(
                 "rule": f.derivation_rule,
                 "observations": len(f.observation_ids),
                 "examples": sorted(set(located))[:3],
+                "facts": _facts(f, observations, matched),
+                # A rule finding's own sentence; other claims are worded by the report.
+                "title": (
+                    stated.get(f.claim_id.split(":", 1)[1])
+                    if f.claim_id.startswith("rulepack.")
+                    else None
+                ),
             }
         )
     return {

@@ -164,8 +164,8 @@ def test_a_saved_executive_summary_with_a_bad_field_is_replaced(field, value, mo
     )
     shown = json.dumps(report["scorecard"]) + json.dumps(report["highlights"])
     assert json.dumps(value)[1:-1] not in shown
-    # The deprecated score fields stay.
-    assert isinstance(report["scorecard"]["score"], int)
+    # No score is computed since phase 7.6.
+    assert report["scorecard"]["score"] is None
     assert "score_label" in report["scorecard"]
 
 
@@ -289,6 +289,6 @@ def test_an_older_report_says_assessment_unavailable_and_keeps_saved_findings(
     if gates:
         assert "Captures keystrokes and transmits them externally" in layers["governance"]["key_points"]
     assert "It can read site cookies." in layers["privacy"]["key_points"]
-    # Saved verdict reasons and the deprecated fields are untouched.
+    # Saved verdict reasons are untouched; no score is computed since phase 7.6.
     assert payload["final_reasons"] == ["Saved reason one", "Saved reason two"]
-    assert isinstance(report["scorecard"]["score"], int)
+    assert report["scorecard"]["score"] is None

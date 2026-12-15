@@ -37,7 +37,7 @@ CLAIM_TEXT = {
     "protected_service_capability": "Can inject code, capture data or call partner servers on protected sites.",
     "protected_service_code": "Has code that automates protected sites or calls partner servers.",
     "sensitive_permission": "Requests a permission that reaches sensitive data.",
-    "network_permission": "Requests a permission to watch or change network traffic.",
+    "network_permission": "Requests access to all or many websites, or to their network traffic.",
     "network_code_pattern": "Has code that could expose data externally.",
     "no_privacy_policy": "No privacy policy was found.",
     "secret_sent_out": "Code that reads secrets and code that sends data are in the same file.",
@@ -47,7 +47,7 @@ CLAIM_TEXT = {
     "restricted_capability_in_use": "Its code uses a store-restricted permission.",
     "protected_service_automation": "Can automate protected government visa sites.",
     "undisclosed_data_exposure": (
-        "Could expose sensitive data externally, and its data handling isn't clearly disclosed."
+        "Can reach sensitive data and could send it out; a capability, not confirmed sending."
     ),
     "unclassified_code_finding.error": "A code check found a high-severity issue.",
     "unclassified_code_finding.warning": "A code check found a minor issue.",

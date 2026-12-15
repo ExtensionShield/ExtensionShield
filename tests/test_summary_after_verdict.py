@@ -10,7 +10,6 @@ from extension_shield.core.report_view_model import _fallback_executive_summary
 from extension_shield.core.summary_generator import (
     SummaryGenerator,
     decision_context,
-    legacy_score,
 )
 from extension_shield.workflow import nodes
 from extension_shield.workflow.node_types import CLEANUP_NODE
@@ -135,16 +134,15 @@ class TestDecisionContext:
         assert len(decision_context(bundle)["findings"]) == 12
 
 
-class TestLegacyScore:
-    def test_from_the_verdict_steps_scoring(self):
-        assert legacy_score(_bundle()) == (41, "HIGH RISK")
+class TestNoScoreFields:
+    def test_the_summary_carries_no_score_fields(self):
+        """No score exists since phase 7.6: the summary writes no placeholder."""
+        import extension_shield.core.summary_generator as sg
 
-    @pytest.mark.parametrize("score", [None, "41", 41.0, True])
-    def test_missing_score_errs_toward_caution(self, score):
-        bundle = _bundle()
-        bundle["scoring_v2"]["overall_score"] = score
-        assert legacy_score(bundle) == (0, "MEDIUM RISK")
-        assert legacy_score(None) == (0, "MEDIUM RISK")
+        assert not hasattr(sg, "legacy_score")
+        for verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK", None):
+            fallback = _fallback_executive_summary(host_scope_label="ALL_WEBSITES", verdict=verdict)
+            assert not {"score", "score_label", "overall_security_score", "overall_risk_level"} & set(fallback)
 
 
 def _llm_reply(payload):
@@ -177,7 +175,6 @@ class TestGenerate:
                 analysis_results=ANALYSIS,
                 manifest=MANIFEST,
                 decision=decision_context(_bundle(verdict=verdict)),
-                legacy_score=(41, "HIGH RISK"),
             )
         return result, captured.get("prompt")
 
@@ -190,7 +187,7 @@ class TestGenerate:
             assert absent not in prompt
         assert result["one_liner"] == GOOD_REPLY["one_liner"]
 
-    def test_deprecated_fields_come_from_the_verdict_step_not_the_model(self):
+    def test_score_fields_from_the_model_are_dropped(self):
         reply = {
             **GOOD_REPLY,
             "score": 99,
@@ -200,8 +197,8 @@ class TestGenerate:
         }
         result, _ = self._generate(reply)
 
-        assert result["score"] == 41 and result["overall_security_score"] == 41
-        assert result["score_label"] == "HIGH RISK" and result["overall_risk_level"] == "high"
+        # No score exists since phase 7.6; a model's score fields are never kept.
+        assert not {"score", "score_label", "overall_security_score", "overall_risk_level"} & set(result)
 
     @pytest.mark.parametrize(
         "verdict, text",
@@ -215,7 +212,7 @@ class TestGenerate:
         result, _ = self._generate({**GOOD_REPLY, "one_liner": text}, verdict=verdict)
 
         assert result["one_liner"] != text
-        assert result["score"] == 41
+        assert "score" not in result
 
     def test_no_verdict_means_no_model_call(self):
         with patch("extension_shield.core.summary_generator.invoke_with_fallback") as invoke:
@@ -239,8 +236,8 @@ class TestVerdictFallback:
     @pytest.mark.parametrize("verdict", ["ALLOW", "NEEDS_REVIEW", "BLOCK"])
     @pytest.mark.parametrize("scope", ["ALL_WEBSITES", "SINGLE_DOMAIN", "NONE"])
     def test_text_follows_the_verdict_not_the_score(self, verdict, scope):
-        high = _fallback_executive_summary(10, "HIGH RISK", scope, verdict=verdict)
-        low = _fallback_executive_summary(95, "LOW RISK", scope, verdict=verdict)
+        high = _fallback_executive_summary(scope, verdict=verdict)
+        low = _fallback_executive_summary(scope, verdict=verdict)
 
         text_keys = ("one_liner", "why_this_score", "what_to_watch", "summary")
         assert {k: high[k] for k in text_keys} == {k: low[k] for k in text_keys}
@@ -249,19 +246,18 @@ class TestVerdictFallback:
         assert not summary_contradicts_verdict(
             " ".join([high["one_liner"], *high["why_this_score"]]), verdict
         )
-        assert high["score"] == 10 and high["score_label"] == "HIGH RISK"
+        assert "score" not in high and "score_label" not in high
         assert 1 <= len(high["why_this_score"]) <= 3 and len(high["what_to_watch"]) <= 2
 
     def test_reasons_lead_the_explanation(self):
-        result = _fallback_executive_summary(
-            50, "MEDIUM RISK", "NONE", verdict="BLOCK", reasons=["Reads saved passwords.", "", 3]
+        result = _fallback_executive_summary("NONE", verdict="BLOCK", reasons=["Reads saved passwords.", "", 3]
         )
         assert result["why_this_score"][0] == "Reads saved passwords."
 
     def test_without_a_verdict_the_text_has_no_tone(self):
         for score, label in ((85, "LOW RISK"), (20, "HIGH RISK")):
             assert (
-                _fallback_executive_summary(score, label, "NONE")["one_liner"]
+                _fallback_executive_summary("NONE")["one_liner"]
                 == "The security decision for this extension is not available."
             )
 
@@ -293,7 +289,7 @@ class TestWorkflowOrder:
         assert command.goto == CLEANUP_NODE
         kwargs = gen.call_args.kwargs
         assert kwargs["decision"]["verdict"] == "NEEDS_REVIEW"
-        assert kwargs["legacy_score"] == (41, "HIGH RISK")
+        assert "legacy_score" not in kwargs
 
     def test_analysis_goes_to_impact_and_the_verdict_to_the_summary(self):
         import inspect
@@ -365,10 +361,6 @@ class TestReviewFindings:
             "summary",
             "key_findings",
             "recommendations",
-            "score",
-            "score_label",
-            "overall_security_score",
-            "overall_risk_level",
         }
         assert result["summary"] == GOOD_REPLY["one_liner"]
 
@@ -404,10 +396,7 @@ class TestReviewFindings:
         assert "/100" not in prompt
 
     def test_score_sentences_stay_out_of_the_fallback(self):
-        result = _fallback_executive_summary(
-            41,
-            "HIGH RISK",
-            "NONE",
+        result = _fallback_executive_summary("NONE",
             verdict="BLOCK",
             reasons=["Overall score 41/100 below threshold", "Reads saved passwords."],
         )
@@ -425,7 +414,7 @@ class TestReviewFindings:
     def test_allow_all_websites_draft_passes_the_allow_check(self):
         from extension_shield.llm.validators import validate_summary
 
-        draft = _fallback_executive_summary(90, "LOW RISK", "ALL_WEBSITES", verdict="ALLOW")
+        draft = _fallback_executive_summary("ALL_WEBSITES", verdict="ALLOW")
         result = validate_summary(
             output={k: draft[k] for k in ("one_liner", "why_this_score", "what_to_watch")},
             verdict="ALLOW",

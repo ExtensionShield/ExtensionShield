@@ -29,7 +29,7 @@ export const EDITIONS = [
     seo: {
       title: "Threat Report Challenge — Nexus Spring of Code (Hackathon 2.0) | ExtensionShield",
       description:
-        "The ExtensionShield Threat Report Challenge at Nexus Spring of Code (Hackathon 2.0): investigate real Chrome extensions, classify risk on the evidence, and submit an evidence-backed report. Free to scan, no coding required.",
+        "The ExtensionShield Threat Report Challenge at Nexus Spring of Code (Hackathon 2.0): investigate real Chrome extensions, reach a verdict on the evidence, and submit an evidence-backed report. Free to scan, no coding required.",
     },
     content: {
       eyebrow: "Nexus Spring of Code · Hackathon 2.0",
@@ -37,7 +37,7 @@ export const EDITIONS = [
       lead:
         "Browser extensions can be genuinely useful — but some may be able to read the pages you visit, change what you see, or reach data tied to your accounts, depending on the permissions they request and how they behave. In this challenge you'll learn to read those signals, tell evidence from assumption, and document real risks in a clear, fair report.",
       research: [
-        { label: "How we score extensions", path: "/research/methodology" },
+        { label: "How we decide", path: "/research/methodology" },
         { label: "Real-world case studies", path: "/research/case-studies" },
         { label: "Permissions explained", path: "/chrome-extension-permissions" },
       ],
@@ -45,27 +45,27 @@ export const EDITIONS = [
         "Choose real Chrome Web Store extensions, investigate the evidence, and turn what you find into a fair, clear, actionable threat report. ExtensionShield is the free research tool you'll use to scan extensions, inspect permissions, and document your findings.",
       playbookHeading: "Make the report useful, fair, and hard to ignore.",
       playbookIntro:
-        "The strongest reports explain both what the evidence shows and what it does not. Risk is not a guess — support every recommendation with verifiable facts.",
+        "The strongest reports explain both what the evidence shows and what it does not. A verdict is not a guess — support every recommendation with verifiable facts.",
       howItStarts: [
         { n: "01", title: "Scan", color: "#e07b2e", icon: "search", text: "Scan extensions you use, or paste any Chrome Web Store URL. No account needed to scan." },
         { n: "02", title: "Investigate", color: "#1f9d57", icon: "eye", text: "Review permissions, privacy signals, developer details, reviews, and observable evidence." },
-        { n: "03", title: "Report", color: "#2f6fd0", icon: "doc", text: "Classify the risk and make a proportional recommendation you can defend." },
+        { n: "03", title: "Report", color: "#2f6fd0", icon: "doc", text: "Reach a verdict and make a proportional recommendation you can defend." },
       ],
       mission: [
         { n: 1, title: "Choose", text: "Pick 5–10 Chrome Web Store extensions. Popular or previously scanned ones are allowed." },
         { n: 2, title: "Scan", text: "Scan each with ExtensionShield — in the extension as you browse, or via the web scanner." },
         { n: 3, title: "Inspect", text: "Review permissions, privacy policy, developer, reviews, and observable evidence." },
-        { n: 4, title: "Classify", text: "Assign a risk level based on the evidence you gathered." },
+        { n: 4, title: "Decide", text: "Reach a verdict (Allow, Needs review or Block) based on the evidence you gathered." },
         { n: 5, title: "Save & submit", text: "Sign in to save your work, export your report, and submit your official entry." },
       ],
       risks: [
-        { level: "Low", rec: "Allow", variant: "low", text: "Limited access and clear privacy signals." },
-        { level: "Medium", rec: "Review", variant: "medium", text: "Broader access or unresolved questions." },
-        { level: "High", rec: "Block", variant: "high", text: "Sensitive access or material trust gaps." },
-        { level: "Critical", rec: "Report", variant: "critical", text: "Strong, documented evidence of harmful behavior." },
+        { level: "Allow", variant: "low", text: "Limited access and clear privacy signals." },
+        { level: "Needs review", variant: "medium", text: "Broader access or unresolved questions." },
+        { level: "Block", variant: "high", text: "Sensitive access or material trust gaps." },
+        { level: "Block", rec: "Report", variant: "critical", text: "Strong, documented evidence of harmful behavior." },
       ],
       riskNote:
-        "Risk reflects your evidence-based judgment. A scan signals concerns to investigate — it does not by itself prove an extension is malicious.",
+        "Your verdict reflects your evidence-based judgment. A scan signals concerns to investigate — it does not by itself prove an extension is malicious.",
       judges: [
         { title: "Accuracy", icon: "target", text: "Factually correct and proportionate." },
         { title: "Evidence", icon: "image", text: "Screenshots, permissions, logs, sources." },

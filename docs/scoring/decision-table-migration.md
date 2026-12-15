@@ -8,6 +8,18 @@ migration-impact matrix, the roadmap with each phase's acceptance criteria and
 stopping conditions, the cleanup plan, owner decisions and the phase records.
 When the two disagree, the ADR wins and this document is corrected.
 
+**Status, 2026-12-12: complete.** The last step, 7.8, merged as #398
+(`98ea2bd`). Every verdict now comes from the decision table. The weighted
+score, its engine, weights, thresholds, legacy scorecard and the retired API
+score fields are gone, and the modules carried over from the original
+open-source base are replaced, apart from the API layer and the Semgrep rule
+patterns (see `docs/NOTICE`). Production runs policy version 0, the
+provisional parity policy. Calibrating the policy is a separate research track
+(Track R) and has not started: no policy version 1 exists yet, and ADR 0003's
+labeled set is not signed off. The rest of this document is the record of how
+the migration was carried out; its status lines are as of the step they
+describe.
+
 - **Approved:** 2026-12-08, by the owner, as the single target architecture for
   controlled evaluation. That approves a direction. It does not claim the table
   is more accurate, and it does not authorize promotion or legacy deletion.
@@ -189,7 +201,7 @@ successful migration).
 | Website copy | `MethodologyPage.jsx`, `ExtensionRiskScorePage.jsx`, `IsThisChromeExtensionSafePage.jsx`, `ExtensionGovernancePage.jsx`, `seoLongFormContent.js`, `HomePage.jsx`, `AboutUsPage.jsx`, `README.md` | Redesign | Rewritten at promotion, not before | Promotion |
 | Extension decision | `packages/extension/src/scan-decision.js` | Reuse | Reads the added fields | Not removed |
 | Extension popup | `popup.js:329` (score line), `popup.js:630-633` (sort) | Redesign | Shows worst assessment; sorts by verdict then level | Needs a store release; sets the earliest date the API number can go |
-| Command line | `cli/main.py` | Reuse | Prints decision and assessments | Not removed |
+| Command line | `cli/main.py` | Removed | The command-line tool and the MCP server were removed in 7.8 | Removed |
 
 ### 4.6 Tests, fixtures and tooling
 
@@ -501,17 +513,17 @@ trusted reviews. Phase 3 shows which rows produce them.
 
 | Document | Change | When | Status |
 |---|---|---|---|
-| ADR 0006 | New, Proposed; §9 and §12 amended for D7, D8 and D12 | Phase 0; 2026-12-08 | Drafted |
+| ADR 0006 | New, Proposed; §9 and §12 amended for D7, D8 and D12 | Phase 0; 2026-12-08 | Accepted 2026-12-09; in effect from `DECISION_VERSION` 2.3.0 |
 | ADR 0005 | Revision 4: basis names replace `inferred_flow`; proximity rule; the §2.1 conflict recorded; the P1 definition moves to ADR 0006 | Phase 0 | Drafted |
 | ADR 0003 | Amendment 1: report content, promotion gate, labels apart from expected verdicts | Phase 0 | Drafted |
-| ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Not started; not yet authorized |
-| ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Not started |
+| ADR 0002 | Withdraw §2 and the PR-4/PR-5 sequence; add the policy document to §3 | Withdrawal on owner approval; §3 at promotion | Done in 7.8: superseded 2026-12-12 |
+| ADR 0001 | Pointer to ADR 0006; §2, §4, §5 superseded in part | Promotion | Done: superseded in part, amended 2026-12-12 |
 | ADR 0004 | None | | |
 | `docs/scoring/2026-12-practice-models.md` | Describe `decision_table`, retire `rule_table` | Phase 2 | Done |
 | `docs/scoring/corpus.md` | Point to the answer-key rule in ADR 0003 amendment 1 | Phase 1 | Done |
 | `docs/scoring/2026-12-scan-history.md` | Added decision fields | Phase 4 | Done |
 | `docs/OPEN_CORE_BOUNDARIES.md` | Record D7 | Before phase 4 | Done |
-| Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | Not started |
+| Public pages and README (§4.5) | Rewrite descriptions of the weighted score | Promotion | README done in 7.8. Some marketing pages still mention a 0-100 risk score (home page description, glossary, risk-score landing page) |
 
 No public or committed document describes an unfixed scanner weakness.
 
@@ -1120,12 +1132,12 @@ use it for this. Verify with `/health`, `/api/statistics` and recent verdicts.
 
 | §4.8 row | Reader | Next step |
 |---|---|---|
-| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; `_NUMERIC_SCORES` is gone (rest of 7.1). `_rescore` still fills the deprecated score fields of a replayed report | `_rescore` goes with the engine (7.6) and the fields (7.7); rescans held for the owner |
-| 4 | Closed by the rest of 7.1: `resolve()` has table mode and baseline mode only, and reads no score, threshold or confidence. The weighted-score chain lives privately in `scoring/engine.py` and fills only the engine's deprecated `decision`, `reasons` and `decision_authority` fields; the frozen-bundle tooling uses it to replay bundles captured while it decided. The practice record no longer has a `weighted_score` model (practice version 0.5.0). The served fallback for a report the table cannot replay never carried saved scores (`_independent_bundle` keeps no scoring block), so it was already decided in baseline mode | The chain goes with the engine (7.6) |
+| 3 | Closed: stored reports are decided by the table without the numeric replay. Reports saved before 2026-12-07 in an older evidence format (366 of the latest 500) are served with their baseline verdict and "Rescan needed" since #383; `_NUMERIC_SCORES` is gone (rest of 7.1). `_rescore` still fills the deprecated score fields of a replayed report | `_rescore` removed in 7.6; rescans held for the owner |
+| 4 | Closed by the rest of 7.1: `resolve()` has table mode and baseline mode only, and reads no score, threshold or confidence. The weighted-score chain lives privately in `scoring/engine.py` and fills only the engine's deprecated `decision`, `reasons` and `decision_authority` fields; the frozen-bundle tooling uses it to replay bundles captured while it decided. The practice record no longer has a `weighted_score` model (practice version 0.5.0). The served fallback for a report the table cannot replay never carried saved scores (`_independent_bundle` keeps no scoring block), so it was already decided in baseline mode | Removed with the engine in 7.6 |
 | 6 | Closed by 7.4: scan history leaves `score` and `scoring_version` empty; the columns keep older rows as history, and `pointer_mismatches` compares verdicts only | — |
 | 7 | API score fields, deprecated | Phase 7, not before 2026-12-12 |
-| 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` goes with the engine (7.6) |
-| 10, 11 | Legacy scorecard and pre-V2 scoring | Phase 7 |
+| 8, 9 | Closed: PDF (#373, #374), executive summary (#377), section texts (#378), and report text without assessments (#384, step 7.3). `humanize` keeps only plain-English permission names; `explain` feeds only the engine's deprecated fields | `explain` removed in 7.6 |
+| 10, 11 | Closed by 7.5: the points scorecard and pre-V2 scoring are removed. `total_findings` and `total_risk_score` are finding counts and stay, computed by `api/finding_counts.py`. The scorecard's `governance_bundle` keys are listed in the API notice | — |
 | 12 | Website closed by #379. Extension 1.2.0 reads only the verdict and assessments; the store still serves 1.0.1, which reads the score first | Publish 1.2.0 to the Chrome Web Store (owner) |
 
 #### Deferred: Chrome Web Store release of extension 1.2.0 (owner)
@@ -1159,11 +1171,122 @@ allow floor is never lowered.
 | 7.1 | `resolve()` keeps only table mode: thresholds, the low-confidence rung and score caps go; the weighted decision and the rollback mode that calls it go | `scoring/decision.py`; callers in `scoring/engine.py`, `workflow/governance_nodes.py`, `governance/decision_refresh.py` | 4 | Done: serving in #383 (`0027e90`); the score mode, `DecisionPolicy` in `decision.py`, the practice `weighted_score` model and the stored-report replay's score inputs removed in the rest of 7.1. The weighted chain moved privately into `scoring/engine.py` for the deprecated fields until 7.6 |
 | 7.2 | Numeric replay of stored reports goes; stored reports are decided from saved evidence only | `api/commercial_replay.py` (`_rescore`), `governance/decision_refresh.py` (engine read, `_NUMERIC_SCORES`) | 3 | Done: serving in #383 (`0027e90`); `_NUMERIC_SCORES` and the replay's score read removed with the rest of 7.1. `_rescore` stays: it fills the deprecated score fields, so it goes with 7.6 and 7.7 |
 | 7.3 | Report text without assessments stops using layer scores and factors | `scoring/humanize.py`, `scoring/explain.py`, `core/layer_details_generator.py`, `core/report_view_model.py` | 8, 9 | Shipped in #384 (`2f7a229`) |
-| 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py`, `scripts/compare_scan_history.py`, `scripts/sql/2026-12-phase-5-check.sql` (note), `docs/scoring/2026-12-scan-history.md` | 6 | Done in this step |
-| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Not started |
-| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Not started; not before 2026-12-12, with 7.7 |
-| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/payload_helpers.py`, `api/main.py`, `api/database.py`; notice and headers (D10) | 7 | Not started; not before 2026-12-12 (D10) |
-| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Not started |
+| 7.4 | Scan history stops writing `score` and `scoring_version`; the columns stay as history | `api/scan_history.py`, `scripts/compare_scan_history.py`, `scripts/sql/2026-12-phase-5-check.sql` (note), `docs/scoring/2026-12-scan-history.md` | 6 | Done: #391 (`9a6c285`) |
+| 7.5 | Legacy points scorecard and pre-V2 scoring go | `governance/scorecard.py` and its node, `api/scoring_legacy.py` and its import in `api/main.py` | 10, 11 | Merged 2026-12-12 as #392 (`4a5decc`); rollback tag `table-led-62283b4` |
+| 7.6 | Engine arithmetic, normalizer mathematics and `weights.py` go; coverage comes from `scoring/coverage.py` alone, and the "score capped at 80" wording is retired | `scoring/engine.py` (including the private weighted chain and `DecisionPolicy`), `scoring/normalizers.py`, `scoring/weights.py`, `ScoringEngine` callers, `api/commercial_replay.py` (`_rescore`) | 2 (wording), 13 | Merged 2026-12-12 as #396 (`522eff6`); rollback tag `table-led-1c8dd75`. See "Step 7.6 record" |
+| 7.7 | Deprecated API score fields go; `overall_risk` and `risk_level` stay until the store serves 1.2.0 | `api/retired_score_fields.py` (new), applied in `api/main.py` to detail, batch, list, history, enforcement and statistics responses; notice and headers (D10) | 7 | Merged 2026-12-12 as #394 (`1c8dd75`); rollback tag `table-led-4a5decc`. `overall_risk` and `risk_level` are still served for extension 1.0.1 |
+| 7.8 | ADR 0001 and 0002 amendments; README and public descriptions of the weighted score; a final search finds no import of a removed symbol | `docs/adr`, `README.md` | — | Merged 2026-12-12 as #398 (`98ea2bd`), with the replacement of the carried-over modules. See "Step 7.8 record" |
+
+
+#### Step 7.6 record
+
+Stacked on 7.7 (PR #394), which is stacked on 7.5 (PR #392). Nothing in this
+step changes a verdict, a reason or an assessment of a served report.
+
+**Removed code.** `scoring/engine.py` (with the private weighted chain and
+`DecisionPolicy`), `scoring/weights.py`, `scoring/normalizers.py`,
+`scoring/explain.py`, and `scripts/scoring/compare_scoring_corpus.py` (the
+weight-preset harness; its corpus schema moved to `scripts/scoring/corpus.py`).
+`api/commercial_replay.py` loses `_rescore` and `score_saved_pack`; the scan
+path, the report builder, the stored-report replay and the statistics read no
+engine. The scan's `scoring_v2` block is now written by
+`scoring/stored_block.py` from the gates, the coverage and the table's decision.
+
+**Removed fields, against the notice** (`api-score-fields-migration.md`). 7.7
+stopped serving them; from 7.6 new scans no longer write them. Stored reports
+keep what they were saved with.
+
+| Field no longer written | Notice line that announced it |
+|---|---|
+| `overall_security_score`, `scoring_v2.overall_score`, `report_view_model.scorecard.score` | "The verdict and the risk level", first row |
+| `security_score`, `privacy_score`, `governance_score`; `scoring_v2.security_score`, `.privacy_score`, `.governance_score`, `.security_layer`, `.privacy_layer`, `.governance_layer` | "Security, privacy and governance", first and second rows |
+| `scoring_v2.explanation` | "Reasons, confidence and coverage", first row |
+| `overall_confidence`, `scoring_v2.overall_confidence` | "Reasons, confidence and coverage", second row |
+| `scoring_v2.coverage_cap_applied`, `.coverage_cap_reason` | "Reasons, confidence and coverage", third row |
+| `scoring_v2.gate_reasons`, `.gate_penalty` | "Reasons, confidence and coverage", fourth row |
+| `scoring_v2.base_overall` | "Reasons, confidence and coverage", fifth row |
+| `governance_bundle.decision.v2_decision`, `.v2_overall_score`, `.v2_hard_gates` | "Reasons, confidence and coverage", sixth row |
+| Statistics `avg_security_score`, `high_risk_extensions`, `risk_distribution` (no longer computed by the database) | "Statistics" |
+| `executive_summary.score`, `.score_label`, `.overall_security_score`, `.overall_risk_level` (also in `report_view_model.raw.executive_summary`) | "The verdict and the risk level", second row |
+| `overall_security_score: 0` on a failed scan | "The verdict and the risk level", first row |
+
+The analysis facts keep `security_findings.overall_risk_level` and
+`.overall_security_score` for stored bundles, but new scans write `null`
+instead of the placeholder `medium` and `0`; no rule reads them.
+
+`scoring_v2` keeps `decision`, `reasons`, `decision_authority`, `risk_level`,
+`insufficient_data`, `coverage_review_reasons`, `gate_results`,
+`hard_gates_triggered`, `scoring_version` and `weights_version`. The last two
+are fixed freshness stamps (`2.4.20`, `v2`) so stored reports stay current.
+
+**Declared changes on new scans** (the first two are in the notice summary):
+
+1. Risk level follows the verdict: `ALLOW` is `low`, `NEEDS_REVIEW` is
+   `medium`, `BLOCK` is `high`. On the 156 governance inputs, 56 change:
+
+   | Verdict | Before | After | Inputs |
+   |---|---|---|---|
+   | ALLOW | none | low | 9 |
+   | BLOCK | medium | high | 13 |
+   | NEEDS_REVIEW | low | medium | 31 |
+   | NEEDS_REVIEW | high | medium | 1 |
+   | NEEDS_REVIEW | none | medium | 2 |
+
+   Unchanged: 4 ALLOW low, 2 BLOCK high, 94 NEEDS_REVIEW medium. Stored reports
+   keep their saved level: 0 of the latest 500 change.
+2. "SAST coverage missing; score capped at 80" reads "SAST coverage missing;
+   code was not analyzed". None of the 156 inputs had it; the one report of the
+   latest 500 that carries it keeps its saved text.
+3. A scan whose decision step produced no verdict fails instead of falling back
+   to the engine's verdict.
+4. The report's consumer insights lose what only the score factors gave them.
+   Rebuilt on the latest 500 reports, through 7.6 and through 7.7:
+   - `top_drivers` (the factors ranked by contribution) is empty; it was not
+     empty on 473.
+   - Evidence ids that named a factor's finding (`manifest:issue:*`,
+     `combo:*`, `webstore:issue:*`, `perm:high_risk:*`, `disclosure:*`) are
+     no longer listed under the safety labels (321 reports) and scenarios
+     (196 reports). Every label value and every explanation is unchanged.
+   - Obfuscation, days since the last update and listing trust are read from
+     the signal pack with the factors' rules, so the obfuscation and
+     recently-updated labels, their `entropy:file:*` and `maintenance:days:*`
+     evidence, and the scenarios that use them match 7.7 on all 500.
+
+**Proofs** (no production access; production data read-only):
+
+- Latest 500 production reports, served through 7.6 and through 7.7: 0 rows
+  differ (timestamps of the store status aside), so no verdict, authority,
+  reason, assessment, `insufficient_data`, `overall_risk` or `risk_level`
+  changes.
+- Frozen sets `cohort96` and `trusted60` (replay, table, serve): statuses
+  identical to 7.7; bundle verification passes. Each replay's
+  `replay_sha256` changes, because the replayed record no longer carries the
+  score fields.
+- Governance node on 156 inputs: identical verdicts, authorities, reasons,
+  coverage reasons, assessments and rule results; differences are the removed
+  fields above, the `null` facts placeholders and the declared risk-level change.
+- Report view model rebuilt for the latest 500: differs from 7.7 only by the
+  removed score fields and the consumer-insights change in item 4.
+- Local end-to-end scans (SQLite, no keys) of three test packages: verdicts from
+  the table (R4, R3, R4), risk levels `medium`, `high`, `medium`, no score field
+  written or served, statistics with `verdict_counts` only.
+- Practice records are version `0.6.0` (no `overall` in the `current` model).
+  `summarize_shadow` reads only verdicts and reasons; the phase-5 check SQL
+  returns null for `overall` and `security` on `0.6.0` records.
+
+**Deleted tests and what still covers them.** Gates, coverage and the decision
+table keep every test; the gate checks inside the double-count file moved to
+`tests/scoring/test_gate_ownership.py`.
+
+| Deleted | Tested | Still covered by |
+|---|---|---|
+| `test_scoring_saturation.py`, `test_scoring_resolution.py`, `test_scoring_monotonicity.py`, `test_scoring_correctness.py`, `test_scoring_confidence.py` | Score arithmetic, rounding, confidence, the coverage cap | Removed with the score; the coverage gap that capped it is in `test_coverage_extraction.py` and `test_partial_coverage_matrix.py` |
+| `test_missing_signals.py`, `test_capture_signals.py`, `test_manifest_csp.py`, `test_network_domain_matching.py`, `test_consistency_context.py`, `test_obfuscation_popularity.py` | Normalizer factors | Removed with the normalizers; no gate or table input read them |
+| `test_no_double_count.py` | Factor ownership; gate WARN/BLOCK behaviour; no reputation gate | Gate checks kept in `test_gate_ownership.py`; factor checks removed with the factors |
+| `test_scoring_version_consistency.py`, `test_payload_consistency.py` | Engine version stamps and the engine's payload | Freshness stamps in `test_scan_freshness_gate_integration.py`; the insufficient-data flag in `test_decision_authority.py` |
+| `test_scoring_corpus_compare.py` | The weight-preset harness | Removed with it; schema in `test_scoring_corpus_schema.py` |
+
+`test_scoring_recompute_consistency.py` was kept and adapted.
 
 Reports saved before 2026-12-07 in the older evidence format cannot be replayed
 by the table. The owner first decided on 2026-12-10 that they would not be
@@ -1204,6 +1327,59 @@ stay served with their baseline verdict, and production rescans are held.
 Step 7.7 is bound by D10: the published Sunset header and notice say
 2026-12-12 (shortened by the owner on 2026-12-11 from 2026-12-17). Removing
 the fields earlier needs the owner to shorten D10 again and update the notice.
+
+#### Step 7.8 record
+
+Branched from `522eff6` (7.6 live). Given the same analyzer and model output,
+nothing in this step changes a verdict, a reason, an assessment or a served
+field. The rewritten model prompts (stage C below) are the exception: a model
+can answer a reworded prompt differently, and some model answers (a permission
+judged not reasonable, for example) become governance evidence. The checks
+below replay stored or recorded model output, so they cannot show that.
+
+**Documents.** ADR 0001 and 0002 now say the weighted score is gone: 0001's
+confidence, threshold and weight sections are history; 0002 is superseded by
+ADR 0006. The README describes the decision table instead of 0-100 layer
+scores. Comments no longer cite phase numbers.
+
+**Removed code.** Functions, methods, constants, imports and variables that
+nothing calls; functions only tests called (the layer-details validators and
+the governance HTML renderer); website files and exports no page reaches, including the
+unrouted report detail page and the score-label helpers. The command-line tool
+(`cli/main.py`) and the MCP server, both carried over from the original open-source base, are
+removed: local scans go through the API, `make api` runs uvicorn directly, and
+store-status curation moved to `scripts/store_status.py`. `click`, `rich` and
+`mcp` leave the dependencies; `python-multipart`, which uploads need and which
+only arrived through `mcp`, is now direct.
+
+**Merged duplicates.** The JSON, URL-pattern, host-permission and host-scope
+helpers repeated across the impact, privacy, summary and layer-details
+generators live in `core/prompt_helpers.py`; the website's list formatters
+live in `utils/listFormat.js`. The impact and privacy analyzers' capability
+flags still differ in one field and are left apart.
+
+**Final search.** No module, script or test imports a removed name (pylint
+import and name checks over `src`, `scripts` and `tests`). Dead-code and
+duplicate passes were repeated until one found nothing.
+
+**Rewrites of carried-over code.** Code that came from the original open-source base is
+replaced module by module, one commit per stage, each giving the same output
+as the code it replaces. The prompts are the one part where that cannot be
+shown, because the model reads them. The rewritten prompts ask for the same
+answers in the same JSON shape and keep author-written text inside tags marked
+as data:
+
+| Stage | Replaced | Checked against the old module |
+|---|---|---|
+| A | manifest parser, store-page reader, package downloader (`core/manifest_reader.py`, `core/store_page.py`, `core/store_download.py`) | stored manifests, listings and download responses |
+| B | entropy, permissions and chrome-stats.com analyzers and client; permission notes replace `permissions_db.json` | 354 package folders, 3,195 manifests, 4,000 provider cases |
+| C | workflow, analyzer runner, store-listing analyzer, model clients, prompts; Semgrep analyzer; rule messages (patterns unchanged); SAST settings and domain list; PDF report | 5,000 listings, 3,000 provider settings, stored extensions through both Semgrep analyzers, 1,500 PDFs byte for byte |
+| D | website scan and database clients, file viewer, status banner, settings page | frontend tests and build |
+
+The settings page loses its "security engine mode" choice, which was saved in
+the browser and read by nothing. `docs/NOTICE` records what was rewritten; the
+API layer (`api/main.py`, `api/database.py`) and the Semgrep rule patterns
+still carry upstream code.
 
 #### Track S record (as of c425ea0)
 

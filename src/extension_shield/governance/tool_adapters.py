@@ -17,11 +17,9 @@ Evidence Rule:
 - evidence_id = "tool:<toolname>:<hash>"
 """
 
-import hashlib
 import logging
 import re
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 
 
 from .signal_pack import (
@@ -313,13 +311,11 @@ class EntropyAdapter(BaseToolAdapter):
         # Extract file results
         file_results = entropy_analysis.get("file_results", [])
         files_analyzed = entropy_analysis.get("files_analyzed", 0)
-        obfuscated_count = entropy_analysis.get("obfuscated_files", 0)
         suspicious_count = entropy_analysis.get("suspicious_files", 0)
         
         # Extract summary
         summary = entropy_analysis.get("summary", {})
         overall_risk = summary.get("overall_risk", "normal")
-        pattern_summary = summary.get("pattern_summary", {})
         
         # Process file results
         file_entropy_map: Dict[str, Dict[str, float]] = {}
@@ -931,7 +927,7 @@ class NetworkAdapter(BaseToolAdapter):
         
         raw_flags = payload.get("suspicious_flags", {})
         if isinstance(raw_flags, dict):
-            for key, default in default_flags.items():
+            for key in default_flags:
                 if key in raw_flags:
                     default_flags[key] = bool(raw_flags[key])
         
@@ -1102,24 +1098,3 @@ class SignalPackBuilder:
         
         return signal_pack
     
-    def build_from_workflow_state(
-        self,
-        state: Dict[str, Any],
-    ) -> SignalPack:
-        """
-        Build SignalPack from a workflow state dictionary.
-        
-        Args:
-            state: WorkflowState dictionary
-            
-        Returns:
-            Complete SignalPack
-        """
-        return self.build(
-            scan_id=state.get("workflow_id", "unknown"),
-            analysis_results=state.get("analysis_results", {}),
-            metadata=state.get("extension_metadata", {}),
-            manifest=state.get("manifest_data", {}),
-            extension_id=state.get("extension_id"),
-        )
-

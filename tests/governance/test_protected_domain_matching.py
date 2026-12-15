@@ -9,7 +9,6 @@ from extension_shield.governance.protected_services import (
     domains_in,
 )
 from extension_shield.governance.signal_pack import PermissionsSignalPack, SastSignalPack
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
 from tests.scoring.utils import make_min_signal_pack
 
@@ -84,16 +83,10 @@ def _tos_gate(pack, manifest):
     )
 
 
-def _tos_factor(pack, manifest):
-    result = ScoringEngine().calculate_scores(pack, manifest)
-    return next(f for f in result.governance_layer.factors if f.name == "ToSViolations")
-
-
 def test_real_portal_is_still_blocked_everywhere():
     pack, manifest = _pack_and_manifest(f"https://www.{PORTAL}/*")
     gate = _tos_gate(pack, manifest)
     assert gate.triggered and gate.decision == "BLOCK"
-    assert _tos_factor(pack, manifest).severity == 0.9
     detection = detect(pack, manifest)
     assert detection.protected_domain_hits == [PORTAL]
     assert detection.is_protected_service_automation
@@ -106,9 +99,6 @@ def test_real_portal_is_still_blocked_everywhere():
 def test_lookalike_portal_is_not_blocked_anywhere(pattern):
     pack, manifest = _pack_and_manifest(pattern)
     assert _tos_gate(pack, manifest).triggered is False
-    factor = _tos_factor(pack, manifest)
-    assert factor.severity == 0
-    assert "travel_docs_tos_automation_risk" not in factor.flags
     detection = detect(pack, manifest)
     assert detection.protected_domain is False
     assert detection.is_protected_service_automation is False
@@ -118,12 +108,10 @@ def test_processor_lookalike_is_not_a_third_party_processor():
     pack, manifest = _pack_and_manifest(
         f"https://www.{PORTAL}/*", connect=f"https://not{PROCESSOR}/*"
     )
-    assert "travel_docs_third_party_processor_risk" not in _tos_factor(pack, manifest).flags
     assert detect(pack, manifest).ecosystem_hits == []
     real_pack, real_manifest = _pack_and_manifest(
         f"https://www.{PORTAL}/*", connect=f"https://api.{PROCESSOR}/*"
     )
-    assert "travel_docs_third_party_processor_risk" in _tos_factor(real_pack, real_manifest).flags
     assert detect(real_pack, real_manifest).ecosystem_hits == [PROCESSOR]
 
 
@@ -132,7 +120,6 @@ def test_generic_azure_b2c_sign_in_is_not_a_protected_service():
     # products. Touching it alone says nothing about the visa portals.
     pack, manifest = _pack_and_manifest("https://contoso.b2clogin.com/*")
     assert _tos_gate(pack, manifest).triggered is False
-    assert _tos_factor(pack, manifest).severity == 0
     detection = detect(pack, manifest)
     assert detection.protected_domain is False
     assert detection.is_protected_service_automation is False

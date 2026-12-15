@@ -27,7 +27,7 @@ from extension_shield.governance.signal_pack import (
     SignalPack,
     WebstoreStatsSignalPack,
 )
-from extension_shield.scoring.engine import ScoringEngine
+from tests.scoring.decide_pack import decide_pack
 from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring.models import Decision
 
@@ -144,7 +144,7 @@ def _triggered(gate_results, ids: set) -> bool:
 class TestCheckVisaSlotsBlock:
     def test_overall_verdict_is_block(self):
         pack = _checkvisaslots_signal_pack()
-        result = ScoringEngine().calculate_scores(pack, _checkvisaslots_manifest())
+        result = decide_pack(pack, _checkvisaslots_manifest())
         assert result.decision == Decision.BLOCK
         # Not flagged as insufficient data - we have real coverage here.
         assert result.insufficient_data is False
@@ -162,7 +162,7 @@ class TestCheckVisaSlotsBlock:
 
     def test_all_three_required_detections_present(self):
         pack = _checkvisaslots_signal_pack()
-        result = ScoringEngine().calculate_scores(pack, _checkvisaslots_manifest())
+        result = decide_pack(pack, _checkvisaslots_manifest())
         triggered = set(result.hard_gates_triggered)
         assert triggered & AUTOMATION_GATES, f"missing automation/TOS gate in {triggered}"
         assert triggered & PURPOSE_GATES, f"missing purpose-mismatch gate in {triggered}"

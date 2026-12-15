@@ -69,44 +69,9 @@ def get_feature_flags() -> FeatureFlags:
     )
 
 
-def get_mode() -> Mode:
-    """Return current runtime mode: 'oss' or 'cloud'."""
-    return get_feature_flags().mode
-
-
 def is_cloud_mode() -> bool:
     """True when EXTSHIELD_MODE=cloud (or feature flags enable cloud features)."""
     return get_feature_flags().mode == "cloud"
-
-
-def is_cloud() -> bool:
-    """Alias for is_cloud_mode()."""
-    return is_cloud_mode()
-
-
-def is_oss() -> bool:
-    return get_feature_flags().mode == "oss"
-
-
-def is_feature_enabled(feature_name: str) -> bool:
-    """
-    Return True if the given cloud feature is enabled.
-
-    Recognized: auth, history, telemetry, community_queue, careers.
-    Unknown features are enabled only when mode is cloud.
-    """
-    flags = get_feature_flags()
-    flag_map = {
-        "auth": flags.auth_enabled,
-        "history": flags.history_enabled,
-        "telemetry": flags.telemetry_enabled,
-        "community_queue": flags.community_queue_enabled,
-        "careers": flags.careers_enabled,
-    }
-    enabled = flag_map.get(feature_name)
-    if enabled is None:
-        enabled = is_cloud_mode()
-    return bool(enabled)
 
 
 def is_oss_telemetry_allowed() -> bool:

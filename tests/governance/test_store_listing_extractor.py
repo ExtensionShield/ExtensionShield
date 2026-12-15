@@ -275,8 +275,8 @@ class TestStoreListingExtractorIntegration:
             privacy_policy_hash=None,
         )
         
-        # Mock the ExtensionMetadata import to fail
-        with patch.dict("sys.modules", {"extension_shield.core.extension_metadata": None}):
+        # Mock the store page reader import to fail
+        with patch.dict("sys.modules", {"extension_shield.core.store_page": None}):
             # This will trigger the ImportError and call fallback
             pass
         

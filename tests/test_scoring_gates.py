@@ -9,7 +9,7 @@ from extension_shield.governance.signal_pack import (
     SignalPack,
 
 )
-from extension_shield.scoring.engine import ScoringEngine
+from tests.scoring.decide_pack import decide_pack
 from extension_shield.scoring.gates import HardGates
 
 
@@ -201,8 +201,8 @@ def test_plain_eval_or_new_function_does_not_block():
     assert result.triggered is False
 
 
-def test_sast_missing_coverage_caps_score_and_sets_review():
-    """When SAST coverage is missing, overall score is capped and decision is at least NEEDS_REVIEW."""
+def test_sast_missing_coverage_sets_review():
+    """When SAST coverage is missing, the decision is at least NEEDS_REVIEW and names the gap."""
     signal_pack = SignalPack(scan_id="test-scan")
 
     # Ensure SAST coverage is missing: default SastSignalPack has files_scanned == 0
@@ -210,15 +210,10 @@ def test_sast_missing_coverage_caps_score_and_sets_review():
     assert signal_pack.sast.deduped_findings == []
     signal_pack.network = NetworkSignalPack(enabled=True, confidence=0.7)
 
-    engine = ScoringEngine()
-    result = engine.calculate_scores(signal_pack, manifest={})
+    result = decide_pack(signal_pack, manifest={})
 
-    assert result.overall_score <= 80
     assert result.decision.name == "NEEDS_REVIEW"
-    assert any(
-        "SAST coverage missing; score capped at 80" in reason
-        for reason in result.reasons
-    )
+    assert "SAST coverage missing; code was not analyzed" in result.reasons
 
 
 

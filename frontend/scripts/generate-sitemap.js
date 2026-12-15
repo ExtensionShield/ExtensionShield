@@ -19,7 +19,7 @@
 import { readFileSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { REDIRECTS, REDIRECT_MAP } from '../src/routes/redirects.js';
+import { REDIRECTS, REDIRECT_MAP, GONE, ROUTING_MANIFEST } from '../src/routes/redirects.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -151,6 +151,10 @@ export function validateRedirects(seoRoutes) {
     if (indexable.has(from)) errors.push(`retired URL still in sitemap: ${from}`);
     if (!to.startsWith('/')) errors.push(`target must be site-relative: ${from} -> ${to}`);
   }
+  for (const path of GONE) {
+    if (sources.has(path)) errors.push(`gone path is also redirected: ${path}`);
+    if (indexable.has(path)) errors.push(`gone path still in sitemap: ${path}`);
+  }
   const seen = new Set();
   for (const { from } of REDIRECTS) {
     if (seen.has(from)) errors.push(`duplicate redirect source: ${from}`);
@@ -175,6 +179,7 @@ function main() {
     writeFileSync(join(__dirname, '../public/sitemap.xml'), generateSitemap(seoRoutes), 'utf-8');
     writeFileSync(join(__dirname, '../public/routes-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
     writeFileSync(join(__dirname, '../public/redirects.json'), JSON.stringify(REDIRECT_MAP, null, 2), 'utf-8');
+    writeFileSync(join(__dirname, '../public/routing-manifest.json'), JSON.stringify(ROUTING_MANIFEST, null, 2) + '\n', 'utf-8');
 
     console.log('✅ Sitemap + route manifest generated from src/routes/routes.jsx');
     console.log(`🌐 Site URL: ${SITE_URL}`);

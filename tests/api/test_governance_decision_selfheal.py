@@ -23,8 +23,7 @@ from extension_shield.governance.decision_refresh import (
     recompute_final_decision,
 )
 from extension_shield.scoring.decision import ALLOW_SCOPE_NOTE, RESCAN_NEEDED, OrgPolicy
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.weights import DEFAULT_PRESET
+from extension_shield.scoring.stored_block import SCORING_VERSION, WEIGHTS_VERSION
 
 
 def _bundle(
@@ -56,8 +55,8 @@ def _bundle(
             "overall_confidence": 0.85,
             "decision": "ALLOW",
             "gate_results": [],
-            "scoring_version": ScoringEngine.VERSION,
-            "weights_version": DEFAULT_PRESET,
+            "scoring_version": SCORING_VERSION,
+            "weights_version": WEIGHTS_VERSION,
             "coverage_cap_applied": False,
         },
         "decision": decision,
@@ -397,8 +396,8 @@ def test_legacy_result_aliases_without_evidence_require_review(legacy):
     refresh_governance_decision(payload)
 
     assert payload["final_verdict"] == payload["decision_v2"] == "NEEDS_REVIEW"
-    assert payload["scoring_v2"]["overall_score"] is None
-    assert payload["overall_security_score"] is None
+    assert "overall_score" not in payload["scoring_v2"]
+    assert "overall_security_score" not in payload
     assert payload["report_view_model"]["scorecard"]["score"] is None
     assert all(key not in payload for key in ("risk_and_signals", "securityScore", "overallSecurityScore"))
 
@@ -593,13 +592,14 @@ def _score_only_block_pack(*, critical=False, coverage="complete"):
 
 
 def test_a_score_only_block_is_decided_by_the_table_when_served(monkeypatch):
-    """A score-only BLOCK: no gate blocks it, only the weighted score would.
+    """A score-only BLOCK: no gate blocks it, only the weighted score did
+    (security score below 30 until the score was removed in 7.6).
 
     The table decides it, and the served path gives the verdict the scan wrote.
     """
     row = _stored(monkeypatch, _score_only_block_pack())
     scoring = row["governance_bundle"]["scoring_v2"]
-    assert scoring["security_score"] < 30
+    assert "security_score" not in scoring
     assert not [
         gate for gate in scoring["gate_results"]
         if gate.get("triggered") and gate.get("decision") == "BLOCK"
@@ -636,7 +636,9 @@ def test_successful_maintenance_replay_clears_old_incomplete_status():
 
     from datetime import datetime, timezone
 
-    from extension_shield.api.commercial_replay import score_saved_pack
+    from extension_shield.scoring.coverage import evaluate_coverage
+    from extension_shield.scoring.gates import HardGates
+    from extension_shield.scoring.stored_block import scoring_block
     from tests.scoring.utils import add_network_analysis, make_min_signal_pack, set_code_coverage
 
     payload = _payload(_bundle(signals=[], declared_categories=[], overall=80, stale_final="NEEDS_REVIEW"))
@@ -649,7 +651,13 @@ def test_successful_maintenance_replay_clears_old_incomplete_status():
     payload["manifest"] = {"manifest_version": 3, "version": "1.0.0"}
     bundle["signal_pack"] = pack.model_dump(mode="json")
     bundle["decision"]["replay_status"] = "incomplete"
-    bundle["scoring_v2"] = payload["scoring_v2"] = score_saved_pack(pack, payload["manifest"])
+    bundle["scoring_v2"] = payload["scoring_v2"] = scoring_block(
+        verdict="ALLOW",
+        reasons=[],
+        authority="table_pass",
+        coverage=evaluate_coverage(pack),
+        gate_results=HardGates().evaluate_all(pack, payload["manifest"]),
+    )
 
     assert _refresh_container(payload, "synthetic") is not None
     assert bundle["decision"]["final_verdict"] == "ALLOW"

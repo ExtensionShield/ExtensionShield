@@ -60,32 +60,18 @@ wall-clock time.
    Do not invent labels.
 4. Keep `id` unique.
 
-## Running the harness
+## Comparing policies
 
-Fully offline — it imports only the local `ScoringEngine` and `SignalPack` and
-reads local JSON. No network, scans, or database access.
+The weight-preset harness (`scripts/scoring/compare_scoring_corpus.py`) was
+removed with the scoring engine in phase 7.6 of the
+[decision-table migration](decision-table-migration.md): there are no weights
+left to compare. The corpus schema stays, in `scripts/scoring/corpus.py`, and
+`scripts/scoring/extract_signal_pack.py` still writes entries in it.
 
-```
-uv run python -m scripts.scoring.compare_scoring_corpus \
-  --corpus tests/fixtures/scoring_corpus/starter_corpus.json \
-  --baseline v1 --candidate v1 --format md
-```
+Decision policies are compared on frozen evidence bundles with
+`scripts/scoring/policy_comparison.py` (see its module docstring for usage).
 
-- `--baseline` / `--candidate` are `weights_version` presets. Today only `v1`
-  exists, so the default is **identity mode** (`v1` vs `v1`) and the report shows
-  a zero diff — that is the machinery self-check. When a future preset lands
-  (e.g. `v1.1`), pass `--candidate v1.1` to see the real before/after.
-- Reports are written to the git-ignored `scoring_reports/` directory by default
-  (override with `--out`). **Generated reports are not committed.**
-
-## Reading the report
-
-Each row reports: baseline and candidate score/verdict, the score delta, the
-verdict-flip type, per-layer score deltas, and per-factor contribution deltas.
-
-Flip types: `ALLOW<->NEEDS_REVIEW`, `NEEDS_REVIEW<->BLOCK`, `ALLOW<->BLOCK`.
-
-## Sign-off rules for future weight/model changes
+## Sign-off rules for future policy changes (historical: written for weight presets)
 
 The harness measures movement; humans decide if it is acceptable. Before shipping
 a weight/model change:

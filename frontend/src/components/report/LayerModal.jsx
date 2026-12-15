@@ -234,7 +234,9 @@ const LayerModal = ({
     () => buildLayerModalModel({ factors, keyFindings, gateResults, layerReasons, evidence }),
     [factors, keyFindings, gateResults, layerReasons, evidence]
   );
-  const hasChecks = all.length > 0;
+  // Issues, cleared and unchecked rows, and the about notes all count: a layer
+  // with open issues is never shown as having no checks.
+  const hasChecks = [all, issues, notAnalyzed, cleared, about].some((rows) => rows.length > 0);
   // Reputation/maintenance factors (e.g. Store Reputation, Publisher update age)
   // are scored inside the Security layer but are trust CONTEXT, not standalone
   // security evidence. Surface the disclaimer once when any are present.

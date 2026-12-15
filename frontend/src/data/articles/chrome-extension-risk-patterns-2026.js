@@ -13,11 +13,11 @@ export default {
   "slug": "chrome-extension-risk-patterns-2026",
   "collection": "research",
   "title": "Chrome Extension Risk Patterns in 2026: What 57 Scans Show",
-  "description": "Permission prevalence, host-permission breadth and security-score distribution across 57 scanned Chrome extensions, with methodology and limits stated.",
+  "description": "Permission prevalence and host-permission breadth across 57 scanned Chrome extensions, with methodology and limits stated.",
   "category": "Research",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-07-28",
-  "readingTime": 9,
+  "dateModified": "2026-12-12",
+  "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
     "jobTitle": "Founder & Engineer",
@@ -30,8 +30,7 @@ export default {
   "keyFindings": [
     "Broad host access is routine, not exceptional: <all_urls> appears in 24.6% of the 57-scan corpus, with https://*/* in a further 14.0%.",
     "scripting (49.1%) and tabs (40.4%) are the most common high-capability permissions after storage (86.0%).",
-    "Scores span 35 to 100 with a median of 79; risk levels break down as 28 low, 21 medium, 3 high, and 5 rated 'none', the lowest-risk tier.",
-    "We name no extension as risky. A mid score reflects permission breadth and data-flow exposure, not proven misconduct."
+    "We name no extension as risky. Broad permissions reflect capability and data-flow exposure, not proven misconduct."
   ],
   "sections": [
     {
@@ -44,17 +43,17 @@ export default {
         },
         {
           "type": "p",
-          "text": "An extension requesting broad host access and cookie access may be a password manager doing exactly what a password manager has to do, or it may be exfiltrating session tokens. Static analysis of a packaged build separates those two cases far less reliably than a single score implies. Naming products as risky on that basis attaches an accusation to legitimate software, and the moment one entry is wrong the whole dataset stops being worth reading."
+          "text": "An extension requesting broad host access and cookie access may be a password manager doing exactly what a password manager has to do, or it may be exfiltrating session tokens. Static analysis of a packaged build cannot reliably separate those two cases from permissions alone. Naming products as risky on that basis attaches an accusation to legitimate software, and the moment one entry is wrong the whole dataset stops being worth reading."
         },
         {
           "type": "p",
-          "text": "So what follows is the aggregate instead: the permission and score distribution across the 57 completed scans in the ExtensionShield corpus as of 2026-07-28, with no extension named."
+          "text": "So what follows is the aggregate instead: the permission distribution across the 57 completed scans in the ExtensionShield corpus as of 2026-07-28, with no extension named."
         },
         {
           "type": "callout",
           "variant": "warning",
-          "title": "A score is not an accusation",
-          "text": "A score below 80 means the extension requests capability its manifest and code do not obviously need, or that static analysis flagged patterns worth a human look. It does not mean the extension is malicious, and we do not report it that way."
+          "title": "Capability is not an accusation",
+          "text": "Broad permissions mean the extension can reach more than its description obviously needs, or that static analysis flagged patterns worth a human look. They do not mean the extension is malicious, and we do not report it that way."
         }
       ]
     },
@@ -70,61 +69,26 @@ export default {
               "label": "completed scans in the corpus"
             },
             {
-              "value": "76.6",
-              "label": "mean security score"
+              "value": "24.6%",
+              "label": "declare <all_urls> host access"
             },
             {
-              "value": "79",
-              "label": "median security score"
+              "value": "19.3%",
+              "label": "hold the cookies permission"
             },
             {
-              "value": "35–100",
-              "label": "score range"
+              "value": "34",
+              "label": "broad-host pattern occurrences"
             }
           ]
         },
         {
           "type": "p",
-          "text": "The corpus is 57 completed scans. Twelve further scans failed at download, unpack or analysis and are excluded entirely rather than scored as zero. 56 of the 57 carry both a published Chrome Web Store star rating and an ExtensionShield security score (one listing has no published rating), which is what makes the correlation analysis later in this post possible."
+          "text": "The corpus is 57 completed scans. Twelve further scans failed at download, unpack or analysis and are excluded entirely rather than counted."
         },
         {
           "type": "p",
           "text": "Critically, this is a convenience sample. These are extensions somebody chose to submit to the public scanner. Submissions skew toward products people are already curious or suspicious about, toward popular listings, and toward whatever was recently discussed. It is not a random sample of the Chrome Web Store, and no percentage below should be read as a Web Store-wide prevalence."
-        },
-        {
-          "type": "table",
-          "caption": "Risk level distribution, n = 57 (convenience sample)",
-          "columns": [
-            "Risk level",
-            "Extensions",
-            "Share of corpus"
-          ],
-          "rows": [
-            [
-              "none",
-              "5",
-              "8.8%"
-            ],
-            [
-              "low",
-              "28",
-              "49.1%"
-            ],
-            [
-              "medium",
-              "21",
-              "36.8%"
-            ],
-            [
-              "high",
-              "3",
-              "5.3%"
-            ]
-          ]
-        },
-        {
-          "type": "p",
-          "text": "Three extensions in 57 landed in the high band. The mass of the distribution sits in low and medium — 49 of 57 — which is the shape you would expect from a sample dominated by mainstream, actively maintained products that nonetheless ask for more than they need. The median score of 79 is the number to hold onto: about half the corpus scored at or below it."
         }
       ]
     },
@@ -376,73 +340,12 @@ export default {
       ]
     },
     {
-      "heading": "Web Store rating does not predict security score",
-      "id": "rating-vs-score",
-      "blocks": [
-        {
-          "type": "stat",
-          "items": [
-            {
-              "value": "0.11",
-              "label": "Pearson r, star rating vs security score (n = 56 rated)"
-            },
-            {
-              "value": "4.31",
-              "label": "mean Chrome Web Store star rating"
-            },
-            {
-              "value": "29",
-              "label": "corpus extensions rated 4.5 stars or higher"
-            }
-          ]
-        },
-        {
-          "type": "p",
-          "text": "56 of the 57 extensions in this convenience sample carry both a star rating and a security score; one listing has no published rating. The Pearson correlation between them is 0.11, which in a sample of this size is indistinguishable from no relationship at all."
-        },
-        {
-          "type": "p",
-          "text": "This should not be surprising. Star ratings measure whether an extension does the thing its users installed it to do, and nothing in the rating mechanism asks a user to evaluate permission scope — which most users are not positioned to evaluate. It is worth quantifying because \"it has 4.5 stars and millions of users\" is still used as a procurement argument."
-        },
-        {
-          "type": "table",
-          "caption": "The 29 extensions rated 4.5 stars or higher, by security score. \"Below\" rows are cumulative.",
-          "columns": [
-            "Security score",
-            "Extensions (of 29)"
-          ],
-          "rows": [
-            [
-              "Below 60",
-              "4"
-            ],
-            [
-              "Below 70",
-              "9"
-            ],
-            [
-              "Below 80",
-              "15"
-            ],
-            [
-              "80 or above",
-              "14"
-            ]
-          ]
-        },
-        {
-          "type": "p",
-          "text": "Rows are cumulative: the four scoring below 60 are also counted in the below-70 and below-80 rows. Slightly more than half of the highly-rated subset scored below 80, and four scored below 60 — which, again, is a statement about permission breadth and static findings, not about those products' conduct."
-        }
-      ]
-    },
-    {
       "heading": "Methodology and limitations",
       "id": "methodology",
       "blocks": [
         {
           "type": "p",
-          "text": "ExtensionShield scores across three layers — Security, Privacy and Governance — weighted near-equally at roughly 34/33/33. Hard gates override the weighted score to BLOCK for severe findings such as malware indicators or credential capture. The scoring methodology is published at /research/methodology, and the core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, and the core is open source."
         },
         {
           "type": "list",
@@ -450,9 +353,9 @@ export default {
           "items": [
             "n = 57. Small. Every percentage here moves by about 1.8 points if one extension is added or removed.",
             "Convenience sample. These are extensions submitted to the public scanner, not a random or stratified sample of the Chrome Web Store. Do not generalise any figure to the store as a whole.",
-            "Static analysis only. Scores come from the packaged build, its manifest and its listing metadata. A declared permission is not proof it is exercised, and behaviour driven by remote configuration or shipped in a later version is not visible here.",
+            "Static analysis only. Findings come from the packaged build, its manifest and its listing metadata. A declared permission is not proof it is exercised, and behaviour driven by remote configuration or shipped in a later version is not visible here.",
             "Snapshot in time. Figures are as of 2026-07-28. An extension's permission set is a property of a version, not of a product.",
-            "12 scans failed and were excluded rather than scored. If failure correlates with obfuscation, size or packaging, the corpus is biased in a direction we cannot measure.",
+            "12 scans failed and were excluded rather than counted. If failure correlates with obfuscation, size or packaging, the corpus is biased in a direction we cannot measure.",
             "Metadata completeness varies. 2 of the 57 had no privacy policy captured in Web Store metadata, which is a gap in the captured record rather than proof none is published.",
             "Permission presence is read from the manifest. Because Chrome exposes some capability through more than one route — privileged Tab fields are available via host permissions as well as the tabs permission — a permission table understates reachable capability on its own."
           ]
@@ -468,9 +371,9 @@ export default {
           "ordered": false,
           "items": [
             "That any extension in this corpus is malicious, dangerous or compromised. The corpus contains no such determination and we make none.",
-            "That a low score indicates wrongdoing. It indicates permission breadth and static findings, both frequently justified by a product's actual function.",
+            "That broad permissions indicate wrongdoing. They indicate capability and static findings, both frequently justified by a product's actual function.",
             "That these percentages describe the Chrome Web Store. They describe 57 submitted extensions.",
-            "That a high score is a clean bill of health. Static analysis of a packaged build does not see server-side behaviour, remote configuration, or what the next version will do.",
+            "That a narrow permission set is a clean bill of health. Static analysis of a packaged build does not see server-side behaviour, remote configuration, or what the next version will do.",
             "Anything about detection rates, benchmarks or comparisons with other tools. We have not measured that and are not asserting it."
           ]
         }
@@ -578,7 +481,7 @@ export default {
   "faq": [
     {
       "q": "Why did this post stop naming specific risky extensions?",
-      "a": "Because the underlying data does not support it. An ExtensionShield score reflects permission breadth, static code findings and metadata hygiene. None of those establish that a publisher acted improperly, and labelling a legitimate product as risky on that basis would be both wrong and defamatory. We name an extension only when its behaviour is independently documented by a reputable published source, or in our own published case studies at /research/case-studies."
+      "a": "Because the underlying data does not support it. Permission breadth, static code findings and metadata gaps do not establish that a publisher acted improperly, and labelling a legitimate product as risky on that basis would be both wrong and defamatory. We name an extension only when its behaviour is independently documented by a reputable published source, or in our own published case studies at /research/case-studies."
     },
     {
       "q": "Can these percentages be applied to the Chrome Web Store as a whole?",
@@ -593,8 +496,8 @@ export default {
       "a": "No. Chrome's documentation states that aside from webRequestBlocking, the webRequest API is unchanged and available for normal use. What is restricted is the webRequestBlocking permission, which is no longer available to most extensions; Chrome's migration guide notes it remains available for extensions installed by policy. Store-distributed MV3 extensions declaring webRequest are observing traffic rather than modifying it."
     },
     {
-      "q": "Why does a 4.5-star extension sometimes score poorly?",
-      "a": "Because the two measure unrelated things. Across the 57 scans the Pearson correlation between Web Store star rating and security score is 0.11. Ratings capture whether an extension does its job; nothing in the rating flow asks a user to assess permission scope. Of the 29 extensions rated 4.5 stars or higher, 15 scored below 80."
+      "q": "Can a 4.5-star extension still request broad access?",
+      "a": "Yes. Ratings capture whether an extension does its job; nothing in the rating flow asks a user to assess permission scope, so a well-rated extension can still request access to every site. A rating and a scan answer different questions."
     }
   ],
   "internalLinks": [
@@ -603,7 +506,7 @@ export default {
       "to": "/chrome-extension-permissions"
     },
     {
-      "label": "Scoring methodology",
+      "label": "How verdicts are decided",
       "to": "/research/methodology"
     },
     {

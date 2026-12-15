@@ -151,7 +151,7 @@ def subject_for(result: Dict[str, Any], artifact: Optional[Dict[str, Any]]) -> s
 def decision_fields(result: Dict[str, Any]) -> Dict[str, Any]:
     """The verdict and the versions that produced it, read from a scan result.
 
-    `score` and `scoring_version` are no longer written (phase 7.4): the verdict
+    `score` and `scoring_version` are no longer written: the verdict
     comes from the decision table, not a score. The keys stay, empty, so both
     writers keep their shape; the columns keep older rows as history.
     """
@@ -543,7 +543,7 @@ class SqliteScanHistory:
     def pointer_mismatches(self) -> list:
         """Subjects whose current record's verdict disagrees with the `scan_results`
         row, or that have no such row. Scores are not compared: scan records stop
-        storing one in phase 7.4.
+        storing one.
 
         Used during the comparison period, before any read moves to the pointer.
         """

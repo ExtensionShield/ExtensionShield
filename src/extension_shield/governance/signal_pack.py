@@ -537,14 +537,6 @@ class SignalPack(BaseModel):
     # Metadata
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
-    def get_evidence_by_tool(self, tool_name: str) -> List[ToolEvidence]:
-        """Get all evidence items from a specific tool."""
-        return [e for e in self.evidence if e.tool_name == tool_name]
-    
-    def get_evidence_ids(self) -> List[str]:
-        """Get all evidence IDs."""
-        return [e.evidence_id for e in self.evidence]
-    
     def add_evidence(self, evidence: ToolEvidence) -> None:
         """Add an evidence item, avoiding duplicates by ID."""
         existing_ids = {e.evidence_id for e in self.evidence}

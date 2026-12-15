@@ -21,10 +21,7 @@ Output: signals.json
 """
 
 import logging
-import re
-from datetime import datetime
-from typing import Dict, Any, List, Optional, TYPE_CHECKING
-from uuid import uuid4
+from typing import Dict, List, TYPE_CHECKING
 
 
 from .schemas import Signal, Signals, Facts
@@ -138,20 +135,6 @@ class SignalExtractor:
         )
         
         return Signals(scan_id=facts.scan_id, signals=signals_list)
-    
-    def extract_from_dict(self, facts_dict: Dict[str, Any], scan_id: str) -> Signals:
-        """
-        Extract signals from a facts dictionary.
-        
-        Args:
-            facts_dict: Facts as a dictionary
-            scan_id: Scan identifier
-            
-        Returns:
-            Signals object
-        """
-        facts = Facts(**facts_dict)
-        return self.extract(facts)
     
     def _next_signal_id(self) -> str:
         """Generate the next signal ID."""

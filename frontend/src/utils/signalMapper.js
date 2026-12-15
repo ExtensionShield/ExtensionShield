@@ -21,7 +21,7 @@ export const SIGNAL_LEVELS = {
 };
 
 // Score thresholds for Security and Privacy layers (0-100 scale)
-// Red: 0-49, Yellow: 50-74, Green: 75-100 (aligned with riskBands.js and backend)
+// Red: 0-49, Yellow: 50-74, Green: 75-100 (aligned with the backend)
 const SECURITY_PRIVACY_THRESHOLDS = {
   HIGH: 49,   // 0-49: HIGH (red) - Not safe
   WARN: 74    // 50-74: WARN (yellow) - Review, 75-100: OK (green) - Safe
@@ -465,7 +465,7 @@ export function resolveScanVerdict(scan) {
  *   NEEDS_REVIEW -> Review  (amber)
  *   BLOCK        -> Blocked (red)
  *
- * Without a verdict the badge reads a neutral "Unrated". It never falls back to
+ * Without a verdict the badge reads a neutral "No verdict". It never falls back to
  * the numeric score or a risk level derived from it: the findings decide, and
  * the number is a descriptive index only.
  *
@@ -488,7 +488,7 @@ export function resolveVerdictBadge({ decision } = {}) {
     return { label: 'Review', colorClass: 'risk-medium', hex: '#F59E0B', tone: 'warn' };
   }
   // No verdict: neutral, never read from the score.
-  return { label: 'Unrated', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
+  return { label: 'No verdict', colorClass: 'risk-unknown', hex: '#6B7280', tone: 'unknown' };
 }
 
 /**
@@ -585,7 +585,7 @@ function normalizeRiskLevel(riskLevel) {
  * Enrich scan data with signals and risk info
  */
 export function enrichScanWithSignals(scan, fullResult) {
-  // The API serves no score (7.7); only the finding count is read from here.
+  // The API serves no score; only the finding count is read from here.
   const riskAndSignals = fullResult?.risk_and_signals || scan?.risk_and_signals || {};
   const apiTotalFindings = Number.isFinite(Number(riskAndSignals.total_findings))
     ? Number(riskAndSignals.total_findings)

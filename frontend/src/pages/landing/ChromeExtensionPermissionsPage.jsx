@@ -77,7 +77,7 @@ const ChromeExtensionPermissionsPage = () => {
             <ul>
               <li><Link to="/is-this-chrome-extension-safe">Is this Chrome extension safe?</Link></li>
               <li><Link to="/scan">Scan an extension</Link></li>
-              <li><Link to="/research/methodology">How we score extensions</Link></li>
+              <li><Link to="/research/methodology">How verdicts are decided</Link></li>
               <li><Link to="/glossary">Glossary: permissions and security terms</Link></li>
             </ul>
           </div>

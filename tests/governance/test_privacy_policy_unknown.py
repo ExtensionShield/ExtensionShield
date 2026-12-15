@@ -3,14 +3,13 @@
 import pytest
 from bs4 import BeautifulSoup
 
-from extension_shield.core.extension_metadata import ExtensionMetadata
+from extension_shield.core.store_page import privacy_policy_link
 from extension_shield.governance.signal_pack import (
     PermissionsSignalPack,
     SastSignalPack,
     WebstoreStatsSignalPack,
 )
 from extension_shield.governance.store_listing_extractor import StoreListingExtractor
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
 from tests.scoring.utils import add_permissions, make_min_signal_pack, make_test_manifest
 
@@ -30,7 +29,7 @@ def _soup(link):
 
 def test_scraper_keeps_the_policy_link():
     soup = _soup('<a href="https://example.com/privacy">privacy policy</a>')
-    assert ExtensionMetadata._extract_privacy_policy_url(soup) == "https://example.com/privacy"
+    assert privacy_policy_link(soup) == "https://example.com/privacy"
 
 
 @pytest.mark.parametrize(
@@ -38,12 +37,12 @@ def test_scraper_keeps_the_policy_link():
     ["privacy policy", '<a href="javascript:void(0)">privacy policy</a>', '<a href="/p">privacy policy</a>'],
 )
 def test_scraper_returns_nothing_without_a_web_link(link):
-    assert ExtensionMetadata._extract_privacy_policy_url(_soup(link)) is None
+    assert privacy_policy_link(_soup(link)) is None
 
 
 def test_scraper_handles_a_page_without_the_section():
     soup = BeautifulSoup("<html><body><h1>Title</h1></body></html>", "html.parser")
-    assert ExtensionMetadata._extract_privacy_policy_url(soup) is None
+    assert privacy_policy_link(soup) is None
 
 
 def test_store_listing_uses_the_captured_link():
@@ -54,24 +53,6 @@ def test_store_listing_uses_the_captured_link():
         }
     )
     assert listing.privacy_policy_url == "https://example.com/privacy"
-
-
-def _disclosure(has_privacy_policy):
-    pack = make_min_signal_pack(scan_id="policy")
-    add_permissions(pack, api_permissions=["cookies", "history"], has_broad_host_access=True)
-    pack.webstore_stats = WebstoreStatsSignalPack(has_privacy_policy=has_privacy_policy)
-    result = ScoringEngine().calculate_scores(pack, make_test_manifest())
-    return next(f for f in result.governance_layer.factors if f.name == "DisclosureAlignment")
-
-
-def test_disclosure_penalises_a_missing_policy_but_not_an_unknown_one():
-    assert _disclosure(False).severity > 0
-    assert _disclosure(True).severity == 0
-    unknown = _disclosure(None)
-    assert unknown.severity == 0
-    assert unknown.flags == ["signal_unavailable"]
-    assert unknown.details["has_privacy_policy"] is None
-    assert unknown.confidence < _disclosure(True).confidence
 
 
 def _exfil_gate(has_privacy_policy, *, broad):

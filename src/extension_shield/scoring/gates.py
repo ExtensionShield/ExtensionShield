@@ -21,7 +21,6 @@ Gate Priority Order:
 import logging
 import re
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -396,11 +395,6 @@ def _pm_pairing(reads: list, sends: list) -> Optional[str]:
                         # Close together, but in a file that was not recorded.
                         unplaced = True
     return "unplaced" if unplaced else None
-
-
-def _pm_connected(reads: list, sends: list) -> bool:
-    """Whether some read and some send were found close together (see _pm_pairing)."""
-    return _pm_pairing(reads, sends) is not None
 
 
 # =============================================================================
@@ -1337,19 +1331,6 @@ class HardGates:
             ),
         ]
     
-    def get_triggered_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
-        """Get only the triggered gates from results."""
-        return [g for g in gate_results if g.triggered]
-    
-    def get_blocking_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
-        """Get gates that triggered BLOCK decision."""
-        return [g for g in gate_results if g.is_blocking]
-    
-    def get_warning_gates(self, gate_results: List[GateResult]) -> List[GateResult]:
-        """Get gates that triggered WARN decision."""
-        return [g for g in gate_results if g.is_warning]
-
-
 # =============================================================================
 # CONVENIENCE FUNCTIONS
 # =============================================================================

@@ -558,11 +558,6 @@
     letter-spacing: 0.03em;
   }
 
-  .risk-score {
-    opacity: 0.8;
-    font-weight: 500;
-  }
-
   /* Muted badges – match table text color, subtle tint only */
   &.risk-low {
     background: rgba(34, 197, 94, 0.1);
@@ -1436,9 +1431,6 @@
       font-size: 0.625rem;
     }
     
-    .risk-score {
-      font-size: 0.5625rem;
-    }
   }
 
   .evidence-container {
@@ -1500,11 +1492,11 @@
 }
 
 /* ============================================================================
-   Day mode – Scanner search input (chalk/limestone/rust)
+   Day mode – Scanner search input
    ============================================================================ */
 .light .scanner-page {
   .scanner-search-container {
-    background: rgba(247, 243, 235, 0.98);
+    background: rgba(240, 245, 242, 0.98);
     border: 1px solid var(--extensionshield-border);
 
     &:focus-within {
@@ -1536,7 +1528,7 @@
 
   /* Empty state – soft surface, theme text */
   .empty-state {
-    background: rgba(247, 243, 235, 0.8);
+    background: rgba(240, 245, 242, 0.8);
     border: 1px dashed var(--extensionshield-border);
   }
 
@@ -1550,7 +1542,7 @@
 
   .scanner-footer {
     border-top-color: var(--extensionshield-border);
-    background: rgba(247, 243, 235, 0.6);
+    background: rgba(240, 245, 242, 0.6);
   }
 
   .scanner-footer a:hover {

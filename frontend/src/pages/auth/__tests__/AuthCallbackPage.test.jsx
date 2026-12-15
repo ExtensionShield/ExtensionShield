@@ -23,14 +23,22 @@ vi.mock('../../../services/supabaseClient', () => ({
 }));
 
 const mockNavigate = vi.fn();
+let lastSearch = null;
+let lastParams = null;
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useNavigate: () => mockNavigate,
+    // Return the same object while the URL is unchanged, like the real hook;
+    // a new object on every render would re-run the page's effect each time.
     useSearchParams: () => {
-      const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-      return [params];
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      if (search !== lastSearch) {
+        lastSearch = search;
+        lastParams = new URLSearchParams(search);
+      }
+      return [lastParams];
     },
   };
 });
@@ -114,7 +122,7 @@ describe('AuthCallbackPage', () => {
       });
     });
 
-    it.skip('redirects on SIGNED_IN from onAuthStateChange', async () => {
+    it('redirects on SIGNED_IN from onAuthStateChange', async () => {
       sessionStorageMock.setItem('auth:returnTo', '/scan');
       mockGetSession.mockResolvedValue({ data: { session: null } });
 
@@ -168,7 +176,7 @@ describe('AuthCallbackPage', () => {
   });
 
   describe('timeout when session never arrives', () => {
-    it.skip('shows retry message after 10s timeout', async () => {
+    it('shows retry message after 10s timeout', async () => {
       sessionStorageMock.setItem('auth:returnTo', '/');
       mockGetSession.mockResolvedValue({ data: { session: null } });
 
@@ -176,7 +184,7 @@ describe('AuthCallbackPage', () => {
 
       await waitFor(
         () => {
-          expect(screen.getByText(/sign-in couldn't be completed|try again/i)).toBeInTheDocument();
+          expect(screen.getByText(/sign-in couldn't be completed/i)).toBeInTheDocument();
         },
         { timeout: 12000 }
       );

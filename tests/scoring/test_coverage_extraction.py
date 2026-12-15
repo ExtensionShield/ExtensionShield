@@ -1,9 +1,11 @@
 """Gates and coverage computed outside the scoring engine (migration plan §4.8 rows 1 and 2).
 
 The decision table reads the hard gates and the coverage gaps. Both are facts of
-the signal pack and the manifest, so they are evaluated without the engine. These
-tests pin that the extraction changes nothing: the same gaps, in the same order
-and wording, and the same engine result whether the gates are passed in or not.
+the signal pack and the manifest. These tests pin what the removed engine gave
+(production master 6f67f38): the same gaps, in the same order and wording, and the
+same verdict from the table. One wording changed with the score's removal in
+phase 7.6: "SAST coverage missing; score capped at 80" is now "SAST coverage
+missing; code was not analyzed".
 """
 
 import pytest
@@ -11,13 +13,10 @@ import pytest
 from extension_shield.scoring.coverage import (
     INSUFFICIENT_DATA_REASON,
     SAST_FAILED_REASON,
-    SAST_MISSING_CAPPED_REASON,
     SAST_MISSING_REASON,
     evaluate_coverage,
-    worded_gaps,
 )
-from extension_shield.scoring.engine import ScoringEngine
-from extension_shield.scoring.gates import HardGates
+from tests.scoring.decide_pack import decide_pack
 from tests.scoring.utils import (
     add_network_analysis,
     add_permissions,
@@ -109,10 +108,13 @@ NOT_RECORDED = (
     "every code unit was analyzed"
 )
 
+# The engine's wording of the SAST-missing gap while a score existed.
+SAST_MISSING_CAPPED_REASON = "SAST coverage missing; score capped at 80"
+
 # What the engine gave on production master 6f67f38, before the extraction:
 # (coverage reasons, insufficient_data, overall score, decision). Pinned here so a
-# change to the shared coverage module cannot move the engine and the table
-# together unnoticed.
+# change to the shared coverage module cannot move the table unnoticed. The score
+# column is history: no score exists since phase 7.6.
 BEFORE = {
     # files_scanned = -1 is not "zero files scanned": with network analysis it
     # falls through to the partial-coverage gap, not the missing-analysis one.
@@ -177,67 +179,39 @@ def test_every_case_is_pinned():
     assert sorted(BEFORE) == sorted(CASES)
 
 
-@pytest.mark.parametrize("name", sorted(CASES))
-def test_engine_is_unchanged(name):
-    reasons, insufficient, score, decision = BEFORE[name]
-    result = ScoringEngine().calculate_scores(CASES[name](), make_test_manifest())
-    assert result.coverage_review_reasons == reasons
-    assert result.insufficient_data is insufficient
-    assert result.overall_score == score
-    assert result.decision.value == decision
+def _reworded(reasons):
+    return [SAST_MISSING_REASON if r == SAST_MISSING_CAPPED_REASON else r for r in reasons]
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
-def test_table_receives_what_it_received_from_the_engine(name):
-    """The table's coverage inputs, computed without the engine, equal the old ones."""
-    reasons, insufficient, _, _ = BEFORE[name]
-    coverage = evaluate_coverage(CASES[name]())
-    assert list(worded_gaps(coverage, reasons)) == reasons
+def test_coverage_and_verdict_are_unchanged(name):
+    """The gaps the engine gave, worded as now, and the verdict it gave, from the table."""
+    reasons, insufficient, _, decision = BEFORE[name]
+    pack = CASES[name]()
+    coverage = evaluate_coverage(pack)
+    assert list(coverage.gaps) == _reworded(reasons)
+    assert coverage.insufficient_data is insufficient
     assert coverage.analyzed is (not insufficient)
-    # Without the engine's wording, only the capped sentence differs.
-    plain = [SAST_MISSING_REASON if r == SAST_MISSING_CAPPED_REASON else r for r in reasons]
-    assert list(coverage.gaps) == plain
+    assert decide_pack(pack, make_test_manifest()).verdict == decision
 
 
 def test_negative_file_count_with_network_keeps_master_behavior():
     """Regression: -1 files, no findings, network analysis ran (master 6f67f38).
 
-    Treating -1 as "no file scanned" would cap at 80 with the missing-analysis
-    reason; master scores 65 with the not-recorded reason.
+    Treating -1 as "no file scanned" would give the missing-analysis reason;
+    master gave the not-recorded reason, and review.
     """
     pack = _negative_count(True)
-    result = ScoringEngine().calculate_scores(pack, make_test_manifest())
-    assert result.overall_score == 65
-    assert result.coverage_review_reasons == [NOT_RECORDED]
-    assert result.coverage_cap_reason == NOT_RECORDED
-    assert result.decision.value == "NEEDS_REVIEW"
     coverage = evaluate_coverage(pack)
     assert not coverage.sast_missing and not coverage.insufficient_data
     assert coverage.gaps == (NOT_RECORDED,)
+    result = decide_pack(pack, make_test_manifest())
+    assert result.verdict == "NEEDS_REVIEW"
+    assert NOT_RECORDED in result.reasons
 
 
-def test_only_the_capped_wording_comes_from_the_engine():
-    """Without the engine, the capped scan's gap still exists, worded as not analyzed."""
+def test_the_capped_wording_is_retired():
+    """The SAST-missing gap still exists, worded as not analyzed."""
     pack = _sast_missing(True)
-    result = ScoringEngine().calculate_scores(pack, make_test_manifest())
-    assert result.coverage_review_reasons == [SAST_MISSING_CAPPED_REASON]
     assert evaluate_coverage(pack).gaps == (SAST_MISSING_REASON,)
-    assert worded_gaps(evaluate_coverage(pack), None) == (SAST_MISSING_REASON,)
-
-
-@pytest.mark.parametrize("name", sorted(CASES))
-def test_engine_result_is_the_same_with_gates_passed_in(name):
-    manifest = make_test_manifest()
-    alone = ScoringEngine()
-    expected = alone.calculate_scores(CASES[name](), manifest)
-
-    pack = CASES[name]()
-    gates = HardGates().evaluate_all(pack, manifest)
-    given = ScoringEngine()
-    actual = given.calculate_scores(pack, manifest, gate_results=gates)
-
-    assert actual.model_dump(exclude={"created_at"}) == expected.model_dump(
-        exclude={"created_at"}
-    )
-    assert given.get_gate_results() == gates
-    assert [g.__dict__ for g in alone.get_gate_results()] == [g.__dict__ for g in gates]
+    assert SAST_MISSING_REASON in decide_pack(pack, make_test_manifest()).reasons

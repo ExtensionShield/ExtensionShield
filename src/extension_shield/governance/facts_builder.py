@@ -475,8 +475,6 @@ class FactsBuilder:
         # Overall from summary
         summary = analysis_results.get("summary", {})
         if summary:
-            findings.overall_risk_level = summary.get("overall_risk_level", "medium")
-            findings.overall_security_score = summary.get("overall_security_score", 0)
             findings.total_findings = len(findings.sast_findings) + len(findings.dangerous_permissions)
         
         return findings

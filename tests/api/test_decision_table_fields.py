@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_shield.api import commercial_replay, main
+from extension_shield.api import commercial_replay, main, retired_score_fields
 from extension_shield.api.payload_helpers import (
     needs_rescan,
     refresh_governance_decision,
@@ -243,10 +243,15 @@ def test_the_detail_response_keeps_every_field_it_had():
     refresh_governance_decision(before)
     response, _ = _request("results", row)
     served = response.json()
-    assert set(before) <= set(served)
+    # Every field it had, except the score fields removed in 7.7.
+    assert set(before) - set(retired_score_fields.REPORT_FIELDS) <= set(served)
+    assert not set(retired_score_fields.REPORT_FIELDS) & set(served)
     assert {k: served[k] for k in VERDICT_FIELDS} == {k: before[k] for k in VERDICT_FIELDS}
     assert served["governance_bundle"]["decision"] == before["governance_bundle"]["decision"]
-    assert served["scoring_v2"] == json.loads(json.dumps(before["scoring_v2"]))
+    assert served["scoring_v2"] == {
+        k: v for k, v in json.loads(json.dumps(before["scoring_v2"])).items()
+        if k in retired_score_fields.SCORING_KEPT
+    }
 
 
 # --- assessments on every row ----------------------------------------------------

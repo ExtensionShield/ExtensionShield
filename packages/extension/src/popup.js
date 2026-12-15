@@ -387,7 +387,7 @@
       var v = verdictOf(row);
       var caveat = caveatOf(row);
       pill = el('span', 'risk-pill ' + (v && !caveat ? VERDICT_VIEW[v].cls : 'r-unk'));
-      pill.appendChild(el('span', 'risk-label', v ? VERDICT_VIEW[v].label : 'Unrated'));
+      pill.appendChild(el('span', 'risk-label', v ? VERDICT_VIEW[v].label : 'No verdict'));
       pill.title = [
         v ? null : 'No public verdict for this extension',
         caveat,
@@ -541,7 +541,7 @@
     $('cntMed').textContent = counts.med;
     $('cntSafe').textContent = counts.safe;
     $('cntUnk').textContent = counts.unk;
-    var chipNames = { all: 'all extensions', high: 'blocked', med: 'need review', safe: 'allowed', unk: 'pending or unrated' };
+    var chipNames = { all: 'all extensions', high: 'blocked', med: 'need review', safe: 'allowed', unk: 'pending or without a verdict' };
     document.querySelectorAll('.count[data-filter]').forEach(function (b) {
       var f = b.getAttribute('data-filter');
       b.setAttribute('aria-label', 'Show ' + counts[f] + ' ' + chipNames[f]);

@@ -5,80 +5,52 @@ This project is licensed under the MIT License. See the LICENSE file for the ful
 
 ---
 
-Third-party attributions
------------------------
+Third-party notice
+------------------
 
-ExtensionShield is a derivative work. It began as a copied and rebranded working
-tree of ThreatXtension (not a GitHub fork — the repositories share no git
-history) and retains substantial portions of that project's source code and
-data, alongside ideas, rules, and schemas adapted or ported from it. The notes
-below describe what was carried over and on what license basis.
+ExtensionShield is a derivative work of ThreatXtension
+(https://github.com/barvhaim/ThreatXtension). It began as a copied and renamed
+working tree of that project. Most of the carried-over code has since been
+replaced, but the following still derives from it:
 
-- ThreatXtension (https://github.com/barvhaim/ThreatXtension)
+  * The API layer (src/extension_shield/api/main.py and api/database.py),
+    locally modified.
+  * The matching patterns of the Semgrep rules for credential and cookie
+    theft, control channels, keylogging, clipboard access, URL hijacking and
+    tracking (src/extension_shield/config/custom_semgrep_rules.yaml). Their
+    messages and descriptions were rewritten.
+  * The configuration files src/extension_shield/config/sensitive_domains.json
+    and src/extension_shield/config/sast_config.json, since cut down to the
+    values the scanner uses.
+  * The executive summary generator (core/summary_generator.py), which began
+    as upstream code and has since been rewritten.
 
-  License status (important):
-  ThreatXtension's README declares the "MIT License" and links to a LICENSE
-  file, but the upstream repository does not currently publish a separate
-  LICENSE file, and GitHub reports its license as unspecified. There is
-  therefore a declared-but-unformalized MIT intent, with no upstream
-  copyright-holder name and no canonical license text to reproduce here.
-  ExtensionShield relies in good faith on that stated MIT intent, and would
-  update this attribution to an explicit grant if upstream publishes a LICENSE
-  file or a maintainer requests changes.
+The upstream README states: "This project is licensed under the MIT License".
+The upstream repository publishes no separate LICENSE file and names no
+copyright holder, so the copyright line below names its authors as published
+on GitHub. If upstream publishes a LICENSE file, this notice will be updated
+to match it.
 
-  Scope of derivation (carried over, not merely "inspired by"):
-  The upstream Python package was copied and renamed (threatxtension ->
-  extension_shield). The following are reproduced verbatim or near-verbatim and
-  remain present in this codebase:
+  Copyright (c) the ThreatXtension authors (https://github.com/barvhaim)
 
-    * Data/config reproduced verbatim or near-verbatim:
-        - src/extension_shield/data/permissions_db.json
-        - src/extension_shield/config/sensitive_domains.json
-        - src/extension_shield/config/sast_config.json
-        - src/extension_shield/llm/prompts/sast_analysis.yaml
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
 
-      The retired src/extension_shield/config/virustotal_config.json also
-      came from ThreatXtension.
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
 
-    * Core modules carried over, then locally modified:
-        - src/extension_shield/core/analyzers/entropy.py
-        - src/extension_shield/core/analyzers/chromestats.py
-        - src/extension_shield/core/chromestats_downloader.py
-        - src/extension_shield/core/extension_metadata.py
-        - src/extension_shield/core/manifest_parser.py
-        - src/extension_shield/cli/main.py
-        - the mcp_server, api, and workflow layers
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
 
-      Some carried-over source files include in-file provenance headers pointing
-      back to ThreatXtension and to this NOTICE; the verbatim JSON data files
-      (which cannot carry comments) are attributed here.
-
-    * Security-score aggregation: the original risk-points-by-category logic
-      originates from ThreatXtension. ExtensionShield additionally adds a V2
-      ScoringEngine (multi-layer, gates, governance) in
-      extension_shield.scoring.engine, but the original aggregation lineage is
-      upstream, not independent.
-
-    * Semgrep malware-detection rules in
-      src/extension_shield/config/custom_semgrep_rules.yaml (credential theft,
-      cookie theft, C2/exfiltration, keylogger, clipboard, URL hijacking, and
-      tracking) were adapted from ThreatXtension's Semgrep ruleset; see the
-      in-file section header.
-
-    * Historical Supabase scan_results/statistics schema and migration files were
-      originally ported from ThreatXtension's SQLite schema (column names/order
-      based on upstream, with Postgres type changes). Those local cloud migration
-      files are no longer shipped in the public SQLite-first repository; this
-      note is retained to document provenance of any corresponding private/cloud
-      schema lineage.
-
-  Work that is original to ExtensionShield (not derived from upstream) includes
-  the V2 ScoringEngine and governance layers (extension_shield.scoring,
-  extension_shield.governance), the cloud/auth/telemetry API surface
-  (ExtensionShield Cloud), the browser-extension package, and a substantially
-  redesigned frontend. ExtensionShield as a whole should nonetheless be
-  understood as a derivative of ThreatXtension, not an independent
-  reimplementation.
-
-Other dependencies are governed by their respective licenses; see
-pyproject.toml and frontend/package.json.
+The small dialog, button and textarea components in frontend/src/components/ui/
+follow the shadcn/ui component pattern (MIT). Other dependencies are governed
+by their own licenses; see pyproject.toml and frontend/package.json.

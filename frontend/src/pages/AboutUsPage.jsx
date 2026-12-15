@@ -20,7 +20,7 @@ const AboutUsPage = () => {
     <>
       <SEOHead
         title="Stanzin Norzang | Founder of ExtensionShield"
-        description="Stanzin Norzang is the founder of ExtensionShield, an open-source browser extension security scanner that scores Chrome extensions on security, privacy and governance signals with published methodology."
+        description="Stanzin Norzang is the founder of ExtensionShield, an open-source browser extension security scanner that gives Chrome extensions an evidence-backed verdict from security, privacy and governance checks, with a published method."
         pathname="/about"
         schema={FOUNDER_SCHEMA}
       />
@@ -73,7 +73,7 @@ const AboutUsPage = () => {
                 What I found were tools that were either too technical, too vague, or confidently wrong. I could not find one that combined permission analysis, privacy signals and policy alignment into a result you could actually act on — and check.
               </p>
               <p>
-                Building a weighted scoring model for extensions is genuinely hard, and getting it wrong has a cost in both directions. Marking legitimate software as risky harms real developers; being too permissive leaves users exposed. That tension is why the scoring code, the weights and the limits are public: a score is a starting point for review, not a verdict, and you should be able to check our work rather than take it on trust.
+                Deciding whether an extension is safe is genuinely hard, and getting it wrong has a cost in both directions. Marking legitimate software as risky harms real developers; being too permissive leaves users exposed. That tension is why the decision rules, the evidence behind every verdict and the limits are public: you should be able to check our work rather than take it on trust.
               </p>
             </div>
 

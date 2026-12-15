@@ -588,17 +588,6 @@
   text-overflow: ellipsis;
 }
 
-.spc-score-num {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-
-  &.good { color: #059669; }
-  &.warn { color: #b45309; }
-  &.bad  { color: #dc2626; }
-}
-
 /* Card footer */
 .spc-footer {
   display: flex;
@@ -1542,18 +1531,6 @@
   &.bad  { color: #dc2626; }
 }
 
-.hp-ra-layer-score {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  min-width: 2rem;
-  text-align: right;
-
-  &.good { color: #16a34a; }
-  &.warn { color: #b45309; }
-  &.bad  { color: #dc2626; }
-}
-
 /* Step 3 — report (real link to the frozen scan) */
 /* Step 3 — report card, styled as a scan-summary card:
    icon + title/publisher, score + risk pill top-right, rule, findings, rule,
@@ -1606,30 +1583,6 @@
   font-size: 0.75rem;
   line-height: 1.3;
   color: var(--extensionshield-text-muted);
-}
-
-.hp-ra-rep-scorebox {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.4rem;
-  flex-shrink: 0;
-}
-
-.hp-ra-rep-score {
-  font-size: 1.375rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  color: #b45309;
-  white-space: nowrap;
-
-  em {
-    font-style: normal;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--extensionshield-text-muted);
-  }
 }
 
 .hp-ra-rep-rule {
@@ -1829,25 +1782,17 @@
   .hp-ra-step-head { align-self: start; }
   .hp-ra-conn { min-height: 1.5rem; }
 
-  /* Report card head: stack the score/pill below the icon + title so the
-     narrow card doesn't squeeze the name into a tall column. */
+  /* Report card head: icon beside the title so the narrow card doesn't
+     squeeze the name into a tall column. */
   .hp-ra-rep-head {
     display: grid;
     grid-template-columns: auto 1fr;
-    grid-template-areas:
-      "icon id"
-      "score score";
+    grid-template-areas: "icon id";
     column-gap: 0.75rem;
     row-gap: 0.75rem;
   }
   .hp-ra-rep-icon { grid-area: icon; }
   .hp-ra-rep-id { grid-area: id; }
-  .hp-ra-rep-scorebox {
-    grid-area: score;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
 }
 
 /* ── Section 6 — Auditable by design ───────────────────────────────────────── */
@@ -2155,13 +2100,6 @@
 .hp-ent-ext-ver {
   font-size: 0.75rem;
   color: var(--extensionshield-text-muted);
-}
-
-.hp-ent-scores {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0 1.125rem 0.875rem;
 }
 
 .hp-ent-sr {

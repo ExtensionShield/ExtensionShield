@@ -1,5 +1,4 @@
 import { readScanDecision, readScanLimitations } from '../../utils/scanDecision';
-import { SCORE_INDEX_LABEL, SCORE_INDEX_NOTE } from '../../utils/reportDisplay';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -274,8 +273,12 @@ function extractGovernanceRows(raw) {
       ruleId: cleanText(rule.rule_id || rule.id || 'Rule'),
       verdict: cleanText(rule.verdict || 'Review'),
       reason: cleanText(rule.explanation || rule.reason || ''),
+      matched: String(rule.verdict || '').toUpperCase() !== 'ALLOW',
       action: cleanText(rule.recommended_action || rule.action_required || ''),
     }));
+
+  // Rules that matched first; the rest are listed as evaluated.
+  rows.sort((a, b) => Number(b.matched) - Number(a.matched));
 
   const decision = readScanDecision(raw);
   if (!rows.length && decision) {
@@ -286,6 +289,7 @@ function extractGovernanceRows(raw) {
       verdict: decision.verdict,
       reason: cleanText(decision.reasons.join(' · ')),
       action: '',
+      matched: true,
     });
   }
   return rows;
@@ -297,12 +301,13 @@ function buildCounts(data) {
     manifest: data.manifest.filter((row) => row.value && row.value !== 'Not declared').length,
     code: data.code.length,
     network: data.network.length,
-    governance: data.governance.length,
+    // Rules that matched, not every rule evaluated.
+    governance: data.governance.filter((row) => row.matched).length,
     coverage: data.coverage.length,
   };
 }
 
-function EvidenceTechnicalDetails({ rawScanResult, viewModel, riskIndex = null, riskIndexFromOlderScan = false }) {
+function EvidenceTechnicalDetails({ rawScanResult, viewModel }) {
   const [activeTab, setActiveTab] = useState('permissions');
   const data = useMemo(() => {
     const raw = rawScanResult || {};
@@ -326,12 +331,6 @@ function EvidenceTechnicalDetails({ rawScanResult, viewModel, riskIndex = null, 
         <div>
           <h2 id="evidence-technical-details-heading" className="etd-title">Evidence &amp; Technical Details</h2>
           <p className="etd-sub">Scan inputs and analyzer outputs used to support the report.</p>
-          {Number.isFinite(riskIndex) && (
-            <p className="etd-risk-index">
-              <span className="etd-strong">{SCORE_INDEX_LABEL} {Math.round(riskIndex)} of 100</span>
-              {riskIndexFromOlderScan ? ' (from an older scan)' : ''}. {SCORE_INDEX_NOTE}
-            </p>
-          )}
         </div>
       </div>
 
@@ -371,7 +370,7 @@ function PermissionsPanel({ rows }) {
   return (
     <div className="etd-table etd-permissions" role="table" aria-label="Declared permissions">
       <div className="etd-row etd-row-head" role="row">
-        <span role="columnheader">Permission</span><span role="columnheader">Type</span><span role="columnheader">Risk</span><span role="columnheader">Why it matters</span><span role="columnheader">Source</span>
+        <span role="columnheader">Permission</span><span role="columnheader">Type</span><span role="columnheader">Sensitivity</span><span role="columnheader">Why it matters</span><span role="columnheader">Source</span>
       </div>
       {rows.map((row) => (
         <div className="etd-row" role="row" key={row.id}>

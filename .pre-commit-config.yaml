@@ -1,8 +1,7 @@
-# Pre-commit hooks configuration
-# See https://pre-commit.com for more information
+# Local checks run by https://pre-commit.com before each commit.
+# Install once with `pre-commit install`.
 
 repos:
-  # Black - Python code formatter
   - repo: https://github.com/psf/black
     rev: 25.9.0
     hooks:
@@ -10,7 +9,7 @@ repos:
         language_version: python3.11
         args: [--line-length=100]
 
-  # Pylint - Python code linter
+  # Pylint from the project environment, so it sees the installed packages.
   - repo: local
     hooks:
       - id: pylint
@@ -19,29 +18,22 @@ repos:
         language: system
         types: [python]
         require_serial: true
-        args:
-          [
-            "-rn",  # Only display messages
-            "-sn",  # Don't display the score
-            "--fail-under=9.0",  # Require 90% score (9.0/10)
-            "--disable=broad-exception-caught,too-few-public-methods",
-          ]
+        args: [-rn, -sn, --fail-under=9.0, "--disable=broad-exception-caught,too-few-public-methods"]
 
-  # Standard pre-commit hooks
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
+      - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=1000]
       - id: check-json
       - id: check-toml
-      - id: check-merge-conflict
+      - id: check-yaml
       - id: debug-statements
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
 
-  # Gitleaks - block commits containing secrets (uses .gitleaks.toml in repo root)
+  # Refuses commits that contain secrets; rules are in .gitleaks.toml.
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.18.1
     hooks:

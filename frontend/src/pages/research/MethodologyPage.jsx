@@ -1,15 +1,9 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
 import SEOHead from "../../components/SEOHead";
-import DonutScore from "../../components/report/DonutScore";
-import { getBandFromScore } from "../../constants/riskBands";
-import { Dialog, DialogContent, DialogTrigger } from "../../components/ui/dialog";
-import { Info } from "lucide-react";
-import example from "./methodologyExample.json";
 import "./MethodologyPage.scss";
 
 const CANONICAL_DOMAIN = "https://extensionshield.com";
-const weightedExample = example.security * 0.34 + example.privacy * 0.33 + example.governance * 0.33;
 
 const breadcrumbSchema = {
   "@context": "https://schema.org",
@@ -22,13 +16,12 @@ const breadcrumbSchema = {
 };
 
 const MethodologyPage = () => {
-  const [openSourceModalOpen, setOpenSourceModalOpen] = useState(false);
 
   return (
     <>
       <SEOHead
         title="Chrome Extension Security Analysis Methodology | ExtensionShield"
-        description="How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK: findings graded by evidence in three dimensions, a six-row decision table, the code coverage an ALLOW requires, the descriptive risk index, and what static analysis of a packaged build cannot establish."
+        description="How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK: findings graded by evidence in three dimensions, a six-row decision table, the code coverage an ALLOW requires, and what static analysis of a packaged build cannot establish."
         pathname="/research/methodology"
         schema={[breadcrumbSchema]}
       />
@@ -51,57 +44,43 @@ const MethodologyPage = () => {
             </p>
           </header>
 
-          {/* Aggregate Score - Showing End Result First */}
-          <div className="aggregate-card">
+          {/* Worked example: the decision path, end result first */}
+          <section className="aggregate-card methodology-example" aria-labelledby="methodology-example-title">
             <div className="aggregate-header">
-              <h2>Risk index</h2>
-              <p>The descriptive index for a synthetic extension with incomplete code analysis</p>
+              <h2 id="methodology-example-title">One verdict, step by step</h2>
+              <p>A synthetic extension whose code analysis did not run</p>
             </div>
-            <div className="aggregate-risk-display">
-              <DonutScore
-                score={example.overall}
-                band="WARN"
-                scoreOnly
-                size={280}
-                label="RISK INDEX"
-              />
-              <span className="illustrative-label">Synthetic example · {example.verdict.replaceAll("_", " ")}</span>
-            </div>
-            <div className="aggregate-formula">
-              <div className="formula-item">
-                <span className="formula-label">Security</span>
-                <span className="formula-weight">× 34%</span>
-              </div>
-              <span className="formula-plus">+</span>
-              <div className="formula-item">
-                <span className="formula-label">Privacy</span>
-                <span className="formula-weight">× 33%</span>
-              </div>
-              <span className="formula-plus">+</span>
-              <div className="formula-item">
-                <span className="formula-label">Governance</span>
-                <span className="formula-weight">× 33%</span>
-              </div>
-            </div>
-          </div>
-
-          <p>
-            The layer scores are {example.security} for security, {example.privacy} for privacy,
-            and {example.governance} for governance. Their weighted sum is {weightedExample.toFixed(1)}. The engine caps
-            the index at {example.overall} because code analysis (SAST) did not run. The index
-            describes the scan; it does not decide it. The verdict is{" "}
-            <strong>{example.verdict.replaceAll("_", " ")}</strong> because the decision table
-            requires every code file to be analyzed before it can allow an extension, and here
-            none was.
-            {" "}<a href="https://github.com/ExtensionShield/ExtensionShield/blob/master/tests/workflow/test_coverage_review_propagation.py">
-              Reproduce the example with the workflow test
-            </a>.
-          </p>
+            <ol className="methodology-steps">
+              <li>
+                <strong>Evidence.</strong> The manifest and the store listing were read. Code
+                analysis did not run, so no JavaScript file in the package was analyzed.
+              </li>
+              <li>
+                <strong>Findings.</strong> Nothing in the manifest or the listing reaches
+                concern or violation in any dimension.
+              </li>
+              <li>
+                <strong>Assessment.</strong> Security, privacy and governance each have no
+                finding above note, but code coverage is incomplete.
+              </li>
+              <li>
+                <strong>Decision.</strong> Row 5 of the table applies: code coverage is not
+                complete. The verdict is <strong>NEEDS REVIEW</strong>, and the report names that row.
+              </li>
+            </ol>
+            <p className="methodology-example-note">
+              Missing analysis is never read as a clean result: without complete code coverage
+              the table cannot allow an extension.{" "}
+              <a href="https://github.com/ExtensionShield/ExtensionShield/blob/master/tests/workflow/test_coverage_review_propagation.py">
+                Reproduce the example with the workflow test
+              </a>.
+            </p>
+          </section>
 
           {/* Section Divider */}
           <div className="methodology-divider">
             <h2>How We Get There</h2>
-            <p>Three analysis layers, each scored separately</p>
+            <p>Three analysis layers, each assessed separately</p>
           </div>
 
           {/* Three Pipeline Flow */}
@@ -125,46 +104,8 @@ const MethodologyPage = () => {
                         </svg>
                         OPEN SOURCE
                       </div>
-                      <Dialog open={openSourceModalOpen} onOpenChange={setOpenSourceModalOpen}>
-                        <DialogTrigger asChild>
-                          <button
-                            type="button"
-                            className="pipeline-open-source-trigger"
-                            aria-label="Open source credit — based on ThreatXtension"
-                          >
-                            <Info className="pipeline-open-source-trigger-icon" aria-hidden />
-                          </button>
-                        </DialogTrigger>
-                        <DialogContent className="methodology-open-source-dialog">
-                          <div className="open-source-credit open-source-credit--modal">
-                            <div className="credit-icon">
-                              <svg viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
-                              </svg>
-                            </div>
-                            <h3>Built on Open Source</h3>
-                            <p>
-                              ExtensionShield began as a derivative of <strong>ThreatXtension</strong>
-                              (open-source, MIT per its README). Pipeline 1, our Security (SAST) pipeline, builds
-                              directly on its Semgrep ruleset and risk-point aggregation; the V2 scoring engine and
-                              governance pipeline are ExtensionShield's own.
-                            </p>
-                            <div className="credit-links">
-                              <a href="https://github.com/barvhaim/ThreatXtension" target="_blank" rel="noopener noreferrer" className="credit-link">
-                                <svg viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                                </svg>
-                                View ThreatXtension
-                              </a>
-                            </div>
-                          </div>
-                        </DialogContent>
-                      </Dialog>
                     </div>
                     <h3>Security Analysis</h3>
-                    <h4 className="tech-credit">
-                      Based on <a href="https://github.com/barvhaim/ThreatXtension" target="_blank" rel="noopener noreferrer">ThreatXtension</a> (MIT per its README)
-                    </h4>
                     <p>Static application security testing (SAST). Semgrep runs the 36 rules bundled with ExtensionShield, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator that warrants review, not proof of conduct.</p>
 
                     <div className="pipeline-features">
@@ -172,11 +113,6 @@ const MethodologyPage = () => {
                       <div className="feature-tag">36 ExtensionShield Rules</div>
                       <div className="feature-tag">Obfuscation Signals</div>
                     </div>
-                  </div>
-                </div>
-                <div className="pipeline-right">
-                  <div className="pipeline-dial-wrapper">
-                    <DonutScore score={example.security} band={getBandFromScore(example.security)} scoreOnly size={240} label="SECURITY" />
                   </div>
                 </div>
               </div>
@@ -203,7 +139,7 @@ const MethodologyPage = () => {
                   <div className="pipeline-details">
                     <h3>Privacy Analysis</h3>
                     <h4 className="tech-credit">Static capability analysis</h4>
-                    <p>Deterministic scoring of declared permissions, dangerous permission combinations, broad host access, and screen or tab capture capability, all read from the packaged manifest. This layer measures capability, not observed conduct — the extension is never executed.</p>
+                    <p>Deterministic checks of declared permissions, dangerous permission combinations, broad host access, and screen or tab capture capability, all read from the packaged manifest. This layer measures capability, not observed conduct — the extension is never executed.</p>
 
                     <div className="pipeline-features">
                       <div className="feature-tag">Declared Permissions</div>
@@ -211,11 +147,6 @@ const MethodologyPage = () => {
                       <div className="feature-tag">Host-Access Breadth</div>
                       <div className="feature-tag">Capture Capability</div>
                     </div>
-                  </div>
-                </div>
-                <div className="pipeline-right">
-                  <div className="pipeline-dial-wrapper">
-                    <DonutScore score={example.privacy} band={getBandFromScore(example.privacy)} scoreOnly size={240} label="PRIVACY" />
                   </div>
                 </div>
               </div>
@@ -254,11 +185,6 @@ const MethodologyPage = () => {
                     </div>
                   </div>
                 </div>
-                <div className="pipeline-right">
-                  <div className="pipeline-dial-wrapper">
-                    <DonutScore score={example.governance} band={getBandFromScore(example.governance)} scoreOnly size={240} label="GOVERNANCE" />
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -295,7 +221,7 @@ const MethodologyPage = () => {
             <p>
               Organization rows apply only where the server is authorized to use an
               organization&rsquo;s policy. A store rating, user count or third-party reputation
-              score never decides a verdict; it can appear in a report as context. ALLOW is
+              never decides a verdict; it can appear in a report as context. ALLOW is
               limited to the checks performed: network behavior and threat-intelligence
               reputation are not assessed.
             </p>
@@ -307,15 +233,6 @@ const MethodologyPage = () => {
               critical code pattern, credential interception, code loaded from outside the
               package, or secrets or keystrokes sent out. Each report lists the deciding
               findings and names the gate or rule behind them.
-            </p>
-
-            <h3>The risk index</h3>
-            <p>
-              The 0&ndash;100 number in a report is a descriptive index. The three layer scores
-              are combined at the weights above, with coverage caps and adjustments. Higher means
-              fewer scored risk signals. It helps compare scans, but no threshold on it sets the
-              verdict: an extension with a high index can still need review, and the verdict
-              always names the finding that decided it.
             </p>
 
             <h3>What a verdict is not</h3>
@@ -332,7 +249,7 @@ const MethodologyPage = () => {
               </li>
               <li>
                 <strong>It cannot tell capability from intent.</strong> A password manager and a
-                credential stealer can declare identical permissions. A review or a low index means
+                credential stealer can declare identical permissions. A review means
                 broad capability or patterns worth a human look — never proven misconduct.
               </li>
               <li>

@@ -11,14 +11,14 @@ export const careersRoles = [
     department: "Engineering",
     location: "Remote",
     type: "Full-time",
-    summary: "Design and run security-focused test plans for our extension scanner and API. You'll help ensure our risk scoring and detection pipelines behave correctly under edge cases and adversarial inputs.",
+    summary: "Design and run security-focused test plans for our extension scanner and API. You'll help ensure our detection and verdict pipelines behave correctly under edge cases and adversarial inputs.",
     responsibilities: [
       "Design and execute security-focused test plans for the extension scanner and API.",
-      "Create and maintain automated test suites (e.g. Playwright, pytest) for critical scan and scoring flows.",
-      "Identify edge cases and adversarial inputs that could affect risk scoring or detection.",
+      "Create and maintain automated test suites (e.g. Playwright, pytest) for critical scan and verdict flows.",
+      "Identify edge cases and adversarial inputs that could affect detection or verdicts.",
       "Document and triage bugs; work with engineering to prioritize fixes.",
       "Contribute to CI/CD pipelines for regression and security regression tests.",
-      "Review and validate new scoring or detection changes before release.",
+      "Review and validate new detection or verdict-rule changes before release.",
       "Collaborate with backend and frontend engineers on testability and quality gates.",
     ],
     requirements: [
@@ -32,9 +32,9 @@ export const careersRoles = [
     niceToHaves: [
       "Experience testing security or compliance tooling.",
       "Knowledge of Chrome extension architecture or browser extension security.",
-      "Experience with risk scoring, SAST, or threat detection systems.",
+      "Experience with SAST, threat detection, or rule-based decision systems.",
     ],
-    whatYouWillWorkOn: "You'll work closely with the engineering team to ensure our extension scanner, risk score, and detection pipelines are reliable and secure. Your tests will guard against regressions and help us ship with confidence.",
+    whatYouWillWorkOn: "You'll work closely with the engineering team to ensure our extension scanner, verdict rules, and detection pipelines are reliable and secure. Your tests will guard against regressions and help us ship with confidence.",
   },
   {
     id: "frontend-engineer-react",
@@ -73,7 +73,7 @@ export const careersRoles = [
     department: "Engineering",
     location: "Remote",
     type: "Full-time",
-    summary: "Design and build APIs and services that power our extension scanning, scoring, and storage. You'll work on performance, reliability, and scale for our core pipeline.",
+    summary: "Design and build APIs and services that power our extension scanning, verdicts, and storage. You'll work on performance, reliability, and scale for our core pipeline.",
     responsibilities: [
       "Design, implement, and maintain APIs for scanning, results, and reporting.",
       "Own parts of the scan pipeline: job queue, worker coordination, and result storage.",
@@ -104,12 +104,12 @@ export const careersRoles = [
     department: "Engineering",
     location: "Remote",
     type: "Full-time",
-    summary: "Extend and maintain our static analysis pipeline for browser extensions. You'll work on parsers, rules, and tooling that power our security and risk scoring.",
+    summary: "Extend and maintain our static analysis pipeline for browser extensions. You'll work on parsers, rules, and tooling that power our security findings and verdicts.",
     responsibilities: [
       "Extend and maintain static analysis components (parsers, AST handling, rule execution).",
       "Implement and tune detection rules (e.g. Semgrep, custom) for extension-specific patterns.",
       "Improve accuracy and performance of the analysis pipeline.",
-      "Integrate analysis results into the scoring engine and API.",
+      "Integrate analysis results into the verdict rules and API.",
       "Document rules and findings; collaborate with security and product on prioritization.",
       "Write tests and benchmarks; refactor for clarity and maintainability.",
       "Stay current with extension platforms (Manifest V2/V3) and relevant tooling.",
@@ -127,7 +127,7 @@ export const careersRoles = [
       "Knowledge of Chrome extension structure (manifest, background, content scripts).",
       "Experience with security-focused static analysis or SAST.",
     ],
-    whatYouWillWorkOn: "You'll work on the static analysis backbone of ExtensionShield: parsing extension code, running security and policy rules, and feeding results into our risk score. Your work directly improves what we can detect and how reliably we score extensions.",
+    whatYouWillWorkOn: "You'll work on the static analysis backbone of ExtensionShield: parsing extension code, running security and policy rules, and feeding results into our verdict rules. Your work directly improves what we can detect and how reliably we reach a verdict.",
   },
   {
     id: "llm-engineer-applied-ai",
@@ -158,7 +158,7 @@ export const careersRoles = [
       "Familiarity with extension or code analysis and how LLMs can augment it.",
       "Experience with RAG, agents, or tool use in LLM applications.",
     ],
-    whatYouWillWorkOn: "You'll help bring applied AI into ExtensionShield in ways that improve how we explain risk and help users make decisions. Your work will sit alongside our rule-based and scoring systems to make extension security more understandable and actionable.",
+    whatYouWillWorkOn: "You'll help bring applied AI into ExtensionShield in ways that improve how we explain risk and help users make decisions. Your work will sit alongside our rule-based detection and verdict systems to make extension security more understandable and actionable.",
   },
 ];
 
@@ -166,6 +166,3 @@ export function getRoleById(id) {
   return careersRoles.find((r) => r.id === id) || null;
 }
 
-export function getRoleIds() {
-  return careersRoles.map((r) => r.id);
-}

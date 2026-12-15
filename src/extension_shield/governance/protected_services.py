@@ -2,7 +2,7 @@
 Protected-Service (visa / travel-document) automation detection.
 
 This module is the declarative replacement for the visa/travel-doc detection
-that was hardcoded in ``scoring/gates.py`` and ``scoring/engine.py``. The domain,
+that was hardcoded in ``scoring/gates.py`` and the former scoring engine. The domain,
 pattern, and keyword lists live in ``config/protected_services.yaml`` (versioned,
 auditable) and are loaded here once.
 
@@ -86,21 +86,6 @@ class ProtectedServiceDetection:
         return self.protected_domain and (
             self.automation_capability or self.xhr_interception or self.screenshot_capture
         )
-
-    @property
-    def any_signal(self) -> bool:
-        return any(
-            [
-                self.protected_domain,
-                self.screenshot_capture,
-                self.xhr_interception,
-                self.credential_capture,
-                self.external_exfil,
-                self.identity_keywords,
-                self.competitor_sabotage,
-            ]
-        )
-
 
 @lru_cache(maxsize=256)
 def _domain_pattern(domain: str) -> re.Pattern[str]:

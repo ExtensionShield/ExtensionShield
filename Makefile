@@ -1,4 +1,4 @@
-.PHONY: help format lint test api frontend clean install analyze analyze-file docker-build docker-up docker-down docker-logs start secrets-check
+.PHONY: help format lint test api frontend clean install docker-build docker-up docker-down docker-logs start secrets-check
 
 # Default target - show help
 help:
@@ -23,8 +23,6 @@ help:
 	@echo "  make frontend        - Start React frontend dev server (port 5173) - use this to see latest UI changes"
 	@echo "  make build-and-serve - Build frontend into static/ then start API (app on http://localhost:8007)"
 	@echo "  make start           - Start API server (production style)"
-	@echo "  make analyze URL=... - Analyze extension from Chrome Web Store URL (SQLite local by default)"
-	@echo "  make analyze-file FILE=... - Analyze local CRX/ZIP file (SQLite local by default)"
 	@echo ""
 	@echo "Development:"
 	@echo "  make install         - Install Python dependencies and Semgrep"
@@ -91,7 +89,7 @@ api:
 	@echo "Access at: http://localhost:8007"
 	@echo "API docs at: http://localhost:8007/docs"
 	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield serve --reload
+	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run uvicorn extension_shield.api.main:app --host 0.0.0.0 --port 8007 --reload
 
 # Start API server (production style)
 start:
@@ -111,7 +109,7 @@ build-and-serve: static
 	@echo "Starting API with built frontend at http://localhost:8007"
 	@echo "API docs at: http://localhost:8007/docs"
 	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield serve --reload
+	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run uvicorn extension_shield.api.main:app --host 0.0.0.0 --port 8007 --reload
 
 # Build frontend into project root static/ (so API serves it when you run make api)
 static:
@@ -121,38 +119,6 @@ static:
 	@rm -rf static
 	@cp -r frontend/dist static
 	@echo "Done. Run 'make api' to serve at http://localhost:8007"
-
-# Analyze extension via CLI from URL
-analyze:
-ifndef URL
-	@echo "Error: URL parameter is required"
-	@echo "Usage: make analyze URL=https://chromewebstore.google.com/detail/example/abcdef"
-	@echo "       make analyze URL=https://... OUTPUT=results.json"
-	@exit 1
-endif
-	@echo "Analyzing Chrome extension from URL..."
-	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-ifdef OUTPUT
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield analyze --url $(URL) --output $(OUTPUT)
-else
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield analyze --url $(URL)
-endif
-
-# Analyze local CRX/ZIP file via CLI
-analyze-file:
-ifndef FILE
-	@echo "Error: FILE parameter is required"
-	@echo "Usage: make analyze-file FILE=/path/to/extension.crx"
-	@echo "       make analyze-file FILE=/path/to/extension.zip OUTPUT=results.json"
-	@exit 1
-endif
-	@echo "Analyzing local extension file..."
-	@echo "DB backend: $${DB_BACKEND:-sqlite} | DB path: $${DATABASE_PATH:-ExtensionShield.db}"
-ifdef OUTPUT
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield analyze --file $(FILE) --output $(OUTPUT)
-else
-	DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db} uv run extension-shield analyze --file $(FILE)
-endif
 
 # Install dependencies
 install:

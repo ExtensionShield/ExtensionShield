@@ -2,8 +2,7 @@
 Plain-English names for permissions and host patterns.
 
 Used by the report view model for "What it can do". The score-based section
-text that lived here was removed in phase 7 (docs/scoring/decision-table-migration.md,
-step 7.3): section texts are worded from the decision table's assessments
+text that lived here was removed (docs/scoring/decision-table-migration.md): section texts are worded from the decision table's assessments
 (core/layer_text.py).
 """
 

@@ -13,7 +13,7 @@ The Rules Engine is:
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional, Literal, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 
 
@@ -96,6 +96,38 @@ def validate_rulepack(rulepack: Any) -> List[str]:
     return errors
 
 
+# Plain names for the context paths rule conditions read.
+_PATH_LABELS = {
+    "manifest.permissions": "permissions",
+    "facts.host_access_patterns": "host access",
+    "extraction.status": "store listing status",
+    "declared_data_categories": "data categories the listing declares",
+    "declared_third_parties": "third parties the listing declares",
+    "declared_purposes": "purposes the listing declares",
+    "privacy_policy_url": "privacy policy link",
+    "facts.security_findings.entropy_risk_level": "code entropy risk",
+    "facts.security_findings.obfuscation_detected": "obfuscation found",
+}
+
+
+# Paths whose emptiness reads better as a sentence: (empty, not empty).
+_EMPTY_TEXT = {
+    "declared_data_categories": ("the listing declares no data categories", "the listing declares data categories"),
+    "declared_third_parties": ("the listing declares no third parties", "the listing declares third parties"),
+    "declared_purposes": ("the listing declares no purposes", "the listing declares purposes"),
+    "privacy_policy_url": ("no privacy policy link", "a privacy policy link"),
+}
+# Equality terms that read better as a sentence: (equal, not equal).
+_EQUAL_TEXT = {
+    ("extraction.status", "ok"): ("the store listing was read", "the store listing could not be read"),
+}
+
+
+def _label(path: str) -> str:
+    path = path.strip()
+    return _PATH_LABELS.get(path, path)
+
+
 class ConditionEvaluator:
     """
     Evaluates rule conditions using a simple recursive descent parser.
@@ -134,6 +166,94 @@ class ConditionEvaluator:
             logger.error(f"Error evaluating condition '{condition}': {e}")
             raise RuleConditionError(str(e)) from e
     
+    # --- What matched ---------------------------------------------------------
+
+    def explain(self, condition: str, context: Dict[str, Any]) -> List[str]:
+        """The facts that satisfied a condition that holds, one line each.
+
+        For OR, only the branches that hold; for AND, every part. Call it only
+        after evaluate() returned True: it reads the same context and never
+        changes a result.
+        """
+        self.context = context
+        lines = self._explain(condition.strip(), negated=False)
+        return list(dict.fromkeys(line for line in lines if line))
+
+    def _explain(self, expr: str, negated: bool) -> List[str]:
+        expr = expr.strip()
+        parts = self._split_on_operator(expr, "OR")
+        if len(parts) > 1:
+            if negated:  # NOT (a OR b): every branch failed
+                return [line for part in parts for line in self._explain(part, True)]
+            return [
+                line
+                for part in parts
+                if self._parse_and(part.strip())
+                for line in self._explain(part, False)
+            ]
+        parts = self._split_on_operator(expr, "AND")
+        if len(parts) > 1:
+            if negated:  # NOT (a AND b): the parts that failed
+                return [
+                    line
+                    for part in parts
+                    if not self._parse_and(part.strip())
+                    for line in self._explain(part, True)
+                ]
+            return [line for part in parts for line in self._explain(part, False)]
+        if expr.startswith("(") and expr.endswith(")"):
+            return self._explain(expr[1:-1], negated)
+        if expr.startswith("NOT"):
+            return self._explain(expr[3:].strip(), not negated)
+        return [self._describe(expr, negated)]
+
+    def _describe(self, expr: str, negated: bool) -> str:
+        """One condition term in words, as it held."""
+        if " contains type=" in expr:
+            match = re.search(r'signals\s+contains\s+type="([^"]+)"', expr)
+            signal_type = match.group(1) if match else expr
+            if negated:
+                return f"no {signal_type} signal"
+            found = [
+                str(signal.get("description") or "").strip()
+                for signal in (self._get_value("signals") or [])
+                if isinstance(signal, dict) and signal.get("type") == signal_type
+            ]
+            found = [text for text in found if text][:2]
+            # A signal's description already names what was found.
+            return "; ".join(found) if found else f"{signal_type} signal"
+        for operator, is_empty in ((" is not empty", False), (" is empty", True)):
+            if operator in expr:
+                path = expr.split(operator, 1)[0].strip()
+                if path in _EMPTY_TEXT:
+                    return _EMPTY_TEXT[path][0 if is_empty != negated else 1]
+                break
+        for operator, is_equal in ((" == ", True), (" != ", False)):
+            if operator in expr and " contains " not in expr:
+                path, _, raw = expr.partition(operator)
+                key = (path.strip(), self._parse_value(raw))
+                if key in _EQUAL_TEXT:
+                    return _EQUAL_TEXT[key][0 if is_equal != negated else 1]
+                break
+        for operator, holds, fails in (
+            (" is not empty", "{label} is not empty", "{label} is empty"),
+            (" is empty", "{label} is empty", "{label} is not empty"),
+            (" not contains ", "{label} does not include {value}", "{label} includes {value}"),
+            (" contains ", "{label} includes {value}", "{label} does not include {value}"),
+            (" == ", "{label} is {value}", "{label} is not {value}"),
+            (" != ", "{label} is not {value}", "{label} is {value}"),
+        ):
+            if operator in expr:
+                path, _, raw = expr.partition(operator)
+                return (fails if negated else holds).format(
+                    label=_label(path), value=self._parse_value(raw) if raw.strip() else ""
+                )
+        for operator in (" >= ", " <= ", " > ", " < "):
+            if operator in expr:
+                path = expr.split(operator, 1)[0]
+                return f"{_label(path)} is {self._get_value(path.strip())}"
+        return expr
+
     def _parse_or(self, expr: str) -> bool:
         """Parse OR expressions (lowest precedence)."""
         # Split on OR that's not inside parentheses
@@ -556,15 +676,6 @@ class RulesEngine:
 
         return rulepacks, errors
 
-    @staticmethod
-    def load_rulepacks(rulepacks_dir: str) -> List[Dict[str, Any]]:
-        """Backwards-compatible loader returning only the valid rulepacks.
-
-        Prefer :meth:`load_rulepacks_with_report` so load errors can fail closed.
-        """
-        rulepacks, _errors = RulesEngine.load_rulepacks_with_report(rulepacks_dir)
-        return rulepacks
-    
     def evaluate(
         self,
         scan_id: str,
@@ -641,6 +752,7 @@ class RulesEngine:
             citations=[],
             explanation=f"Fail-closed: {message}",
             recommended_action="Manual review required (rulepack could not be evaluated)",
+            finding="A policy rulepack could not be evaluated",
             triggered_at=datetime.now(timezone.utc),
         )
     
@@ -699,12 +811,23 @@ class RulesEngine:
                 if condition_met
                 else f"Condition not matched. Verdict: ALLOW"
             )
+            # What satisfied the condition, so a finding can name its facts. It only
+            # describes the result: a failure here must never change the verdict.
+            matched = []
+            if condition_met:
+                try:
+                    matched = self.evaluator.explain(condition, eval_context)
+                except Exception:
+                    logger.warning("Could not describe the match of rule %s", rule_id, exc_info=True)
+            if matched:
+                explanation = f"Matched: {'; '.join(matched)}. Verdict: {verdict}"
 
         except Exception as e:
             logger.error(f"Error evaluating rule {rule_id}: {e}")
             verdict = "NEEDS_REVIEW"
             explanation = f"Error during evaluation: {str(e)}"
             condition_met = False
+            matched = []
 
         # Evidence traceability (D5): a matched verdict must carry the concrete
         # evidence ids of the signals that satisfied its condition, not the
@@ -727,7 +850,9 @@ class RulesEngine:
             citations=rule.get("citations", []),
             explanation=explanation,
             recommended_action=rule.get("recommended_action", ""),
+            finding=rule.get("finding", "") or "",
             advisory=bool(rule.get("advisory", False)),
+            matched=matched,
             triggered_at=datetime.now(timezone.utc),
         )
 

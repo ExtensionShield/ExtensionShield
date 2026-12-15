@@ -133,11 +133,10 @@ ExtensionShield/
 ├── src/extension_shield/   # Python backend (FastAPI, analyzers, LLM, scoring)
 │   ├── api/                # FastAPI app, routes, middleware
 │   ├── core/               # Manifest parser, analyzers, report generation
-│   ├── scoring/            # Security scoring engine
+│   ├── scoring/            # Decision table and coverage
 │   ├── governance/         # Policy rules, evidence, scorecards
 │   ├── llm/                # LLM clients (OpenAI, WatsonX, Ollama, Groq)
-│   ├── workflow/           # LangGraph analysis workflow
-│   └── cli/                # CLI entry point
+│   └── workflow/           # LangGraph analysis workflow
 ├── frontend/               # React SPA (Vite, Tailwind, Radix UI)
 │   ├── src/components/     # UI components
 │   ├── src/pages/          # Route pages
@@ -239,7 +238,7 @@ cd frontend && npm run format && npm run lint
 feat: add entropy analyzer for obfuscated code detection
 fix: handle missing manifest.json in CRX files
 docs: update quickstart with Docker instructions
-test: add scoring engine edge case tests
+test: add decision table edge case tests
 chore: bump fastapi to 0.115.x
 ```
 </details>

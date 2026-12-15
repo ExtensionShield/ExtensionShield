@@ -21,7 +21,7 @@ from extension_shield.core.analyzers import code_inventory
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
 from extension_shield.governance.tool_adapters import SastAdapter
-from extension_shield.scoring.engine import ScoringEngine
+from tests.scoring.decide_pack import decide_pack
 from tests.scoring.utils import make_min_signal_pack, make_test_manifest, set_code_coverage
 
 IMPLEMENTED = code_inventory.INVENTORY_VERSION
@@ -31,7 +31,7 @@ MANIFEST = {"manifest_version": 3, "name": "floor", "version": "1.0", "backgroun
 
 
 def _verdict(pack):
-    return ScoringEngine().calculate_scores(pack, make_test_manifest()).decision.value
+    return decide_pack(pack, make_test_manifest()).verdict
 
 
 def _stored(version):

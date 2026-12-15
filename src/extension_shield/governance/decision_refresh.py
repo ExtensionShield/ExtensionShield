@@ -19,9 +19,8 @@ from extension_shield.governance.retired_evidence import (
     mentions_retired_provider,
 )
 from extension_shield.scoring.decision import OrgPolicy, resolve as resolve_decision
-from extension_shield.scoring.engine import ScoringEngine
 from extension_shield.scoring.gates import HardGates
-from extension_shield.scoring.weights import DEFAULT_PRESET
+from extension_shield.scoring.stored_block import SCORING_VERSION, WEIGHTS_VERSION
 from extension_shield.utils.verdict_risk import is_organization_authority
 
 logger = logging.getLogger(__name__)
@@ -61,13 +60,9 @@ _MISSING_BLOCK_REASON = "A stored baseline security gate requires blocking."
 def has_current_scoring_version(scoring: Any) -> bool:
     return (
         isinstance(scoring, dict)
-        and scoring.get("scoring_version") == ScoringEngine.VERSION
-        and scoring.get("weights_version") == DEFAULT_PRESET
+        and scoring.get("scoring_version") == SCORING_VERSION
+        and scoring.get("weights_version") == WEIGHTS_VERSION
     )
-
-
-def valid_score(value: Any) -> bool:
-    return type(value) is int and 0 <= value <= 100
 
 
 def valid_confidence(value: Any) -> bool:
@@ -237,6 +232,13 @@ def evaluate_saved_rules(bundle: dict, scan_id: str) -> Tuple[Any, List[str]]:
     return result, load_errors
 
 
+def _rule_reason(rule) -> str:
+    """What a rule found, else its action, else its explanation."""
+    return (
+        getattr(rule, "finding", "") or rule.recommended_action or rule.explanation
+    )
+
+
 def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], bool]:
     rules_complete = _saved_rule_inputs(bundle) is not None
     baseline_block_reasons: List[str] = []
@@ -252,9 +254,9 @@ def _validated_rules(bundle: dict, scan_id: str) -> tuple[list[str], list[str], 
                     rules_complete = False
                 if not getattr(rule, "advisory", False):
                     if rule.verdict == "BLOCK":
-                        baseline_block_reasons.append(rule.recommended_action or rule.explanation)
+                        baseline_block_reasons.append(_rule_reason(rule))
                     elif rule.verdict == "NEEDS_REVIEW":
-                        baseline_review_reasons.append(rule.recommended_action or rule.explanation)
+                        baseline_review_reasons.append(_rule_reason(rule))
         except Exception:
             logger.warning("Could not replay persisted governance policy inputs")
             rules_complete = False
