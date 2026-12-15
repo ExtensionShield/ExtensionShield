@@ -53,7 +53,8 @@ final class AccessToken {
       return FALSE;
     }
     $cert = ($this->certs)(FALSE)[$header['kid']] ?? ($this->certs)(TRUE)[$header['kid']] ?? NULL;
-    if (!is_string($cert) || openssl_verify("$head.$body", $signature, $cert, OPENSSL_ALGO_SHA256) !== 1) {
+    $key = is_string($cert) ? @openssl_pkey_get_public($cert) : FALSE;
+    if ($key === FALSE || openssl_verify("$head.$body", $signature, $key, OPENSSL_ALGO_SHA256) !== 1) {
       return FALSE;
     }
     if (($claims['iss'] ?? NULL) !== 'https://' . $this->team) {
