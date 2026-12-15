@@ -74,6 +74,13 @@
   font-size: var(--font-size-small);
 }
 
+.notice {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
 .workspace {
   margin-top: 1.5rem;
   border: 1px solid var(--line);
@@ -277,8 +284,8 @@
   user-select: none;
 }
 
-.gutter span {
-  display: block;
+.gutter {
+  white-space: pre;
 }
 
 .text {

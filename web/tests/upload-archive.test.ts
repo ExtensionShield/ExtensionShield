@@ -10,8 +10,14 @@ import {
   freeName,
   isSupportedBuild,
   normalizeZipPath,
+  MAX_ENTRIES,
+  MAX_EXPORT_FILE_BYTES,
+  MAX_TOTAL_BYTES,
   pickInitialFile,
+  readBounded,
+  readText,
   sampleWorkspace,
+  TooLarge,
   zipPayload,
   type ArchiveFile,
 } from "@/upload/archive";
@@ -73,7 +79,7 @@ describe("files", () => {
     const f = (path: string): ArchiveFile => ({ path, zipPath: path, extension: "", size: 1, isText: true, source: "archive" });
     const tree = buildTree([f("z.js"), f("a/b/c.js"), f("a/a.js"), f("m.js")]);
     expect(tree.children.map((c) => c.name)).toEqual(["a", "m.js", "z.js"]);
-    expect(folderPaths(tree)).toEqual({ a: true, "a/b": true });
+    expect([...folderPaths(tree)]).toEqual(["a", "a/b"]);
   });
 
   it("opens manifest.json first", () => {
@@ -101,8 +107,52 @@ describe("files", () => {
     const zip = await JSZip.loadAsync(await zipWith({ "a.js": "old", "b.js": "keep" }));
     const files = archiveFiles(zip);
     const workspace = { id: "x", fileName: "x.zip", fileSize: 1, archiveKind: "ZIP", files, tree: buildTree(files) };
-    const out = await JSZip.loadAsync(await (await exportZip(workspace, zip, { "a.js": "new" })).arrayBuffer());
+    const { blob, skipped } = await exportZip(workspace, zip, new Map([["a.js", "new"]]));
+    const out = await JSZip.loadAsync(await blob.arrayBuffer());
     expect(await out.file("a.js")!.async("string")).toBe("new");
     expect(await out.file("b.js")!.async("string")).toBe("keep");
+    expect(skipped).toEqual([]);
+  });
+});
+
+describe("hostile archives", () => {
+  it("stops inflating at the limit, whatever the header claims", async () => {
+    const zip = await JSZip.loadAsync(
+      await new JSZip().file("big.js", "x".repeat(300_000)).generateAsync({ type: "uint8array", compression: "DEFLATE" }),
+    );
+    const entry = zip.file("big.js")!;
+    await expect(readBounded(entry, 100_000)).rejects.toBeInstanceOf(TooLarge);
+    expect((await readBounded(entry, 300_000)).length).toBe(300_000);
+    expect(await readText(zip.file("big.js")!)).toHaveLength(300_000);
+  });
+
+  it("refuses too many entries or too large a claimed size", async () => {
+    const many = new JSZip();
+    for (let i = 0; i <= MAX_ENTRIES; i++) many.file(`f${i}.js`, "");
+    const loaded = await JSZip.loadAsync(await many.generateAsync({ type: "uint8array" }));
+    expect(() => archiveFiles(loaded)).toThrow(/more than 5000 files/);
+
+    const one = await JSZip.loadAsync(await zipWith({ "a.js": "1" }));
+    (one.file("a.js") as unknown as { _data: { uncompressedSize: number } })._data.uncompressedSize = MAX_TOTAL_BYTES + 1;
+    expect(() => archiveFiles(one)).toThrow(/unpacks to/);
+  });
+
+  it("leaves out files too large to copy on export", async () => {
+    const zip = await JSZip.loadAsync(await zipWith({ "a.js": "1", "b.bin": "2" }));
+    const files = archiveFiles(zip).map((f) => (f.path === "b.bin" ? { ...f, size: MAX_EXPORT_FILE_BYTES + 1 } : f));
+    const workspace = { id: "x", fileName: "x.zip", fileSize: 1, archiveKind: "ZIP", files, tree: buildTree(files) };
+    const { blob, skipped } = await exportZip(workspace, zip, new Map());
+    expect(skipped).toEqual(["b.bin"]);
+    expect(Object.keys((await JSZip.loadAsync(await blob.arrayBuffer())).files)).toEqual(["a.js"]);
+  });
+
+  it("keeps entries whose names collide after normalizing, and prototype names", async () => {
+    const zip = await JSZip.loadAsync(await zipWith(Object.fromEntries([["/a.js", "one"], ["a.js", "two"], ["constructor", "c"], ["__proto__", "p"]])));
+    const files = archiveFiles(zip);
+    expect(files.map((f) => f.zipPath).sort()).toEqual(["/a.js", "__proto__", "a.js", "constructor"]);
+    const tree = buildTree(files);
+    const ids = tree.children.flatMap((c) => (c.type === "file" ? [c.id] : []));
+    expect(new Set(ids).size).toBe(4);
+    expect(freeName([...files, { path: "new_file.js", zipPath: "/new_file.js" } as ArchiveFile])).toBe("new_file_2.js");
   });
 });

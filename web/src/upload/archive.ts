@@ -8,6 +8,10 @@ export const ACCEPTED_TYPES = [".crx", ".zip"];
 export const MAX_UPLOAD_MB = 25;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+/** Limits that keep a hostile archive (a zip bomb) from exhausting the tab. */
+export const MAX_ENTRIES = 5000;
+export const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+export const MAX_EXPORT_FILE_BYTES = 25 * 1024 * 1024;
 
 const TEXT_EXTENSIONS = new Set([
   "bat", "cjs", "conf", "css", "csv", "html", "htm", "ini", "js", "json", "jsx", "less", "log", "mjs", "md", "scss",
@@ -16,7 +20,9 @@ const TEXT_EXTENSIONS = new Set([
 const TEXT_NAMES = new Set(["changelog", "license", "notice", "readme"]);
 
 export interface ArchiveFile {
+  /** Display path, normalized. Two entries can share one, so state is keyed by zipPath. */
   path: string;
+  /** The entry's name in the archive: unique, and the key for all per-file state. */
   zipPath: string;
   extension: string;
   size: number;
@@ -26,7 +32,7 @@ export interface ArchiveFile {
 
 export type TreeNode =
   | { type: "folder"; name: string; path: string; children: TreeNode[] }
-  | { type: "file"; name: string; path: string; file: ArchiveFile };
+  | { type: "file"; name: string; path: string; id: string; file: ArchiveFile };
 export type FolderNode = Extract<TreeNode, { type: "folder" }>;
 
 export interface Workspace {
@@ -109,7 +115,7 @@ export function buildTree(files: ArchiveFile[]): FolderNode {
       parent = folder;
       parentPath = path;
     }
-    parent.children.push({ type: "file", name: fileName(file.path), path: file.path, file });
+    parent.children.push({ type: "file", name: fileName(file.path), path: file.path, id: file.zipPath, file });
   }
   const sort = (node: FolderNode) => {
     node.children.sort((a, b) =>
@@ -121,10 +127,10 @@ export function buildTree(files: ArchiveFile[]): FolderNode {
   return root;
 }
 
-export function folderPaths(node: FolderNode, into: Record<string, boolean> = {}): Record<string, boolean> {
+export function folderPaths(node: FolderNode, into = new Set<string>()): Set<string> {
   for (const child of node.children) {
     if (child.type === "folder") {
-      into[child.path] = true;
+      into.add(child.path);
       folderPaths(child, into);
     }
   }
@@ -138,19 +144,82 @@ export const pickInitialFile = (files: ArchiveFile[]) =>
   files[0] ||
   null;
 
+/** The size an entry claims once inflated (JSZip keeps it on an internal field). It can lie. */
+function claimedSize(entry: JSZip.JSZipObject): number {
+  const data = (entry as unknown as { _data?: { uncompressedSize?: number; compressedSize?: number } })._data;
+  const size = data?.uncompressedSize ?? data?.compressedSize ?? 0;
+  return Number.isFinite(size) && size > 0 ? size : 0;
+}
+
 export function archiveFiles(zip: JSZip): ArchiveFile[] {
+  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+  if (entries.length > MAX_ENTRIES) {
+    throw new Error(`This archive has ${entries.length} files. Builds with more than ${MAX_ENTRIES} files can't be opened here.`);
+  }
+  const total = entries.reduce((n, entry) => n + claimedSize(entry), 0);
+  if (total > MAX_TOTAL_BYTES) {
+    throw new Error(`This archive unpacks to ${formatFileSize(total)}. Builds over ${formatFileSize(MAX_TOTAL_BYTES)} can't be opened here.`);
+  }
   return sortFiles(
-    Object.values(zip.files)
-      .filter((entry) => !entry.dir)
+    entries
       .map((entry) => {
         const path = normalizeZipPath(entry.name);
-        // JSZip keeps sizes on an internal field.
-        const data = (entry as unknown as { _data?: { uncompressedSize?: number; compressedSize?: number } })._data;
-        const size = data?.uncompressedSize ?? data?.compressedSize ?? 0;
+        const size = claimedSize(entry);
         return { path, zipPath: entry.name, extension: fileExtension(path), size, isText: isTextFile(path, size), source: "archive" as const };
       })
       .filter((f) => f.path && !f.path.startsWith("__MACOSX/")),
   );
+}
+
+export class TooLarge extends Error {
+  override name = "TooLarge";
+}
+
+/**
+ * Inflate an entry, but stop as soon as it passes max bytes: the size in the
+ * header can't be trusted, so this is what stops a zip bomb.
+ */
+export function readBounded(entry: JSZip.JSZipObject, max: number): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let settled = false;
+    const stream = (entry as unknown as { internalStream(type: "uint8array"): JSZip.JSZipStreamHelper<Uint8Array> }).internalStream("uint8array");
+    stream
+      .on("data", (chunk) => {
+        if (settled) return;
+        total += chunk.length;
+        if (total > max) {
+          settled = true;
+          stream.pause();
+          reject(new TooLarge(`${entry.name} is larger than ${formatFileSize(max)} once unpacked.`));
+          return;
+        }
+        chunks.push(chunk);
+      })
+      .on("error", (error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      })
+      .on("end", () => {
+        if (settled) return;
+        settled = true;
+        const out = new Uint8Array(total);
+        let at = 0;
+        for (const chunk of chunks) {
+          out.set(chunk, at);
+          at += chunk.length;
+        }
+        resolve(out);
+      })
+      .resume();
+  });
+}
+
+/** A text file's contents, read with the same limit as the editor. */
+export async function readText(entry: JSZip.JSZipObject): Promise<string> {
+  return new TextDecoder("utf-8").decode(await readBounded(entry, MAX_TEXT_BYTES));
 }
 
 export async function openBuild(file: File): Promise<{ zip: JSZip; workspace: Workspace }> {
@@ -175,30 +244,53 @@ export const newTextFile = (path: string): ArchiveFile => ({
 
 /** A new file name that is not taken: new_file.js, new_file_2.js, ... */
 export function freeName(files: ArchiveFile[]): string {
-  const taken = new Set(files.map((f) => f.path));
+  const taken = new Set(files.flatMap((f) => [f.path, f.zipPath]));
   let name = "new_file.js";
   for (let i = 2; taken.has(name); i++) name = `new_file_${i}.js`;
   return name;
 }
 
-/** The archive with edited and new files, as a ZIP. */
-export async function exportZip(workspace: Workspace, zip: JSZip | null, contents: Record<string, string>): Promise<Blob> {
+/**
+ * The archive with edited and new files, as a ZIP. Untouched files are copied
+ * with the same limits as opening: any file over MAX_EXPORT_FILE_BYTES once
+ * unpacked is left out and listed in skipped.
+ */
+export async function exportZip(
+  workspace: Workspace,
+  zip: JSZip | null,
+  contents: ReadonlyMap<string, string>,
+): Promise<{ blob: Blob; skipped: string[] }> {
   const out = new JSZip();
+  const skipped: string[] = [];
+  let total = 0;
   for (const file of workspace.files) {
-    const text = contents[file.path];
-    if (text !== undefined) out.file(file.zipPath, text);
-    else {
-      const entry = zip?.file(file.zipPath);
-      if (entry) out.file(file.zipPath, await entry.async("uint8array"));
+    const text = contents.get(file.zipPath);
+    if (text !== undefined) {
+      out.file(file.zipPath, text);
+      continue;
+    }
+    const entry = zip?.file(file.zipPath);
+    if (!entry) continue;
+    if (file.size > MAX_EXPORT_FILE_BYTES) {
+      skipped.push(file.path);
+      continue;
+    }
+    try {
+      const bytes = await readBounded(entry, Math.min(MAX_EXPORT_FILE_BYTES, MAX_TOTAL_BYTES - total));
+      total += bytes.length;
+      out.file(file.zipPath, bytes);
+    } catch (error) {
+      if (!(error instanceof TooLarge)) throw error;
+      skipped.push(file.path);
     }
   }
-  return out.generateAsync({ type: "blob" });
+  return { blob: await out.generateAsync({ type: "blob" }), skipped };
 }
 
 export const exportName = (name: string) => name.replace(/\.(crx|zip)$/i, "") + "-edited.zip";
 
 /** The sample extension shown to signed-out visitors (read-only). */
-export const SAMPLE: Record<string, string> = {
+const SAMPLE_FILES: Record<string, string> = {
   "manifest.json": JSON.stringify(
     {
       manifest_version: 3,
@@ -244,9 +336,11 @@ function storeToken(token) {
   "popup/styles.css": "#app { width: 280px; padding: 16px; font-family: system-ui, sans-serif; }\nh1 { font-size: 15px; margin: 0; }\n",
 };
 
+export const sampleContents = () => new Map(Object.entries(SAMPLE_FILES));
+
 export function sampleWorkspace(): Workspace {
   const files = sortFiles(
-    Object.entries(SAMPLE).map(([path, text]) => ({
+    Object.entries(SAMPLE_FILES).map(([path, text]) => ({
       path,
       zipPath: path,
       extension: fileExtension(path),

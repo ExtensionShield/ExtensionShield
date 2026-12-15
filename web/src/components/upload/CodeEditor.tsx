@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useMemo, useRef, type KeyboardEvent } from "react";
 import s from "./Upload.module.css";
+
+const MAX_NUMBERED_LINES = 20_000;
 
 /**
  * A plain text editor with line numbers. Tab inserts two spaces; Escape then
@@ -20,7 +22,9 @@ export function CodeEditor({
 }) {
   const gutter = useRef<HTMLDivElement>(null);
   const escaped = useRef(false);
-  const lines = value.split("\n").length;
+  // One text node for the numbers, capped: a 2 MB file can have a million lines.
+  const lines = Math.min(value.split("\n").length, MAX_NUMBERED_LINES);
+  const numbers = useMemo(() => Array.from({ length: lines }, (_, i) => i + 1).join("\n"), [lines]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
@@ -41,9 +45,7 @@ export function CodeEditor({
   return (
     <div className={s.code}>
       <div ref={gutter} className={s.gutter} aria-hidden="true">
-        {Array.from({ length: lines }, (_, i) => (
-          <span key={i}>{i + 1}</span>
-        ))}
+        {numbers}
       </div>
       <textarea
         className={s.text}

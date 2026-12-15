@@ -8,7 +8,6 @@ import {
   buildTree,
   exportName,
   exportZip,
-  folderPaths,
   formatFileSize,
   freeName,
   isSupportedBuild,
@@ -16,15 +15,27 @@ import {
   newTextFile,
   openBuild,
   pickInitialFile,
-  SAMPLE,
+  readText,
+  sampleContents,
   sampleWorkspace,
   sortFiles,
+  TooLarge,
   type ArchiveFile,
   type TreeNode,
   type Workspace,
 } from "@/upload/archive";
 import { CodeEditor } from "./CodeEditor";
 import s from "./Upload.module.css";
+
+// Per-file state is keyed by the entry's zipPath in a Map or Set, never a plain
+// object: an archive can hold a file called "constructor" or "__proto__".
+const withKey = <T,>(map: ReadonlyMap<string, T>, key: string, value: T) => new Map(map).set(key, value);
+const withItem = (set: ReadonlySet<string>, key: string) => new Set(set).add(key);
+const without = (set: ReadonlySet<string>, key: string) => {
+  const next = new Set(set);
+  next.delete(key);
+  return next;
+};
 
 const SIGN_IN = "/auth/sign-in?next=%2Fscan%2Fupload";
 
@@ -34,7 +45,7 @@ const typeLabel = (file: ArchiveFile | null) =>
 function Tree({
   node,
   depth,
-  expanded,
+  collapsed,
   selected,
   dirty,
   onToggle,
@@ -42,14 +53,14 @@ function Tree({
 }: {
   node: TreeNode;
   depth: number;
-  expanded: Record<string, boolean>;
+  collapsed: ReadonlySet<string>;
   selected: string;
-  dirty: Record<string, boolean>;
+  dirty: ReadonlySet<string>;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
 }) {
   if (node.type === "folder") {
-    const open = expanded[node.path] !== false;
+    const open = !collapsed.has(node.path);
     return (
       <>
         <button
@@ -65,7 +76,16 @@ function Tree({
         </button>
         {open &&
           node.children.map((child) => (
-            <Tree key={child.path} node={child} depth={depth + 1} expanded={expanded} selected={selected} dirty={dirty} onToggle={onToggle} onSelect={onSelect} />
+            <Tree
+              key={child.type === "file" ? child.id : `${child.path}/`}
+              node={child}
+              depth={depth + 1}
+              collapsed={collapsed}
+              selected={selected}
+              dirty={dirty}
+              onToggle={onToggle}
+              onSelect={onSelect}
+            />
           ))}
       </>
     );
@@ -74,14 +94,14 @@ function Tree({
     <button
       type="button"
       className={s.row}
-      data-active={node.path === selected || undefined}
-      aria-current={node.path === selected ? "true" : undefined}
+      data-active={node.id === selected || undefined}
+      aria-current={node.id === selected ? "true" : undefined}
       style={{ paddingLeft: `${1.4 + depth * 0.9}rem` }}
-      onClick={() => onSelect(node.path)}
+      onClick={() => onSelect(node.id)}
       title={node.path}
     >
       <span>{node.name}</span>
-      {dirty[node.path] && <span className={s.dirtyDot} aria-label="Edited" />}
+      {dirty.has(node.id) && <span className={s.dirtyDot} aria-label="Edited" />}
     </button>
   );
 }
@@ -95,13 +115,15 @@ export function UploadWorkspace() {
   const zipRef = useRef<JSZip | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  /** The selected file's zipPath. */
   const [selected, setSelected] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [contents, setContents] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState<Record<string, boolean>>({});
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [contents, setContents] = useState<ReadonlyMap<string, string>>(new Map());
+  const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set());
+  const [saved, setSaved] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState("");
-  const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState("");
+  const [fileErrors, setFileErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [parsing, setParsing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -115,9 +137,8 @@ export function UploadWorkspace() {
       // Signed out: the sample extension, read-only.
       const sample = sampleWorkspace();
       setWorkspace(sample);
-      setExpanded(folderPaths(sample.tree));
-      setContents(SAMPLE);
-      setSelected(pickInitialFile(sample.files)?.path ?? "");
+      setContents(sampleContents());
+      setSelected(pickInitialFile(sample.files)?.zipPath ?? "");
     };
     const supabase = browserClient();
     (supabase ? supabase.auth.getSession() : Promise.resolve(null)).then(
@@ -129,23 +150,24 @@ export function UploadWorkspace() {
     };
   }, []);
 
-  const file = useMemo(() => workspace?.files.find((f) => f.path === selected) ?? null, [selected, workspace]);
-  const fileError = file ? (fileErrors[file.path] ?? "") : "";
-  const loadingFile = Boolean(file?.isText && !Object.prototype.hasOwnProperty.call(contents, file.path) && !fileError);
+  const file = useMemo(() => workspace?.files.find((f) => f.zipPath === selected) ?? null, [selected, workspace]);
+  const fileError = file ? (fileErrors.get(file.zipPath) ?? "") : "";
+  const loadingFile = Boolean(file?.isText && !contents.has(file.zipPath) && !fileError);
   const editable = signedIn === true;
-  const edited = Object.keys(dirty).length;
-  const modified = edited > 0 || Object.keys(saved).length > 0;
+  const edited = dirty.size;
+  const modified = edited > 0 || saved.size > 0;
 
   const clear = useCallback(() => {
     zipRef.current = null;
     setWorkspace(null);
     setSelected("");
-    setExpanded({});
-    setContents({});
-    setDirty({});
-    setSaved({});
+    setCollapsed(new Set());
+    setContents(new Map());
+    setDirty(new Set());
+    setSaved(new Set());
     setError("");
-    setFileErrors({});
+    setNotice("");
+    setFileErrors(new Map());
   }, []);
 
   const open = useCallback(async (picked: File | undefined) => {
@@ -153,16 +175,17 @@ export function UploadWorkspace() {
     if (!isSupportedBuild(picked)) return setError(`Upload a CRX or ZIP file up to ${MAX_UPLOAD_MB} MB.`);
     setParsing(true);
     setError("");
-    setFileErrors({});
+    setNotice("");
+    setFileErrors(new Map());
     try {
       const { zip, workspace: next } = await openBuild(picked);
       zipRef.current = zip;
       setWorkspace(next);
-      setExpanded(folderPaths(next.tree));
-      setContents({});
-      setDirty({});
-      setSaved({});
-      setSelected(pickInitialFile(next.files)?.path ?? "");
+      setCollapsed(new Set());
+      setContents(new Map());
+      setDirty(new Set());
+      setSaved(new Set());
+      setSelected(pickInitialFile(next.files)?.zipPath ?? "");
     } catch (e) {
       clear();
       setError(e instanceof Error ? e.message : "Could not parse this archive.");
@@ -174,12 +197,14 @@ export function UploadWorkspace() {
   // Read the selected text file from the archive the first time it is opened.
   useEffect(() => {
     if (!loadingFile || !file) return;
-    const { path, zipPath } = file;
+    const { zipPath } = file;
     let cancelled = false;
     const entry = zipRef.current?.file(zipPath);
-    (entry ? entry.async("string") : Promise.resolve("")).then(
-      (text) => !cancelled && setContents((c) => ({ ...c, [path]: text })),
-      () => !cancelled && setFileErrors((e) => ({ ...e, [path]: "This file could not be decoded as text." })),
+    (entry ? readText(entry) : Promise.resolve("")).then(
+      (text) => !cancelled && setContents((c) => withKey(c, zipPath, text)),
+      (e: unknown) =>
+        !cancelled &&
+        setFileErrors((m) => withKey(m, zipPath, e instanceof TooLarge ? e.message : "This file could not be read as text.")),
     );
     return () => {
       cancelled = true;
@@ -188,25 +213,23 @@ export function UploadWorkspace() {
 
   const edit = (next: string) => {
     if (!selected || !editable) return;
-    setContents((c) => (c[selected] === next ? c : { ...c, [selected]: next }));
-    setDirty((d) => (d[selected] ? d : { ...d, [selected]: true }));
+    setContents((c) => (c.get(selected) === next ? c : withKey(c, selected, next)));
+    setDirty((d) => (d.has(selected) ? d : withItem(d, selected)));
   };
 
   const save = () => {
-    if (!selected || !dirty[selected]) return;
-    setDirty((d) => {
-      const next = { ...d };
-      delete next[selected];
-      return next;
-    });
-    setSaved((v) => ({ ...v, [selected]: true }));
+    if (!selected || !dirty.has(selected)) return;
+    setDirty((d) => without(d, selected));
+    setSaved((v) => withItem(v, selected));
   };
 
   const download = async () => {
     if (!workspace) return;
     setExporting(true);
+    setError("");
+    setNotice("");
     try {
-      const blob = await exportZip(workspace, zipRef.current, contents);
+      const { blob, skipped } = await exportZip(workspace, zipRef.current, contents);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -214,7 +237,13 @@ export function UploadWorkspace() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      // Some browsers start the download after click() returns.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      if (skipped.length) {
+        setNotice(`Exported without ${skipped.length} file${skipped.length === 1 ? "" : "s"} too large to copy: ${skipped.slice(0, 3).join(", ")}${skipped.length > 3 ? ", …" : ""}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error && e.message ? `The ZIP could not be exported: ${e.message}` : "The ZIP could not be exported.");
     } finally {
       setExporting(false);
     }
@@ -229,8 +258,8 @@ export function UploadWorkspace() {
       const files = sortFiles([...w.files, added]);
       return { ...w, files, tree: buildTree(files) };
     });
-    setContents((c) => ({ ...c, [path]: "" }));
-    setDirty((d) => ({ ...d, [path]: true }));
+    setContents((c) => withKey(c, path, ""));
+    setDirty((d) => withItem(d, path));
     setSelected(path);
   };
 
@@ -302,6 +331,11 @@ export function UploadWorkspace() {
             {error}
           </p>
         )}
+        {notice && (
+          <p className={s.notice} role="status">
+            {notice}
+          </p>
+        )}
       </section>
 
       {signedIn !== null && (
@@ -338,13 +372,13 @@ export function UploadWorkspace() {
                 <div className={s.tree}>
                   {workspace.tree.children.map((node) => (
                     <Tree
-                      key={node.path}
+                      key={node.type === "file" ? node.id : `${node.path}/`}
                       node={node}
                       depth={0}
-                      expanded={expanded}
+                      collapsed={collapsed}
                       selected={selected}
                       dirty={dirty}
-                      onToggle={(path) => setExpanded((x) => ({ ...x, [path]: x[path] === false }))}
+                      onToggle={(path) => setCollapsed((c) => (c.has(path) ? without(c, path) : withItem(c, path)))}
                       onSelect={setSelected}
                     />
                   ))}
@@ -354,7 +388,7 @@ export function UploadWorkspace() {
               <div className={s.editor}>
                 <div className={s.editorHead}>
                   <span className={s.crumbs}>
-                    {(selected || "Select a file").split("/").filter(Boolean).map((part, i, all) => (
+                    {(file?.path || "Select a file").split("/").filter(Boolean).map((part, i, all) => (
                       <Fragment key={`${part}-${i}`}>
                         {i > 0 && <span aria-hidden="true"> / </span>}
                         <span data-last={i === all.length - 1 || undefined}>{part}</span>
@@ -362,7 +396,7 @@ export function UploadWorkspace() {
                     ))}
                   </span>
                   <span className={s.chips}>
-                    {file && dirty[file.path] && (
+                    {file && dirty.has(file.zipPath) && (
                       <>
                         <span className={s.chip} data-tone="review">Edited</span>
                         <button type="button" className={s.small} onClick={save}>
@@ -370,14 +404,14 @@ export function UploadWorkspace() {
                         </button>
                       </>
                     )}
-                    {file && saved[file.path] && !dirty[file.path] && <span className={s.chip} data-tone="allow">Saved</span>}
+                    {file && saved.has(file.zipPath) && !dirty.has(file.zipPath) && <span className={s.chip} data-tone="allow">Saved</span>}
                     <span className={s.chip}>{typeLabel(file)}</span>
                     {file?.isText && <span className={s.chip}>{editable ? "Editable" : "Read-only"}</span>}
                   </span>
                 </div>
                 {file?.isText ? (
                   <CodeEditor
-                    value={contents[file.path] ?? ""}
+                    value={contents.get(file.zipPath) ?? ""}
                     onChange={edit}
                     readOnly={!editable || loadingFile}
                     label={`Contents of ${file.path}`}
