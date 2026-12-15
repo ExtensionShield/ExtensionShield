@@ -179,6 +179,36 @@ describe("worker", () => {
     expect(unset.headers.get("x-robots-tag")).toBeNull();
   });
 
+  it("vouches for the visitor's address to the current site only, and only with the shared secret", async () => {
+    const upstream = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 200 }));
+    const sent = () => (upstream.mock.lastCall?.[0] as Request).headers;
+    const secretEnv = { ...env, ES_EDGE_SECRET: "t".repeat(32) };
+    const forged = { "X-ES-Edge-Auth": "guess", "X-ES-Visitor-IP": "198.51.100.9" };
+    const visit = (path: string, headers: Record<string, string> = {}) =>
+      new Request(`https://extensionshield.com${path}`, { headers: { "CF-Connecting-IP": "203.0.113.7", ...headers } });
+
+    await worker.fetch(visit("/api/recent"), secretEnv);
+    expect(sent().get("x-es-edge-auth")).toBe(secretEnv.ES_EDGE_SECRET);
+    expect(sent().get("x-es-visitor-ip")).toBe("203.0.113.7");
+
+    // A visitor's own copies are replaced, or dropped when there is nothing to vouch with.
+    await worker.fetch(visit("/api/scan/trigger", forged), secretEnv);
+    expect(sent().get("x-es-edge-auth")).toBe(secretEnv.ES_EDGE_SECRET);
+    expect(sent().get("x-es-visitor-ip")).toBe("203.0.113.7");
+    await worker.fetch(visit("/api/scan/trigger", forged), env);
+    expect(sent().has("x-es-edge-auth")).toBe(false);
+    expect(sent().has("x-es-visitor-ip")).toBe(false);
+    await worker.fetch(new Request("https://extensionshield.com/api/recent", { headers: forged }), secretEnv);
+    expect(sent().has("x-es-edge-auth")).toBe(false);
+    expect(sent().has("x-es-visitor-ip")).toBe(false);
+
+    // The Next.js site never receives the secret.
+    await worker.fetch(visit("/guides", forged), secretEnv);
+    expect(upstream).toHaveBeenLastCalledWith(expect.objectContaining({ url: "https://next.test/guides" }), { redirect: "manual" });
+    expect(sent().has("x-es-edge-auth")).toBe(false);
+    expect(sent().has("x-es-visitor-ip")).toBe(false);
+  });
+
   it("answers 301 and 410 itself without calling an origin", async () => {
     const spy = vi.spyOn(globalThis, "fetch");
     const r = await worker.fetch(new Request("https://extensionshield.com/open-source/gsoc?ref=a"), env);

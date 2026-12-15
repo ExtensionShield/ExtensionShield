@@ -241,6 +241,15 @@ redirect, 410 and noindex rules are edited. Its build writes
   attached. After a deploy, `npm run check:routes -- https://extensionshield.com`
   must pass every rule. The account is on the Workers free plan (100,000
   requests a day).
+- The Worker tells the scan API which visitor a request came from: on every
+  request it forwards to the current site it sends the address Cloudflare
+  reports, together with a secret the two share, `ES_EDGE_SECRET` (32
+  characters or more). Set the same value on the Worker, with
+  `npx wrangler secret put ES_EDGE_SECRET --env production` from `edge/`,
+  and on the API service, then deploy the Worker. It is a secret, never a
+  var in `wrangler.toml`. The API counts its per-address limits by that
+  address only when the secret matches and the connection comes from
+  Cloudflare; with either side unset it counts by the connecting address.
 - Since 2026-12-15 every group in `edge/routes.config.ts` is live except
   `community`. Roll a group back by setting it to `false` and deploying
   (it takes effect within seconds), or delete the route in the Cloudflare

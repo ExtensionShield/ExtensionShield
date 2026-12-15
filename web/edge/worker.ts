@@ -21,7 +21,20 @@ export interface Env {
    * Never set in production.
    */
   STAGING_HOST?: string;
+  /**
+   * Shared with the scan API (its ES_EDGE_SECRET). With it set, the API counts
+   * its per-address limits by the visitor's address this Worker passes on.
+   * A secret, never a var: `npx wrangler secret put ES_EDGE_SECRET`.
+   */
+  ES_EDGE_SECRET?: string;
 }
+
+/**
+ * Written only here, for the scan API (src/extension_shield/api/visitor_address.py
+ * reads the same names). A copy sent by a visitor is always dropped.
+ */
+const EDGE_AUTH_HEADER = "X-ES-Edge-Auth";
+const VISITOR_ADDRESS_HEADER = "X-ES-Visitor-IP";
 
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -58,6 +71,14 @@ const worker = {
     const forwarded = new Request(upstream, request);
     forwarded.headers.delete("X-ES-Preview-Host");
     if (preview) forwarded.headers.set("X-ES-Preview-Host", url.hostname);
+    forwarded.headers.delete(EDGE_AUTH_HEADER);
+    forwarded.headers.delete(VISITOR_ADDRESS_HEADER);
+    // The address Cloudflare reports for this visitor, vouched for with the shared secret.
+    const visitor = request.headers.get("CF-Connecting-IP");
+    if (site === "legacy" && env.ES_EDGE_SECRET && visitor) {
+      forwarded.headers.set(EDGE_AUTH_HEADER, env.ES_EDGE_SECRET);
+      forwarded.headers.set(VISITOR_ADDRESS_HEADER, visitor);
+    }
     const response = await fetch(forwarded, { redirect: "manual" });
 
     const headers = new Headers(response.headers);

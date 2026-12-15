@@ -31,6 +31,8 @@ workers_dev = false
 # routes.config.ts off, all pages still come from the current site.
 routes = [{ pattern = "extensionshield.com/*", zone_name = "extensionshield.com" }]
 
+# ES_EDGE_SECRET (worker.ts) is a secret, so it is not listed here:
+#   npx wrangler secret put ES_EDGE_SECRET --env production
 [env.production.vars]
 LEGACY_ORIGIN = "https://extensionshield.com"
 NEXT_ORIGIN = "https://web-production-d762b842.up.railway.app"
