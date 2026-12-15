@@ -10,6 +10,7 @@ repos:
         args: [--line-length=100]
 
   # Pylint from the project environment, so it sees the installed packages.
+  # Its settings (score floor, disabled checks) are in pyproject.toml.
   - repo: local
     hooks:
       - id: pylint
@@ -18,7 +19,7 @@ repos:
         language: system
         types: [python]
         require_serial: true
-        args: [-rn, -sn, --fail-under=9.0, "--disable=broad-exception-caught,too-few-public-methods"]
+        args: [--reports=n, --score=n]
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

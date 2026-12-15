@@ -81,11 +81,11 @@ history, telemetry dashboards, and community review queue are part of
 
 | Area | What is implemented | Repo evidence |
 |------|---------------------|---------------|
-| **Local run** | `make api` and `make frontend` default to SQLite (`ExtensionShield.db`) | [`Makefile`](Makefile) |
+| **Local run** | `make api` (SQLite by default, `ExtensionShield.db`), `make web` for the public site and `make frontend` for the pages still on the Vite site | [`Makefile`](Makefile) |
 | **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
 | **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
 | **Verdicts** | A decision table turns graded evidence into Allow, Needs review or Block, with a reason for each; hard gates cover high-confidence threats | [`src/extension_shield/scoring/decision_table.py`](src/extension_shield/scoring/decision_table.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
-| **Reports** | Frontend report views for scan results, evidence, summaries, and layer details | [`frontend/src/pages/scanner/ScanResultsPageV2.jsx`](frontend/src/pages/scanner/ScanResultsPageV2.jsx), [`frontend/src/components/report/`](frontend/src/components/report/) |
+| **Reports** | Report pages for scan results, evidence, summaries, and layer details | [`web/src/components/report/ReportPage.tsx`](web/src/components/report/ReportPage.tsx), [`web/src/report/`](web/src/report/) |
 | **Open-core boundary** | OSS mode runs scanner, local API, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |
 
 In **OSS mode**, you get the scanner, local API, local SQLite storage, and report UI.
