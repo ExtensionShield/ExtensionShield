@@ -2,13 +2,15 @@ import "server-only";
 import { cache } from "react";
 import { buildReportLead } from "@/report/model/reportLead";
 import { COVERAGE_LABEL, LEVEL_LABEL, type Coverage, type Dimension, type Level, type Verdict } from "@/report/model/decisionTable";
+import { isReportIdentifier } from "@/report/privateReport";
 import { buildReportView, type ReportPageView } from "@/report/view";
 
 /**
  * Server-side reads from the scan API (FastAPI). SCAN_API_ORIGIN is its
  * origin, e.g. http://127.0.0.1:8007 locally or the API's private address in
  * production. No credentials are sent: the page shows public reports only, as
- * an anonymous visitor would see them.
+ * an anonymous visitor would see them. A private report's owner sees it through
+ * the 404 page (components/report/PrivateReport).
  */
 function origin(): string {
   const value = process.env.SCAN_API_ORIGIN?.trim();
@@ -18,8 +20,6 @@ function origin(): string {
   return url.origin;
 }
 
-/** Extension IDs (32 letters a–p) or the slugs the API resolves. */
-const IDENTIFIER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const isExtensionId = (value: string) => /^[a-p]{32}$/.test(value);
 
 type ReportResult =
@@ -46,7 +46,7 @@ async function isRunning(id: string): Promise<boolean> {
 
 /** One read per request, shared by generateMetadata and the page. */
 export const getReport = cache(async (identifier: string): Promise<ReportResult> => {
-  if (!IDENTIFIER.test(identifier) || identifier.length > 200) return { kind: "missing", rescan: false, running: false };
+  if (!isReportIdentifier(identifier)) return { kind: "missing", rescan: false, running: false };
   try {
     // Soft not-found: the API answers 200 with {_st: "not_found"} instead of a 404.
     const { status, body } = await getJson(`/api/scan/results/${identifier}`, { "X-Prefer-Soft-NotFound": "1" });
