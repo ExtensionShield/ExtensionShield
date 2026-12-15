@@ -19,7 +19,7 @@
 import { readFileSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { REDIRECTS, REDIRECT_MAP, GONE, ROUTING_MANIFEST } from '../src/routes/redirects.js';
+import { REDIRECTS, REDIRECT_MAP, GONE, ROUTING_MANIFEST } from '../../web/content/routing/redirects.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -173,7 +173,7 @@ function main() {
 
     const redirectErrors = validateRedirects(seoRoutes);
     if (redirectErrors.length) {
-      console.error('❌ Invalid redirect map in src/routes/redirects.js:');
+      console.error('❌ Invalid redirect map in web/content/routing/redirects.js:');
       redirectErrors.forEach((e) => console.error(`   - ${e}`));
       process.exit(1);
     }

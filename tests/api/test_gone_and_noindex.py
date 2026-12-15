@@ -3,7 +3,7 @@
 
 /debug/theme was public and indexable. App, account and report pages only got
 a robots meta tag after JavaScript ran. The server now answers both itself,
-from routing-manifest.json (built from frontend/src/routes/redirects.js).
+from routing-manifest.json (built from web/content/routing/redirects.js).
 """
 
 import json
