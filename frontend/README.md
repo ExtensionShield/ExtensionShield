@@ -8,10 +8,10 @@ older React (Vite) site, which still serves the pages that have not moved yet:
 - `/scan/upload`
 - the `/challenge` hub and `/careers/apply`
 - `/community`
-- old addresses that redirect to the pages above, such as `/history` and `/reports/<id>`
+- `/history` and `/scan-history`, which redirect to scan history
 
-The edge Worker (`web/edge/`) sends those paths here and everything else to
-Next.js. Pages that moved are marked `moved: true` in `src/routes/routes.jsx`.
+The edge Worker (`web/edge/`) sends the moved page groups to Next.js and
+everything else here, including `/api` and unknown paths. Pages that moved are marked `moved: true` in `src/routes/routes.jsx`.
 The scanner API builds this site into its Docker image and serves it.
 
 This folder goes away once these pages move to `web/`. Until then, change it
@@ -41,5 +41,8 @@ API's Docker image. They are not used by `web/`. See the
 |--------|-------------|
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run build` | Production build |
+| `npm run preview` | Preview the production build locally |
 | `npm run lint` | ESLint |
+| `npm run format` | Format with Prettier |
 | `npm run test` | Vitest unit tests |
+| `npm run test:visual` | Playwright visual tests |
