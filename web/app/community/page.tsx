@@ -16,6 +16,8 @@ export const generateMetadata = () => pageMetadata(PATH);
 
 /** The API's cap on /api/recent: the queue shows at most this many reports. */
 const QUEUE_SIZE = 60;
+/** The leaderboard tab shows only the first few. */
+const PREVIEW_SIZE = 3;
 
 /** Sign-in for the review queue. Until sign-in moves here, it is the current site's. */
 const signInHref = (next: string) => (isLive("auth") ? `/auth/sign-in?next=${encodeURIComponent(next)}` : "/scan/history?signin");
@@ -27,7 +29,8 @@ const signInHref = (next: string) => (isLive("auth") ? `/auth/sign-in?next=${enc
 export default async function CommunityPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; page?: string | string[] }> }) {
   const { tab, page: rawPage } = await searchParams;
   const queue = tab === "queue";
-  const [rows, user] = await Promise.all([getRecentScans(QUEUE_SIZE), currentUser()]);
+  // Each limit is a separate cached read; the leaderboard tab asks for only the rows it shows.
+  const [rows, user] = await Promise.all([getRecentScans(queue ? QUEUE_SIZE : PREVIEW_SIZE), currentUser()]);
   const signedIn = Boolean(user);
   const page = queuePage(rawPage, rows.length);
   // Reviewing needs an account: signed out, "Start reviewing" leads to sign-in.

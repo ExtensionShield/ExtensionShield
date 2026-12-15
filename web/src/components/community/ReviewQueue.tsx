@@ -75,12 +75,12 @@ export function QueuePreview({ rows }: { rows: RecentScan[] }) {
   return (
     <section className={s.panel} aria-labelledby="queue-preview-heading">
       <h2 id="queue-preview-heading">
-        Review queue {rows.length > 0 && <span className={s.count}>{rows.length}</span>}
+        Review queue
       </h2>
       {rows.length ? (
         <>
           <ul className={s.preview}>
-            {rows.slice(0, 3).map((r) => (
+            {rows.map((r) => (
               <li key={r.id}>
                 <a href={`/scan/results/${r.id}`}>{r.name}</a>
                 <span className={s.verdict} data-tone={r.verdict}>{r.verdictLabel}</span>
