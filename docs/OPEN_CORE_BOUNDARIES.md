@@ -8,6 +8,7 @@ ExtensionShield is **open-core**: the scanner, local API, and local analysis are
 
 - [OSS vs Cloud](#oss-vs-cloud)
 - [Cloud endpoints in OSS mode](#cloud-endpoints-in-oss-mode)
+- [Where the code lives](#where-the-code-lives)
 - [Configuration](#configuration)
 - [Decision policy](#decision-policy)
 - [Summary](#summary)
@@ -38,6 +39,19 @@ They do **not** run cloud logic or call Supabase. The boundary is enforced in co
 
 Examples of gated features: user history, karma, telemetry summary, review queue, the Careers form. Scan, report, feedback, and health endpoints work in both modes.
 </details>
+
+---
+
+## Where the code lives
+
+Both sides live in `src/extension_shield/`; there is no separate package.
+
+| Side | Code |
+|------|------|
+| **Core** | Decision table (`scoring/`), signal pack (`governance/signal_pack.py`, `governance/signal_extractor.py`), analyzers (`core/analyzers/`), workflow, the scan, report and feedback routes, and SQLite storage (`Database` in `api/database.py`) |
+| **Cloud** | Supabase JWT checks (`api/supabase_auth.py`), Supabase storage (`SupabaseDatabase` in `api/database.py`, used when `DB_BACKEND=supabase`), and the routes in `api/main.py` that declare `dependencies=[require_cloud_dep("...")]` |
+
+Supabase migrations and cloud admin scripts are not part of this repository.
 
 ---
 
