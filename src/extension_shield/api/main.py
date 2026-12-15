@@ -4048,18 +4048,6 @@ async def health_check():
         }
 
 
-@app.get("/api/health/sentry-test")
-async def sentry_test_endpoint(request: Request):
-    """
-    Raise an exception to verify Sentry capture. Only enabled in prod (Sentry init is prod-only).
-    Requires X-Admin-Key so it is not triggered by accident.
-    """
-    _require_admin_key(request)
-    raise RuntimeError(
-        "Sentry test: intentional exception for verification (ignore in prod Sentry)"
-    )
-
-
 @app.get("/api/health/db")
 async def database_health_check(request: Request):
     """

@@ -141,33 +141,6 @@ class FactsBuilder:
         
         return facts
     
-    def build_from_results_file(self, results_path: str) -> Facts:
-        """
-        Build Facts from a *_results.json file (existing scan output format).
-        
-        Args:
-            results_path: Path to the *_results.json file
-            
-        Returns:
-            Facts: The canonical facts object
-        """
-        with open(results_path, "r", encoding="utf-8") as f:
-            results = json.load(f)
-        
-        return self.build(
-            manifest_data=results.get("manifest", {}),
-            analysis_results={
-                "permissions_analysis": results.get("permissions_analysis"),
-                "sast_results": results.get("sast_results"),
-                "entropy_analysis": results.get("entropy_analysis"),
-                "webstore_analysis": results.get("webstore_analysis"),
-                "summary": results.get("summary"),
-            },
-            extracted_files=results.get("extracted_files", []),
-            extension_id=results.get("extension_id"),
-            metadata=results.get("metadata"),
-        )
-    
     def _compute_artifact_hash(self, artifact_path: str) -> Optional[str]:
         """Compute SHA256 hash of the artifact file."""
         try:
@@ -345,7 +318,7 @@ class FactsBuilder:
         1. Workflow state: analysis_results contains "javascript_analysis" key
            (direct from ExtensionAnalyzer)
         2. Results file: analysis_results contains "sast_results" key
-           (loaded from saved *_results.json via build_from_results_file)
+           (a saved scan record)
         """
         
         findings = SecurityFindings()
