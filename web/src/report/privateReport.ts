@@ -1,9 +1,10 @@
 /**
  * Private reports (builds uploaded before uploads were retired) are served
  * only to their owner, so the server-rendered report page answers 404 for
- * them. The owner's browser still holds the sign-in the current site keeps
- * (supabase-js, same origin), which is enough to ask the scan API again as
- * them. Nothing here runs on the server.
+ * them. The owner's browser holds a sign-in (this site's cookie session, or the
+ * one the current site keeps in localStorage until sign-in moves here), which
+ * is enough to ask the scan API again as them; see auth/token. Nothing here
+ * runs on the server.
  */
 
 /** Report identifiers the scan API accepts: extension IDs, slugs, upload IDs. */

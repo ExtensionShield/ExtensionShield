@@ -1,9 +1,10 @@
 /**
  * Browser calls to the scan API, always same-origin under /api. In production
  * the edge sends /api to FastAPI; locally next.config.ts forwards these paths
- * to SCAN_API_ORIGIN. Anonymous only: signed-in scanning stays on the current
- * site for now.
+ * to SCAN_API_ORIGIN. Scans by a visitor signed in on this site carry their
+ * access token, so they are recorded in their scan history.
  */
+import { authHeader } from "@/auth/token";
 
 export interface Suggestion {
   id: string;
@@ -40,7 +41,7 @@ export async function startScan(id: string): Promise<StartResult> {
   try {
     res = await fetch("/api/scan/trigger", {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers: { "content-type": "application/json", accept: "application/json", ...(await authHeader()) },
       body: JSON.stringify({ url: `https://chromewebstore.google.com/detail/${id}` }),
     });
   } catch {
@@ -75,4 +76,17 @@ export async function scanState(id: string, signal: AbortSignal): Promise<ScanSt
     return { kind: "failed", message: typeof body.error === "string" && body.error ? body.error : "The scan failed." };
   }
   return { kind: "unknown" };
+}
+
+/**
+ * Re-runs a scan-history row whose saved report can no longer be shown, as the
+ * current site does. The API caps and de-duplicates these.
+ */
+export async function rescanForHistory(id: string): Promise<void> {
+  if (!ID.test(id)) return;
+  await fetch("/api/scan/trigger", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json", ...(await authHeader()) },
+    body: JSON.stringify({ url: `https://chromewebstore.google.com/detail/_/${id}`, history_refresh: true }),
+  });
 }
