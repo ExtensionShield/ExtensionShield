@@ -50,8 +50,11 @@ describe("old addresses", () => {
     }
   });
 
-  it("stay on the current site until the cutover, without touching look-alike pages", () => {
-    for (const path of ["/history", "/scan-history", "/reports", "/reports/x", "/extension/x", "/scanner/results/x", "/scan/history", "/settings"]) {
+  it("go to Next.js while history and settings wait for the account cutover", () => {
+    for (const path of ["/history", "/scan-history", "/reports", "/reports/x", "/extension/x", "/scanner/results/x"]) {
+      expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "next" });
+    }
+    for (const path of ["/scan/history", "/settings"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
     }
     const live = ROUTE_GROUPS.map((g) => (["account", "old-paths"].includes(g.name) ? { ...g, live: true } : g));

@@ -1,9 +1,6 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
 import { REDIRECTS } from "../../../web/content/routing/redirects.js";
-import RedirectExtensionToScanResults from "./RedirectExtensionToScanResults";
-import RedirectReportToScanResults from "./RedirectReportToScanResults";
-import RedirectScannerToScan from "./RedirectScannerToScan";
 import MovedPage from "./MovedPage";
 
 // Pages this app still serves. Everything else public moved to the Next.js
@@ -15,8 +12,6 @@ const SettingsPage = React.lazy(() => import("../pages/SettingsPage"));
 const AuthCallbackPage = React.lazy(() => import("../pages/auth/AuthCallbackPage"));
 const AuthDiagnosticsPage = React.lazy(() => import("../pages/auth/AuthDiagnosticsPage"));
 const LeadershipDashboardPage = React.lazy(() => import("../pages/community/LeadershipDashboardPage"));
-const ChallengePage = React.lazy(() => import("../pages/challenge/ChallengePage"));
-const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyPage"));
 
 /**
  * Route Configuration
@@ -96,11 +91,13 @@ export const routes = [
   // /extension/:id → scan results (backward compatibility)
   {
     path: "/extension/:extensionId",
-    element: <RedirectExtensionToScanResults />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/extension/:extensionId/version/:buildHash",
-    element: <RedirectExtensionToScanResults />
+    element: <MovedPage />,
+    moved: true
   },
 
   // ============ RESEARCH ROUTES ============
@@ -246,7 +243,8 @@ export const routes = [
   },
   {
     path: "/careers/apply",
-    element: <CareersApplyPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Apply | Careers | ExtensionShield",
       description: "Apply to join ExtensionShield. Submit your application for open engineering and security roles.",
@@ -307,7 +305,8 @@ export const routes = [
   },
   {
     path: "/challenge",
-    element: <ChallengePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Threat Report Challenge — Browser Extension Safety | ExtensionShield",
       description: "The ExtensionShield Threat Report Challenge: learn to spot risky browser extensions, investigate permissions and privacy signals responsibly, and submit an evidence-backed report. Free to scan, no coding required.",
@@ -355,11 +354,13 @@ export const routes = [
   // ============ REPORTS ============
   {
     path: "/reports",
-    element: <Navigate to="/scan/history" replace />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/reports/:reportId",
-    element: <RedirectReportToScanResults />
+    element: <MovedPage />,
+    moved: true
   },
 
   // ============ AUTHENTICATION ============
@@ -409,20 +410,24 @@ export const routes = [
   // client-side hop that passes no link equity.
   {
     path: "/scanner/progress/:scanId",
-    element: <RedirectScannerToScan segment="progress" />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/scanner/results/:scanId",
-    element: <RedirectScannerToScan segment="results" />
+    element: <MovedPage />,
+    moved: true
   },
   // In-app only: /scan/history is noindex, so these must not become public 301s.
   {
     path: "/history",
-    element: <Navigate to="/scan/history" replace />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/scan-history",
-    element: <Navigate to="/scan/history" replace />
+    element: <MovedPage />,
+    moved: true
   },
 
   // ============ ARTICLES (research findings + guides) ============

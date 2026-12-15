@@ -61,10 +61,13 @@ describe("route groups", () => {
   });
 
   it("ships with every group live except those that wait for cutover", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "careers-apply", "challenge", "community", "old-paths", "upload"]);
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name).sort()).toEqual(["account", "auth", "community", "upload"]);
     expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
-    for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/auth/callback", "/api/recent"]) {
+    for (const path of ["/scan/upload", "/scan/history", "/settings", "/auth/callback", "/api/recent"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
+    }
+    for (const path of ["/challenge", "/careers/apply", "/history"]) {
+      expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "next" });
     }
   });
 
@@ -122,13 +125,14 @@ describe("route groups", () => {
     expect(decide("/scanx", "", M, scan)).toMatchObject({ site: "legacy" });
   });
 
-  it("serves the landing pages, careers and one challenge edition from Next.js; the form and the hub have their own switches", () => {
+  it("serves the landing pages, careers, the form, the hub and one challenge edition from Next.js, each on its own switch", () => {
     const shipped = ROUTE_GROUPS;
-    for (const path of ["/free-extension-scanner", "/glossary", "/careers", "/challenge/nexus-spring-2026"]) {
+    for (const path of ["/free-extension-scanner", "/glossary", "/careers", "/challenge/nexus-spring-2026", "/careers/apply", "/challenge"]) {
       expect(decide(path, "", M, shipped), path).toMatchObject({ site: "next" });
     }
-    for (const path of ["/careers/apply", "/challenge", "/challenge/other-edition"]) {
-      expect(decide(path, "", M, shipped), path).toMatchObject({ site: "legacy" });
+    const none = ROUTE_GROUPS.map((g) => (["careers-apply", "challenge"].includes(g.name) ? { ...g, live: false } : g));
+    for (const path of ["/careers/apply", "/challenge"]) {
+      expect(decide(path, "", M, none), path).toMatchObject({ site: "legacy" });
     }
     const all = ROUTE_GROUPS.map((g) => ({ ...g, live: true }));
     expect(decide("/careers/apply", "", M, all)).toMatchObject({ site: "next", group: "careers-apply", noindex: true });
@@ -253,10 +257,10 @@ describe("worker", () => {
     expect(r.headers.get("x-robots-tag")).toBe("noindex");
   });
 
-  it.each(["/scanner/progress/abc", "/scanner/results/abc"])("marks %s noindex on a legacy response", async (path) => {
+  it.each(["/scanner/progress/abc", "/scanner/results/abc"])("serves %s from Next.js, marked noindex", async (path) => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok", { status: 200 }));
     const r = await worker.fetch(new Request(`https://extensionshield.com${path}`), env);
-    expect((spy.mock.calls[0]![0] as Request).url).toBe(`https://legacy.test${path}`);
+    expect((spy.mock.calls[0]![0] as Request).url).toBe(`https://next.test${path}`);
     expect(r.status).toBe(200);
     expect(r.headers.get("x-robots-tag")).toBe("noindex");
   });

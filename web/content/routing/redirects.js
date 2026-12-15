@@ -170,12 +170,13 @@ export const REDIRECTS = [
   //
   // The two dynamic legacy paths (/scanner/progress/:scanId and
   // /scanner/results/:scanId) are NOT here — a static map cannot carry the scan
-  // ID. They stay in routes.jsx as RedirectScannerToScan, which reads the param.
+  // ID. The Next.js site redirects them (the "old-paths" group in
+  // web/edge/routes.config.ts).
   // /history and /scan-history are deliberately NOT here. Their only sensible
   // target is /scan/history, which is noindex (per-user, auth-gated), and a
   // redirect whose target cannot be indexed is a soft-404 for a crawler — the
-  // invariant enforced by redirects.test.js. They stay as client-side <Navigate>
-  // in routes.jsx, which is the correct tool for an in-app path.
+  // invariant enforced by redirects.test.js. The Next.js site sends them on
+  // with a temporary redirect instead.
   { from: "/scanner", to: "/scan" },
   { from: "/dashboard", to: "/scan" },
   { from: "/analysis", to: "/scan" },
