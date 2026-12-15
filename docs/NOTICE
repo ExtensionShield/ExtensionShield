@@ -25,6 +25,52 @@ replaced, but the following still derives from it:
   * The executive summary generator (core/summary_generator.py), which began
     as upstream code and has since been rewritten.
 
+The following also still follow the upstream code in structure, naming or
+data. Paths are under src/extension_shield/ unless they start at the
+repository root.
+
+  * The package layout: api, config, core, core/analyzers, data, llm,
+    llm/clients, llm/prompts, utils and workflow.
+  * The public API's route paths and the field names of its report
+    responses, which published versions of the browser extension read.
+  * The shape of a scan result (its top-level keys such as
+    permissions_analysis, sast_results, webstore_analysis and summary), as
+    stored in saved reports and test bundles.
+  * The scan workflow (workflow/): node names, state fields and the graph
+    that connects them.
+  * The analyzer classes and their orchestration: core/extension_analyzer.py,
+    core/analyzers/__init__.py, core/analyzers/sast.py and
+    core/analyzers/permissions.py, including its host pattern descriptions.
+  * The pattern table, thresholds and library path list of the entropy
+    analyzer (core/analyzers/entropy.py).
+  * The request and response models and finding count helpers in
+    api/shared.py and api/finding_counts.py.
+  * The model client layer and prompt structure: llm/clients/,
+    llm/prompts/__init__.py, and the keys, variables and output shape of
+    llm/prompts/permission_analysis.yaml, sast_analysis.yaml and
+    webstore_analysis.yaml.
+  * Store and package handling: core/chrome_stats.py,
+    core/analyzers/chromestats.py, core/analyzers/webstore.py,
+    core/store_page.py, core/store_download.py, core/manifest_reader.py and
+    utils/extension.py, including the Chrome Stats field mapping, request
+    headers and matching patterns.
+  * The PDF report (core/report_generator.py).
+  * The list and order of permission names in data/permission_notes.json,
+    whose text was rewritten.
+  * Environment variable names: LLM_PROVIDER, LLM_MODEL,
+    EXTENSION_STORAGE_PATH, DATABASE_PATH and the CHROMESTATS_, WATSONX_ and
+    RITS_ groups.
+  * Build and tooling files at the repository root: the layout of the
+    Dockerfile, docker-compose.yml and .dockerignore, the Makefile targets,
+    .pre-commit-config.yaml, the tool settings in pyproject.toml,
+    .python-version, .gitignore and .env.example.
+  * Parts of the original web app in frontend/: index.css (style tokens and
+    class names), App.jsx, main.jsx, context/ScanContext.jsx,
+    services/databaseService.js, services/realScanService.js,
+    pages/ScanHistoryPage.jsx, pages/SettingsPage.jsx and its build
+    configuration (package.json, vite.config.js, tailwind.config.js,
+    postcss.config.js, eslint.config.js, .gitignore).
+
 The upstream README states: "This project is licensed under the MIT License".
 The upstream repository publishes no separate LICENSE file and names no
 copyright holder, so the copyright line below names its authors as published
