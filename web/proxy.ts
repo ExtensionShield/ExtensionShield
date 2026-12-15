@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import manifest from "./edge/routing-manifest.json";
 import { decide, GONE_HTML, type RoutingManifest } from "./edge/router";
+import { refreshSession } from "./src/auth/proxy-session";
 
 /**
  * Same 301s and 410s as the edge router and FastAPI, from the same manifest,
  * so the Next.js site behaves correctly when reached directly (local testing,
  * staging) and not only through the Worker. Choosing a site is the Worker's
- * job; here every other request just continues.
+ * job; here every other request continues, with a signed-in visitor's
+ * session refreshed first.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const decision = decide(pathname, search, manifest as RoutingManifest);
   if (decision.kind === "redirect") {
@@ -26,9 +28,9 @@ export function proxy(request: NextRequest) {
     response.headers.set("X-Robots-Tag", "noindex");
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
-    return response;
+    return refreshSession(request, response);
   }
-  return NextResponse.next();
+  return refreshSession(request, NextResponse.next());
 }
 
 export const config = {

@@ -41,10 +41,16 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   { name: "challenge-editions", paths: ["/challenge/nexus-spring-2026"], live: true },
   { name: "sitemap", paths: ["/sitemap.xml", "/sitemaps", "/robots.txt"], live: true },
   { name: "homepage", paths: ["/"], live: true },
+  // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together
+  // with the signed-in pages, so nobody is signed out between two sites.
+  { name: "auth", paths: ["/auth"], live: false },
   // The scanner and extension reports. Upload and scan history need sign-in,
   // which stays on the current site.
   { name: "scan", paths: ["/scan"], except: ["/scan/upload", "/scan/history"], live: true },
 ];
+
+/** Whether a group is switched to Next.js in production. */
+export const isLive = (name: string): boolean => ROUTE_GROUPS.some((g) => g.name === name && g.live);
 
 /** Next.js's assets and editorial endpoints, independent of public cutover. */
 export const NEXT_ONLY_PREFIXES = ["/_next", "/_web", "/api/preview", "/api/drupal"];

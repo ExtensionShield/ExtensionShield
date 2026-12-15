@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest, NextResponse } from "next/server";
+import { safeReturnPath } from "@/auth/config";
+import { hasSessionCookie, refreshSession } from "@/auth/proxy-session";
+import { isLive, ROUTE_GROUPS } from "../edge/routes.config";
+import { decide, type RoutingManifest } from "../edge/router";
+import manifest from "../edge/routing-manifest.json";
+
+const { client, store } = vi.hoisted(() => ({
+  client: {
+    auth: {
+      exchangeCodeForSession: vi.fn(),
+      verifyOtp: vi.fn(),
+      signOut: vi.fn(),
+    },
+  },
+  store: new Map<string, string>(),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (store.has(name) ? { name, value: store.get(name)! } : undefined),
+    getAll: () => [...store].map(([name, value]) => ({ name, value })),
+    set: vi.fn(),
+  }),
+}));
+vi.mock("@/auth/server", () => ({ serverClient: async () => client }));
+
+const { GET: callback } = await import("../app/auth/callback/route");
+const { POST: signOut } = await import("../app/auth/sign-out/route");
+const { GET: diagnostics } = await import("../app/auth/diagnostics/route");
+
+const origin = "https://preview.example.test";
+const req = (path: string) => new NextRequest(new URL(path, origin));
+
+beforeEach(() => store.clear());
+afterEach(() => vi.resetAllMocks());
+
+describe("return paths", () => {
+  it.each([
+    [null, "/"],
+    ["", "/"],
+    ["/scan/history", "/scan/history"],
+    ["/scan/results/abc?tab=files", "/scan/results/abc?tab=files"],
+    ["https://evil.example/", "/"],
+    ["//evil.example/", "/"],
+    ["/\\evil.example", "/"],
+    ["\\\\evil.example", "/"],
+    ["/auth/callback", "/"],
+    ["/auth/sign-in?next=/x", "/"],
+    ["/scan\u0000", "/"],
+    ["javascript:alert(1)", "/"],
+  ])("%j -> %s", (input, expected) => {
+    expect(safeReturnPath(input)).toBe(expected);
+  });
+});
+
+describe("/auth/callback", () => {
+  it("returns to the remembered page after exchanging the code, and clears the reminder", async () => {
+    store.set("es_auth_next", encodeURIComponent("/scan/history"));
+    client.auth.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const res = await callback(req("/auth/callback?code=abc"));
+    expect(client.auth.exchangeCodeForSession).toHaveBeenCalledWith("abc");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${origin}/scan/history`);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("set-cookie")).toMatch(/es_auth_next=;.*Max-Age=0/i);
+  });
+
+  it("refuses a remembered page on another site", async () => {
+    store.set("es_auth_next", encodeURIComponent("//evil.example/"));
+    client.auth.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const res = await callback(req("/auth/callback?code=abc"));
+    expect(res.headers.get("location")).toBe(`${origin}/`);
+  });
+
+  it("goes back with authError when the exchange fails", async () => {
+    client.auth.exchangeCodeForSession.mockResolvedValue({ error: new Error("bad verifier") });
+    const res = await callback(req("/auth/callback?code=abc"));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.pathname).toBe("/");
+    expect(location.searchParams.get("authError")).toMatch(/expired or was opened in a different browser/);
+    expect(location.searchParams.get("authError")).not.toContain("bad verifier");
+  });
+
+  it("passes the provider's error back without exchanging anything", async () => {
+    const res = await callback(req("/auth/callback?error=access_denied&error_description=User%20cancelled"));
+    expect(new URL(res.headers.get("location")!).searchParams.get("authError")).toBe("User cancelled");
+    expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  it("verifies an emailed link sent as a token hash", async () => {
+    client.auth.verifyOtp.mockResolvedValue({ error: null });
+    const res = await callback(req("/auth/callback?token_hash=t1&type=magiclink"));
+    expect(client.auth.verifyOtp).toHaveBeenCalledWith({ token_hash: "t1", type: "magiclink" });
+    expect(new URL(res.headers.get("location")!).searchParams.has("authError")).toBe(false);
+  });
+
+  it("rejects an unknown link type", async () => {
+    const res = await callback(req("/auth/callback?token_hash=t1&type=admin"));
+    expect(client.auth.verifyOtp).not.toHaveBeenCalled();
+    expect(new URL(res.headers.get("location")!).searchParams.get("authError")).toBe("That sign-in link is not valid.");
+  });
+
+  it("just returns when opened by hand", async () => {
+    const res = await callback(req("/auth/callback"));
+    expect(res.headers.get("location")).toBe(`${origin}/`);
+  });
+});
+
+describe("/auth/sign-out and /auth/diagnostics", () => {
+  it("signs out this browser and goes home", async () => {
+    client.auth.signOut.mockResolvedValue({ error: null });
+    const res = await signOut(req("/auth/sign-out"));
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${origin}/`);
+  });
+
+  it("answers the old diagnostics page with 410", async () => {
+    const res = diagnostics();
+    expect(res.status).toBe(410);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
+  });
+});
+
+describe("routing", () => {
+  it("keeps sign-in on the current site until the cutover", () => {
+    expect(ROUTE_GROUPS.find((g) => g.name === "auth")?.live).toBe(false);
+    expect(isLive("auth")).toBe(false);
+    expect(isLive("homepage")).toBe(true);
+    for (const path of ["/auth/callback", "/auth/sign-in", "/auth/diagnostics"]) {
+      expect(decide(path, "", manifest as RoutingManifest)).toMatchObject({ kind: "origin", site: "legacy" });
+    }
+  });
+
+  it("sends sign-in to Next.js once the group is live", () => {
+    const live = ROUTE_GROUPS.map((g) => (g.name === "auth" ? { ...g, live: true } : g));
+    expect(decide("/auth/callback", "?code=x", manifest as RoutingManifest, live)).toMatchObject({ kind: "origin", site: "next" });
+  });
+});
+
+describe("session refresh in the proxy", () => {
+  it("leaves visitors without a session cookie alone", async () => {
+    const request = req("/guides");
+    const response = NextResponse.next();
+    expect(hasSessionCookie(request)).toBe(false);
+    expect(await refreshSession(request, response)).toBe(response);
+  });
+
+  it("recognises Supabase session cookies, including split ones", () => {
+    const request = req("/");
+    request.cookies.set("sb-abcd-auth-token.0", "x");
+    expect(hasSessionCookie(request)).toBe(true);
+  });
+});

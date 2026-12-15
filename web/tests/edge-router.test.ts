@@ -60,10 +60,10 @@ describe("route groups", () => {
     }
   });
 
-  it("ships with every group live except /community, which stays on the current site", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name)).toEqual(["community"]);
+  it("ships with every group live except /community and sign-in, which stay on the current site", () => {
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name)).toEqual(["community", "auth"]);
     expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
-    for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/api/recent"]) {
+    for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/auth/callback", "/api/recent"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
     }
   });
