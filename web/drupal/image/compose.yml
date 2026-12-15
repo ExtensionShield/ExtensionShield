@@ -1,0 +1,35 @@
+# Local check of the Drupal image with MariaDB. Settings come from an env
+# file you create (never committed), e.g.:
+#   docker compose -f web/drupal/image/compose.yml --env-file <file> up --build
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: drupal
+      MARIADB_USER: drupal
+      MARIADB_PASSWORD: ${DRUPAL_DB_PASSWORD:?set DRUPAL_DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+    volumes: [db:/var/lib/mysql]
+  drupal:
+    build: { context: ../../.., dockerfile: web/drupal/image/Dockerfile }
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:18446:8080"]
+    environment:
+      PORT: "8080"
+      DRUPAL_DB_HOST: db
+      DRUPAL_DB_NAME: drupal
+      DRUPAL_DB_USER: drupal
+      DRUPAL_DB_PASSWORD: ${DRUPAL_DB_PASSWORD}
+      DRUPAL_HASH_SALT: ${DRUPAL_HASH_SALT:?set DRUPAL_HASH_SALT}
+      DRUPAL_TRUSTED_HOSTS: localhost,127.0.0.1
+      EXTENSION_SHIELD_READER_PASSWORD: ${EXTENSION_SHIELD_READER_PASSWORD:-}
+      EXTENSION_SHIELD_PUBLISH_SECRET: ${EXTENSION_SHIELD_PUBLISH_SECRET:-}
+      EXTENSION_SHIELD_PUBLISH_URL: ${EXTENSION_SHIELD_PUBLISH_URL:-http://host.docker.internal:3100/api/drupal/publish}
+      EXTENSION_SHIELD_SITE_URL: ${EXTENSION_SHIELD_SITE_URL:-http://127.0.0.1:3100}
+      EXTENSION_SHIELD_PREVIEW_SECRET: ${EXTENSION_SHIELD_PREVIEW_SECRET:-}
+    volumes: [files:/data]
+volumes: { db: {}, files: {} }

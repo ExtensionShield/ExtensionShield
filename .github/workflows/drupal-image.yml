@@ -1,0 +1,38 @@
+# The editorial Drupal image (web/drupal/image): builds it, installs a fresh
+# site with MariaDB, runs the hosted bootstrap and checks the read API.
+name: Drupal image
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "web/drupal/**"
+      - "web/content/**"
+      - "web/src/content/fixtures/**"
+      - "web/scripts/export-fixture.mjs"
+      - "web/scripts/bundle-pages.mjs"
+      - "web/scripts/content-repo.mjs"
+      - ".github/workflows/drupal-image.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "web/drupal/**"
+      - "web/content/**"
+      - "web/src/content/fixtures/**"
+      - "web/scripts/export-fixture.mjs"
+      - "web/scripts/bundle-pages.mjs"
+      - "web/scripts/content-repo.mjs"
+      - ".github/workflows/drupal-image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  drupal-image:
+    name: Build and install
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, install and check
+        run: web/drupal/image/check.sh

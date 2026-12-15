@@ -169,6 +169,50 @@ the fixtures are now their source until Drupal takes over.
 
 ## Hosted Drupal (staging, then production)
 
+The image is `drupal/image/Dockerfile`: Drupal 11.5 with Paragraphs and Drush
+(locked in `drupal/image/composer.lock`), the module, the theme, and
+`bootstrap.php` with today's published copy bundled beside it. Build it from
+the repository root:
+
+```bash
+docker build -f web/drupal/image/Dockerfile -t extensionshield-drupal .
+```
+
+Settings come only from the environment (`drupal/image/settings.php`):
+
+| Variable | Setting |
+| --- | --- |
+| `DRUPAL_DB_HOST`, `DRUPAL_DB_PORT`, `DRUPAL_DB_NAME`, `DRUPAL_DB_USER`, `DRUPAL_DB_PASSWORD` | MariaDB |
+| `DRUPAL_HASH_SALT` | At least 32 random characters |
+| `DRUPAL_TRUSTED_HOSTS` | Comma-separated host names, e.g. `editor.extensionshield.com` |
+| `EXTENSION_SHIELD_READER_PASSWORD` | `extension_shield_pilot_reader_password` |
+| `EXTENSION_SHIELD_PUBLISH_SECRET` | `extension_shield_pilot_publish_secret` |
+| `EXTENSION_SHIELD_PUBLISH_URL` | `extension_shield_pilot_publish_url` |
+| `EXTENSION_SHIELD_SITE_URL` | `extension_shield_pilot_site_url` |
+| `EXTENSION_SHIELD_PREVIEW_URL` | `extension_shield_pilot_preview_url` |
+| `EXTENSION_SHIELD_PREVIEW_SECRET` | `extension_shield_pilot_preview_secret` |
+| `PORT` | Port Apache listens on (default 80) |
+| `PUBLISH_WORKER` | `0` turns off the built-in publish worker |
+
+Mount one volume at `/data`; public files go to `/data/public` and private
+files (header images) to `/data/private`. The container runs the publish
+worker beside Apache (`drupal/image/worker.sh`): the queue every 20 seconds and
+cron every five minutes. It never installs or updates the site on start. On a
+fresh site, as `www-data` in `/opt/drupal`:
+
+```bash
+drush site:install minimal --site-name='ExtensionShield Editorial' --account-name=<admin> --account-pass=<random> -y
+drush en extension_shield_pilot -y
+drush updatedb -y
+drush php:script pilot/bootstrap.php
+drush extension-shield:revalidate-all
+```
+
+After a new image: `drush updatedb -y && drush cr`. `drupal/image/check.sh`
+builds the image, installs a throwaway site with MariaDB
+(`drupal/image/compose.yml`), runs the bootstrap and checks the read API. CI
+runs it when the image or the published copy changes.
+
 - `drupal/bootstrap.php` prepares a hosted site instead of `seed.php`: the
   `pilot_reader` account (password from settings), one identified
   `content_import` account that imports run under, the Homepage if there is
