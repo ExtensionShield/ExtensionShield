@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { authConfigured, supabaseAnonKey, supabaseUrl } from "./config";
+import { authConfigured, sessionCookieOptions, supabaseAnonKey, supabaseUrl } from "./config";
 
 /** Supabase's session cookies are named sb-<project>-auth-token, possibly split into .0, .1, ... */
 export const hasSessionCookie = (request: NextRequest): boolean =>
@@ -16,6 +16,7 @@ export async function refreshSession(request: NextRequest, response: NextRespons
   if (!authConfigured || !hasSessionCookie(request)) return response;
   let out = response;
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: sessionCookieOptions,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (list) => {

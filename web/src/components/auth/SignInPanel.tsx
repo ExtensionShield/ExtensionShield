@@ -30,10 +30,7 @@ export function SignInPanel({ next, initialError }: { next: string; initialError
     rememberReturnPath(returnTo);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: {
-        redirectTo: callbackUrl(),
-        ...(provider === "google" ? { queryParams: { access_type: "offline", prompt: "consent" } } : {}),
-      },
+      options: { redirectTo: callbackUrl() },
     });
     if (error) fail(error.message || "Sign-in failed. Please try again.");
   };

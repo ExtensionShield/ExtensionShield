@@ -209,7 +209,9 @@ it on; they are built into the client bundle.
 - `/auth/sign-in?next=<path>` is the sign-in page. Every provider returns to
   `/auth/callback`, the address already on Supabase's redirect list; the page to
   return to rides in a ten-minute `es_auth_next` cookie, not in that URL.
-- `/auth/sign-out` (POST) signs this browser out. `/auth/diagnostics` is 410.
+- Only PKCE codes are accepted at the callback (no `token_hash` links), so a
+  sign-in started in one browser cannot complete in another.
+- `/auth/sign-out` (POST, same-origin only) signs this browser out. `/auth/diagnostics` is 410.
 - `proxy.ts` refreshes an expiring session before a page renders, only for
   requests that carry a session cookie, and marks those responses
   `private, no-store`.

@@ -2,7 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { authConfigured, supabaseAnonKey, supabaseUrl } from "./config";
+import { authConfigured, sessionCookieOptions, supabaseAnonKey, supabaseUrl } from "./config";
 
 /**
  * A Supabase client for a server component, route handler or server action,
@@ -13,6 +13,7 @@ export async function serverClient(): Promise<SupabaseClient | null> {
   if (!authConfigured) return null;
   const store = await cookies();
   return createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: sessionCookieOptions,
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {

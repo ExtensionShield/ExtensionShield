@@ -1,4 +1,3 @@
-import type { EmailOtpType } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { RETURN_COOKIE, safeReturnPath } from "@/auth/config";
@@ -6,18 +5,27 @@ import { serverClient } from "@/auth/server";
 
 export const dynamic = "force-dynamic";
 
-const OTP_TYPES: EmailOtpType[] = ["signup", "invite", "magiclink", "recovery", "email_change", "email"];
+function decodeCookie(value: string | undefined): string {
+  if (!value) return "/";
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return "/";
+  }
+}
 
 /**
  * Where Google, GitHub and email links return after sign-in. It exchanges the
- * one-time code for a session (stored in cookies), then sends the visitor back
+ * one-time PKCE code for a session (stored in cookies). The exchange needs the
+ * code verifier this browser stored when it started sign-in, so a link started
+ * in another browser cannot sign this one in. It then sends the visitor back
  * to the page they started from. Failures go back there too, with
  * ?authError=<message>, as on the current site.
  */
 export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const store = await cookies();
-  const back = safeReturnPath(store.get(RETURN_COOKIE)?.value ? decodeURIComponent(store.get(RETURN_COOKIE)!.value) : "/");
+  const back = safeReturnPath(decodeCookie(store.get(RETURN_COOKIE)?.value));
 
   const finish = (error?: string) => {
     const target = new URL(back, url.origin);
@@ -34,24 +42,16 @@ export async function GET(request: NextRequest) {
   if (providerError) return finish(providerError);
 
   const code = url.searchParams.get("code");
-  const tokenHash = url.searchParams.get("token_hash");
-  const type = url.searchParams.get("type") as EmailOtpType | null;
-  if (!code && !tokenHash) return finish();
+  if (!code) return finish();
 
   const supabase = await serverClient();
   if (!supabase) return finish("Sign-in is not available right now.");
 
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) {
-      return finish(
-        "Sign-in couldn't be completed. The link may have expired or was opened in a different browser. Please try again.",
-      );
-    }
-    return finish();
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) {
+    return finish(
+      "Sign-in couldn't be completed. The link may have expired or was opened in a different browser. Please try again.",
+    );
   }
-
-  if (!type || !OTP_TYPES.includes(type)) return finish("That sign-in link is not valid.");
-  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash!, type });
-  return error ? finish("That sign-in link has expired. Please request a new one.") : finish();
+  return finish();
 }

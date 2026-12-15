@@ -31,6 +31,8 @@ const { GET: diagnostics } = await import("../app/auth/diagnostics/route");
 
 const origin = "https://preview.example.test";
 const req = (path: string) => new NextRequest(new URL(path, origin));
+const post = (headers: Record<string, string>) =>
+  new NextRequest(new URL("/auth/sign-out", origin), { method: "POST", headers });
 
 beforeEach(() => store.clear());
 afterEach(() => vi.resetAllMocks());
@@ -88,17 +90,19 @@ describe("/auth/callback", () => {
     expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
-  it("verifies an emailed link sent as a token hash", async () => {
-    client.auth.verifyOtp.mockResolvedValue({ error: null });
+  it("ignores token-hash links, which would let another browser's link sign this one in", async () => {
     const res = await callback(req("/auth/callback?token_hash=t1&type=magiclink"));
-    expect(client.auth.verifyOtp).toHaveBeenCalledWith({ token_hash: "t1", type: "magiclink" });
-    expect(new URL(res.headers.get("location")!).searchParams.has("authError")).toBe(false);
+    expect(client.auth.verifyOtp).not.toHaveBeenCalled();
+    expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(`${origin}/`);
   });
 
-  it("rejects an unknown link type", async () => {
-    const res = await callback(req("/auth/callback?token_hash=t1&type=admin"));
-    expect(client.auth.verifyOtp).not.toHaveBeenCalled();
-    expect(new URL(res.headers.get("location")!).searchParams.get("authError")).toBe("That sign-in link is not valid.");
+  it("survives a malformed return-path cookie", async () => {
+    store.set("es_auth_next", "%E0%A4%A");
+    client.auth.exchangeCodeForSession.mockResolvedValue({ error: null });
+    const res = await callback(req("/auth/callback?code=abc"));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${origin}/`);
   });
 
   it("just returns when opened by hand", async () => {
@@ -110,10 +114,20 @@ describe("/auth/callback", () => {
 describe("/auth/sign-out and /auth/diagnostics", () => {
   it("signs out this browser and goes home", async () => {
     client.auth.signOut.mockResolvedValue({ error: null });
-    const res = await signOut(req("/auth/sign-out"));
+    const res = await signOut(post({ "sec-fetch-site": "same-origin" }));
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(`${origin}/`);
+  });
+
+  it("refuses a sign-out posted from another site", async () => {
+    const attempts: Record<string, string>[] = [{ "sec-fetch-site": "cross-site" }, { origin: "https://evil.example" }, {}];
+    for (const headers of attempts) {
+      const res = await signOut(post(headers));
+      expect(res.status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(await signOut(post({ origin }))).toHaveProperty("status", 303);
+    expect(client.auth.signOut).toHaveBeenCalledOnce();
   });
 
   it("answers the old diagnostics page with 410", async () => {

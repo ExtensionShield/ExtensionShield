@@ -19,6 +19,13 @@ export const RETURN_COOKIE_MAX_AGE = 10 * 60;
 
 export const CALLBACK_PATH = "/auth/callback";
 
+/** Session cookies are Secure in production; local http testing needs them without it. */
+export const sessionCookieOptions = {
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+};
+
 /**
  * A same-site path to return to, or "/". Refuses anything that could leave the
  * site or loop back into the sign-in pages (the same rules as the current

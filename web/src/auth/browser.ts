@@ -2,14 +2,23 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { authConfigured, CALLBACK_PATH, RETURN_COOKIE, RETURN_COOKIE_MAX_AGE, safeReturnPath, supabaseAnonKey, supabaseUrl } from "./config";
+import {
+  authConfigured,
+  CALLBACK_PATH,
+  RETURN_COOKIE,
+  RETURN_COOKIE_MAX_AGE,
+  safeReturnPath,
+  sessionCookieOptions,
+  supabaseAnonKey,
+  supabaseUrl,
+} from "./config";
 
 let client: SupabaseClient | null = null;
 
 /** The browser's Supabase client. Its session lives in cookies the server can read. */
 export function browserClient(): SupabaseClient | null {
   if (!authConfigured) return null;
-  client ??= createBrowserClient(supabaseUrl, supabaseAnonKey);
+  client ??= createBrowserClient(supabaseUrl, supabaseAnonKey, { cookieOptions: sessionCookieOptions });
   return client;
 }
 
