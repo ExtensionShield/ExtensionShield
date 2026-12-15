@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { buildReportLead } from "@/report/model/reportLead";
 import { COVERAGE_LABEL, LEVEL_LABEL, type Coverage, type Dimension, type Level, type Verdict } from "@/report/model/decisionTable";
@@ -94,22 +95,26 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : n
 /**
  * The latest public reports, for the list on /scan. Each row's verdict is read
  * the way its report reads it (buildReportLead), so the two always agree. The
- * API answers with whole scan records, so the read is cached for five minutes
- * rather than made on every visit. The
  * per-check levels come from the record's assessments, which match the
  * report's decision table.
+ *
+ * The API answers with whole scan records (about 200 KB each), well over the
+ * 2 MB that Next.js keeps in its fetch cache, so the fetch itself is never
+ * cached. The parsed rows are small and are cached for five minutes instead,
+ * one entry per limit. A failed read, or one with no reports, throws inside
+ * the cache, so it is not kept, and is retried on the next visit.
  */
-export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
-  try {
+const readRecentScans = unstable_cache(
+  async (limit: number): Promise<RecentScan[]> => {
     const res = await fetch(`${origin()}/api/recent?limit=${limit}`, {
       headers: { accept: "application/json" },
-      next: { revalidate: 300 },
+      cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`GET /api/recent answered ${res.status}`);
     const body = (await res.json()) as { recent?: unknown };
     const rows = Array.isArray(body.recent) ? body.recent : [];
-    return rows.flatMap((row): RecentScan[] => {
+    const parsed = rows.flatMap((row): RecentScan[] => {
       if (!row || typeof row !== "object") return [];
       const r = row as Record<string, unknown>;
       const meta = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Record<string, unknown>;
@@ -128,6 +133,18 @@ export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> =>
         checks: readChecks(r.assessments),
       }];
     });
+    // An empty list is more likely a failed read than an empty database; throw
+    // so it is not cached and the next visit asks again.
+    if (parsed.length === 0) throw new Error("GET /api/recent returned no reports");
+    return parsed;
+  },
+  ["recent-scans", "v1"],
+  { revalidate: 300 },
+);
+
+export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
+  try {
+    return await readRecentScans(limit);
   } catch (error) {
     console.error("Recent scans read failed", error instanceof Error ? error.message : error);
     return [];
