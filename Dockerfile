@@ -24,6 +24,8 @@ ENV NODE_OPTIONS="--max-old-space-size=4096"
 RUN npm ci
 
 COPY frontend/ ./
+# The redirect list it imports is shared with the Next.js site.
+COPY web/content/ /app/web/content/
 
 # VITE_API_URL is the name the app code reads; VITE_API_BASE_URL is its alias.
 ENV VITE_SUPABASE_URL=${VITE_SUPABASE_URL:-} \

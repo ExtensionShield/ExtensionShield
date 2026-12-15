@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Export the approved article fixtures from the articles published on
- * extensionshield.com (frontend/src/data/articles), mapped onto the
+ * extensionshield.com (web/content/articles), mapped onto the
  * published-content contract. The same export feeds the Drupal import.
  *
  * Only slugs in APPROVED are exported, and each must already be listed in the
- * live sitemap (frontend/public/sitemap.xml). This keeps unpublished or
- * embargoed material out of the fixture by construction. Any retired score
+ * article registry (web/content/articles/index.js), which holds only
+ * published articles. This keeps unpublished or embargoed material out of the
+ * fixture by construction. Any retired score
  * wording (a 0-100 score, score statistics, the weighted formula) fails the
  * export, so neither the fixture nor Drupal can receive it.
  *
@@ -57,14 +58,15 @@ const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 async function load(slug) {
   const repo = contentRepo();
-  const file = join(repo, "frontend", "src", "data", "articles", `${slug}.js`);
+  const dir = join(repo, "web", "content", "articles");
+  const file = join(dir, `${slug}.js`);
   const source = readFileSync(file, "utf8");
   const a = (await import(pathToFileURL(file).href)).default;
   if (a.slug !== slug || !(a.collection in COLLECTION_PATHS)) throw new Error(`${slug}: unexpected source shape`);
   const path = `/${COLLECTION_PATHS[a.collection]}/${slug}`;
-  const sitemap = readFileSync(join(repo, "frontend", "public", "sitemap.xml"), "utf8");
-  if (!sitemap.includes(`<loc>https://extensionshield.com${path}</loc>`)) {
-    throw new Error(`${slug} is not in the live sitemap; refusing to export unpublished content`);
+  const registry = readFileSync(join(dir, "index.js"), "utf8");
+  if (!registry.includes(`from "./${slug}";`)) {
+    throw new Error(`${slug} is not in the article registry; refusing to export unpublished content`);
   }
   return { a, path, source };
 }
@@ -113,6 +115,8 @@ export async function importRecord(slug) {
     Object.entries(article).filter(([key]) => !["id", "revisionId", "status", "contractVersion"].includes(key)),
   );
   return {
+    // A stable id that Drupal's import matches on. It keeps the articles' old
+    // path so re-imports update the same nodes.
     sourceId: `extensionshield:frontend/src/data/articles/${slug}`,
     sourceHash: sha256(JSON.stringify(content)),
     categoryKey: kebab(article.category),

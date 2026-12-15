@@ -44,7 +44,7 @@ reader refuses a non-local `DRUPAL_ORIGIN` without them.
 Drift checks, all safe to repeat:
 
 ```bash
-node scripts/export-fixture.mjs --check       # article fixtures vs frontend/src/data/articles
+node scripts/export-fixture.mjs --check       # article fixtures vs content/articles
 node scripts/sync-routing-manifest.mjs --check
 ```
 
@@ -201,10 +201,10 @@ the fixtures are now their source until Drupal takes over.
 
 ## Routing
 
-`frontend/src/routes/redirects.js` on the current site is the only place
-redirect, 410 and noindex rules are edited. Its build writes
-`routing-manifest.json`; `scripts/sync-routing-manifest.mjs` copies it to
-`edge/`.
+`content/routing/redirects.js` is the only place redirect, 410 and noindex
+rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
+`edge/routing-manifest.json` (CI fails if it is out of date), and the current
+Vite site imports the same file.
 
 - `edge/worker.ts` (`wrangler.toml` has no routes; see "Going live") answers 301s
   and 410s itself and forwards everything else to `NEXT_ORIGIN` or

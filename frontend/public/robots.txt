@@ -7,7 +7,7 @@ Allow: /
 # answers them with `X-Robots-Tag: noindex` (and /debug/theme with 410 Gone),
 # and a crawler has to fetch a page to see that. Blocking them here would
 # leave already-known URLs in the index. The list is NOINDEX in
-# src/routes/redirects.js.
+# web/content/routing/redirects.js.
 
 # Sitemap
 Sitemap: https://extensionshield.com/sitemap.xml

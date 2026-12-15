@@ -2236,7 +2236,7 @@ async def root():
 # /scanner previously had a hand-written handler here returning a 302. A 302 is
 # a temporary redirect: it tells search engines to keep the old URL indexed and
 # consolidates no ranking signal. It is now an entry in the frontend redirect map
-# (frontend/src/routes/redirects.js -> public/redirects.json), so serve_spa
+# (web/content/routing/redirects.js -> public/redirects.json), so serve_spa
 # returns a real 301 for it through the same code path — and the same tests — as
 # every other retired URL.
 
@@ -4709,7 +4709,7 @@ _KNOWN_STATIC, _KNOWN_DYNAMIC = _load_routes_manifest()
 
 
 # --- Permanent (301) redirect map for retired URLs. Generated at build time by
-# frontend/scripts/generate-sitemap.js from frontend/src/routes/redirects.js.
+# frontend/scripts/generate-sitemap.js from web/content/routing/redirects.js.
 # The SPA also carries client-side <Navigate> fallbacks for in-app navigation,
 # but only this server-side 301 reliably consolidates ranking signals onto the
 # surviving page — a JS redirect does not.
@@ -4743,7 +4743,7 @@ if _REDIRECTS:
 
 
 # --- Gone (410) and noindex paths. Generated at build time with the redirect
-# map, from frontend/src/routes/redirects.js -> routing-manifest.json.
+# map, from web/content/routing/redirects.js -> routing-manifest.json.
 def _load_routing_rules() -> tuple[frozenset, tuple]:
     """Return (gone_paths, noindex_prefixes). Empty when the manifest is absent."""
     try:

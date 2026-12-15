@@ -1,28 +1,32 @@
 #!/usr/bin/env node
 /**
- * Copies the routing manifest that the current site generates
- * (frontend/public/routing-manifest.json, built from
- * frontend/src/routes/redirects.js) into edge/, where the Worker and the
- * Next.js proxy import it. redirects.js stays the only place rules are edited.
+ * Writes the routing manifest (redirects, gone and noindex paths) from
+ * content/routing/redirects.js into edge/, where the Worker and the Next.js
+ * proxy import it. redirects.js stays the only place rules are edited; the
+ * current site imports the same file.
  *
  *   node scripts/sync-routing-manifest.mjs [path/to/routing-manifest.json]
  *   node scripts/sync-routing-manifest.mjs --check [path]   # fail on drift
  *
- * Default source: frontend/public/routing-manifest.json in the content
- * checkout (scripts/content-repo.mjs), or $ROUTING_MANIFEST_SOURCE.
+ * With a path (or $ROUTING_MANIFEST_SOURCE), a manifest JSON file is read
+ * instead, for example one from another checkout.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { contentRepo } from "./content-repo.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const check = args.includes("--check");
-const source = resolve(args.find((a) => !a.startsWith("--")) ?? process.env.ROUTING_MANIFEST_SOURCE ?? join(contentRepo(), "frontend/public/routing-manifest.json"));
+const file = args.find((a) => !a.startsWith("--")) ?? process.env.ROUTING_MANIFEST_SOURCE;
+const rules = join(contentRepo(), "web/content/routing/redirects.js");
+const source = file ? resolve(file) : rules;
 const target = join(here, "../edge/routing-manifest.json");
 
-const data = JSON.parse(readFileSync(source, "utf8"));
+const data = file
+  ? JSON.parse(readFileSync(source, "utf8"))
+  : (await import(pathToFileURL(rules).href)).ROUTING_MANIFEST;
 if (data.version !== 1 || typeof data.redirects !== "object" || !Array.isArray(data.gone) || !Array.isArray(data.noindex)) {
   console.error(`Not a version 1 routing manifest: ${source}`);
   process.exit(1);

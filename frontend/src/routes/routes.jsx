@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-import { REDIRECTS } from "./redirects";
+import { REDIRECTS } from "../../../web/content/routing/redirects.js";
 import RedirectExtensionToScanResults from "./RedirectExtensionToScanResults";
 import RedirectReportToScanResults from "./RedirectReportToScanResults";
 import RedirectScannerToScan from "./RedirectScannerToScan";
@@ -140,7 +140,7 @@ export const routes = [
     priority: 0.7,
     changefreq: "monthly"
   },
-  // /research/case-studies/pdf-converters was retired 2026-07; see routes/redirects.js.
+  // /research/case-studies/pdf-converters was retired 2026-07; see web/content/routing/redirects.js.
   {
     path: "/research/case-studies/fake-ad-blockers",
     element: <MovedPage />,
@@ -165,7 +165,7 @@ export const routes = [
     priority: 0.7,
     changefreq: "monthly"
   },
-  // /research/benchmarks was retired 2026-08; see routes/redirects.js.
+  // /research/benchmarks was retired 2026-08; see web/content/routing/redirects.js.
 
   // ============ SEO KEYWORD LANDING PAGES + EDUCATIONAL HUB ============
   {
@@ -405,7 +405,7 @@ export const routes = [
   // Legacy /scanner/* deep links. These keep their own components because the
   // scan ID has to be carried across; the static legacy paths (/scanner,
   // /history, /dashboard, /scan-history, /sample-report, /analysis) now live in
-  // routes/redirects.js so they return a real server-side 301 instead of a
+  // web/content/routing/redirects.js so they return a real server-side 301 instead of a
   // client-side hop that passes no link equity.
   {
     path: "/scanner/progress/:scanId",

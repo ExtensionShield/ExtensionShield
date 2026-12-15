@@ -97,7 +97,7 @@ function articleSchema(a: PublishedContent) {
   return faq ? [article, faq] : article;
 }
 
-/** The current site's article order (frontend/src/data/articles/index.js), most substantial first. */
+/** The current site's article order (web/content/articles/index.js), most substantial first. */
 const READ_ORDER = [
   "chrome-web-store-ratings-do-not-prove-extension-safety",
   "chrome-extension-risk-patterns-2026",

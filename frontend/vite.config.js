@@ -98,6 +98,9 @@ export default defineConfig(({ mode }) => {
       },
     ],
     server: {
+      // Article data and the redirect list live in web/content, shared with
+      // the Next.js site; let the dev server read them.
+      fs: { allow: ['.', '../web/content'] },
       proxy: {
         '/api': {
           target: 'http://localhost:8007',

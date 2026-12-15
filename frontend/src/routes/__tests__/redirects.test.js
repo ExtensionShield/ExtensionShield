@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { REDIRECTS, REDIRECT_MAP, GONE, NOINDEX, ROUTING_MANIFEST, isNoindexPath } from "../redirects";
+import { REDIRECTS, REDIRECT_MAP, GONE, NOINDEX, ROUTING_MANIFEST, isNoindexPath } from "../../../../web/content/routing/redirects.js";
 import { getSeoRoutes, getRoutesManifest, validateRedirects } from "../../../scripts/generate-sitemap.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -106,7 +106,7 @@ describe("articles", () => {
   const indexablePaths = new Set(getSeoRoutes(ROUTES_SOURCE).map((r) => r.path));
 
   it("publishes 2 research pieces and 5 guides, all indexable", async () => {
-    const { researchArticles, guideArticles, articlePath } = await import("../../data/articles/index.js");
+    const { researchArticles, guideArticles, articlePath } = await import("../../../../web/content/articles/index.js");
     expect(researchArticles.length).toBe(2);
     expect(guideArticles.length).toBe(5);
     for (const a of [...researchArticles, ...guideArticles]) {
@@ -115,13 +115,13 @@ describe("articles", () => {
   });
 
   it("gives every article exactly one canonical URL", async () => {
-    const { articles, articlePath } = await import("../../data/articles/index.js");
+    const { articles, articlePath } = await import("../../../../web/content/articles/index.js");
     const paths = articles.map(articlePath);
     expect(new Set(paths).size).toBe(paths.length);
   });
 
   it("requires a collection, a byline and key findings on every article", async () => {
-    const { articles } = await import("../../data/articles/index.js");
+    const { articles } = await import("../../../../web/content/articles/index.js");
     for (const a of articles) {
       expect(["research", "guide"], `${a.slug} collection`).toContain(a.collection);
       expect(a.author?.name, `${a.slug} has no byline`).toBeTruthy();
@@ -131,7 +131,7 @@ describe("articles", () => {
   });
 
   it("cites no competitor domain in any article's sources", async () => {
-    const { articles } = await import("../../data/articles/index.js");
+    const { articles } = await import("../../../../web/content/articles/index.js");
     const cited = articles.flatMap((a) => (a.sources || []).map((s) => s.url));
     expect(cited.filter((u) => /crxcavator|crxplorer|spin\.ai/i.test(u))).toEqual([]);
   });
@@ -140,7 +140,7 @@ describe("articles", () => {
     // ExtensionShield gives verdicts (Allow, Needs review, Block), not a
     // 0-100 score. The articles once quoted score statistics (a rating-score
     // correlation, score bands, a weighted formula); none may come back.
-    const { articles } = await import("../../data/articles/index.js");
+    const { articles } = await import("../../../../web/content/articles/index.js");
     // The page titles and descriptions in routes.jsx count too.
     const blob = JSON.stringify(articles) + ROUTES_SOURCE;
     expect(blob).not.toMatch(/\br = 0\.\d/);
@@ -150,7 +150,7 @@ describe("articles", () => {
   });
 
   it("links to the methodology, never to the retired score page", async () => {
-    const { articles } = await import("../../data/articles/index.js");
+    const { articles } = await import("../../../../web/content/articles/index.js");
     expect(JSON.stringify(articles)).not.toContain("/extension-risk-score");
   });
 });
