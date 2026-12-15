@@ -1,42 +1,45 @@
-# ExtensionShield Frontend
+# ExtensionShield: the older Vite site
 
-React (Vite) frontend for the ExtensionShield Chrome extension security scanner.
+The public site is the Next.js app in [`web/`](../web/). This folder holds the
+older React (Vite) site, which still serves the pages that have not moved yet:
+
+- sign-in and `/auth/callback`
+- `/scan/history` and `/settings`
+- `/scan/upload`
+- the `/challenge` hub and `/careers/apply`
+- `/community`
+- old addresses that redirect to the pages above, such as `/history` and `/reports/<id>`
+
+The edge Worker (`web/edge/`) sends those paths here and everything else to
+Next.js. Pages that moved are marked `moved: true` in `src/routes/routes.jsx`.
+The scanner API builds this site into its Docker image and serves it.
+
+This folder goes away once these pages move to `web/`. Until then, change it
+only for fixes.
 
 ## Setup
 
 ```bash
 npm install
+cp .env.example .env
 ```
 
 ## Environment
 
-Create a `.env` file in this directory for auth and API:
+Sign-in needs two settings in `frontend/.env`:
 
-- `VITE_SUPABASE_URL` – Supabase project URL (for sign-in)
-- `VITE_SUPABASE_ANON_KEY` – Supabase anon key
+- `VITE_SUPABASE_URL`: the Supabase project URL
+- `VITE_SUPABASE_ANON_KEY`: the Supabase public (anon) key
 
-See the [Get Started guide](../docs/GET_STARTED.md) for full configuration steps.
+Vite reads them at build time. In production they are build arguments of the
+API's Docker image. They are not used by `web/`. See the
+[Get Started guide](../docs/GET_STARTED.md) for the rest.
 
 ## Scripts
 
 | Command | Description |
 |--------|-------------|
-| `npm run dev` | Start dev server (default http://localhost:5173) |
-| `npm run build` | Build for production (includes sitemap generation) |
-| `npm run preview` | Preview production build locally |
-| `npm run lint` | Run ESLint |
-| `npm run format` | Format with Prettier |
-| `npm run test` | Run Vitest unit tests |
-| `npm run test:visual` | Run Playwright visual tests |
-
-## Structure
-
-- `src/pages/` – Route-level pages (home, scanner, research, landing, blog, etc.)
-- `src/components/` – Shared UI (report cards, modals, hero, footer)
-- `src/context/` – Auth, theme, scan state
-- `src/nav/` – Top nav and footer configuration
-- `src/routes/` – Route definitions and lazy-loaded pages
-- `src/services/` – API and auth clients
-- `public/` – Static assets (favicons, demo images, hero icons)
-
-Routes and sitemap are defined in `src/routes/routes.jsx`. The app is a single-page shell; all content is rendered client-side with optional SEO via `SEOHead` and meta from route config.
+| `npm run dev` | Dev server on http://localhost:5173 |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run test` | Vitest unit tests |
