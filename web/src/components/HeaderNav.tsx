@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { browserClient } from "@/auth/browser";
 import { GITHUB_URL } from "@/lib/site";
 import { isLive } from "../../edge/routes.config";
 import { GitHubMark, StarOutline } from "./BrandIcons";
@@ -131,8 +132,25 @@ function GitHubLink({ stars }: { stars: number | null }) {
   );
 }
 
+/** Whether this browser holds a session, once sign-in lives here; read locally, no request. */
+function useSignedIn(): boolean {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    if (!AUTH_HERE) return;
+    const supabase = browserClient();
+    if (!supabase) return;
+    let live = true;
+    supabase.auth.getSession().then(({ data }) => live && setSignedIn(Boolean(data.session)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return signedIn;
+}
+
 export function HeaderNav({ stars }: { stars: number | null }) {
   const pathname = usePathname() ?? "/";
+  const signedIn = useSignedIn();
   const panelId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -187,7 +205,11 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         </nav>
         <div className={styles.actions}>
           <GitHubLink stars={stars} />
-          <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>
+          {signedIn ? (
+            <a className={styles.signIn} href="/scan/history">Scan history</a>
+          ) : (
+            <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>
+          )}
         </div>
       </div>
     </>
