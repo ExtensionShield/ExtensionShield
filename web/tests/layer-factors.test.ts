@@ -1,5 +1,5 @@
 /**
- * Port of frontend/src/components/report/layerFactors.domain.test.js, plus
+ * Port of the former Vite frontend/src/components/report/layerFactors.domain.test.js (since removed), plus
  * model-level tests for buildLayerModalModel based on what LayerModal.test.jsx
  * asserts through the component (open issues / cleared / not analyzed / about,
  * titles, severities, evidence file:line and snippets). No DOM.

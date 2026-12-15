@@ -4,60 +4,19 @@ import { REDIRECTS } from "./redirects";
 import RedirectExtensionToScanResults from "./RedirectExtensionToScanResults";
 import RedirectReportToScanResults from "./RedirectReportToScanResults";
 import RedirectScannerToScan from "./RedirectScannerToScan";
-import GlossaryPage from "../pages/GlossaryPage";
+import MovedPage from "./MovedPage";
 
-// Lazy load pages for better code splitting
-const HomePage = React.lazy(() => import("../pages/HomePage"));
-const ScannerPage = React.lazy(() => import("../pages/scanner/ScannerPage"));
+// Pages this app still serves. Everything else public moved to the Next.js
+// site (web/); see MovedPage.
 const ScanUploadPage = React.lazy(() => import("../pages/scanner/ScanUploadPage"));
-const ScanProgressPage = React.lazy(() => import("../pages/scanner/ScanProgressPage"));
-const ScanResultsPageV2 = React.lazy(() => import("../pages/scanner/ScanResultsPageV2"));
 const ScanHistoryPage = React.lazy(() => import("../pages/ScanHistoryPage"));
 const NotFoundPage = React.lazy(() => import("../pages/NotFoundPage"));
 const SettingsPage = React.lazy(() => import("../pages/SettingsPage"));
-const PrivacyPolicyPage = React.lazy(() => import("../pages/PrivacyPolicyPage"));
 const AuthCallbackPage = React.lazy(() => import("../pages/auth/AuthCallbackPage"));
 const AuthDiagnosticsPage = React.lazy(() => import("../pages/auth/AuthDiagnosticsPage"));
-
-// Articles (research findings + reference guides)
-const ArticlePage = React.lazy(() => import("../pages/articles/ArticlePage"));
-const GuidesIndexPage = React.lazy(() => import("../pages/articles/GuidesIndexPage"));
-
-// Research Pages
-const ResearchPage = React.lazy(() => import("../pages/research/ResearchPage"));
-const MethodologyPage = React.lazy(() => import("../pages/research/MethodologyPage"));
-const CaseStudiesPage = React.lazy(() => import("../pages/research/CaseStudiesPage"));
-const HoneyCaseStudyPage = React.lazy(() => import("../pages/research/HoneyCaseStudyPage"));
-const FakeAdBlockersCaseStudyPage = React.lazy(() => import("../pages/research/FakeAdBlockersCaseStudyPage"));
-
-// GSoC / Open Source Pages
-const GSoCIdeasPage = React.lazy(() => import("../pages/gsoc/GSoCIdeasPage"));
-const ContributePage = React.lazy(() => import("../pages/gsoc/ContributePage"));
 const LeadershipDashboardPage = React.lazy(() => import("../pages/community/LeadershipDashboardPage"));
-const OpenSourcePage = React.lazy(() => import("../pages/open-source/OpenSourcePage"));
-const OpenSourceProgramsPage = React.lazy(() => import("../pages/open-source/OpenSourceProgramsPage"));
-const AboutUsPage = React.lazy(() => import("../pages/AboutUsPage"));
-
-// Challenge (student security challenge hub + per-edition brief)
 const ChallengePage = React.lazy(() => import("../pages/challenge/ChallengePage"));
-const ChallengeEditionPage = React.lazy(() => import("../pages/challenge/ChallengeEditionPage"));
-
-
-// SEO keyword landing pages (high-intent) + educational hub
-const FreeExtensionScannerPage = React.lazy(() => import("../pages/landing/FreeExtensionScannerPage"));
-const IsThisChromeExtensionSafePage = React.lazy(() => import("../pages/landing/IsThisChromeExtensionSafePage"));
-const ChromeExtensionPermissionsPage = React.lazy(() => import("../pages/landing/ChromeExtensionPermissionsPage"));
-const ExtensionSecurityPage = React.lazy(() => import("../pages/landing/ExtensionSecurityPage"));
-const ExtensionGovernancePage = React.lazy(() => import("../pages/landing/ExtensionGovernancePage"));
-
-
-// Careers
-const CareersPage = React.lazy(() => import("../pages/careers/CareersPage"));
 const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyPage"));
-
-// Report detail (individual report view)
-
-// Dev / Debug (not in nav)
 
 /**
  * Route Configuration
@@ -68,12 +27,16 @@ const CareersApplyPage = React.lazy(() => import("../pages/careers/CareersApplyP
  * - seo: { title, description, canonical } (optional, for sitemap generation)
  * - priority: number 0-1 (optional, for sitemap)
  * - changefreq: string (optional, for sitemap)
+ * - moved: true when the Next.js site serves the page (web/edge/routes.config.ts).
+ *   The entry stays so the sitemap and the server's known-route list keep the
+ *   path; MovedPage hands the visitor over, and the page is not prerendered.
  */
 export const routes = [
   // ============ CORE ROUTES ============
   {
     path: "/",
-    element: <HomePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Free Chrome Extension Scanner — Permissions, Code & Verdicts | ExtensionShield",
       description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
@@ -86,7 +49,8 @@ export const routes = [
   // ============ SCAN ROUTES ============
   {
     path: "/scan",
-    element: <ScannerPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Scan a Chrome Extension — Free Security Report and Verdict | ExtensionShield",
       description: "Scan any Chrome extension by Web Store URL. Get a verdict (Allow, Needs review, or Block) with security, privacy, and governance evidence for every finding. Free, no signup.",
@@ -120,11 +84,13 @@ export const routes = [
   },
   {
     path: "/scan/progress/:scanId",
-    element: <ScanProgressPage />
+    element: <MovedPage />,
+    moved: true
   },
   {
     path: "/scan/results/:scanId",
-    element: <ScanResultsPageV2 />
+    element: <MovedPage />,
+    moved: true
   },
 
   // /extension/:id → scan results (backward compatibility)
@@ -140,7 +106,8 @@ export const routes = [
   // ============ RESEARCH ROUTES ============
   {
     path: "/research",
-    element: <ResearchPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Extension Threat Research & Case Studies | ExtensionShield",
       description: "Original research from ExtensionShield's own scan corpus, sourced case studies, and the published method for deciding verdicts.",
@@ -151,7 +118,8 @@ export const routes = [
   },
   {
     path: "/research/case-studies",
-    element: <CaseStudiesPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Extension Security Case Studies | ExtensionShield",
       description: "Sourced write-ups of documented extension conduct, with disputed claims marked as disputed.",
@@ -162,7 +130,8 @@ export const routes = [
   },
   {
     path: "/research/case-studies/honey",
-    element: <HoneyCaseStudyPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Honey Extension Case Study | ExtensionShield",
       description: "What the December 2024 reporting on PayPal's Honey extension established, what the affiliate industry disputes, and why a high store rating said nothing about either.",
@@ -174,7 +143,8 @@ export const routes = [
   // /research/case-studies/pdf-converters was retired 2026-07; see routes/redirects.js.
   {
     path: "/research/case-studies/fake-ad-blockers",
-    element: <FakeAdBlockersCaseStudyPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Fake Ad Blocker Extensions Case Study | ExtensionShield",
       description: "How ad blocker clones were found injecting ads instead of blocking them: the hidden payload, remote signature list, and anti-debugging. Five extensions, 20M+ combined installs.",
@@ -185,7 +155,8 @@ export const routes = [
   },
   {
     path: "/research/methodology",
-    element: <MethodologyPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Security Analysis Methodology | ExtensionShield",
       description: "How ExtensionShield decides ALLOW, NEEDS REVIEW or BLOCK for Chrome extensions: findings graded by evidence, a fixed decision table, and what static analysis cannot establish.",
@@ -199,7 +170,8 @@ export const routes = [
   // ============ SEO KEYWORD LANDING PAGES + EDUCATIONAL HUB ============
   {
     path: "/free-extension-scanner",
-    element: <FreeExtensionScannerPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Free Chrome Extension Scanner — Check Any Extension | ExtensionShield",
       description: "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
@@ -210,7 +182,8 @@ export const routes = [
   },
   {
     path: "/is-this-chrome-extension-safe",
-    element: <IsThisChromeExtensionSafePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Is This Chrome Extension Safe? | ExtensionShield",
       description: "How to tell if a Chrome extension is safe: check permissions, network access, and updates. A simple guide and free scanner to see risk before you install.",
@@ -221,7 +194,8 @@ export const routes = [
   },
   {
     path: "/chrome-extension-permissions",
-    element: <ChromeExtensionPermissionsPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Permissions Explained | What to Allow | ExtensionShield",
       description: "Understand Chrome extension permissions: which are risky, red flags to watch, and how to review before you install. Plus a free scanner to check any extension.",
@@ -232,7 +206,8 @@ export const routes = [
   },
   {
     path: "/extension-security",
-    element: <ExtensionSecurityPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Browser Extension Security | Open-Source Extension Governance",
       description: "Open-source browser extension security scanner for pre-install risk assessment and evidence-based governance.",
@@ -243,7 +218,8 @@ export const routes = [
   },
   {
     path: "/extension-governance",
-    element: <ExtensionGovernancePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Extension Governance Platform | Browser Extension Compliance",
       description: "Extension governance platform for browser extension compliance, allow/block decisions, governance evidence, policy support, and pre-install risk assessment.",
@@ -258,7 +234,8 @@ export const routes = [
   // ============ CAREERS ROUTES ============
   {
     path: "/careers",
-    element: <CareersPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Careers | ExtensionShield",
       description: "Join ExtensionShield. We're building the security, privacy, and governance layer for browser extensions. View open roles and apply.",
@@ -283,7 +260,8 @@ export const routes = [
   // ============ OPEN SOURCE / GSOC ROUTES ============
   {
     path: "/about",
-    element: <AboutUsPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Stanzin Norzang | Founder of ExtensionShield",
       description: "Stanzin Norzang is the founder of ExtensionShield, an open-source browser extension security scanner. He also co-founded Cherker, a Himalayan sea buckthorn brand from Ladakh.",
@@ -294,7 +272,8 @@ export const routes = [
   },
   {
     path: "/open-source/programs",
-    element: <OpenSourceProgramsPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Open Source Programs & Events | ExtensionShield",
       description: "Open-source and community programs and events ExtensionShield takes part in: Google Summer of Code, the Nexus Spring of Code challenge, and more.",
@@ -305,7 +284,8 @@ export const routes = [
   },
   {
     path: "/open-source",
-    element: <OpenSourcePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Open Source | ExtensionShield",
       description: "ExtensionShield is open source. Explore our GitHub, contribute code, or join our GSoC program.",
@@ -338,7 +318,8 @@ export const routes = [
   },
   {
     path: "/challenge/nexus-spring-2026",
-    element: <ChallengeEditionPage slug="nexus-spring-2026" />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Threat Report Challenge — Nexus Spring of Code (Hackathon 2.0) | ExtensionShield",
       description: "The ExtensionShield Threat Report Challenge at Nexus Spring of Code (Hackathon 2.0): investigate real Chrome extensions, classify risk on the evidence, and submit an evidence-backed report. Free to scan, no coding required.",
@@ -349,7 +330,8 @@ export const routes = [
   },
   {
     path: "/gsoc/ideas",
-    element: <GSoCIdeasPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Google Summer of Code Ideas | ExtensionShield",
       description: "GSoC project ideas: Help build open-source tools that scan Chrome extensions for risky behavior and empower community-driven security.",
@@ -360,7 +342,8 @@ export const routes = [
   },
   {
     path: "/contribute",
-    element: <ContributePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Everyone Can Contribute | ExtensionShield",
       description: "Help build a safer web. Scan extensions, report threats, help others—every contribution matters, no coding required.",
@@ -396,7 +379,8 @@ export const routes = [
   },
   {
     path: "/privacy-policy",
-    element: <PrivacyPolicyPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Privacy Policy | ExtensionShield",
       description: "ExtensionShield Privacy Policy - Learn how we collect, use, and protect your data.",
@@ -407,7 +391,8 @@ export const routes = [
   },
   {
     path: "/glossary",
-    element: <GlossaryPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Permissions & Security Glossary | ExtensionShield",
       description: "Chrome extension permissions checker guide: what permissions are dangerous, MV3, content security policy, web accessible resources, and extension risk assessment terms.",
@@ -443,7 +428,8 @@ export const routes = [
   // ============ ARTICLES (research findings + guides) ============
   {
     path: "/guides",
-    element: <GuidesIndexPage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Security Guides | Permissions, Manifest V3 & Governance",
       description: "Reference guides on browser extension security: what permissions grant, how supply chain attacks reach installed users, what Manifest V3 changed, allowlist policy, and pre-release CRX audits.",
@@ -454,7 +440,8 @@ export const routes = [
   },
   {
     path: "/research/chrome-web-store-ratings-do-not-prove-extension-safety",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Why Chrome Web Store Ratings Do Not Prove an Extension Is Safe",
       description: "Star ratings measure whether a feature worked, not what an extension's code can reach. Independent research, permission data from 57 scans, and what to check instead.",
@@ -465,7 +452,8 @@ export const routes = [
   },
   {
     path: "/research/chrome-extension-risk-patterns-2026",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Chrome Extension Risk Patterns in 2026: What 57 Scans Show",
       description: "Permission prevalence and host-permission breadth across 57 scanned Chrome extensions, with methodology and limits stated.",
@@ -476,7 +464,8 @@ export const routes = [
   },
   {
     path: "/guides/can-chrome-extensions-steal-data",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Can Chrome Extensions Steal Data? What Users and Teams Need to Know",
       description: "Yes, within the permissions they hold. A technical breakdown of the extension data-theft chain, cookie and session token exposure, and what it does not mean.",
@@ -487,7 +476,8 @@ export const routes = [
   },
   {
     path: "/guides/browser-extension-supply-chain-attacks",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Browser Extension Supply Chain Attacks Explained",
       description: "How extension auto-updates, ownership transfers, developer OAuth phishing, and remote config turn installed extensions into a live supply chain risk.",
@@ -498,7 +488,8 @@ export const routes = [
   },
   {
     path: "/guides/manifest-v3-extension-security",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "Manifest V3 Extension Security: What Changed and What Still Matters",
       description: "A technical account of what Manifest V3 changed in Chrome extension security, what it left untouched, and how to review an MV3 manifest properly.",
@@ -509,7 +500,8 @@ export const routes = [
   },
   {
     path: "/guides/chrome-extension-allowlist-policy",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "How to Build a Chrome Extension Allowlist Policy",
       description: "A copy-pasteable Chrome extension allowlist policy: risk tiers, permission thresholds, exception expiry, evidence records, and verified enterprise policy JSON.",
@@ -520,7 +512,8 @@ export const routes = [
   },
   {
     path: "/guides/audit-crx-zip-before-release",
-    element: <ArticlePage />,
+    element: <MovedPage />,
+    moved: true,
     seo: {
       title: "How to Audit a CRX or ZIP Chrome Extension Before Release",
       description: "A step-by-step pre-release audit for Chrome extensions: unpack a CRX, review the manifest, trace scripts, map network destinations, and pass Web Store review.",

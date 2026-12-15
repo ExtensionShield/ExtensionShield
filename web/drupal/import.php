@@ -9,7 +9,7 @@
  *
  * Write the inputs:
  *   node web/scripts/export-fixture.mjs --bundle <ddev project>/pilot/articles.json
- *   node web/scripts/extract-legacy.mjs --bundle <ddev project>/pilot/pages.json
+ *   node web/scripts/bundle-pages.mjs --bundle <ddev project>/pilot/pages.json
  * Run:
  *   ddev drush php:script pilot/import.php
  * Overwrite entries edited in Drupal on purpose (slugs or paths):

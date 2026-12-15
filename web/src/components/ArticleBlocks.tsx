@@ -4,7 +4,7 @@ import { RichText } from "./RichText";
 /**
  * Renders contract blocks as React elements. Nothing here uses
  * dangerouslySetInnerHTML: content is data, never markup.
- * Block set mirrors frontend/src/components/article/ArticleBlocks.jsx.
+ * Block set mirrors the former Vite frontend/src/components/article/ArticleBlocks.jsx (since removed).
  */
 const CALLOUT_LABEL = { note: "Note", warning: "Caution", key: "Key finding" } as const;
 

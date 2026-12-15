@@ -51,6 +51,5 @@ to match it.
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-The small dialog, button and textarea components in frontend/src/components/ui/
-follow the shadcn/ui component pattern (MIT). Other dependencies are governed
-by their own licenses; see pyproject.toml and frontend/package.json.
+Dependencies are governed by their own licenses; see pyproject.toml,
+frontend/package.json and web/package.json.

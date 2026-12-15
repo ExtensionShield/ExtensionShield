@@ -1,7 +1,7 @@
 import { ArticleIndex, indexMetadata, type IndexCopy } from "@/components/articles/ArticleIndex";
 import styles from "@/components/articles/ArticleIndex.module.css";
 
-// The current /research page (frontend/src/pages/research/ResearchPage.jsx), word for word.
+// The former Vite /research page (frontend/src/pages/research/ResearchPage.jsx, since removed), word for word.
 const copy: IndexCopy = {
   title: "Extension Threat Research & Case Studies",
   description:

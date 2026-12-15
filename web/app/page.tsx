@@ -114,7 +114,7 @@ export default async function HomePreview() {
   );
 }
 
-/** As on the current homepage (frontend/src/pages/HomePage.jsx, softwareAppSchema). */
+/** As on the former Vite homepage (frontend/src/pages/HomePage.jsx, softwareAppSchema; since removed). */
 const APPLICATION = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
