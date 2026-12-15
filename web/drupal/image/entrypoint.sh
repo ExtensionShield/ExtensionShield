@@ -22,6 +22,11 @@ mkdir -p /data/public /data/private
 chown www-data:www-data /data/public /data/private
 chmod 0750 /data/private
 
+# mod_php needs the prefork MPM, and Apache refuses to start with two. Some
+# hosts (Railway) end up with another MPM enabled at run time, so settle it here.
+rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.*
+[ -e /etc/apache2/mods-enabled/mpm_prefork.load ] || a2enmod -q mpm_prefork >/dev/null
+
 if [ -n "${PORT:-}" ] && [ "$PORT" != 80 ]; then
   sed -i "s/^Listen 80\$/Listen ${PORT}/" /etc/apache2/ports.conf
   sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-enabled/000-default.conf
