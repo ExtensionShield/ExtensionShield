@@ -43,7 +43,8 @@ COPY --from=bundle /out/ pilot/
 COPY web/drupal/image/apache.conf /etc/apache2/conf-enabled/zz-extensionshield.conf
 COPY web/drupal/image/entrypoint.sh web/drupal/image/worker.sh /usr/local/bin/
 
-# Uploaded files live on one volume at /data: public files (style
+# Uploaded files live on one volume mounted at /data (the host attaches it;
+# Railway refuses a VOLUME line): public files (style
 # derivatives) and private files (header images, served only through the
 # module's read API).
 # Code and settings belong to root; www-data writes only the volume and the
@@ -54,7 +55,6 @@ RUN mkdir -p config/sync && chown www-data:www-data config/sync \
  && ln -s /data/public web/sites/default/files \
  && chmod 0444 web/sites/default/settings.php \
  && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/worker.sh
-VOLUME /data
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["apache2-foreground"]
