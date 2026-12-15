@@ -1,0 +1,164 @@
+.gate {
+  max-width: 32rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+
+.gate p {
+  margin: 0 0 1rem;
+  color: var(--text-muted);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--brand-emerald-hover);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+.count {
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--font-size-small);
+}
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.search input {
+  min-width: min(18rem, 60vw);
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.empty {
+  margin: 1.5rem 0;
+  color: var(--text-muted);
+}
+
+.card {
+  max-width: 40rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row dt,
+.label {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.row dd {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.setting p {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  cursor: pointer;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--brand-emerald);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(1.25rem);
+}
+
+.switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.error {
+  color: #991b1b;
+}
+
+.signOut {
+  margin-top: 1.5rem;
+}
+
+.signOut button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

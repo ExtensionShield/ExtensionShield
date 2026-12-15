@@ -44,6 +44,9 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together
   // with the signed-in pages, so nobody is signed out between two sites.
   { name: "auth", paths: ["/auth"], live: false },
+  // Signed-in pages and the old addresses that led to them. Live with "auth".
+  { name: "account", paths: ["/scan/history", "/settings"], live: false },
+  { name: "old-paths", paths: ["/history", "/scan-history", "/reports", "/extension", "/scanner"], live: false },
   // The scanner and extension reports. Upload and scan history need sign-in,
   // which stays on the current site.
   { name: "scan", paths: ["/scan"], except: ["/scan/upload", "/scan/history"], live: true },

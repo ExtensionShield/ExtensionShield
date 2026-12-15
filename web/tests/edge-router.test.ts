@@ -60,8 +60,8 @@ describe("route groups", () => {
     }
   });
 
-  it("ships with every group live except /community and sign-in, which stay on the current site", () => {
-    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name)).toEqual(["community", "auth"]);
+  it("ships with every group live except /community, sign-in and the signed-in pages, which stay on the current site", () => {
+    expect(ROUTE_GROUPS.filter((g) => !g.live).map((g) => g.name)).toEqual(["community", "auth", "account", "old-paths"]);
     expect(decide("/community", "", M)).toMatchObject({ site: "legacy" });
     for (const path of ["/scan/upload", "/scan/history", "/challenge", "/careers/apply", "/settings", "/auth/callback", "/api/recent"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
@@ -93,9 +93,17 @@ describe("route groups", () => {
     expect(decide("/community", "", M, allLive)).toMatchObject({ site: "next", group: "community" });
   });
 
-  it("keeps the app pages and the scan API on the current site", () => {
-    for (const path of ["/scan/upload", "/scan/history", "/scan/history/x", "/settings", "/challenge", "/api/recent", "/api/scan/results/x"]) {
+  it("keeps the pages not built here yet and the scan API on the current site", () => {
+    for (const path of ["/scan/upload", "/challenge", "/api/recent", "/api/scan/results/x"]) {
       expect(decide(path, "", M, allLive), path).toMatchObject({ site: "legacy" });
+    }
+  });
+
+  it("moves scan history and settings only with their own group", () => {
+    const others = ROUTE_GROUPS.map((g) => ({ ...g, live: g.name !== "account" }));
+    for (const path of ["/scan/history", "/scan/history/x", "/settings"]) {
+      expect(decide(path, "", M, others), path).toMatchObject({ site: "legacy" });
+      expect(decide(path, "", M, allLive), path).toMatchObject({ site: "next", group: "account" });
     }
   });
 
