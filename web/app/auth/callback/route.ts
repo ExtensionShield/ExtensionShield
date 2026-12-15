@@ -28,9 +28,11 @@ export async function GET(request: NextRequest) {
   const back = safeReturnPath(decodeCookie(store.get(RETURN_COOKIE)?.value));
 
   const finish = (error?: string) => {
-    const target = new URL(back, url.origin);
+    // A relative Location: behind the edge Worker, the request's own origin is
+    // the app's internal host, not the address the visitor used.
+    const target = new URL(back, "http://relative.invalid");
     if (error) target.searchParams.set("authError", error);
-    const response = NextResponse.redirect(target, 303);
+    const response = new NextResponse(null, { status: 303, headers: { Location: target.pathname + target.search } });
     response.cookies.set(RETURN_COOKIE, "", { path: "/auth", maxAge: 0 });
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");

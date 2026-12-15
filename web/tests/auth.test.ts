@@ -63,7 +63,7 @@ describe("/auth/callback", () => {
     const res = await callback(req("/auth/callback?code=abc"));
     expect(client.auth.exchangeCodeForSession).toHaveBeenCalledWith("abc");
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`${origin}/scan/history`);
+    expect(res.headers.get("location")).toBe("/scan/history");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("set-cookie")).toMatch(/es_auth_next=;.*Max-Age=0/i);
   });
@@ -72,13 +72,13 @@ describe("/auth/callback", () => {
     store.set("es_auth_next", encodeURIComponent("//evil.example/"));
     client.auth.exchangeCodeForSession.mockResolvedValue({ error: null });
     const res = await callback(req("/auth/callback?code=abc"));
-    expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(res.headers.get("location")).toBe("/");
   });
 
   it("goes back with authError when the exchange fails", async () => {
     client.auth.exchangeCodeForSession.mockResolvedValue({ error: new Error("bad verifier") });
     const res = await callback(req("/auth/callback?code=abc"));
-    const location = new URL(res.headers.get("location")!);
+    const location = new URL(res.headers.get("location")!, origin);
     expect(location.pathname).toBe("/");
     expect(location.searchParams.get("authError")).toMatch(/expired or was opened in a different browser/);
     expect(location.searchParams.get("authError")).not.toContain("bad verifier");
@@ -86,7 +86,7 @@ describe("/auth/callback", () => {
 
   it("passes the provider's error back without exchanging anything", async () => {
     const res = await callback(req("/auth/callback?error=access_denied&error_description=User%20cancelled"));
-    expect(new URL(res.headers.get("location")!).searchParams.get("authError")).toBe("User cancelled");
+    expect(new URL(res.headers.get("location")!, origin).searchParams.get("authError")).toBe("User cancelled");
     expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe("/auth/callback", () => {
     const res = await callback(req("/auth/callback?token_hash=t1&type=magiclink"));
     expect(client.auth.verifyOtp).not.toHaveBeenCalled();
     expect(client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(res.headers.get("location")).toBe("/");
   });
 
   it("survives a malformed return-path cookie", async () => {
@@ -102,12 +102,12 @@ describe("/auth/callback", () => {
     client.auth.exchangeCodeForSession.mockResolvedValue({ error: null });
     const res = await callback(req("/auth/callback?code=abc"));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(res.headers.get("location")).toBe("/");
   });
 
   it("just returns when opened by hand", async () => {
     const res = await callback(req("/auth/callback"));
-    expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(res.headers.get("location")).toBe("/");
   });
 });
 
@@ -117,7 +117,7 @@ describe("/auth/sign-out and /auth/diagnostics", () => {
     const res = await signOut(post({ "sec-fetch-site": "same-origin" }));
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(res.headers.get("location")).toBe("/");
   });
 
   it("refuses a sign-out posted from another site", async () => {
@@ -126,8 +126,11 @@ describe("/auth/sign-out and /auth/diagnostics", () => {
       const res = await signOut(post(headers));
       expect(res.status, JSON.stringify(headers)).toBe(403);
     }
+    expect(await signOut(post({ origin: "https://extensionshield.com" }))).toHaveProperty("status", 303);
+    vi.stubEnv("PREVIEW_HOST", "preview.example.test");
     expect(await signOut(post({ origin }))).toHaveProperty("status", 303);
-    expect(client.auth.signOut).toHaveBeenCalledOnce();
+    vi.unstubAllEnvs();
+    expect(client.auth.signOut).toHaveBeenCalledTimes(2);
   });
 
   it("answers the old diagnostics page with 410", async () => {
