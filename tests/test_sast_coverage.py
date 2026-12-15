@@ -216,7 +216,9 @@ def _analyzer_with_rules(monkeypatch, tmp_path, text):
 def test_bundled_rules_are_the_only_config():
     analyzer = JavaScriptAnalyzer()
     assert analyzer.semgrep_config.endswith("custom_semgrep_rules.yaml")
-    assert "p/" not in analyzer.semgrep_config
+    # A registry ruleset ("p/...") is a bare name, never a file path.
+    assert not analyzer.semgrep_config.startswith("p/")
+    assert "," not in analyzer.semgrep_config
 
 
 @pytest.mark.parametrize(
