@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { authConfigured } from "@/auth/config";
+import { isLive } from "../edge/routes.config";
 import { Analytics } from "@/components/Analytics";
+import { SessionHandover } from "@/components/auth/SessionHandover";
 import { SiteFooter, SiteHeader } from "@/components/SiteShell";
 import { serializeJsonLd } from "@/lib/jsonLd";
 import { OG_IMAGE, SITE, SITE_NAME } from "@/lib/site";
@@ -83,6 +86,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <main id="main" tabIndex={-1}>{children}</main>
         <SiteFooter />
         <Analytics />
+        {/* Only once sign-in has moved here: before that the current site still uses its stored session. */}
+        {authConfigured && isLive("auth") && <SessionHandover />}
       </body>
     </html>
   );

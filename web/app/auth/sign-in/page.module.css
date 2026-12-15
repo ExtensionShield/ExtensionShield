@@ -1,0 +1,25 @@
+.page {
+  display: grid;
+  place-items: center;
+  padding: 3rem 1.25rem 4rem;
+}
+
+.card {
+  width: 100%;
+  max-width: 26rem;
+  padding: 2rem 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--bg);
+}
+
+.title {
+  margin: 0 0 0.5rem;
+  font-size: var(--font-size-section);
+  color: var(--text);
+}
+
+.lead {
+  margin: 0 0 1.5rem;
+  color: var(--text-muted);
+}

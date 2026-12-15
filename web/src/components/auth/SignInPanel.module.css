@@ -1,0 +1,127 @@
+.panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.providers {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.provider,
+.submit {
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.provider {
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.provider:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.submit {
+  border: 0;
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--brand-emerald-hover);
+}
+
+.provider:disabled,
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--font-size-small);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.form label {
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.form input {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--text-body);
+  background: var(--bg);
+}
+
+.form input:focus-visible {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 1px;
+}
+
+.form .submit {
+  margin-top: 0.5rem;
+}
+
+.switch {
+  justify-self: start;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: rgba(185, 28, 28, 0.08);
+  color: #991b1b;
+  font-size: var(--font-size-small);
+}
+
+.notice,
+.hint {
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.sent {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sentTitle {
+  margin: 0;
+  font-size: var(--font-size-subheading);
+}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { GITHUB_URL } from "@/lib/site";
+import { isLive } from "../../edge/routes.config";
 import { GitHubMark, StarOutline } from "./BrandIcons";
 import styles from "./SiteShell.module.css";
 
@@ -40,11 +41,14 @@ const NAV: Item[] = [
 ];
 
 /**
- * Sign-in is the current site's modal; `?signin` opens it on load
- * (frontend/src/hooks/useSignInDeepLink.js). /scan/history stays on the
- * current site after every cutover, so the link always reaches that app.
+ * Until sign-in moves here, it is the current site's modal; `?signin` opens it
+ * on load (frontend/src/hooks/useSignInDeepLink.js) on /scan/history, which
+ * stays on the current site until then. Afterwards it is /auth/sign-in,
+ * returning to the page the visitor was on.
  */
-const SIGN_IN_HREF = "/scan/history?signin";
+const AUTH_HERE = isLive("auth");
+const signInHref = (pathname: string) =>
+  AUTH_HERE ? `/auth/sign-in?next=${encodeURIComponent(pathname)}` : "/scan/history?signin";
 
 const isCurrent = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -183,7 +187,7 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         </nav>
         <div className={styles.actions}>
           <GitHubLink stars={stars} />
-          <a className={styles.signIn} href={SIGN_IN_HREF}>Sign In</a>
+          <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>
         </div>
       </div>
     </>
