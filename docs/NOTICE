@@ -69,7 +69,7 @@ repository root.
     services/databaseService.js, services/realScanService.js,
     pages/ScanHistoryPage.jsx, pages/SettingsPage.jsx and its build
     configuration (package.json, vite.config.js, tailwind.config.js,
-    postcss.config.js, eslint.config.js).
+    postcss.config.js, eslint.config.js, .gitignore).
 
 The upstream README states: "This project is licensed under the MIT License".
 The upstream repository publishes no separate LICENSE file and names no
