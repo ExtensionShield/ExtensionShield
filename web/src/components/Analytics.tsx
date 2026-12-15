@@ -55,7 +55,8 @@ function countPageview(path: string) {
 export function Analytics() {
   const pathname = usePathname();
   useEffect(() => {
-    if (analyticsEnabled(window.location.hostname)) loadGoogleTags();
+    // No Google tags on the sign-in page: its policy (src/lib/csp.ts) blocks them.
+    if (analyticsEnabled(window.location.hostname) && !window.location.pathname.startsWith("/auth/")) loadGoogleTags();
   }, []);
   useEffect(() => {
     if (analyticsEnabled(window.location.hostname)) countPageview(pathname || "/");

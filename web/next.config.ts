@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { HSTS, SITE_CSP } from "./src/lib/csp";
 
 /**
  * Public editorial frontend. See README.md for the architecture and the
@@ -10,6 +11,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+  { key: "Strict-Transport-Security", value: HSTS },
 ];
 
 const nextConfig: NextConfig = {
@@ -44,7 +46,11 @@ const nextConfig: NextConfig = {
     return { beforeFiles: [], afterFiles: [], fallback };
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The sign-in page gets a stricter policy with a nonce, from proxy.ts.
+      { source: "/((?!auth/sign-in(?:/|$)).*)", headers: [{ key: "Content-Security-Policy", value: SITE_CSP }] },
+    ];
   },
 };
 
