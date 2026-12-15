@@ -8,7 +8,8 @@ import styles from "./SignInPanel.module.css";
 type Status = { kind: "idle" } | { kind: "busy" } | { kind: "sent"; email: string } | { kind: "error"; message: string };
 
 /**
- * Sign in with Google, GitHub, an emailed link or a password. The session is
+ * Sign in with Google, an emailed link or a password (the methods enabled in
+ * Supabase; GitHub is not). The session is
  * kept in cookies, so pages rendered on the server know who is signed in.
  * An emailed link also creates the account the first time.
  */
@@ -25,7 +26,7 @@ export function SignInPanel({ next, initialError }: { next: string; initialError
 
   const fail = (message: string) => setStatus({ kind: "error", message });
 
-  const oauth = async (provider: "google" | "github") => {
+  const oauth = async (provider: "google") => {
     setStatus({ kind: "busy" });
     rememberReturnPath(returnTo);
     const { error } = await supabase.auth.signInWithOAuth({
@@ -84,9 +85,6 @@ export function SignInPanel({ next, initialError }: { next: string; initialError
       <div className={styles.providers}>
         <button type="button" className={styles.provider} onClick={() => oauth("google")} disabled={busy}>
           Continue with Google
-        </button>
-        <button type="button" className={styles.provider} onClick={() => oauth("github")} disabled={busy}>
-          Continue with GitHub
         </button>
       </div>
       <p className={styles.divider}>

@@ -45,10 +45,10 @@ describe("pages that moved from the current site", () => {
     for (const r of viteRoutes) expect(r.movedPage, r.path).toBe(r.moved);
   });
 
-  it("keeps sign-in, uploads, history, settings and the community on the current site", () => {
+  it("hands sign-in, uploads, history, settings and the community over to Next.js", () => {
     for (const path of ["/community", "/scan/upload", "/scan/history", "/settings", "/auth/callback"]) {
       const route = viteRoutes.find((r) => r.path === path);
-      expect(route?.moved, path).toBe(false);
+      expect(route?.moved, path).toBe(true);
     }
   });
 });

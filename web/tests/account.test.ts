@@ -50,12 +50,9 @@ describe("old addresses", () => {
     }
   });
 
-  it("go to Next.js while history and settings wait for the account cutover", () => {
-    for (const path of ["/history", "/scan-history", "/reports", "/reports/x", "/extension/x", "/scanner/results/x"]) {
+  it("go to Next.js, with history and settings", () => {
+    for (const path of ["/history", "/scan-history", "/reports", "/reports/x", "/extension/x", "/scanner/results/x", "/scan/history", "/settings"]) {
       expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "next" });
-    }
-    for (const path of ["/scan/history", "/settings"]) {
-      expect(decide(path, "", M), path).toMatchObject({ kind: "origin", site: "legacy" });
     }
     const live = ROUTE_GROUPS.map((g) => (["account", "old-paths"].includes(g.name) ? { ...g, live: true } : g));
     for (const path of ["/history", "/reports/x", "/extension/x", "/scanner/results/x", "/scan/history", "/settings"]) {

@@ -24,7 +24,7 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   { name: "open-source", paths: ["/open-source", "/contribute", "/gsoc/ideas"], live: true },
   // /community: the leaderboard and the review queue. Its "Start reviewing" and
   // later queue pages need sign-in, so it goes live with "auth" or after it.
-  { name: "community", paths: ["/community"], live: false },
+  { name: "community", paths: ["/community"], live: true },
   { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
   // The application form, which posts to /api/careers/apply.
   { name: "careers-apply", paths: ["/careers/apply"], live: true },
@@ -47,11 +47,11 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   { name: "homepage", paths: ["/"], live: true },
   // Sign-in (/auth/sign-in, /auth/callback, /auth/sign-out). Live together
   // with the signed-in pages, so nobody is signed out between two sites.
-  { name: "auth", paths: ["/auth"], live: false },
+  { name: "auth", paths: ["/auth"], live: true },
   // The CRX/ZIP inspector: opening a build needs sign-in, so it goes live with "auth".
-  { name: "upload", paths: ["/scan/upload"], live: false },
+  { name: "upload", paths: ["/scan/upload"], live: true },
   // Signed-in pages and the old addresses that led to them. Live with "auth".
-  { name: "account", paths: ["/scan/history", "/settings"], live: false },
+  { name: "account", paths: ["/scan/history", "/settings"], live: true },
   { name: "old-paths", paths: ["/history", "/scan-history", "/reports", "/extension", "/scanner"], live: true },
   // The scanner and extension reports. Upload and scan history need sign-in,
   // which stays on the current site.

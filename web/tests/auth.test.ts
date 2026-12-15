@@ -153,12 +153,12 @@ describe("/auth/sign-out and /auth/diagnostics", () => {
 });
 
 describe("routing", () => {
-  it("keeps sign-in on the current site until the cutover", () => {
-    expect(ROUTE_GROUPS.find((g) => g.name === "auth")?.live).toBe(false);
-    expect(isLive("auth")).toBe(false);
+  it("serves sign-in from Next.js", () => {
+    expect(ROUTE_GROUPS.find((g) => g.name === "auth")?.live).toBe(true);
+    expect(isLive("auth")).toBe(true);
     expect(isLive("homepage")).toBe(true);
     for (const path of ["/auth/callback", "/auth/sign-in", "/auth/diagnostics"]) {
-      expect(decide(path, "", manifest as RoutingManifest)).toMatchObject({ kind: "origin", site: "legacy" });
+      expect(decide(path, "", manifest as RoutingManifest)).toMatchObject({ kind: "origin", site: "next" });
     }
   });
 
