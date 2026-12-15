@@ -17,6 +17,7 @@ on:
       - "src/extension_shield/governance/decision_refresh.py"
       - "src/extension_shield/scoring/decision.py"
       - ".github/workflows/web.yml"
+      - "tools/parity.py"
   pull_request:
     branches: [main, master]
     paths:
@@ -30,6 +31,7 @@ on:
       - "src/extension_shield/governance/decision_refresh.py"
       - "src/extension_shield/scoring/decision.py"
       - ".github/workflows/web.yml"
+      - "tools/parity.py"
 
 permissions:
   contents: read
@@ -57,14 +59,12 @@ jobs:
 
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
       - run: node scripts/export-fixture.mjs --check
-      - run: npm run build
 
-      - name: Serve the production build and check raw HTML
-        run: |
-          npx next start -p 3100 > /tmp/next.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://localhost:3100/guides/audit-crx-zip-before-release > /dev/null && break; sleep 1; done
-          BASE=http://localhost:3100 npm run check:html
+      - name: Lint, typecheck and test (parity check V)
+        working-directory: .
+        run: python3 tools/parity.py V
+
+      - name: Build, serve and check raw HTML (parity check H)
+        working-directory: .
+        run: python3 tools/parity.py H
