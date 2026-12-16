@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 from extension_shield.core.config import get_settings
 from extension_shield.utils.extension import calculate_file_hash, extract_extension_id_by_url
-from extension_shield.utils.http_safety import safe_get
+from extension_shield.utils.http_safety import safe_get, write_limited
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
 
         if not _acceptable_type(response.headers.get("content-type")):
             return None
-        if not _write_within(response, path, limit):
+        if not write_limited(response, path, limit, chunk_size=_CHUNK_BYTES):
             logger.error("Package for %s is over %s bytes; discarded", extension_id, limit)
             _remove(path)
             return None
@@ -139,20 +139,6 @@ def _acceptable_type(header: Optional[str]) -> bool:
         return False
     if not any(known in media_type for known in _PACKAGE_TYPES):
         logger.warning("Unexpected package type %s", media_type)
-    return True
-
-
-def _write_within(response: Any, path: str, limit: int) -> bool:
-    """Write the body to ``path``; False once it passes ``limit`` (the length header may be absent)."""
-    total = 0
-    with open(path, "wb") as handle:
-        for chunk in response.iter_content(chunk_size=_CHUNK_BYTES):
-            if not chunk:
-                continue
-            total += len(chunk)
-            if total > limit:
-                return False
-            handle.write(chunk)
     return True
 
 

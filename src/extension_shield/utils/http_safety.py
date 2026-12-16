@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 _MAX_REDIRECTS = 5
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _CROSS_ORIGIN_HEADERS = {"accept", "accept-encoding", "accept-language", "range", "user-agent"}
+# The default response-size cap for safe_get and for a streamed body written by
+# write_limited. A streamed body has no size until it is read, so the same figure
+# bounds both the Content-Length pre-check and the bytes actually written (#110).
+DEFAULT_MAX_BYTES = 25 * 1024 * 1024  # 25MB
 
 
 def is_private_ip(ip: str) -> bool:
@@ -167,7 +171,7 @@ def safe_get(
     stream: bool = False,
     allow_redirects: bool = True,
     redirect_allowed_hosts: Optional[Set[str]] = None,
-    max_bytes: int = 25 * 1024 * 1024,  # 25MB default
+    max_bytes: int = DEFAULT_MAX_BYTES,
     **kwargs,
 ) -> requests.Response:
     """
@@ -247,3 +251,32 @@ def safe_get(
             )
 
     return response
+
+
+def write_limited(
+    response: requests.Response,
+    path: str,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    chunk_size: int = 8192,
+) -> bool:
+    """Write a streamed response body to ``path``, never writing more than ``max_bytes``.
+
+    ``safe_get(stream=True)`` can only pre-check a Content-Length header; a server
+    that omits it forces the caller to discover the size as it reads. Reading the
+    body to disk chunk by chunk and stopping at ``max_bytes`` bounds that, so a
+    headerless or lying stream cannot fill the disk (CWE-770, #110).
+
+    Returns False as soon as the body passes ``max_bytes``; a partial file may have
+    been written by then and the caller removes it. Returns True when the whole
+    body fit.
+    """
+    total = 0
+    with open(path, "wb") as handle:
+        for chunk in response.iter_content(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                return False
+            handle.write(chunk)
+    return True
