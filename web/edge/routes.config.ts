@@ -64,5 +64,9 @@ export const isLive = (name: string): boolean => ROUTE_GROUPS.some((g) => g.name
 /** Next.js's assets and editorial endpoints, independent of public cutover. */
 export const NEXT_ONLY_PREFIXES = ["/_next", "/_web", "/api/preview", "/api/drupal"];
 
-/** The scan API (FastAPI). Everything else no group claims goes to Next.js. */
-export const API_PREFIXES = ["/api", "/health"];
+/**
+ * Always the LEGACY_ORIGIN: the scan API (FastAPI), and the former site's
+ * script bundles, which its pages and any tab still open on them load.
+ * Everything else no group claims goes to Next.js.
+ */
+export const LEGACY_PREFIXES = ["/api", "/health", "/assets"];

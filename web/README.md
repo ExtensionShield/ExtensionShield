@@ -302,7 +302,8 @@ rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
 Vite site imports the same file.
 
 - `edge/worker.ts` answers 301s and 410s itself and forwards everything
-  else: `/api` (and `/health`) to `LEGACY_ORIGIN`, the scan API, and every
+  else: `/api` and `/health` to `LEGACY_ORIGIN`, the scan API (with the
+  former site's `/assets` scripts while it exists), and every
   other address to `NEXT_ORIGIN`, so an address no page has gets Next.js's
   404 page.
 - `edge/routes.config.ts` has one switch per route group, and every group is
@@ -381,9 +382,10 @@ Vite site imports the same file.
 - The `scan` route group is off. `/scan/upload` and `/scan/history` are
   excluded from it and stay on the current site.
 
-Whole-site local review: with `SCAN_API_ORIGIN` set at build time, every
-`/api` call is forwarded to the local scan API, as the Worker does in
-production, so one port shows the whole site.
+Whole-site local review: with `LOCAL_API_PROXY=1` and `SCAN_API_ORIGIN` set
+at build time, every `/api` call is forwarded to the local scan API, as the
+Worker does in production, so one port shows the whole site. Never set
+`LOCAL_API_PROXY` in production.
 
 Local scanner: `make api` in the repository (or `uv run uvicorn
 extension_shield.api.main:app --port 8007`) after `make install`, which also

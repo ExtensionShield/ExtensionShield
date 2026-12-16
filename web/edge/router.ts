@@ -5,11 +5,12 @@
  * Order matters and matches FastAPI's serve_spa:
  *   1. 301 for retired URLs (query string kept)
  *   2. 410 for removed pages
- *   3. otherwise pick the site, and mark noindex paths: the scan API for /api,
+ *   3. otherwise pick the site, and mark noindex paths: LEGACY_ORIGIN for /api
+ *      and the former site's /assets,
  *      the current site for a group that is switched off, Next.js for the rest
  *      (every page, and any address no site has, which gets its 404 page)
  */
-import { API_PREFIXES, NEXT_ONLY_PREFIXES, ROUTE_GROUPS, type RouteGroup } from "./routes.config";
+import { LEGACY_PREFIXES, NEXT_ONLY_PREFIXES, ROUTE_GROUPS, type RouteGroup } from "./routes.config";
 
 export type RoutingManifest = {
   version: number;
@@ -62,7 +63,7 @@ export function decide(
   if (NEXT_ONLY_PREFIXES.some((p) => under(path, p))) {
     return { kind: "origin", site: "next", noindex: false };
   }
-  if (API_PREFIXES.some((p) => under(path, p))) {
+  if (LEGACY_PREFIXES.some((p) => under(path, p))) {
     return { kind: "origin", site: "legacy", noindex };
   }
   // The most specific group decides, so a page can have its own switch

@@ -26,12 +26,13 @@ const nextConfig: NextConfig = {
     localPatterns: [{ pathname: "/_web/img/**" }],
     formats: ["image/avif", "image/webp"],
   },
-  // Local and staging only: the browser's API calls go to /api on this
-  // origin, and this forwards them to the scan API, as the edge router does in
-  // production before Next.js sees them. This app's own /api routes (preview,
-  // Drupal publishing) match first. Read at build time.
+  // Local review only (LOCAL_API_PROXY=1 at build time): the browser's API
+  // calls go to /api on this origin, and this forwards them to the scan API,
+  // as the edge router does in production before Next.js sees them. This
+  // app's own /api routes (preview, Drupal publishing) match first. Never set
+  // in production.
   async rewrites() {
-    const api = process.env.SCAN_API_ORIGIN?.trim();
+    const api = process.env.LOCAL_API_PROXY === "1" ? process.env.SCAN_API_ORIGIN?.trim() : undefined;
     const fallback = api ? [{ source: "/api/:path*", destination: `${new URL(api).origin}/api/:path*` }] : [];
     return { beforeFiles: [], afterFiles: [], fallback };
   },
