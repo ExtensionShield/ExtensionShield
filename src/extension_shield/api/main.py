@@ -2208,7 +2208,7 @@ async def api_root():
     return {
         "api": "ExtensionShield",
         "docs": "https://github.com/ExtensionShield/ExtensionShield#readme",
-        "health": "/api/health/db",
+        "health": "/health",
         "scan_trigger": "POST /api/scan/trigger",
         "scan_results": "GET /api/scan/results/{identifier}",
     }
