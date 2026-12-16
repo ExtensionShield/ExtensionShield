@@ -26,23 +26,13 @@ const nextConfig: NextConfig = {
     localPatterns: [{ pathname: "/_web/img/**" }],
     formats: ["image/avif", "image/webp"],
   },
-  // Local and staging only: the browser's scan calls go to /api on this
-  // origin, and these forward them to the scan API. In production the edge
-  // sends /api to FastAPI before Next.js sees it. Read at build time.
-  //
-  // Local review only: with LEGACY_ORIGIN set (the current site, e.g. the local
-  // FastAPI on 8007), any path this app has no page or file for is answered by
-  // the current site, so one port shows the whole site the way the edge router
-  // will once every group is live: /challenge, /scan/upload, sign-in, the
-  // current site's scripts and API. Never set in production, where the Worker
-  // picks the site and adds noindex headers.
+  // Local and staging only: the browser's API calls go to /api on this
+  // origin, and this forwards them to the scan API, as the edge router does in
+  // production before Next.js sees them. This app's own /api routes (preview,
+  // Drupal publishing) match first. Read at build time.
   async rewrites() {
     const api = process.env.SCAN_API_ORIGIN?.trim();
-    const legacy = process.env.LEGACY_ORIGIN?.trim();
-    const fallback = [
-      ...(api ? ["/api/scan/:path*", "/api/recent", "/api/feedback", "/api/careers/apply"].map((source) => ({ source, destination: `${new URL(api).origin}${source}` })) : []),
-      ...(legacy ? [{ source: "/:path*", destination: `${new URL(legacy).origin}/:path*` }] : []),
-    ];
+    const fallback = api ? [{ source: "/api/:path*", destination: `${new URL(api).origin}/api/:path*` }] : [];
     return { beforeFiles: [], afterFiles: [], fallback };
   },
   async headers() {

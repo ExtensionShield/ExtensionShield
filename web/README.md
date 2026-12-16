@@ -301,13 +301,15 @@ rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
 `edge/routing-manifest.json` (CI fails if it is out of date), and the current
 Vite site imports the same file.
 
-- `edge/worker.ts` (`wrangler.toml` has no routes; see "Going live") answers 301s
-  and 410s itself and forwards everything else to `NEXT_ORIGIN` or
-  `LEGACY_ORIGIN`.
-- `edge/routes.config.ts` has one switch per route group. Since 2026-12-15
-  every group is live except `community`, `careers-apply` and `challenge`. The most
-  specific group wins, so `/research/methodology` keeps its own switch inside
-  `/research`. A group's `except` paths are never sent to Next.js. Cut over by setting `live: true`; roll back by setting `false`.
+- `edge/worker.ts` answers 301s and 410s itself and forwards everything
+  else: `/api` (and `/health`) to `LEGACY_ORIGIN`, the scan API, and every
+  other address to `NEXT_ORIGIN`, so an address no page has gets Next.js's
+  404 page.
+- `edge/routes.config.ts` has one switch per route group, and every group is
+  live. The most specific group wins, so `/research/methodology` keeps its
+  own switch inside `/research`. Setting a group's `live` to `false` sends its
+  pages back to `LEGACY_ORIGIN`, which only works while that origin still
+  serves pages.
 - Groups: articles, methodology, open-source, company (with `/careers`, not
   its apply form), careers-apply (the form, which posts to
   `/api/careers/apply`), landing (five landing pages and `/glossary`), one
@@ -379,13 +381,9 @@ Vite site imports the same file.
 - The `scan` route group is off. `/scan/upload` and `/scan/history` are
   excluded from it and stay on the current site.
 
-Whole-site local review: set `LEGACY_ORIGIN=http://127.0.0.1:8007` (the local
-FastAPI serving the current site) at build time. Any path this app has no page
-or file for is then answered by the current site, so one port shows the site
-as the edge router will with every group live: `/scan/upload`,
-`/scan/history`, and the current site's scripts and API. `/api/careers/apply`
-is forwarded to `SCAN_API_ORIGIN` like the scan calls. Unknown paths get
-the current site's 404, as through the Worker. Never set it in production.
+Whole-site local review: with `SCAN_API_ORIGIN` set at build time, every
+`/api` call is forwarded to the local scan API, as the Worker does in
+production, so one port shows the whole site.
 
 Local scanner: `make api` in the repository (or `uv run uvicorn
 extension_shield.api.main:app --port 8007`) after `make install`, which also

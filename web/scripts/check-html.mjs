@@ -529,25 +529,19 @@ for (const path of ["/open-source", "/research/methodology"]) {
   }
   {
     const { res, html } = await get("/no-such-page-anywhere");
-    // With LEGACY_ORIGIN set (local review), a path no site owns is answered by
-    // the current site, as the edge router will do: its own 404, noindex.
-    const viaLegacy = res.headers.get("server") === "uvicorn";
-    check(viaLegacy ? "unknown path: the current site's 404, noindex (local front door)" : "unknown path: 404 status page in the site shell, noindex",
-      viaLegacy
-        ? res.status === 404 && res.headers.get("x-robots-tag") === "noindex"
-        : res.status === 404 && attr(html, /<h1[^>]*>([\s\S]*?)<\/h1>/) === "This page doesn’t exist" &&
-          /<meta name="robots" content="noindex/.test(html) && /<header[\s>]/.test(html) && html.includes('href="/scan"'));
-    // The challenge hub stays on the current site; the front door must reach it.
-    if (viaLegacy) {
-      const hub = await get("/challenge");
-      check("/challenge reaches the current site's hub through the local front door", hub.res.status === 200 && hub.res.headers.get("server") === "uvicorn");
-    }
+    check("unknown path: 404 status page in the site shell, noindex",
+      res.status === 404 && attr(html, /<h1[^>]*>([\s\S]*?)<\/h1>/) === "This page doesn’t exist" &&
+        /<meta name="robots" content="noindex/.test(html) && /<header[\s>]/.test(html) && html.includes('href="/scan"'));
     const gone = await get("/debug/theme");
     check("410 page: styled, self-contained, noindex, links onward",
       gone.res.status === 410 && gone.res.headers.get("x-robots-tag") === "noindex" &&
       /<meta name="robots" content="noindex">/.test(gone.html) && /<style>/.test(gone.html) &&
       !/<link rel="stylesheet"|<script|src="http/.test(gone.html) && gone.html.includes("<h1>This page has been removed</h1>") &&
       gone.html.includes('href="/scan"'));
+    // Files the former site served at the root, still linked from outside.
+    const rootFiles = ["/extension-shield-logo.svg", "/apple-touch-icon.png", "/manifest.json", "/og.png", "/logo.png", "/favicon-32x32.png"];
+    const rootStatus = await Promise.all(rootFiles.map(async (f) => [f, (await fetch(BASE + f, { redirect: "manual" })).status]));
+    check("root files of the former site still answer 200", rootStatus.every(([, s]) => s === 200), rootStatus.filter(([, s]) => s !== 200).map(([f, s]) => `${f} ${s}`).join(", "));
   }
   const preview = await fetch(BASE + "/api/preview?token=forged.token", { redirect: "manual" });
   check("/api/preview rejects a forged token (401, noindex)", preview.status === 401 && preview.headers.get("x-robots-tag") === "noindex", String(preview.status));

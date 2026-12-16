@@ -74,7 +74,8 @@ describe("route groups", () => {
     expect(decide("/research/case-studies/honey", "", M, articles)).toMatchObject({ site: "next", group: "articles" });
     expect(decide("/open-source", "", M, articles)).toMatchObject({ site: "legacy" });
     expect(decide("/", "", M, articles)).toMatchObject({ site: "legacy" });
-    expect(decide("/guidesx", "", M, articles)).toMatchObject({ site: "legacy" });
+    // An address no group claims is Next.js's, so it gets the site's own 404.
+    expect(decide("/guidesx", "", M, articles)).toMatchObject({ site: "next" });
   });
 
   it("gives a page inside a group its own switch", () => {
@@ -120,7 +121,7 @@ describe("route groups", () => {
     // Reports stay noindex on either site.
     expect(decide("/scan/results/abc", "", M, scan)).toMatchObject({ noindex: true });
     expect(decide("/scan/upload", "", M, scan)).toMatchObject({ site: "legacy" });
-    expect(decide("/scanx", "", M, scan)).toMatchObject({ site: "legacy" });
+    expect(decide("/scanx", "", M, scan)).toMatchObject({ site: "next" });
   });
 
   it("serves the landing pages, careers, the form, the hub and one challenge edition from Next.js, each on its own switch", () => {
@@ -142,6 +143,21 @@ describe("route groups", () => {
     const home = ROUTE_GROUPS.map((g) => ({ ...g, live: g.name === "homepage" }));
     expect(decide("/", "", M, home)).toMatchObject({ site: "next" });
     expect(decide("/about", "", M, home)).toMatchObject({ site: "legacy" });
+  });
+
+  it("sends addresses no group claims to Next.js and the API's to the API", () => {
+    for (const groups of [ROUTE_GROUPS, allOff]) {
+      for (const path of ["/no-such-page-anywhere", "/extension-shield-logo.svg", "/favicon-32x32.png", "/manifest.json", "/og.png", "/apix"]) {
+        expect(decide(path, "", M, groups), path).toMatchObject({ kind: "origin", site: "next" });
+      }
+      for (const path of ["/api", "/api/recent", "/api/scan/trigger", "/health"]) {
+        expect(decide(path, "", M, groups), path).toMatchObject({ kind: "origin", site: "legacy" });
+      }
+    }
+    expect(decide("/no-such-page-anywhere", "", M)).not.toHaveProperty("group");
+    // The editorial endpoints under /api are Next.js's own.
+    expect(decide("/api/preview", "?token=x", M)).toMatchObject({ site: "next" });
+    expect(decide("/api/drupal/publish", "", M)).toMatchObject({ site: "next" });
   });
 
   it("always sends Next.js assets to Next.js", () => {

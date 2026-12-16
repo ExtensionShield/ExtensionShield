@@ -5,9 +5,11 @@
  * Order matters and matches FastAPI's serve_spa:
  *   1. 301 for retired URLs (query string kept)
  *   2. 410 for removed pages
- *   3. otherwise pick the site, and mark noindex paths
+ *   3. otherwise pick the site, and mark noindex paths: the scan API for /api,
+ *      the current site for a group that is switched off, Next.js for the rest
+ *      (every page, and any address no site has, which gets its 404 page)
  */
-import { NEXT_ONLY_PREFIXES, ROUTE_GROUPS, type RouteGroup } from "./routes.config";
+import { API_PREFIXES, NEXT_ONLY_PREFIXES, ROUTE_GROUPS, type RouteGroup } from "./routes.config";
 
 export type RoutingManifest = {
   version: number;
@@ -60,6 +62,9 @@ export function decide(
   if (NEXT_ONLY_PREFIXES.some((p) => under(path, p))) {
     return { kind: "origin", site: "next", noindex: false };
   }
+  if (API_PREFIXES.some((p) => under(path, p))) {
+    return { kind: "origin", site: "legacy", noindex };
+  }
   // The most specific group decides, so a page can have its own switch
   // inside a broader group (/research/methodology inside /research).
   let match: { group: RouteGroup; length: number } | undefined;
@@ -69,8 +74,8 @@ export function decide(
       if (under(path, p) && (!match || p.length > match.length)) match = { group, length: p.length };
     }
   }
-  if (match?.group.live) return { kind: "origin", site: "next", noindex, group: match.group.name };
-  return { kind: "origin", site: "legacy", noindex };
+  if (match && !match.group.live) return { kind: "origin", site: "legacy", noindex };
+  return { kind: "origin", site: "next", noindex, ...(match ? { group: match.group.name } : {}) };
 }
 
 /**

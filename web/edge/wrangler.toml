@@ -27,8 +27,8 @@ STAGING_HOST = "staging.invalid"
 [env.production]
 name = "extensionshield-router"
 workers_dev = false
-# Every production deploy keeps this route. With every group in
-# routes.config.ts off, all pages still come from the current site.
+# Every production deploy keeps this route. /api goes to LEGACY_ORIGIN (the
+# scan API); a group switched off in routes.config.ts goes there too.
 routes = [{ pattern = "extensionshield.com/*", zone_name = "extensionshield.com" }]
 
 # ES_EDGE_SECRET (worker.ts) is a secret, so it is not listed here:
