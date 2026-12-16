@@ -13,7 +13,15 @@ from extension_shield.llm.clients.fallback import (
     LLMFallbackError,
     _is_retryable_error,
 )
+from extension_shield.llm.clients.permit import permit_model_calls
 from extension_shield.llm.clients.provider_type import LLMProviderType
+
+
+@pytest.fixture(autouse=True)
+def _permit():
+    """These tests exercise the provider chain itself, so they hold a permit."""
+    with permit_model_calls():
+        yield
 
 
 class TestParseFallbackChain:

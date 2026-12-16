@@ -1,6 +1,7 @@
 """Runs every analyzer on one extension, side by side."""
 
 import concurrent.futures
+import contextvars
 import logging
 from typing import Dict, Optional
 
@@ -18,7 +19,8 @@ _ANALYZER_TIMEOUT = 30
 
 class ExtensionAnalyzer:
     """Each analyzer runs in its own thread. One that fails or times out gives None;
-    the others still report."""
+    the others still report. A thread carries its caller's context, so an analyzer
+    may call a model only when the caller may."""
 
     def __init__(self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None):
         self.extension_dir = extension_dir
@@ -43,7 +45,10 @@ class ExtensionAnalyzer:
         }
         results: Dict[str, Optional[Dict]] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-            running = {pool.submit(analyzer.analyze, **kwargs): key for key, (analyzer, kwargs) in jobs.items()}
+            running = {
+                pool.submit(contextvars.copy_context().run, analyzer.analyze, **kwargs): key
+                for key, (analyzer, kwargs) in jobs.items()
+            }
             for future in concurrent.futures.as_completed(running):
                 key = running[future]
                 try:

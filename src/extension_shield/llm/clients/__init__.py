@@ -4,6 +4,8 @@ The provider is read from the environment on every call: LLM_PROVIDER, else
 the first entry of LLM_FALLBACK_CHAIN, else watsonx. Each provider's client
 takes its own settings, built by _get_base_llm_settings from one shared set
 of model parameters (max_tokens, temperature, ...).
+
+A client is only built for a caller that holds a permit (permit.py).
 """
 
 import os
@@ -11,6 +13,7 @@ from typing import Any, Dict, Optional
 
 from dotenv import load_dotenv
 
+from extension_shield.llm.clients.permit import require_permit
 from extension_shield.llm.clients.provider_type import LLMProviderType
 
 load_dotenv()
@@ -150,7 +153,8 @@ def get_chat_llm_client(
     model_parameters: Optional[Dict] = None,
     provider_override: Optional[LLMProviderType] = None,
 ) -> Any:
-    """A chat model client for the configured (or given) provider."""
+    """A chat model client for the configured (or given) provider. Needs a permit."""
+    require_permit()
     provider = provider_override if provider_override is not None else _get_current_provider()
     client = _client_class(provider)
     return client(**_get_base_llm_settings(model_name, model_parameters, provider=provider))

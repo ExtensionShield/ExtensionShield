@@ -8,7 +8,8 @@ next step and the state it changes. The order is:
 
 A step that cannot go on sends the scan to cleanup as failed, with a message
 safe to show the user. The model-backed steps (impact, privacy, summary) never
-fail a scan: their result is None instead.
+fail a scan: their result is None instead. A model is only called for a store
+scan (core/narration.py); for a private upload every call is refused.
 """
 
 import logging
@@ -25,6 +26,7 @@ from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
+from extension_shield.core.narration import model_calls
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.core.summary_generator import SummaryGenerator, decision_context
 from extension_shield.utils.client_errors import (
@@ -292,7 +294,10 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
         metadata.setdefault("extension_id", extension_id)
 
     try:
-        results = ExtensionAnalyzer(extension_dir=extension_dir, manifest=manifest, metadata=metadata).analyze()
+        with model_calls(state):
+            results = ExtensionAnalyzer(
+                extension_dir=extension_dir, manifest=manifest, metadata=metadata
+            ).analyze()
     except Exception as exc:
         if not _is_rate_limit(exc):
             logger.exception("Extension analysis failed")
@@ -317,10 +322,13 @@ def impact_analysis_node(state: WorkflowState) -> Command:
         return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
     extension_id = state.get("extension_id") or state.get("workflow_id")
-    impact = _without_model(
-        "Impact analysis",
-        lambda: ImpactAnalyzer().generate(analysis_results=results, manifest=manifest, extension_id=extension_id),
-    )
+    with model_calls(state):
+        impact = _without_model(
+            "Impact analysis",
+            lambda: ImpactAnalyzer().generate(
+                analysis_results=results, manifest=manifest, extension_id=extension_id
+            ),
+        )
     return Command(
         goto=PRIVACY_COMPLIANCE_NODE,
         update={"analysis_results": {**results, "impact_analysis": impact}, "impact_analysis": impact},
@@ -336,15 +344,16 @@ def privacy_compliance_node(state: WorkflowState) -> Command:
         return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
     metadata = state.get("extension_metadata") or {}
-    privacy = _without_model(
-        "Privacy compliance",
-        lambda: PrivacyComplianceAnalyzer().generate(
-            analysis_results=results,
-            manifest=manifest,
-            extension_dir=state.get("extension_dir"),
-            webstore_metadata=metadata or {},
-        ),
-    )
+    with model_calls(state):
+        privacy = _without_model(
+            "Privacy compliance",
+            lambda: PrivacyComplianceAnalyzer().generate(
+                analysis_results=results,
+                manifest=manifest,
+                extension_dir=state.get("extension_dir"),
+                webstore_metadata=metadata or {},
+            ),
+        )
     return Command(
         goto=GOVERNANCE_NODE,
         update={"analysis_results": {**results, "privacy_compliance": privacy}, "privacy_compliance": privacy},
@@ -360,17 +369,18 @@ def summary_generation_node(state: WorkflowState) -> Command:
         return Command(goto=CLEANUP_NODE, update={"executive_summary": None})
 
     scan_id = state.get("workflow_id")
-    summary = _without_model(
-        "Summary generation",
-        lambda: SummaryGenerator().generate(
-            analysis_results=results,
-            manifest=state.get("manifest_data"),
-            metadata=state.get("extension_metadata"),
-            scan_id=scan_id,
-            extension_id=state.get("extension_id") or scan_id,
-            decision=decision,
-        ),
-    )
+    with model_calls(state):
+        summary = _without_model(
+            "Summary generation",
+            lambda: SummaryGenerator().generate(
+                analysis_results=results,
+                manifest=state.get("manifest_data"),
+                metadata=state.get("extension_metadata"),
+                scan_id=scan_id,
+                extension_id=state.get("extension_id") or scan_id,
+                decision=decision,
+            ),
+        )
     return Command(goto=CLEANUP_NODE, update={"executive_summary": summary})
 
 

@@ -315,11 +315,12 @@ def recorded_store(package: Path, listing_html: Optional[str], work_dir: Path):
         yield
 
 
-def initial_state(workflow_id: str, path: str) -> Dict[str, Any]:
+def initial_state(workflow_id: str, path: str, source: str) -> Dict[str, Any]:
     """The state the API passes to the workflow (api/main.py, run_analysis_workflow)."""
     return {
         "workflow_id": workflow_id,
         "chrome_extension_path": path,
+        "scan_source": source,
         "extension_dir": None,
         "downloaded_crx_path": None,
         "artifact_identity": None,
@@ -347,11 +348,11 @@ def capture_package(graph, package: Path, listings_dir: Optional[Path]) -> Dict[
     started = time.time()
     with tempfile.TemporaryDirectory(prefix="bundle-") as work:
         if extension_id:
-            mode, path = "store", STORE_URL.format(extension_id)
+            mode, path, source = "store", STORE_URL.format(extension_id), "webstore"
         else:
-            mode, path = "upload", str(package)
+            mode, path, source = "upload", str(package), "upload"
         with no_network(attempts), recorded_store(package, listing_html, Path(work)):
-            final = graph.invoke(initial_state(extension_id or package.stem, path))
+            final = graph.invoke(initial_state(extension_id or package.stem, path, source))
     bundle = final.get("governance_bundle")
     return {
         "bundle_format": BUNDLE_FORMAT,

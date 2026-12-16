@@ -7,6 +7,7 @@ from typing import Dict, Optional, Any, List
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
+from extension_shield.llm.clients.permit import require_permit
 from extension_shield.llm.clients.provider_type import LLMProviderType
 from extension_shield.llm.clients import get_chat_llm_client
 
@@ -190,8 +191,10 @@ def invoke_with_fallback(
         The LLM response from the first successful provider.
 
     Raises:
+        ModelCallNotPermitted: If the caller holds no permit. No provider is tried.
         LLMFallbackError: If all providers fail.
     """
+    require_permit()
     fallback_chain = _parse_fallback_chain()
     timeout_seconds = int(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
     max_retries = int(os.getenv("LLM_MAX_RETRIES_PER_PROVIDER", "1"))

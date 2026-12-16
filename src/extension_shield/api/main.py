@@ -40,6 +40,7 @@ from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from extension_shield.core.narration import STORE_SCAN, model_calls
 from extension_shield.core.report_generator import ReportGenerator
 from extension_shield.core import store_liveness
 
@@ -1566,6 +1567,8 @@ async def run_analysis_workflow(
         initial_state: WorkflowState = {
             "workflow_id": extension_id,
             "chrome_extension_path": url,
+            # An upload names itself; every other scan is of a store listing.
+            "scan_source": scan_source.get(extension_id) or STORE_SCAN,
             "extension_dir": None,
             "downloaded_crx_path": None,
             "artifact_identity": None,
@@ -1646,6 +1649,21 @@ async def run_analysis_workflow(
             if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
                 raise RuntimeError("The decision step did not produce a verdict")
 
+            # UI-first payload (production) - handle LLM failures gracefully. A model
+            # may write its text only for a store scan.
+            with model_calls(final_state):
+                report_view_model = build_report_view_model_safe(
+                    manifest=manifest,
+                    analysis_results={
+                        **analysis_results,
+                        "executive_summary": final_state.get("executive_summary") or {},
+                    },
+                    metadata=metadata,
+                    extension_id=extension_id,
+                    scan_id=extension_id,
+                    decision_payload=final_state,
+                )
+
             # Build scan results - sanitize complex objects to prevent circular references
             raw_results = {
                 "extension_id": extension_id,
@@ -1669,18 +1687,7 @@ async def run_analysis_workflow(
                 "icon_path": icon_path,  # Relative path to icon (e.g., "icons/128.png")
                 "icon_base64": icon_base64,  # Persisted icon bytes for environments with ephemeral storage
                 "icon_media_type": icon_media_type,
-                # UI-first payload (production) - handle LLM failures gracefully
-                "report_view_model": build_report_view_model_safe(
-                    manifest=manifest,
-                    analysis_results={
-                        **analysis_results,
-                        "executive_summary": final_state.get("executive_summary") or {},
-                    },
-                    metadata=metadata,
-                    extension_id=extension_id,
-                    scan_id=extension_id,
-                    decision_payload=final_state,
-                ),
+                "report_view_model": report_view_model,
                 "decision_v2": scoring_v2_payload["decision"],
                 "decision_reasons_v2": scoring_v2_payload.get(
                     "decision_reasons", scoring_v2_payload.get("reasons")

@@ -17,7 +17,9 @@ class WorkflowState(TypedDict):
     """One scan's state. Steps return only the keys they change.
 
     ``chrome_extension_path`` is the input: an extension id, a store URL or a
-    local package. ``downloaded_crx_path`` is set only for a package the scan
+    local package. ``scan_source`` says where the request came from: "webstore"
+    for a published listing, "upload" for a private upload; only a store scan
+    may use a model. ``downloaded_crx_path`` is set only for a package the scan
     downloaded itself; cleanup deletes that file and keeps ``extension_dir``
     (the unpacked folder) for the report's file viewer. ``analysis_results``
     holds every analyzer's output. The governance keys hold the decision.
@@ -25,6 +27,7 @@ class WorkflowState(TypedDict):
 
     workflow_id: str
     chrome_extension_path: str
+    scan_source: Optional[str]
     extension_dir: Optional[str]
     downloaded_crx_path: Optional[str]
     artifact_identity: Optional[Dict]
