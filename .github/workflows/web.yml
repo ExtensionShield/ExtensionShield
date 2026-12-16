@@ -1,6 +1,6 @@
-# Next.js public frontend (web/). Runs only when web/ (including the published
-# content in web/content), the current site's route table, or the decision code
-# the methodology page describes changes. It does not build or deploy the scanner.
+# The website (web/, Next.js). Runs only when web/ (including the published
+# content in web/content) or the decision code the methodology page describes
+# changes. It does not build or deploy the scanner.
 name: Web (Next.js)
 
 on:
@@ -8,9 +8,6 @@ on:
     branches: [main, master]
     paths:
       - "web/**"
-      # tests/vite-moved-routes.test.ts checks the current site's moved pages
-      # against the edge's route groups.
-      - "frontend/src/routes/routes.jsx"
       # tests/methodology.test.ts checks the methodology page against these.
       - "src/extension_shield/governance/decision_refresh.py"
       - "src/extension_shield/scoring/decision.py"
@@ -20,9 +17,6 @@ on:
     branches: [main, master]
     paths:
       - "web/**"
-      # tests/vite-moved-routes.test.ts checks the current site's moved pages
-      # against the edge's route groups.
-      - "frontend/src/routes/routes.jsx"
       # tests/methodology.test.ts checks the methodology page against these.
       - "src/extension_shield/governance/decision_refresh.py"
       - "src/extension_shield/scoring/decision.py"

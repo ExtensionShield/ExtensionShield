@@ -11,7 +11,6 @@ title = "ExtensionShield secret scan"
     '''deploy/env\.production\.template$''',
     '''env\.production\.template$''',
     '''\.env\.template$''',
-    '''frontend/\.env\.example$''',
     '''\.github/workflows/ci\.yml$''',
   ]
   regexes = [

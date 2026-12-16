@@ -2,12 +2,11 @@
  * The routing decision shared by the Cloudflare Worker (worker.ts) and the
  * Next.js proxy (../proxy.ts). Pure: no network, so every rule can be tested.
  *
- * Order matters and matches FastAPI's serve_spa:
+ * Order matters:
  *   1. 301 for retired URLs (query string kept)
  *   2. 410 for removed pages
- *   3. otherwise pick the site, and mark noindex paths: LEGACY_ORIGIN for /api
- *      and the former site's /assets,
- *      the current site for a group that is switched off, Next.js for the rest
+ *   3. otherwise pick the site, and mark noindex paths: LEGACY_ORIGIN for /api,
+ *      LEGACY_ORIGIN for a group that is switched off, Next.js for the rest
  *      (every page, and any address no site has, which gets its 404 page)
  */
 import { LEGACY_PREFIXES, NEXT_ONLY_PREFIXES, ROUTE_GROUPS, type RouteGroup } from "./routes.config";

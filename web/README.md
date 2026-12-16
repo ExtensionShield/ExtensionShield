@@ -4,8 +4,8 @@ Next.js 16 (App Router, React 19, TypeScript strict, CSS Modules) renders the
 public pages. Drupal 11 is the editorial back office: writers, reviewers and
 publishers edit and approve content there, and Next.js reads only published
 revisions through a small JSON API. The scanner pages (`/scan` and the
-extension reports) read the FastAPI scan API; upload, history, settings and
-sign-in stay on the current Vite app.
+extension reports), upload, history, settings and sign-in all call the
+FastAPI scan API.
 
 ## Layout
 
@@ -298,8 +298,7 @@ it on; they are built into the client bundle.
 
 `content/routing/redirects.js` is the only place redirect, 410 and noindex
 rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
-`edge/routing-manifest.json` (CI fails if it is out of date), and the current
-Vite site imports the same file.
+`edge/routing-manifest.json` (CI fails if it is out of date).
 
 - `edge/worker.ts` answers 301s and 410s itself and forwards everything
   else: `/api` and `/health` to `LEGACY_ORIGIN`, the scan API (with the
@@ -317,8 +316,7 @@ Vite site imports the same file.
   challenge edition, the `/challenge` hub, homepage, scan, sitemap.
 - The header and footer carry the current site's destinations. The GitHub
   star count is fetched on the server and cached for an hour
-  (`src/lib/github.ts`). Sign in links to `/scan/history` on the current
-  site, which offers sign-in to signed-out visitors.
+  (`src/lib/github.ts`). Sign in opens `/auth/sign-in`.
 - `proxy.ts` applies the same 301s and 410s inside Next.js for direct and
   staging access.
 - Unknown paths get the 404 page in the site shell. Removed paths get the
@@ -349,10 +347,11 @@ Vite site imports the same file.
   var in `wrangler.toml`. The API counts its per-address limits by that
   address only when the secret matches and the connection comes from
   Cloudflare; with either side unset it counts by the connecting address.
-- Since 2026-12-15 every group in `edge/routes.config.ts` is live. Roll a group back by setting it to `false` and deploying
-  (it takes effect within seconds), or delete the route in the Cloudflare
-  dashboard (Workers Routes) to take the Worker out entirely.
-- Only `/api` stays on the current site (FastAPI).
+- Every group in `edge/routes.config.ts` is live. The former site is gone,
+  so a group set to `false` has nowhere to go back to; undo a change by
+  deploying the previous Worker version. The Worker route must stay:
+  without it every page request reaches FastAPI, which serves no pages.
+- Only `/api` and `/health` go to FastAPI.
 - Analytics: `src/components/Analytics.tsx` loads the current site's Google
   Tag Manager container and Google Ads tag and counts page views at
   `/api/telemetry/pageview`, only on extensionshield.com (`src/lib/analytics.ts`).
@@ -374,9 +373,9 @@ Vite site imports the same file.
   else is a 404. `/scan/progress/<id>` redirects to the report URL.
 - The browser calls `/api/recent`, `/api/scan/trigger`, `/api/scan/status`,
   `/api/scan/icon` and `/api/scan/report` (PDF) on the same origin. In
-  production the edge sends `/api` to FastAPI. Locally, `SCAN_API_ORIGIN` at
-  build time makes Next.js forward those paths (`next.config.ts`); the server
-  reads use it at runtime. Scans are anonymous, so the API's anonymous limits
+  production the edge sends `/api` to FastAPI. Locally, `LOCAL_API_PROXY=1`
+  with `SCAN_API_ORIGIN` at build time makes Next.js forward them
+  (`next.config.ts`); the server reads use `SCAN_API_ORIGIN` at runtime. Scans are anonymous, so the API's anonymous limits
   apply (1 deep scan a day, a 3-minute cooldown, 6 starts a minute); its 429
   messages are shown as they are.
 - The `scan` route group is off. `/scan/upload` and `/scan/history` are

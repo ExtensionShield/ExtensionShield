@@ -42,7 +42,7 @@ jobs:
               {
                 name: "area: frontend",
                 color: "1d76db",
-                description: "Changes to the React frontend",
+                description: "Changes to the website (web/)",
               },
               {
                 name: "area: extension",

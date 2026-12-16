@@ -13,7 +13,7 @@
 "area: frontend":
   - changed-files:
       - any-glob-to-any-file:
-          - "frontend/**"
+          - "web/**"
 
 "area: extension":
   - changed-files:
@@ -44,4 +44,4 @@
   - changed-files:
       - any-glob-to-any-file:
           - "tests/**"
-          - "frontend/tests/**"
+          - "web/tests/**"

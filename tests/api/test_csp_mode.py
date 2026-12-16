@@ -1,6 +1,5 @@
 """The API's CSP policy follows ENV, not the presence of a built site."""
 
-import inspect
 import types
 
 import pytest
@@ -18,10 +17,3 @@ def test_csp_mode_follows_env(monkeypatch, env, is_dev):
     settings = types.SimpleNamespace(is_prod=lambda: name == "prod")
     monkeypatch.setattr(main, "get_settings", lambda: settings)
     assert main._csp_is_dev() is is_dev  # pylint: disable=protected-access
-
-
-def test_static_site_does_not_decide():
-    """Assert the built-site check is gone from the CSP decision."""
-    assert "STATIC_DIR" not in inspect.getsource(
-        main._csp_is_dev
-    )  # pylint: disable=protected-access

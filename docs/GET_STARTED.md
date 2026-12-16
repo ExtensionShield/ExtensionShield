@@ -23,7 +23,7 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 | Tool      | Version  | Purpose                |
 |-----------|----------|------------------------|
 | Python    | 3.11+    | Backend (FastAPI)      |
-| Node.js   | 22 LTS   | Frontend (React/Vite)  |
+| Node.js   | 22 LTS   | Website (Next.js)      |
 | [uv](https://docs.astral.sh/uv/) | latest | Python package manager |
 | Docker    | latest   | Optional, for full-stack run |
 
@@ -40,8 +40,7 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 git clone https://github.com/ExtensionShield/ExtensionShield.git
 cd ExtensionShield
 make install                    # Python dependencies and Semgrep
-(cd web && npm ci)              # Public site (Next.js)
-(cd frontend && npm install)    # Vite site (sign-in, uploads, community)
+(cd web && npm ci)              # Website (Next.js)
 ```
 
 `make install` provisions Semgrep alongside the project's Python interpreter. Its pinned native binaries support x86-64 and ARM64 on macOS and on Linux with glibc 2.34 or newer.
@@ -67,10 +66,10 @@ cp .env.example .env
 # EXTSHIELD_MODE=oss is the default — no other keys needed for OSS
 ```
 
-**Frontend:**
+**Website:**
 
 ```bash
-cp frontend/.env.example frontend/.env
+cp web/.env.example web/.env.local
 # No changes needed for OSS mode
 ```
 </details>
@@ -83,10 +82,8 @@ make api      # Terminal 1: API at http://localhost:8007
 make web      # Terminal 2: public site at http://localhost:3000
 ```
 
-For scans to reach the API, put `SCAN_API_ORIGIN=http://127.0.0.1:8007` in
-`web/.env.local`. Open the site at **http://localhost:3000**. Sign-in, settings, uploads, scan
-history and the community page still run on the Vite site: `make frontend`
-starts it at http://localhost:5173.
+`web/.env.local` points the site at the local API. Open it at
+**http://localhost:3000**.
 </details>
 
 ---
@@ -164,12 +161,11 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY_HERE
 ```
 
-**In `frontend/.env`** (sign-in and the account pages still run on the older Vite site):
+**In `web/.env.local`** (sign-in):
 
 ```bash
-VITE_AUTH_ENABLED=true
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY_HERE
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY_HERE
 ```
 
 In OSS mode, cloud-only routes return **HTTP 501** with a JSON body indicating the feature is not available. Optional local metrics in OSS: set `OSS_TELEMETRY_ENABLED=true` to store pageview/event in SQLite only (no outbound). Details: [OPEN_CORE_BOUNDARIES.md](OPEN_CORE_BOUNDARIES.md).
@@ -184,8 +180,7 @@ In OSS mode, cloud-only routes return **HTTP 501** with a JSON body indicating t
 | `make help`          | Show all commands                    |
 | `make dev`           | Show OSS dev setup instructions      |
 | `make api`           | Start API server (port 8007)          |
-| `make web`           | Start the public site (port 3000)    |
-| `make frontend`      | Start the Vite site (port 5173)      |
+| `make web`           | Start the website (port 3000)        |
 | `make test`          | Run tests                            |
 | `make format`        | Format code (Black)                  |
 | `make lint`          | Lint code (Pylint)                   |

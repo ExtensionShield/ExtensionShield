@@ -2,7 +2,7 @@
 
 The scanner web UI is part of the open core. Canonical source:
 
-- **`../frontend/`** — React app (trigger scan, upload CRX/ZIP, view report). No proprietary logic or secrets in the frontend bundle; auth/history/cloud UI is gated by `VITE_AUTH_ENABLED` and returns 501 from the API when not in cloud mode.
+- **`../../web/`** — the website (Next.js): trigger a scan, upload a CRX/ZIP, view the report. No proprietary logic or secrets in the browser bundle; sign-in is off unless its Supabase settings are set, and cloud-only API routes return 501 outside cloud mode.
 
 In OSS mode the UI works without sign-in; cloud-only features (history, karma, review queue, the Careers form) are hidden or disabled and the API returns HTTP 501 for those routes.
 

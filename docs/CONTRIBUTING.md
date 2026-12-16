@@ -56,7 +56,7 @@ By participating, you agree to uphold this code.
 | Tool | Version | Purpose |
 |------|---------|---------|
 | Python | 3.11+ | Backend (FastAPI) |
-| Node.js | 22 LTS | Frontend (React/Vite) |
+| Node.js | 22 LTS | Website (Next.js, `web/`) |
 | [uv](https://docs.astral.sh/uv/) | latest | Python package manager |
 | [pre-commit](https://pre-commit.com/) | latest | Git hooks |
 | Docker | latest | (Optional) Full-stack local run |
@@ -80,20 +80,13 @@ The pinned native Semgrep installer supports x86-64 and ARM64 on macOS and on Li
 </details>
 
 <details>
-<summary><strong>Frontend</strong></summary>
+<summary><strong>Website</strong></summary>
 
 ```bash
-cd frontend
-
-# Install Node dependencies
-npm install
-
-# Copy environment config
-cp .env.example .env
-# Optional: enable Supabase credentials only if you are testing cloud auth locally
-
-# Start the dev server (port 5173)
-npm run dev
+cd web
+npm ci
+cp .env.example .env.local
+npm run dev   # http://localhost:3000
 ```
 </details>
 
@@ -135,12 +128,9 @@ ExtensionShield/
 │   ├── core/               # Manifest parser, analyzers, report generation
 │   ├── scoring/            # Decision table and coverage
 │   ├── governance/         # Policy rules, evidence, scorecards
-│   ├── llm/                # LLM clients (OpenAI, WatsonX, Ollama, Groq)
+│   ├── llm/                # LLM clients
 │   └── workflow/           # LangGraph analysis workflow
-├── frontend/               # React SPA (Vite, Tailwind, Radix UI)
-│   ├── src/components/     # UI components
-│   ├── src/pages/          # Route pages
-│   └── src/services/       # API clients, auth
+├── web/                    # Website (Next.js): pages, scanner, reports, edge router
 ├── tests/                  # Python tests (pytest)
 ├── scripts/                # Utility and deployment scripts
 └── docs/                   # Documentation
@@ -167,8 +157,7 @@ ExtensionShield/
    make format            # Auto-format Python
    make lint              # Lint Python
    make test              # Run Python tests
-   cd frontend && npm run lint   # Lint frontend
-   cd frontend && npm test       # Run frontend tests
+   make web-check         # Lint, typecheck and test the website
    ```
 </details>
 
@@ -188,13 +177,11 @@ uv run pytest --cov=extension_shield  # With coverage
 </details>
 
 <details>
-<summary><strong>Frontend</strong></summary>
+<summary><strong>Website</strong></summary>
 
 ```bash
-cd frontend
+cd web
 npm test                           # Unit tests (Vitest)
-npm run test:coverage              # With coverage
-npm run test:visual                # Visual regression (Playwright)
 ```
 </details>
 
@@ -213,8 +200,8 @@ Pre-commit hooks enforce these automatically. You can also run manually:
 # Python
 make format && make lint
 
-# Frontend
-cd frontend && npm run format && npm run lint
+# Website
+make web-check
 ```
 
 ---
@@ -224,7 +211,7 @@ cd frontend && npm run format && npm run lint
 <details>
 <summary><strong>Checklist</strong></summary>
 
-1. **Ensure CI passes.** PRs run Python tests, frontend lint/tests/build, secret scanning, and dependency audits.
+1. **Ensure CI passes.** PRs run Python tests, website lint/tests/build, secret scanning, and dependency audits.
 2. **Describe your change.** Explain what changed and why in the PR description.
 3. **Keep PRs focused.** One logical change per PR. Large refactors should be discussed in an issue first.
 4. **Request a review.** Tag a maintainer.

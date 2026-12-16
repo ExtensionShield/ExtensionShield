@@ -60,7 +60,7 @@ Supabase migrations and cloud admin scripts are not part of this repository.
 | Layer | Key | Notes |
 |-------|-----|--------|
 | **Backend** | `EXTSHIELD_MODE` | Default `oss`. Optional: `AUTH_ENABLED`, `HISTORY_ENABLED`, `TELEMETRY_ENABLED`, `CAREERS_ENABLED`. See `.env.example` and `src/extension_shield/utils/mode.py`. |
-| **Frontend** | `VITE_AUTH_ENABLED` | Default `false` — when false, auth/history UI is not used and the scanner works without sign-in. |
+| **Website** | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Empty by default: sign-in is off and the scanner works without it. See `web/.env.example`. |
 
 ---
 
