@@ -45,8 +45,6 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "db", Database(str(tmp_path / "scan.db")))
     monkeypatch.setattr(main, "RESULTS_DIR", tmp_path)
     monkeypatch.setattr(main, "_get_current_user_id", lambda request: OWNER)
-    # Whether an id is still in the store is a separate check; it uses no model.
-    monkeypatch.setattr(main, "_attach_store_status", lambda _payload: None)
     if main.limiter is not None:
         main.limiter.reset()
     yield TestClient(main.app)

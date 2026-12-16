@@ -2000,6 +2000,10 @@ def _attach_store_status(payload: Dict[str, Any]) -> None:
         ext_id = payload.get("extension_id")
         if not ext_id:
             return
+        # An upload has no store listing, so nothing about it is looked up.
+        if payload.get("source") == "upload" or not _is_extension_id(ext_id):
+            payload["store_status"] = store_liveness.public_status(None)
+            return
         payload["store_status"] = store_liveness.get_store_status_for_payload(db, ext_id)
     except Exception as exc:  # never let availability metadata break the report
         logger.debug("attach store_status failed: %s", exc)
