@@ -2,14 +2,14 @@
  * Cloudflare Worker in front of extensionshield.com. Not deployed: see
  * README.md ("Edge router") for the rollout steps, which need approval.
  *
- * It answers 301s and 410s itself and forwards everything else, unchanged, to
- * either the Next.js site or the current FastAPI + Vite site.
+ * It answers 301s and 410s itself and forwards everything else, unchanged:
+ * /api to the scan API (FastAPI), every other address to the Next.js site.
  */
 import manifest from "./routing-manifest.json";
 import { decide, GONE_HTML, type RoutingManifest } from "./router";
 
 export interface Env {
-  /** Current site (FastAPI + Vite), e.g. https://legacy-origin.example */
+  /** The scan API (FastAPI), e.g. https://legacy-origin.example */
   LEGACY_ORIGIN: string;
   /** New Next.js site, e.g. https://web-origin.example */
   NEXT_ORIGIN: string;
