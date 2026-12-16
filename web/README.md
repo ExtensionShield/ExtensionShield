@@ -349,8 +349,8 @@ rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
   Cloudflare; with either side unset it counts by the connecting address.
 - Every group in `edge/routes.config.ts` is live. The former site is gone,
   so a group set to `false` has nowhere to go back to; undo a change by
-  deploying the previous Worker version. Deleting the route in the
-  Cloudflare dashboard (Workers Routes) takes the Worker out entirely.
+  deploying the previous Worker version. The Worker route must stay:
+  without it every page request reaches FastAPI, which serves no pages.
 - Only `/api` and `/health` go to FastAPI.
 - Analytics: `src/components/Analytics.tsx` loads the current site's Google
   Tag Manager container and Google Ads tag and counts page views at
