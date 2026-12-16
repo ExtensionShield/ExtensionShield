@@ -2204,11 +2204,11 @@ def calculate_risk_distribution(state: WorkflowState) -> Dict[str, int]:
 @app.get("/api")
 @app.get("/api/")
 async def api_root():
-    """API root: basic info and pointer to docs. Prevents 'API endpoint not found' when hitting /api or /api/."""
+    """API root: basic info and a pointer to the README."""
     return {
         "api": "ExtensionShield",
-        "docs": "https://extensionshield.com/resources/api-service",
-        "health": "/api/health/db",
+        "docs": "https://github.com/ExtensionShield/ExtensionShield#readme",
+        "health": "/health",
         "scan_trigger": "POST /api/scan/trigger",
         "scan_results": "GET /api/scan/results/{identifier}",
     }
