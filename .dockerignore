@@ -1,5 +1,5 @@
 # What `docker build` leaves out of the context. The Dockerfile copies only
-# frontend/, web/content/, src/, scripts/, pyproject.toml, uv.lock and README.md; these
+# src/, scripts/, pyproject.toml, uv.lock and README.md; these
 # rules keep local state and large folders out of those copies and out of
 # the upload to the builder.
 
@@ -31,10 +31,8 @@ __pycache__
 build/
 dist/
 
-# Node dependencies and the current site's local build
+# Node dependencies
 node_modules/
-frontend/node_modules/
-frontend/dist/
 npm-debug.log*
 
 # Scanner data written at runtime

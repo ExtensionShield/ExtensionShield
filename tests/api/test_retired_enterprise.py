@@ -1,7 +1,5 @@
 """Paid product retirement and the independent Careers contract."""
 
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -35,22 +33,10 @@ def make_test_client():
     return TestClient(api.app)
 
 
-def test_retired_page_uses_the_noindex_404(client, monkeypatch, tmp_path):
-    """Assert the shipped route manifest makes FastAPI use the missing-page response."""
-    public = Path(api.__file__).resolve().parents[3] / "frontend" / "public"
-    (tmp_path / "routes-manifest.json").write_bytes((public / "routes-manifest.json").read_bytes())
-    (tmp_path / "index.html").write_text("<main>SPA fixture</main>", encoding="utf-8")
-    monkeypatch.setattr(api, "STATIC_DIR", tmp_path)
-    static, dynamic = api._load_routes_manifest()  # pylint: disable=protected-access
-    monkeypatch.setattr(api, "_KNOWN_STATIC", static)
-    monkeypatch.setattr(api, "_KNOWN_DYNAMIC", dynamic)
-
-    for route in ("/enterprise", "/enterprise/"):
-        response = client.get(route, follow_redirects=False)
-        assert response.status_code == 404
-        assert response.headers["x-robots-tag"] == "noindex"
-    assert client.get("/scan").status_code == 200
-    assert client.get("/careers/apply").status_code == 200
+def test_retired_page_is_not_served_by_the_api(client):
+    """Assert the API no longer answers page addresses; the edge and the website do."""
+    for route in ("/enterprise", "/scan", "/"):
+        assert client.get(route, follow_redirects=False).status_code == 404
 
 
 @pytest.mark.parametrize("mode", ["oss", "cloud"])
@@ -59,8 +45,7 @@ def test_retired_pilot_is_unregistered(client, monkeypatch, mode):
     monkeypatch.setenv("EXTSHIELD_MODE", mode)
     assert client.get(PILOT_ROUTE).status_code == 404
     response = client.post(PILOT_ROUTE, json={"name": "Synthetic", "email": "dev@example.test"})
-    assert response.status_code == 405
-    assert "POST" not in response.headers.get("allow", "")
+    assert response.status_code == 404
     paths = client.get("/openapi.json").json()["paths"]
     assert PILOT_ROUTE not in paths
     assert "post" in paths[CAREERS_ROUTE]

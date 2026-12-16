@@ -2,7 +2,7 @@
 # Private boundaries (OSS safety — do not remove)
 # ------------------------------------------------------------------------------
 # .env (except .env.example / .env.template) | *.db | extensions_storage/
-# docs/qa_extensionshield/ | contracts/ | .venv/ | node_modules/ | frontend/dist/ | frontend/.vite/
+# docs/qa_extensionshield/ | contracts/ | .venv/ | node_modules/
 # freelancer-repos/ | .railway-* | *.pem | *.key | *.p12 | *.pfx
 # ------------------------------------------------------------------------------
 
@@ -30,7 +30,6 @@ dist/
 downloads/
 eggs/
 .eggs/
-# Python distribution libs (not frontend/src/lib/)
 lib64/
 parts/
 sdist/
@@ -210,11 +209,8 @@ contracts/
 .railway-deploy
 landing-page-copy.json
 
-# Frontend build artifacts
-static/
+# Node dependencies
 node_modules/
-frontend/dist/
-frontend/.vite/
 
 # SQLite variants
 *.sqlite

@@ -1,11 +1,9 @@
 /**
- * Which public paths the new Next.js site answers. Everything else goes to
- * the current site (FastAPI + Vite) unchanged.
- *
- * Cutover is one line per group: set `live: true`. Rolling back is setting it
- * to `false` again. When groups overlap, the most specific path decides, so
+ * The Next.js site's route groups, all live. A group set to `false` would
+ * go to LEGACY_ORIGIN, which now serves only the scan API, so undo a change
+ * by deploying the previous Worker instead. When groups overlap, the most specific path decides, so
  * /research/methodology keeps its own switch inside /research. Nothing here changes redirects, 410s or noindex, which
- * come from routing-manifest.json for both sites.
+ * come from routing-manifest.json.
  */
 export type RouteGroup = {
   /** Short name used in logs and the report. */
@@ -53,8 +51,8 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   // Signed-in pages and the old addresses that led to them. Live with "auth".
   { name: "account", paths: ["/scan/history", "/settings"], live: true },
   { name: "old-paths", paths: ["/history", "/scan-history", "/reports", "/extension", "/scanner"], live: true },
-  // The scanner and extension reports. Upload and scan history need sign-in,
-  // which stays on the current site.
+  // The scanner and extension reports. Upload and scan history have their
+  // own groups above.
   { name: "scan", paths: ["/scan"], except: ["/scan/upload", "/scan/history"], live: true },
 ];
 
@@ -64,9 +62,5 @@ export const isLive = (name: string): boolean => ROUTE_GROUPS.some((g) => g.name
 /** Next.js's assets and editorial endpoints, independent of public cutover. */
 export const NEXT_ONLY_PREFIXES = ["/_next", "/_web", "/api/preview", "/api/drupal"];
 
-/**
- * Always the LEGACY_ORIGIN: the scan API (FastAPI), and the former site's
- * script bundles, which its pages and any tab still open on them load.
- * Everything else no group claims goes to Next.js.
- */
-export const LEGACY_PREFIXES = ["/api", "/health", "/assets"];
+/** Always LEGACY_ORIGIN, the scan API (FastAPI). Everything else goes to Next.js. */
+export const LEGACY_PREFIXES = ["/api", "/health"];

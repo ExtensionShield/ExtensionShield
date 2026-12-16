@@ -8,7 +8,7 @@ API := extension_shield.api.main:app
 DB_ENV = DB_BACKEND=$${DB_BACKEND:-sqlite} DATABASE_PATH=$${DATABASE_PATH:-ExtensionShield.db}
 
 .DEFAULT_GOAL := help
-.PHONY: help install api start dev web web-check frontend static build-and-serve \
+.PHONY: help install api start dev web web-check \
 	format lint test parity precommit secrets-check clean \
 	docker-build docker-up docker-up-d docker-down docker-logs
 
@@ -30,28 +30,16 @@ api: ## Scan API with reload on :8007 (docs at /docs)
 start: ## Scan API without reload, on PORT (default 8007)
 	uvicorn $(API) --host 0.0.0.0 --port $${PORT:-8007}
 
-dev: ## How to run the API and a frontend side by side
+dev: ## How to run the API and the website side by side
 	@echo "Run each in its own terminal:"
 	@echo "  make api       scan API, http://localhost:8007"
-	@echo "  make web       public site (Next.js), http://localhost:3000"
-	@echo "  make frontend  current site (Vite) for sign-in, community and uploads, http://localhost:5173"
+	@echo "  make web       website (Next.js), http://localhost:3000"
 
-web: ## Public site (Next.js, web/) dev server on :3000
+web: ## Website (Next.js, web/) dev server on :3000
 	cd web && npm run dev
 
 web-check: ## Lint, typecheck and test web/
 	cd web && npm run lint && npm run typecheck && npm test
-
-frontend: ## Current site (Vite) dev server on :5173
-	cd frontend && npm run dev
-
-static: ## Build the current site into static/ for the API to serve
-	cd frontend && npm run build
-	rm -rf static
-	cp -r frontend/dist static
-
-build-and-serve: static ## Build the current site, then serve it from the API on :8007
-	$(DB_ENV) uv run uvicorn $(API) --host 0.0.0.0 --port 8007 --reload
 
 # --- Quality -----------------------------------------------------------------
 

@@ -1,14 +1,14 @@
 # Scripts
 
 Use these when you need to run something outside the usual `make` targets.
-Prefer **Make** when possible: `make api`, `make frontend`, `make test`, etc.
+Prefer **Make** when possible: `make api`, `make web`, `make test`, etc.
 
 ## How to run (Make)
 
 | What you want | Command |
 |---------------|---------|
 | Start API | `make api` |
-| Start frontend | `make frontend` |
+| Start the website | `make web` |
 | Run tests | `make test` |
 | Check accidental secrets | `make secrets-check` |
 

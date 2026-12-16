@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Report which database the API uses when you run `make api` (and optionally `make frontend`).
+Report which database the API uses when you run `make api`.
 
 Loads .env from project root (same as the API), then prints:
   - DB backend: sqlite | supabase
@@ -39,8 +39,8 @@ def main():
         abs_path = Path(path).resolve() if path else Path("ExtensionShield.db").resolve()
         print(f"  ✓ API uses SQLite")
         print(f"  Scan results file: {abs_path}\n")
-    print("  Frontend does not connect to the DB; it talks to the API (VITE_API_URL or proxy to :8007).")
-    print("  So: Frontend → API → " + ("Supabase" if settings.db_backend == "supabase" else "SQLite") + "\n")
+    print("  The website does not connect to the DB; it talks to the API (SCAN_API_ORIGIN).")
+    print("  So: Website → API → " + ("Supabase" if settings.db_backend == "supabase" else "SQLite") + "\n")
 
 if __name__ == "__main__":
     main()

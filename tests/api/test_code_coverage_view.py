@@ -107,17 +107,17 @@ def test_a_missing_bundle_is_not_recorded():
     assert code_coverage_view(None)["status"] == "not_recorded"
 
 
-# The frontend tests read these reports. Each one states the inventory version
+# The website tests read these reports. Each one states the inventory version
 # it was served under, so the check holds after the version changes again.
-FRONTEND_REPORTS = (
+WEB_REPORTS = (
     Path(__file__).resolve().parents[2]
-    / "frontend" / "src" / "utils" / "__fixtures__" / "coverageReports.json"
+    / "web" / "tests" / "fixtures" / "report" / "coverageReports.json"
 )
 
 
 @pytest.mark.parametrize("name", ["fresh_allow", "saved_previous_inventory_allow", "partial"])
-def test_frontend_fixture_is_what_the_api_serves(monkeypatch, name):
-    report = json.loads(FRONTEND_REPORTS.read_text())[name]
+def test_web_fixture_is_what_the_api_serves(monkeypatch, name):
+    report = json.loads(WEB_REPORTS.read_text())[name]
     stated = report["code_coverage"]
     monkeypatch.setattr(payload_helpers, "CODE_INVENTORY_VERSION", stated["required_inventory_version"])
     assert code_coverage_view(report["governance_bundle"]) == stated

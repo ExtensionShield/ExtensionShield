@@ -1,4 +1,5 @@
-# Security audits for the Linux runtime image, CI dependencies, frontend, and secrets.
+# Security audits for the Linux runtime image, CI dependencies, and secrets.
+# The website's npm audit runs in web.yml.
 # Blocks on Python audit findings or errors, high/critical npm findings, and leaked secrets.
 # Keep raw reports and logs on the runner. This repository's Actions runs are public.
 
@@ -119,36 +120,6 @@ jobs:
             --format json --desc off --output "$RUNNER_TEMP/python-runtime-audit.json" \
             > "$RUNNER_TEMP/python-runtime-audit.log" 2>&1; then
             echo "::error::Python runtime audit failed. Reproduce the audit privately for details."
-            exit 1
-          fi
-
-  audit-frontend:
-    name: npm audit (frontend)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci --no-audit
-
-      # Audit shipped (production) dependencies only. Dev-only build tooling
-      # (vite -> esbuild) currently carries high advisories whose only fix is a
-      # breaking vite major; those are dev-server/build-time only and never ship
-      # to users, so they are tracked separately rather than blocking every PR.
-      - name: Run npm audit (production deps; fail on high/critical only)
-        run: |
-          if ! npm audit --audit-level=high --omit=dev > "$RUNNER_TEMP/npm-audit.log" 2>&1; then
-            echo "::error::Frontend dependency audit failed. Reproduce the audit privately for details."
             exit 1
           fi
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="frontend/public/extension-shield-logo.svg" alt="ExtensionShield" width="98" height="98" />
+  <img src="web/public/extension-shield-logo.svg" alt="ExtensionShield" width="98" height="98" />
 
   # ExtensionShield
 
@@ -35,7 +35,7 @@ open ExtensionShield scan reports from the browser.
 - Manifest source: [`packages/extension/src/manifest.json`](packages/extension/src/manifest.json)
 - The popup shows each extension's verdict. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
 - The extension requests `storage` and optional `management` permission
-- The website, including the scanner and reports, lives in [`web/`](web/). The pages still on the older Vite site are in [`frontend/`](frontend/)
+- The website, including the scanner and reports, lives in [`web/`](web/)
 
 <p>
   <a href="https://www.linkedin.com/company/extensionshield/posts/?feedView=all">
@@ -81,7 +81,7 @@ history, telemetry dashboards, and community review queue are part of
 
 | Area | What is implemented | Repo evidence |
 |------|---------------------|---------------|
-| **Local run** | `make api` (SQLite by default, `ExtensionShield.db`), `make web` for the public site and `make frontend` for the pages still on the Vite site | [`Makefile`](Makefile) |
+| **Local run** | `make api` (SQLite by default, `ExtensionShield.db`) and `make web` for the website | [`Makefile`](Makefile) |
 | **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
 | **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
 | **Verdicts** | A decision table turns graded evidence into Allow, Needs review or Block, with a reason for each; hard gates cover high-confidence threats | [`src/extension_shield/scoring/decision_table.py`](src/extension_shield/scoring/decision_table.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |

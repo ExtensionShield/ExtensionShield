@@ -63,13 +63,7 @@ repository root.
   * Build and tooling files at the repository root: the layout of the
     Dockerfile, docker-compose.yml and .dockerignore, the Makefile targets,
     .pre-commit-config.yaml, the tool settings in pyproject.toml,
-    .python-version, .gitignore and .env.example.
-  * Parts of the original web app in frontend/: index.css (style tokens and
-    class names), App.jsx, main.jsx, context/ScanContext.jsx,
-    services/databaseService.js, services/realScanService.js,
-    pages/ScanHistoryPage.jsx, pages/SettingsPage.jsx and its build
-    configuration (package.json, vite.config.js, tailwind.config.js,
-    postcss.config.js, eslint.config.js, .gitignore).
+    .python-version and .gitignore.
 
 The upstream README states: "This project is licensed under the MIT License".
 The upstream repository publishes no separate LICENSE file and names no
@@ -97,5 +91,5 @@ to match it.
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-Dependencies are governed by their own licenses; see pyproject.toml,
-frontend/package.json and web/package.json.
+Dependencies are governed by their own licenses; see pyproject.toml and
+web/package.json.
