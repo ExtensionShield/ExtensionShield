@@ -2,19 +2,19 @@
 Layer Details Generator
 
 Writes the plain-English text for each report section (Security, Privacy,
-Governance) with the model, from the section's assessment and findings. The
-model is never given a score. Returns None when the text cannot be written or
-fails validation; callers then use the deterministic text in ``layer_text``.
+Governance) with the model, from the decision summary
+(``narration.decision_summary``): each section's assessment and findings. The
+model is never given a score, the package or its listing. Returns None when the
+text cannot be written or fails validation; callers then use the deterministic
+text in ``layer_text``.
 """
 
-import os
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from extension_shield.core.prompt_helpers import json_block
 
-from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 
@@ -26,10 +26,8 @@ from extension_shield.core.layer_text import (
     tone_contradictions,
 )
 from extension_shield.llm.prompts import get_prompts
-from extension_shield.llm.clients.fallback import invoke_with_fallback
 from extension_shield.llm.validators import ValidationResult, score_text
 
-load_dotenv()
 logger = logging.getLogger(__name__)
 
 # Which section a gate belongs to.
@@ -77,63 +75,8 @@ class LayerDetailsGenerator:
         out = []
         for gate in gates or []:
             if isinstance(gate, dict) and GATE_SECTION.get(gate.get("gate_id")) == dimension:
-                out.append(
-                    {
-                        "gate_id": gate["gate_id"],
-                        "decision": gate.get("decision"),
-                        "reasons": gate.get("reasons") or [],
-                    }
-                )
+                out.append({"gate_id": gate["gate_id"], "decision": gate.get("decision")})
         return out
-
-    @staticmethod
-    def _classify_host_access_scope(manifest: Dict) -> Dict[str, Any]:
-        """Classify host access scope from manifest data."""
-        broad_patterns = ["<all_urls>", "*://*/*", "http://*/*", "https://*/*", "file:///*"]
-        host_permissions = manifest.get("host_permissions", [])
-        if not host_permissions:
-            permissions = manifest.get("permissions", [])
-            url_indicators = ["://", "*://", "http://", "https://", "file://", "ftp://", "<all_urls>"]
-            host_permissions = [
-                p for p in permissions
-                if isinstance(p, str) and any(ind in p for ind in url_indicators)
-            ]
-        if any(any(p in str(perm) for p in broad_patterns) for perm in host_permissions):
-            return {"host_scope_label": "ALL_WEBSITES", "patterns_count": len(host_permissions)}
-        if len(host_permissions) > 1:
-            return {"host_scope_label": "MULTI_DOMAIN", "patterns_count": len(host_permissions)}
-        if len(host_permissions) == 1:
-            return {"host_scope_label": "SINGLE_DOMAIN", "patterns_count": 1}
-        return {"host_scope_label": "NONE", "patterns_count": 0}
-
-    @staticmethod
-    def _extract_network_evidence(analysis_results: Dict) -> List[Dict[str, Any]]:
-        """Extract network evidence from analysis results."""
-        network_evidence = []
-        sast_results = analysis_results.get("javascript_analysis", {})
-        if isinstance(sast_results, dict):
-            for finding in sast_results.get("findings", []):
-                if isinstance(finding, dict) and "network" in str(finding).lower():
-                    network_evidence.append(
-                        {
-                            "type": "sast_finding",
-                            "description": finding.get("description", ""),
-                            "category": finding.get("category", ""),
-                            "severity": finding.get("severity", ""),
-                        }
-                    )
-        network_results = analysis_results.get("network_analysis", {})
-        if isinstance(network_results, dict):
-            for request in network_results.get("requests", []):
-                if isinstance(request, dict):
-                    network_evidence.append(
-                        {
-                            "type": "network_request",
-                            "url": request.get("url", ""),
-                            "method": request.get("method", ""),
-                        }
-                    )
-        return network_evidence
 
     def _section_blocks(self, sections: Dict[str, Dict[str, Any]], gates: Any) -> Dict[str, Any]:
         return {
@@ -149,34 +92,20 @@ class LayerDetailsGenerator:
             for dimension in DIMENSIONS
         }
 
-    def _get_layer_details_prompt_template(
-        self,
-        sections: Dict[str, Dict[str, Any]],
-        gates: Any,
-        analysis_results: Dict,
-        manifest: Dict,
-    ) -> PromptTemplate:
-        """Build the section text prompt from the assessments and the evidence."""
+    def _get_layer_details_prompt_template(self, summary: Dict[str, Any]) -> PromptTemplate:
+        """Build the section text prompt from the decision summary."""
         prompt_text = get_prompts("layer_details_generation").get("layer_details_generation", "")
         if not prompt_text:
             raise ValueError("layer_details_generation prompt not found")
 
-        blocks = self._section_blocks(sections, gates)
+        blocks = self._section_blocks(summary["sections"], summary.get("gates_triggered"))
         variables = {
             "security_json": json_block(blocks["security"]),
             "privacy_json": json_block(blocks["privacy"]),
             "governance_json": json_block(blocks["governance"]),
-            "permissions_summary_json": json_block(
-                analysis_results.get("permissions_analysis", {})
-            ),
-            "host_access_summary_json": json_block(
-                self._classify_host_access_scope(manifest)
-            ),
-            "sast_result_json": json_block(analysis_results.get("javascript_analysis", {})),
-            "network_evidence_json": json_block(
-                self._extract_network_evidence(analysis_results)
-            ),
-            "manifest_json": json_block(manifest),
+            "permissions_json": json.dumps(summary.get("permissions") or []),
+            "host_access_json": json.dumps(summary.get("host_access") or "NONE"),
+            "capabilities_json": json.dumps(summary.get("capabilities") or []),
         }
         return PromptTemplate(
             input_variables=list(variables),
@@ -185,46 +114,34 @@ class LayerDetailsGenerator:
         ).partial(**variables)
 
     def generate(
-        self,
-        analysis_results: Dict,
-        manifest: Dict,
-        sections: Optional[Dict[str, Dict[str, Any]]] = None,
-        gates: Optional[List[Dict[str, Any]]] = None,
+        self, summary: Optional[Dict[str, Any]], ask: Callable[[Any], Any]
     ) -> Optional[Dict]:
         """
         Write the section texts.
 
         Args:
-            analysis_results: Dict containing results from all analyzers
-            manifest: Parsed manifest.json data
-            sections: ``layer_text.section_facts`` output: each section's
-                assessment and findings. Without it no text is written.
-            gates: The triggered gates, as ``decision_context`` gives them.
+            summary: The decision, as ``narration.decision_summary`` gives it:
+                each section's assessment and findings, the triggered gates and
+                the permissions Chrome defines. The model is sent nothing else.
+                Without section assessments no text is written.
+            ask: Sends the prompt's messages to a model and returns its reply.
 
         Returns:
             {"security" | "privacy" | "governance":
                 {"one_liner": str, "key_points": [str], "what_to_watch": [str]}}
             or None.
         """
-        if not sections or set(sections) != set(DIMENSIONS):
+        sections = (summary or {}).get("sections")
+        if not isinstance(sections, dict) or set(sections) != set(DIMENSIONS):
             logger.info("No section assessments; not writing section texts")
             return None
-        if not analysis_results:
-            logger.warning("No analysis results provided for layer details generation")
-            return None
-        if not manifest:
-            logger.warning("No manifest data provided for layer details generation")
-            return None
+        gates = summary.get("gates_triggered")
+        # The permissions the model was told about, in the shape the checks read.
+        told = {"permissions": list(summary.get("permissions") or [])}
 
         try:
-            prompt = self._get_layer_details_prompt_template(
-                sections=sections, gates=gates, analysis_results=analysis_results, manifest=manifest
-            )
-            response = invoke_with_fallback(
-                messages=prompt.format_prompt().to_messages(),
-                model_name=os.getenv("LLM_MODEL", "gpt-4o"),
-                model_parameters={"temperature": 0.3, "max_tokens": 4096},
-            )
+            prompt = self._get_layer_details_prompt_template(summary)
+            response = ask(prompt.format_prompt().to_messages())
             reply = JsonOutputParser().parse(
                 response.content if hasattr(response, "content") else str(response)
             )
@@ -232,6 +149,17 @@ class LayerDetailsGenerator:
             logger.warning("Layer details generation failed: %s", exc)
             return None
 
+        return self.checked(reply, sections, gates, told)
+
+    def checked(
+        self, reply: Any, sections: Dict[str, Dict[str, Any]], gates: Any, manifest: Dict
+    ) -> Optional[Dict[str, Dict[str, Any]]]:
+        """The section texts in ``reply`` when they may be shown, else None.
+
+        Only the three sections and their three text fields are kept. They must
+        fit the lengths, agree with each section's assessment, state no score
+        and refer to a real finding.
+        """
         layer_details = self._allowlisted(reply)
         if layer_details is None:
             logger.warning("Layer details reply had the wrong shape")
@@ -244,7 +172,6 @@ class LayerDetailsGenerator:
                 "; ".join(validation.reasons)[:200],
             )
             return None
-        logger.info("Layer details generation successful")
         return layer_details
 
     @staticmethod

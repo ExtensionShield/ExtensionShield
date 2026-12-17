@@ -1,34 +1,23 @@
 """
 Privacy + Compliance Analyzer
 
-Generates a privacy/compliance snapshot using deterministic truth anchors:
-- host_access_summary_json (authoritative scope)
-- capability_flags_json (authoritative booleans)
-Plus optional evidence blocks (may be empty).
+Generates a privacy/compliance snapshot from deterministic truth anchors:
+- the host access scope
+- capability flags
+Plus optional evidence found in the package (may be empty). It states what the
+extension could do, never that data was collected or shared.
 """
 
-import os
 import logging
 import re
-from pathlib import Path
 from typing import Dict, Optional, Any, List, Tuple
 
 from extension_shield.core.prompt_helpers import (
     classify_host_access_scope,
     extract_host_permissions,
     is_url_pattern,
-    json_block,
 )
 
-from dotenv import load_dotenv
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import JsonOutputParser
-
-from extension_shield.llm.prompts import get_prompts
-from extension_shield.llm.clients.fallback import invoke_with_fallback
-from extension_shield.llm.validators import validate_privacy
-
-load_dotenv()
 logger = logging.getLogger(__name__)
 
 
@@ -202,140 +191,6 @@ class PrivacyComplianceAnalyzer:
             "has_web_accessible_resources": has_web_accessible_resources,
         }
 
-    @staticmethod
-    def _scan_code_usage(
-        extension_dir: Optional[str],
-        needles: List[str],
-        file_globs: Tuple[str, ...] = ("**/*.js", "**/*.ts", "**/*.jsx", "**/*.tsx"),
-        max_files: int = 200,
-        max_file_bytes: int = 750_000,
-        max_evidence: int = 5,
-    ) -> Dict[str, Any]:
-        """Best-effort string scan for explicit API usage in source files."""
-        if not extension_dir:
-            return {}
-
-        root = Path(extension_dir)
-        if not root.exists() or not root.is_dir():
-            return {}
-
-        files: List[Path] = []
-        for glob_pat in file_globs:
-            files.extend(root.glob(glob_pat))
-
-        # Deterministic order + cap
-        files = sorted(set(files))[:max_files]
-
-        evidence: List[Dict[str, Any]] = []
-        total_hits = 0
-
-        for fp in files:
-            try:
-                if fp.is_dir():
-                    continue
-                if fp.stat().st_size > max_file_bytes:
-                    continue
-                text = fp.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                continue
-
-            for needle in needles:
-                if needle in text:
-                    total_hits += text.count(needle)
-                    if len(evidence) < max_evidence:
-                        # Capture a small snippet around the first hit
-                        idx = text.find(needle)
-                        start = max(0, idx - 40)
-                        end = min(len(text), idx + len(needle) + 40)
-                        snippet = text[start:end].replace("\n", " ")[:120]
-                        evidence.append(
-                            {
-                                "file": str(fp.relative_to(root)).replace("\\", "/"),
-                                "match": needle,
-                                "snippet": snippet,
-                            }
-                        )
-
-        return {
-            "hits": total_hits,
-            "evidence": evidence,
-        }
-
-    def _get_prompt_template(
-        self,
-        analysis_results: Dict[str, Any],
-        manifest: Dict[str, Any],
-        extension_dir: Optional[str],
-        webstore_metadata: Optional[Dict[str, Any]],
-    ) -> PromptTemplate:
-        """Create prompt template for privacy + compliance snapshot."""
-        template_str = get_prompts("privacy_compliance")
-        template_str = template_str.get("privacy_compliance")
-        if not template_str:
-            raise ValueError("Privacy compliance prompt template not found")
-
-        host_access_summary = classify_host_access_scope(manifest)
-
-        # Evidence: external domains + network evidence (best-effort from SAST)
-        external_domains = self._extract_external_domains_from_network_payloads(analysis_results)
-        sast_domains, network_evidence = self._extract_network_evidence_from_sast(
-            analysis_results.get("javascript_analysis")
-        )
-
-        # Merge domains (prefer explicit evidence; dedupe)
-        merged_domains = list(dict.fromkeys((external_domains or []) + (sast_domains or [])))[:100]
-
-        capability_flags = self._compute_capability_flags(
-            manifest=manifest,
-            analysis_results=analysis_results,
-            host_access_summary=host_access_summary,
-            external_domains=merged_domains,
-        )
-
-        # Optional evidence blocks (best defaults)
-        storage_scan = self._scan_code_usage(
-            extension_dir=extension_dir,
-            needles=["chrome.storage", "browser.storage"],
-        )
-        cookies_scan = self._scan_code_usage(
-            extension_dir=extension_dir,
-            needles=["chrome.cookies", "browser.cookies"],
-        )
-
-        storage_usage_json: Any = (
-            {"uses_storage": bool(storage_scan.get("hits")), **storage_scan} if storage_scan else {}
-        )
-        cookies_usage_json: Any = (
-            {"uses_cookies_api": bool(cookies_scan.get("hits")), **cookies_scan} if cookies_scan else {}
-        )
-
-        # If we have no network evidence and no domains, keep network evidence empty as requested
-        network_evidence_json: Any = network_evidence or []
-
-        template = PromptTemplate(
-            input_variables=[
-                "host_access_summary_json",
-                "capability_flags_json",
-                "external_domains_json",
-                "network_evidence_json",
-                "storage_usage_json",
-                "cookies_usage_json",
-                "webstore_metadata_json",
-            ],
-            template=template_str,
-            template_format="jinja2",
-        ).partial(
-            host_access_summary_json=json_block(host_access_summary),
-            capability_flags_json=json_block(capability_flags),
-            external_domains_json=json_block(merged_domains),
-            network_evidence_json=json_block(network_evidence_json),
-            storage_usage_json=json_block(storage_usage_json),
-            cookies_usage_json=json_block(cookies_usage_json),
-            webstore_metadata_json=json_block(webstore_metadata or {}),
-        )
-
-        return template
-
     def _fallback_result(
         self,
         analysis_results: Dict[str, Any],
@@ -344,7 +199,7 @@ class PrivacyComplianceAnalyzer:
         webstore_metadata: Optional[Dict[str, Any]],
     ) -> Dict[str, Any]:
         """
-        Deterministic fallback when LLM is unavailable.
+        The snapshot, from the manifest and the analyzer results.
 
         Produces a minimal, capability-based snapshot that does not claim actual collection/sharing.
         """
@@ -610,106 +465,17 @@ class PrivacyComplianceAnalyzer:
             logger.warning("No manifest data provided for privacy compliance analysis")
             return None
 
-        prompt = self._get_prompt_template(
+        snapshot = self._fallback_result(
             analysis_results=analysis_results or {},
             manifest=manifest or {},
             extension_dir=extension_dir,
             webstore_metadata=webstore_metadata,
         )
-
-        model_name = os.getenv("LLM_MODEL", "rits/openai/gpt-oss-20b")
-        model_parameters = {
-            "temperature": 0.05,
-            "max_tokens": 1024,
-        }
-
-        try:
-            formatted_prompt = prompt.format_prompt()
-            messages = formatted_prompt.to_messages()
-
-            response = invoke_with_fallback(
-                messages=messages,
-                model_name=model_name,
-                model_parameters=model_parameters,
-            )
-
-            parser = JsonOutputParser()
-            result = parser.parse(
-                response.content if hasattr(response, "content") else str(response)
-            )
-            
-            if isinstance(result, dict):
-                # Validate against authoritative signals
-                host_access_summary = classify_host_access_scope(manifest)
-                host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
-                
-                external_domains_net = self._extract_external_domains_from_network_payloads(analysis_results)
-                sast_domains, network_evidence = self._extract_network_evidence_from_sast(
-                    analysis_results.get("javascript_analysis")
-                )
-                merged_domains = list(dict.fromkeys((external_domains_net or []) + (sast_domains or [])))[:100]
-                
-                capability_flags = self._compute_capability_flags(
-                    manifest=manifest,
-                    analysis_results=analysis_results,
-                    host_access_summary=host_access_summary,
-                    external_domains=merged_domains,
-                )
-                
-                validation = validate_privacy(
-                    output=result,
-                    capability_flags=capability_flags,
-                    external_domains=merged_domains,
-                    network_evidence=network_evidence,
-                    host_scope_label=host_scope_label,
-                )
-                
-                if not validation.ok:
-                    logger.warning(
-                        "LLM privacy compliance validation failed, using fallback. Reasons: %s",
-                        "; ".join(validation.reasons),
-                    )
-                    return self._fallback_result(
-                        analysis_results=analysis_results or {},
-                        manifest=manifest or {},
-                        extension_dir=extension_dir,
-                        webstore_metadata=webstore_metadata,
-                    )
-                
-                logger.info("Privacy compliance snapshot generated successfully")
-                # Deterministic post-processing: always inject travel-docs ToS checks
-                return self._inject_travel_docs_site_terms_checks(
-                    result=result,
-                    manifest=manifest or {},
-                    analysis_results=analysis_results or {},
-                )
-            
-            logger.warning("Privacy compliance LLM returned non-dict result; using fallback")
-            fallback = self._fallback_result(
-                analysis_results=analysis_results or {},
-                manifest=manifest or {},
-                extension_dir=extension_dir,
-                webstore_metadata=webstore_metadata,
-            )
-            return self._inject_travel_docs_site_terms_checks(
-                result=fallback,
-                manifest=manifest or {},
-                analysis_results=analysis_results or {},
-            )
-        except Exception as exc:
-            # Avoid noisy stack traces in normal operation; we always have a deterministic fallback.
-            logger.warning("Failed to generate privacy compliance snapshot: %s", exc)
-            fallback = self._fallback_result(
-                analysis_results=analysis_results or {},
-                manifest=manifest or {},
-                extension_dir=extension_dir,
-                webstore_metadata=webstore_metadata,
-            )
-            return self._inject_travel_docs_site_terms_checks(
-                result=fallback,
-                manifest=manifest or {},
-                analysis_results=analysis_results or {},
-            )
+        return self._inject_travel_docs_site_terms_checks(
+            result=snapshot,
+            manifest=manifest or {},
+            analysis_results=analysis_results or {},
+        )
 
     @staticmethod
     def _inject_travel_docs_site_terms_checks(
@@ -719,7 +485,7 @@ class PrivacyComplianceAnalyzer:
     ) -> Optional[Dict[str, Any]]:
         """
         Deterministically inject US visa portal Terms-of-Use compliance checks
-        into an existing privacy_compliance dict (LLM or fallback).
+        into an existing privacy_compliance dict.
         """
         if not isinstance(result, dict):
             return result

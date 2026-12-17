@@ -6,7 +6,9 @@ Creates a UI-friendly `report_view_model` payload from scan pipeline outputs.
 Structure: meta, scorecard, highlights, impact_cards, privacy_snapshot, evidence, raw.
 
 Design goals:
-- Deterministic and production-safe (no placeholders, safe fallbacks when LLM is unavailable)
+- Deterministic: this module never calls a model. Text a model wrote after the
+  decision comes in through ``narration`` and is checked before it is shown;
+  everything else is the scanner's own text.
 - Short, human-readable strings for UI
 - Evidence-driven external sharing (UNKNOWN unless explicit evidence is present)
 """
@@ -19,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from extension_shield.governance.tool_adapters import SignalPackBuilder, privacy_policy_state
 from extension_shield.scoring.models import RiskLevel
-from extension_shield.core.summary_generator import SummaryGenerator, without_score_text
+from extension_shield.core.summary_generator import without_score_text
 from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.prompt_helpers import classify_host_access_scope
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
@@ -29,79 +31,8 @@ from extension_shield.core.layer_text import (
     layer_details_without_assessments,
     section_facts,
 )
-from extension_shield.scoring.humanize import LayerHumanizer
 from extension_shield.utils.verdict_risk import is_organization_authority, verdict_risk_level
 from extension_shield.llm.validators import summary_text_problems
-
-# Permission → plain English for Quick Summary "What It Can Do" (extends LayerHumanizer)
-PERMISSION_TO_PLAIN = {
-    **LayerHumanizer.PERMISSION_EXPLANATIONS,
-    "scripting": "run scripts on pages you visit",
-    "identity": "access your Google account info",
-    "alarms": "set background timers",
-    "desktopCapture": "record your desktop",
-    "tabCapture": "record a browser tab",
-    "script": "run scripts on pages",
-}
-
-
-def _build_what_it_can_do(
-    manifest: Optional[Dict[str, Any]],
-    analysis_results: Optional[Dict[str, Any]],
-    host_access: Dict[str, Any],
-) -> List[str]:
-    """Build human-readable 'What It Can Do' list for LLM prompt. Deduplicated."""
-    seen: set = set()
-    out: List[str] = []
-    manifest = manifest or {}
-    perms = list(manifest.get("permissions", []))
-    hosts = list(manifest.get("host_permissions", []))
-
-    # High-risk first
-    perm_analysis = (analysis_results or {}).get("permissions_analysis", {})
-    high_risk = perm_analysis.get("high_risk", []) or perm_analysis.get("highRiskPermissions", [])
-    for p in high_risk:
-        label = PERMISSION_TO_PLAIN.get(p, f"can use {p}")
-        key = label.lower()
-        if key not in seen:
-            seen.add(key)
-            out.append(label)
-
-    for p in perms:
-        if p in high_risk:
-            continue
-        label = PERMISSION_TO_PLAIN.get(p, f"can use {p}")
-        key = label.lower()
-        if key not in seen:
-            seen.add(key)
-            out.append(label)
-
-    for h in hosts:
-        if h in LayerHumanizer.HOST_EXPLANATIONS:
-            label = LayerHumanizer.HOST_EXPLANATIONS[h]
-        elif "://" in str(h):
-            try:
-                from urllib.parse import urlparse
-
-                parsed = urlparse(h.replace("*", "x"))
-                domain = parsed.netloc or parsed.path.split("/")[0] or "specific sites"
-                label = f"access {domain}"
-            except Exception:
-                label = f"access {h}"
-        else:
-            label = f"access {h}"
-        key = label.lower()
-        if key not in seen:
-            seen.add(key)
-            out.append(label)
-
-    host_scope = host_access.get("host_scope_label", "")
-    if host_scope == "ALL_WEBSITES" and "runs on all websites" not in seen:
-        seen.add("runs on all websites")
-        out.insert(0, "runs on all websites")
-
-    return out[:12]
-
 
 logger = logging.getLogger(__name__)
 
@@ -427,13 +358,10 @@ def build_consumer_summary(
 def build_unified_consumer_summary(
     report_view_model: Dict[str, Any],
     scoring_v2: Optional[Dict[str, Any]] = None,
-    analysis_results: Optional[Dict[str, Any]] = None,
-    manifest: Optional[Dict[str, Any]] = None,
     extension_name: Optional[str] = None,
-    skip_llm: bool = False,
 ) -> Dict[str, Any]:
     """
-    Build a unified, LLM-powered consumer summary with plain English insights.
+    Build the unified consumer summary, in plain English, from the report's own facts.
 
     This is a simpler format than the old consumer_summary:
       - headline: One sentence takeaway (max 15 words)
@@ -441,7 +369,7 @@ def build_unified_consumer_summary(
       - concerns: Top 3 specific concerns (deduplicated, plain English)
       - recommendation: One actionable sentence
 
-    Falls back to deterministic summary if LLM fails.
+    The served verdict words it. No model is asked.
     """
     evidence = report_view_model.get("evidence", {})
     layer_details = report_view_model.get("layer_details", {})
@@ -456,195 +384,6 @@ def build_unified_consumer_summary(
     meta = report_view_model.get("meta", {})
     ext_name = extension_name or meta.get("name", "This extension")
 
-    # Retrieval/skip paths must not call the LLM (avoids network dependency and
-    # latency). Use the deterministic, verdict-aware fallback directly.
-    if skip_llm or is_organization_authority(authority):
-        return _fallback_unified_consumer_summary(
-            host_access=host_access,
-            capability_flags=capability_flags,
-            layer_details=layer_details,
-            highlights=highlights,
-            extension_name=ext_name,
-            verdict=verdict,
-            authority=authority,
-        )
-
-    import json
-    import os
-    from langchain_core.prompts import PromptTemplate
-    from langchain_core.output_parsers import JsonOutputParser
-    from extension_shield.llm.prompts import get_prompts
-    from extension_shield.llm.clients.fallback import invoke_with_fallback
-
-    try:
-        prompts = get_prompts("summary_generation")
-        template_str = prompts.get("consumer_summary_unified")
-
-        if template_str:
-            # Gather findings from all layers
-            security_findings = []
-            privacy_findings = []
-            governance_findings = []
-
-            # From layer_details
-            for layer_name, layer_data in layer_details.items():
-                if not isinstance(layer_data, dict):
-                    continue
-                key_points = layer_data.get("key_points", [])
-                if layer_name == "security":
-                    security_findings.extend([p for p in key_points if p])
-                elif layer_name == "privacy":
-                    privacy_findings.extend([p for p in key_points if p])
-                elif layer_name == "governance":
-                    governance_findings.extend([p for p in key_points if p])
-
-            # Permissions summary
-            permissions_data = {
-                "all_permissions": [],
-                "high_risk": [],
-                "host_access": host_access.get("host_scope_label", "NONE"),
-            }
-            if manifest:
-                permissions_data["all_permissions"] = manifest.get(
-                    "permissions", []
-                ) + manifest.get("host_permissions", [])
-            if analysis_results:
-                perm_analysis = analysis_results.get("permissions_analysis", {})
-                permissions_data["high_risk"] = perm_analysis.get(
-                    "high_risk", []
-                ) or perm_analysis.get("highRiskPermissions", [])
-
-            # What It Can Do – human-readable for Quick Summary (no duplication with modal)
-            what_it_can_do = _build_what_it_can_do(manifest, analysis_results, host_access)
-
-            # The served verdict sets the tone. No score or layer score is sent.
-            decision = verdict if verdict in ("ALLOW", "NEEDS_REVIEW", "BLOCK") else None
-
-            # Log gathered findings for debugging
-            logger.info(
-                "Unified summary LLM context: sec=%d findings, priv=%d findings, gov=%d findings",
-                len(security_findings),
-                len(privacy_findings),
-                len(governance_findings),
-            )
-
-            # Merge all key findings for single aggregated prompt (SAST, engine, layer_details)
-            all_key_findings = (
-                security_findings[:3] + privacy_findings[:3] + governance_findings[:3]
-            )
-            # Add hard gates in plain English (avoid raw gate IDs like "SENSITIVE_EXFIL")
-            _gate_plain_names = {
-                "CRITICAL_SAST": "Dangerous code patterns detected",
-                "SENSITIVE_EXFIL": "Requests permissions that could send data externally",
-                "PURPOSE_MISMATCH": "Behavior doesn't match its stated purpose",
-                "TOS_VIOLATION": "Chrome Web Store policy violation detected",
-                "CAPTURE_SIGNALS": "May capture your screen or input",
-            }
-            if scoring_v2:
-                for gate in scoring_v2.get("hard_gates_triggered", [])[:2]:
-                    human_gate = _gate_plain_names.get(gate, gate.replace("_", " ").lower())
-                    all_key_findings.insert(0, human_gate)
-
-            # Create prompt - use jinja2 format since YAML templates use {{ variable }} syntax
-            template = PromptTemplate(
-                input_variables=[
-                    "extension_name",
-                    "decision",
-                    "host_access_summary_json",
-                    "permissions_json",
-                    "what_it_can_do_json",
-                    "key_findings_json",
-                    "security_findings_json",
-                    "privacy_findings_json",
-                    "governance_findings_json",
-                ],
-                template=template_str,
-                template_format="jinja2",
-            ).partial(
-                extension_name=ext_name,
-                decision=decision or "N/A",
-                host_access_summary_json=json.dumps(host_access, indent=2),
-                permissions_json=json.dumps(permissions_data, indent=2),
-                what_it_can_do_json=json.dumps(what_it_can_do, indent=2),
-                key_findings_json=json.dumps(all_key_findings[:8], indent=2),
-                security_findings_json=json.dumps(security_findings[:5], indent=2),
-                privacy_findings_json=json.dumps(privacy_findings[:5], indent=2),
-                governance_findings_json=json.dumps(governance_findings[:5], indent=2),
-            )
-
-            model_name = os.getenv("LLM_MODEL", "gpt-4o")
-            model_parameters = {"temperature": 0.3, "max_tokens": 1024}
-
-            formatted_prompt = template.format_prompt()
-            messages = formatted_prompt.to_messages()
-
-            response = invoke_with_fallback(
-                messages=messages,
-                model_name=model_name,
-                model_parameters=model_parameters,
-            )
-
-            parser = JsonOutputParser()
-            result = parser.parse(
-                response.content if hasattr(response, "content") else str(response)
-            )
-
-            if isinstance(result, dict) and (result.get("headline") or result.get("narrative")):
-                # Prefer unified narrative; fall back to tldr+concerns+recommendation
-                headline = result.get("headline", "")
-                narrative = result.get("narrative", "")
-                tldr = result.get("tldr", "")
-                concerns = result.get("concerns", [])[:3]
-                recommendation = result.get("recommendation", "")
-
-                # Every field shown must match the served verdict and state no
-                # score: a BLOCK/NEEDS_REVIEW extension is never softened into
-                # review/safe wording, and an ALLOW is not described as dangerous.
-                shown = {
-                    "headline": headline,
-                    "narrative": narrative,
-                    "tldr": tldr,
-                    "concerns": concerns,
-                    "recommendation": recommendation,
-                }
-                problems = summary_text_problems(shown, decision)
-                if problems:
-                    raise ValueError("; ".join(problems))
-                text_to_check = " ".join(
-                    s for s in (headline, narrative, tldr, recommendation, *concerns)
-                    if isinstance(s, str)
-                ).lower()
-                if verdict == "BLOCK" and any(
-                    x in text_to_check
-                    for x in [
-                        "appears safe",
-                        "safe for general use",
-                        "review before installing",
-                        "needs some attention",
-                        "moderate issues",
-                        "no concerns",
-                    ]
-                ):
-                    raise ValueError("Summary contradicts BLOCK verdict")
-                if verdict == "NEEDS_REVIEW" and any(
-                    x in text_to_check
-                    for x in ["appears safe", "safe for general use", "no concerns"]
-                ):
-                    raise ValueError("Summary contradicts NEEDS_REVIEW verdict")
-
-                logger.info("Unified consumer summary generated via LLM")
-                return {
-                    "headline": headline,
-                    "narrative": narrative,
-                    "tldr": tldr,
-                    "concerns": concerns,
-                    "recommendation": recommendation,
-                    "source": "llm",
-                }
-    except Exception as exc:
-        logger.warning("LLM unified consumer summary failed, using fallback: %s", exc)
-
-    # Fallback: deterministic summary
     return _fallback_unified_consumer_summary(
         host_access=host_access,
         capability_flags=capability_flags,
@@ -697,7 +436,7 @@ def reconcile_cached_report_decision(
     context = {"decision": verdict, "decision_authority": authority}
     report_view_model["consumer_summary"] = build_consumer_summary(report_view_model, context)
     report_view_model["unified_summary"] = build_unified_consumer_summary(
-        report_view_model, context, skip_llm=True
+        report_view_model, context
     )
 
 
@@ -711,7 +450,7 @@ def _fallback_unified_consumer_summary(
     authority: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Deterministic fallback for unified consumer summary.
+    The unified consumer summary, from the report's facts.
     Uses plain English and avoids technical jargon.
 
     The served ``verdict`` (BLOCK / NEEDS_REVIEW / ALLOW) words the headline and the
@@ -1673,31 +1412,61 @@ def build_consumer_insights(
     }
 
 
+# The report texts a model may write (core.narration.TEXTS).
+NARRATED_TEXTS = ("executive_summary", "layer_details")
+# The text fields of an executive summary, with their older names.
+_SUMMARY_TEXT_FIELDS = (
+    "one_liner",
+    "summary",
+    "why_this_score",
+    "key_findings",
+    "what_to_watch",
+    "recommendations",
+)
+
+
+def _narrated_texts(narration: Any, verdict: Optional[str]) -> Dict[str, Dict[str, Any]]:
+    """The texts a model wrote about ``verdict``. None of them when they explain another."""
+    if not verdict or not isinstance(narration, dict) or narration.get("verdict") != verdict:
+        return {}
+    return {
+        name: narration[name]
+        for name in NARRATED_TEXTS
+        if isinstance(narration.get(name), dict) and narration[name]
+    }
+
+
 def build_report_view_model(
     manifest: Dict[str, Any],
     analysis_results: Dict[str, Any],
     metadata: Optional[Dict[str, Any]],
     extension_id: str,
     scan_id: str,
-    skip_llm: bool = False,
     governance_verdict: Optional[str] = None,
     governance_authority: Optional[str] = None,
     governance_reasons: Optional[List[str]] = None,
     decision_context: Optional[Dict[str, Any]] = None,
+    narration: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Build the production `report_view_model` dict for the frontend.
 
+    No model is called here. Every text is the scanner's own unless
+    ``narration`` holds one a model wrote about this verdict.
+
     Args:
         manifest: parsed manifest.json
-        analysis_results: workflow analysis_results dict
+        analysis_results: workflow analysis_results dict. Text in it is never
+                  shown as a model's summary or section text.
         metadata: webstore metadata dict (may be empty)
         extension_id: extension identifier
         scan_id: scan identifier
-        skip_llm: if True, skip LLM calls and use deterministic fallbacks only.
-                  Use this for retrieval paths to avoid slow LLM latency.
         decision_context: the served decision as ``summary_generator.decision_context``
                   gives it; its assessments and findings word the section texts.
+        narration: what ``core.narration.narrate`` returned for this scan: the
+                  verdict it explains, and the executive summary and section
+                  texts a model wrote. Shown only for that verdict, and the
+                  report says which texts they are (``narration`` in the result).
     """
     manifest = _coerce_dict(manifest)
     analysis_results = _coerce_dict(analysis_results)
@@ -1728,107 +1497,53 @@ def build_report_view_model(
     has_externally_connectable = bool(manifest.get("externally_connectable"))
 
     # -------------------------------------------------------------------------
-    # LLM-backed outputs (with safe fallbacks)
+    # Report text
     # -------------------------------------------------------------------------
-    # Prefer already-computed pipeline outputs to avoid duplicate LLM calls.
-    # When skip_llm=True (retrieval path), never call LLM - use deterministic fallbacks.
-    executive_summary_raw: Any = (
-        analysis_results.get("executive_summary")
-        or analysis_results.get("summary")
-        or analysis_results.get("executiveSummary")
-    )
-    if not (isinstance(executive_summary_raw, dict) and executive_summary_raw) and not skip_llm:
-        try:
-            executive_summary_raw = SummaryGenerator().generate(
-                analysis_results=analysis_results,
-                manifest=manifest,
-                metadata=metadata,
-                scan_id=scan_id,
-                extension_id=extension_id,
-                decision=(
-                    decision_context
-                    if summary_verdict
-                    and isinstance(decision_context, dict)
-                    and decision_context.get("verdict") == summary_verdict
-                    else {"verdict": summary_verdict, "reasons": summary_reasons}
-                    if summary_verdict
-                    else None
-                ),
-            )
-        except Exception:
-            executive_summary_raw = None
+    # The scanner's own text, replaced by a model's only where the narration
+    # step wrote one about this verdict. ``written`` records which is shown.
+    narrated = _narrated_texts(narration, summary_verdict)
+    written = {name: "scanner" for name in NARRATED_TEXTS}
 
-    executive_summary = (
-        executive_summary_raw
-        if isinstance(executive_summary_raw, dict) and executive_summary_raw
-        else _fallback_executive_summary(
-            host_scope_label=host_scope_label,
-            verdict=summary_verdict,
-            reasons=summary_reasons,
-        )
+    own_summary = _fallback_executive_summary(
+        host_scope_label=host_scope_label,
+        verdict=summary_verdict,
+        reasons=summary_reasons,
     )
-
-    # ── Sanity gate: guard the EXACT text that will appear in scorecard.one_liner ──
-    # Must mirror the expression on the scorecard assembly line below:
-    #   str(executive_summary.get("one_liner") or executive_summary.get("summary") or "")
-    # Old DB summaries only have "summary" (not "one_liner"), so we must check both.
-    if isinstance(executive_summary, dict):
-        checked = summary_verdict or (verdict if verdict in _VERDICT_ONE_LINERS else None)
-        # Every text field shown, not only the one-liner: none may contradict the
-        # verdict or state a score. The score fields themselves are not text.
-        problems = summary_text_problems(
-            {
-                field: executive_summary.get(field)
-                for field in (
-                    "one_liner",
-                    "summary",
-                    "why_this_score",
-                    "key_findings",
-                    "what_to_watch",
-                    "recommendations",
-                )
-            },
-            checked,
-        )
+    executive_summary = own_summary
+    if "executive_summary" in narrated:
+        # Only the text fields are taken, and every one of them is checked, not
+        # only the one-liner: none may contradict the verdict or state a score.
+        told = {
+            field: narrated["executive_summary"][field]
+            for field in _SUMMARY_TEXT_FIELDS
+            if field in narrated["executive_summary"]
+        }
+        problems = summary_text_problems(told, summary_verdict)
+        headline = told.get("one_liner") or told.get("summary")
+        if not (isinstance(headline, str) and headline.strip()):
+            problems.append("no one-line summary")
         if problems:
             logger.warning(
-                "Executive summary text is not shown (%s). Falling back to deterministic summary.",
+                "Executive summary text is not shown (%s). The report keeps its own.",
                 "; ".join(problems)[:200],
             )
-            executive_summary = _fallback_executive_summary(
-                host_scope_label=host_scope_label,
-                verdict=summary_verdict,
-                reasons=summary_reasons,
-            )
+        else:
+            executive_summary = told
+            written["executive_summary"] = "model"
 
-    impact_analysis_raw: Any = analysis_results.get("impact_analysis") or analysis_results.get(
-        "impactAnalysis"
-    )
-    if not (isinstance(impact_analysis_raw, dict) and impact_analysis_raw) and not skip_llm:
-        try:
-            impact_analysis_raw = ImpactAnalyzer().generate(
-                analysis_results=analysis_results,
-                manifest=manifest,
-                extension_id=extension_id,
-            )
-        except Exception:
-            impact_analysis_raw = None
-
-    impact_analysis = (
-        impact_analysis_raw
-        if isinstance(impact_analysis_raw, dict) and impact_analysis_raw
-        else _fallback_impact_from_capability_flags(
-            capability_flags=capability_flags,
-            external_domains=external_domains,
-            network_evidence=network_evidence,
-            has_externally_connectable=has_externally_connectable,
-        )
+    impact_analysis = _fallback_impact_from_capability_flags(
+        capability_flags=capability_flags,
+        external_domains=external_domains,
+        network_evidence=network_evidence,
+        has_externally_connectable=has_externally_connectable,
     )
 
+    # The workflow's privacy step already made the snapshot; without one it is
+    # made here from the same inputs.
     privacy_compliance_raw: Any = analysis_results.get(
         "privacy_compliance"
     ) or analysis_results.get("privacyCompliance")
-    if not (isinstance(privacy_compliance_raw, dict) and privacy_compliance_raw) and not skip_llm:
+    if not (isinstance(privacy_compliance_raw, dict) and privacy_compliance_raw):
         try:
             privacy_compliance_raw = PrivacyComplianceAnalyzer().generate(
                 analysis_results=analysis_results,
@@ -1952,49 +1667,38 @@ def build_report_view_model(
     # Layer Details (section texts)
     # -------------------------------------------------------------------------
     # With the table's assessments, each section is worded from its assessment
-    # and findings, by the model when it may run and validates, else
+    # and findings: by the model when the narration step wrote the text, else
     # deterministically. Never from a score. Without them (an organization's own
-    # decision) section texts already written are kept, else a neutral text that
-    # states only facts about the request.
+    # decision) a neutral text states only facts about the request.
     sections = (
         section_facts(decision_context)
         if summary_verdict and isinstance(decision_context, dict)
         and decision_context.get("verdict") == summary_verdict
         else None
     )
-    layer_details_raw: Any = analysis_results.get("layer_details") or analysis_results.get(
-        "layerDetails"
-    )
     if sections is not None:
-        if not (isinstance(layer_details_raw, dict) and layer_details_raw) and not skip_llm:
-            try:
-                layer_details_raw = LayerDetailsGenerator().generate(
-                    analysis_results=analysis_results,
-                    manifest=manifest,
-                    sections=sections,
-                    gates=decision_context.get("gates_triggered"),
-                )
-            except Exception:
-                layer_details_raw = None
-        layer_details = (
-            layer_details_raw
-            if isinstance(layer_details_raw, dict) and layer_details_raw
-            else layer_details_from_assessments(sections, manifest)
-        )
+        layer_details = None
+        if "layer_details" in narrated:
+            layer_details = LayerDetailsGenerator().checked(
+                narrated["layer_details"],
+                sections,
+                decision_context.get("gates_triggered"),
+                manifest,
+            )
+        if layer_details:
+            written["layer_details"] = "model"
+        else:
+            layer_details = layer_details_from_assessments(sections, manifest)
     else:
         # No assessments. With a served decision context, an older report: the
         # assessment is unavailable, a rescan is needed, and its saved gate
         # findings stay listed. Without one (an organization's own decision, or no
         # decision): facts about the request only.
         older = isinstance(decision_context, dict)
-        layer_details = (
-            layer_details_raw
-            if isinstance(layer_details_raw, dict) and layer_details_raw
-            else layer_details_without_assessments(
-                manifest,
-                gates=decision_context.get("gates_triggered") if older else None,
-                rescan=older,
-            )
+        layer_details = layer_details_without_assessments(
+            manifest,
+            gates=decision_context.get("gates_triggered") if older else None,
+            rescan=older,
         )
 
     report_view_model = {
@@ -2015,7 +1719,7 @@ def build_report_view_model(
         "scorecard": {
             "score": None,
             "score_label": score_label,
-            "confidence": str(executive_summary.get("confidence") or "LOW"),
+            "confidence": str(own_summary.get("confidence") or "LOW"),
             "one_liner": (
                 _ORG_ALLOW_HEADLINE
                 if _organization_exception(verdict, governance_authority)
@@ -2066,6 +1770,12 @@ def build_report_view_model(
         },
         "consumer_insights": consumer_insights,
         "layer_details": layer_details,
+        # Which of the two texts a model wrote ("model") and which are the
+        # scanner's own ("scanner"). The executive summary also words the
+        # scorecard's one-liner, the highlights and the consumer summary's
+        # reasons; the section texts also word the unified summary. A model's
+        # text is commentary on the decision; the decision never reads it.
+        "narration": written,
     }
 
     # -------------------------------------------------------------------------
@@ -2084,16 +1794,13 @@ def build_report_view_model(
     )
 
     # -------------------------------------------------------------------------
-    # Unified Consumer Summary (NEW: simplified format with LLM plain English)
+    # Unified Consumer Summary (simplified format, plain English)
     # headline + tldr + concerns + recommendation
     # -------------------------------------------------------------------------
     report_view_model["unified_summary"] = build_unified_consumer_summary(
         report_view_model=report_view_model,
         scoring_v2=scoring_v2_for_summary,
-        analysis_results=analysis_results,
-        manifest=manifest,
         extension_name=manifest.get("name") or metadata.get("title") or metadata.get("name"),
-        skip_llm=skip_llm,
     )
 
     return report_view_model

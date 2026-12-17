@@ -45,15 +45,13 @@ repository root.
     analyzer (core/analyzers/entropy.py).
   * The request and response models and finding count helpers in
     api/shared.py and api/finding_counts.py.
-  * The model client layer and prompt structure: llm/clients/,
-    llm/prompts/__init__.py, and the keys, variables and output shape of
-    llm/prompts/permission_analysis.yaml, sast_analysis.yaml and
-    webstore_analysis.yaml.
+  * The model client layer and prompt structure: llm/clients/ and
+    llm/prompts/__init__.py.
   * Store and package handling: core/chrome_stats.py,
-    core/analyzers/chromestats.py, core/analyzers/webstore.py,
-    core/store_page.py, core/store_download.py, core/manifest_reader.py and
-    utils/extension.py, including the Chrome Stats field mapping, request
-    headers and matching patterns.
+    core/analyzers/chromestats.py, core/store_page.py,
+    core/store_download.py, core/manifest_reader.py and utils/extension.py,
+    including the Chrome Stats field mapping, request headers and matching
+    patterns.
   * The PDF report (core/report_generator.py).
   * The list and order of permission names in data/permission_notes.json,
     whose text was rewritten.

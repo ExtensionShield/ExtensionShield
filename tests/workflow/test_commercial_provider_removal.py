@@ -42,8 +42,7 @@ def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_pat
         monkeypatch.setenv(key, "synthetic-key")
     mode(runtime)
     for name in (
-        "PermissionsAnalyzer", "JavaScriptAnalyzer", "WebstoreAnalyzer", "EntropyAnalyzer",
-        "ChromeStatsAnalyzer",
+        "PermissionsAnalyzer", "JavaScriptAnalyzer", "EntropyAnalyzer", "ChromeStatsAnalyzer",
     ):
         replacement = MagicMock()
         replacement.return_value.analyze.return_value = {"ran": True}
@@ -52,8 +51,7 @@ def test_scan_never_calls_virustotal_with_credentials(monkeypatch, mode, tmp_pat
     monkeypatch.setattr(socket.socket, "connect", connect)
     analysis = extension_analyzer.ExtensionAnalyzer(str(tmp_path)).analyze()
     assert set(analysis) == {
-        "permissions_analysis", "javascript_analysis", "webstore_analysis", "entropy_analysis",
-        "chromestats_analysis",
+        "permissions_analysis", "javascript_analysis", "entropy_analysis", "chromestats_analysis",
     }
     assert all(result == {"ran": True} for result in analysis.values())
     connect.assert_not_called()

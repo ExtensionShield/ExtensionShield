@@ -8,9 +8,9 @@ scoring, gates, or verdicts.
 
 from extension_shield.llm.prompts import get_prompts
 
-# The active user-facing summary prompts that carry the plain-English
+# The active user-facing summary prompt that carries the plain-English
 # translation table for the "Exfiltration" concept.
-SUMMARY_PROMPT_KEYS = ("summary_rewrite", "consumer_summary_unified")
+SUMMARY_PROMPT_KEYS = ("summary_rewrite",)
 
 # Confirmed-exfiltration phrasings that must not appear in these prompts.
 FORBIDDEN_PHRASES = ("sends your data out", "may leak", "send sensitive data")
@@ -22,8 +22,7 @@ def _load_summary_prompts() -> dict:
 
 def test_summary_prompts_present():
     prompts = _load_summary_prompts()
-    for key in SUMMARY_PROMPT_KEYS:
-        assert key in prompts, f"missing summary prompt: {key}"
+    assert set(prompts) == set(SUMMARY_PROMPT_KEYS)
 
 
 def test_no_confirmed_exfiltration_wording():

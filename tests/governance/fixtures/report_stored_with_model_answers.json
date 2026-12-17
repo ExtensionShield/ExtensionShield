@@ -1,0 +1,2126 @@
+{
+ "extension_id": "abcdefghijklmnopabcdefghijklmnop",
+ "extension_name": "Bundle Test",
+ "governance_bundle": {
+  "context": {
+   "cross_border_risk": false,
+   "domain_categories": [
+    "general"
+   ],
+   "regions_in_scope": [
+    "GLOBAL"
+   ],
+   "rulepacks": [
+    "ENTERPRISE_GOV_BASELINE",
+    "CWS_LIMITED_USE",
+    "PROTECTED_SERVICE_AUTOMATION"
+   ]
+  },
+  "decision": {
+   "action_required": "Require developer justification or reduce scope to specific domains",
+   "assessments": [
+    {
+     "coverage": "partial",
+     "deciding": [
+      "unclassified_code_finding.error#3273531f"
+     ],
+     "dimension": "security",
+     "level": "concern",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    },
+    {
+     "coverage": "partial",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    },
+    {
+     "coverage": "partial",
+     "deciding": [
+      "privileged_bridge#630e7d74"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    }
+   ],
+   "deciding_row": "R3",
+   "decision_version": "2.3.0",
+   "final_authority": "table_violation",
+   "final_reasons": [
+    "Restricted permission (nativeMessaging) combined with a high-risk capability",
+    "Any website can connect to this extension (externally_connectable: <all_urls>)"
+   ],
+   "final_verdict": "BLOCK",
+   "insufficient_data": false,
+   "policy_version": "0+3b9d0bd25b09",
+   "rationale": "1. [CWS_LIMITED_USE::R1] Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW\n2. [CWS_LIMITED_USE::R2] Matched: the store listing was read; Sensitive APIs detected: nativeMessaging; the listing declares no data categories. Verdict: NEEDS_REVIEW\n3. [CWS_LIMITED_USE::R9] Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW\n... and 4 more rule(s) triggered.",
+   "verdict": "NEEDS_REVIEW"
+  },
+  "decision_table": {
+   "assessments": [
+    {
+     "coverage": "partial",
+     "deciding": [
+      "unclassified_code_finding.error#3273531f"
+     ],
+     "dimension": "security",
+     "level": "concern",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    },
+    {
+     "coverage": "partial",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    },
+    {
+     "coverage": "partial",
+     "deciding": [
+      "privileged_bridge#630e7d74"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": [
+      "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+     ]
+    }
+   ],
+   "authoritative": true,
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "findings": [
+    {
+     "basis": "declared",
+     "claim": "open_external_connect",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "externally_connectable",
+       "source": "manifest"
+      }
+     ],
+     "grant": true,
+     "id": "open_external_connect#81aaaeb3",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": null
+    },
+    {
+     "basis": "declared",
+     "claim": "restricted_permission",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "nativeMessaging",
+       "source": "manifest"
+      }
+     ],
+     "grant": true,
+     "id": "restricted_permission#71cf86f9",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": null
+    },
+    {
+     "basis": "declared",
+     "claim": "rulepack.advisory:CWS_LIMITED_USE::R1",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "host access includes <all_urls>",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.advisory:CWS_LIMITED_USE::R1#e74ed46d",
+     "level": "note",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Can access every website"
+    },
+    {
+     "basis": "declared",
+     "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R1",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "host access includes <all_urls>",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R1#60940852",
+     "level": "note",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Can access every website"
+    },
+    {
+     "basis": "declared",
+     "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "the store listing was read",
+       "source": "policy rule"
+      },
+      {
+       "item": "no privacy policy link",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10#70bbbba7",
+     "level": "note",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "The listing has no privacy policy link"
+    },
+    {
+     "basis": "declared",
+     "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "permissions includes storage",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9#c4d78d88",
+     "level": "note",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Uses storage or clipboard permissions"
+    },
+    {
+     "basis": "static_indicator",
+     "claim": "rulepack.review:CWS_LIMITED_USE::R2",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "the store listing was read",
+       "source": "policy rule"
+      },
+      {
+       "item": "Sensitive APIs detected: nativeMessaging",
+       "source": "policy rule"
+      },
+      {
+       "item": "the listing declares no data categories",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.review:CWS_LIMITED_USE::R2#a23bba44",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Uses a sensitive browser API, and the listing declares no data categories"
+    },
+    {
+     "basis": "static_indicator",
+     "claim": "rulepack.review:CWS_LIMITED_USE::R9",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "Sensitive APIs detected: nativeMessaging",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.review:CWS_LIMITED_USE::R9#13ba4945",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Uses a sensitive browser API"
+    },
+    {
+     "basis": "static_indicator",
+     "claim": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5",
+     "derived_from": [],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "Sensitive APIs detected: nativeMessaging",
+       "source": "policy rule"
+      }
+     ],
+     "grant": false,
+     "id": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#c6f0cb47",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": "Uses a sensitive browser API"
+    },
+    {
+     "basis": "static_indicator",
+     "claim": "unclassified_code_finding.error",
+     "derived_from": [],
+     "dimension": "security",
+     "examples": [
+      "background.js:10"
+     ],
+     "facts": [],
+     "grant": false,
+     "id": "unclassified_code_finding.error#3273531f",
+     "level": "concern",
+     "observations": 1,
+     "qualifiers": [],
+     "rule": null,
+     "title": null
+    },
+    {
+     "basis": "declared",
+     "claim": "privileged_bridge",
+     "derived_from": [
+      "open_external_connect#81aaaeb3",
+      "restricted_permission#71cf86f9"
+     ],
+     "dimension": "governance",
+     "examples": [],
+     "facts": [
+      {
+       "item": "externally_connectable",
+       "source": "manifest"
+      },
+      {
+       "item": "nativeMessaging",
+       "source": "manifest"
+      }
+     ],
+     "grant": true,
+     "id": "privileged_bridge#630e7d74",
+     "level": "violation",
+     "observations": 2,
+     "qualifiers": [],
+     "rule": "TOS_VIOLATION.privileged_bridge",
+     "title": null
+    }
+   ],
+   "policy_version": "0+3b9d0bd25b09",
+   "reasons": [
+    "Restricted permission (nativeMessaging) combined with a high-risk capability",
+    "Any website can connect to this extension (externally_connectable: <all_urls>)"
+   ],
+   "verdict": "BLOCK"
+  },
+  "evidence_index": {
+   "evidence": {
+    "ev_001": {
+     "created_at": "2026-12-16T23:37:43.928780Z",
+     "evidence_id": "ev_001",
+     "file_hash": "sha256:path_bb06783fccd762e4",
+     "file_path": "background.js",
+     "line_end": 10,
+     "line_start": 10,
+     "provenance": "SAST: eval-usage [ERROR]",
+     "snippet": null,
+     "version": 1
+    },
+    "ev_002": {
+     "created_at": "2026-12-16T23:37:43.928792Z",
+     "evidence_id": "ev_002",
+     "file_hash": "sha256:path_ffa5b716b5a57837",
+     "file_path": "manifest.json",
+     "line_end": null,
+     "line_start": null,
+     "provenance": "Permission: storage - Model opinion: storage is not needed for what this extension says it does.",
+     "snippet": "\"permissions\": [\"storage\"]",
+     "version": 1
+    },
+    "ev_003": {
+     "created_at": "2026-12-16T23:37:43.928795Z",
+     "evidence_id": "ev_003",
+     "file_hash": "sha256:path_ffa5b716b5a57837",
+     "file_path": "manifest.json",
+     "line_end": null,
+     "line_start": null,
+     "provenance": "Permission: nativeMessaging - Model opinion: nativeMessaging is not needed for what this extension says it does.",
+     "snippet": "\"permissions\": [\"nativeMessaging\"]",
+     "version": 1
+    },
+    "ev_004": {
+     "created_at": "2026-12-16T23:37:43.928807Z",
+     "evidence_id": "ev_004",
+     "file_hash": "sha256:path_ffa5b716b5a57837",
+     "file_path": "manifest.json",
+     "line_end": null,
+     "line_start": null,
+     "provenance": "Manifest: Broad host access patterns detected",
+     "snippet": "\"host_permissions\": [\"<all_urls>\"]",
+     "version": 1
+    }
+   },
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop"
+  },
+  "facts": {
+   "artifact_hash": null,
+   "created_at": "2026-12-16T23:37:43.928698+00:00",
+   "extension_id": "abcdefghijklmnopabcdefghijklmnop",
+   "file_inventory": [
+    {
+     "file_type": "json",
+     "path": "manifest.json",
+     "sha256": null,
+     "size_bytes": null
+    },
+    {
+     "file_type": "js",
+     "path": "background.js",
+     "sha256": null,
+     "size_bytes": null
+    }
+   ],
+   "host_access_patterns": [
+    "<all_urls>"
+   ],
+   "manifest": {
+    "background": {
+     "page": null,
+     "persistent": true,
+     "scripts": [],
+     "service_worker": "background.js",
+     "type": "scripts",
+     "type_module": false
+    },
+    "content_scripts": [],
+    "content_security_policy": null,
+    "description": "",
+    "externally_connectable": {
+     "matches": [
+      "<all_urls>"
+     ]
+    },
+    "host_permissions": [],
+    "manifest_version": 3,
+    "name": "Bundle Test",
+    "optional_permissions": [],
+    "permissions": [
+     "storage",
+     "nativeMessaging"
+    ],
+    "update_url": null,
+    "version": "1.0.0",
+    "web_accessible_resources": []
+   },
+   "metadata": {
+    "category": null,
+    "developer_email": null,
+    "developer_name": null,
+    "developer_website": null,
+    "follows_best_practices": false,
+    "is_featured": false,
+    "last_updated": null,
+    "rating": null,
+    "ratings_count": null,
+    "title": "Bundle Test",
+    "user_count": null
+   },
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop",
+   "security_findings": {
+    "dangerous_permissions": [
+     "storage",
+     "nativeMessaging"
+    ],
+    "entropy_findings": [],
+    "entropy_risk_level": "normal",
+    "obfuscation_detected": false,
+    "overall_risk_level": null,
+    "overall_security_score": null,
+    "permission_findings": [
+     {
+      "is_reasonable": false,
+      "justification_reasoning": "Model opinion: storage is not needed for what this extension says it does.",
+      "permission_name": "storage"
+     },
+     {
+      "is_reasonable": false,
+      "justification_reasoning": "Model opinion: nativeMessaging is not needed for what this extension says it does.",
+      "permission_name": "nativeMessaging"
+     }
+    ],
+    "sast_findings": [
+     {
+      "code_snippet": null,
+      "description": "",
+      "file_path": "background.js",
+      "finding_type": "eval-usage",
+      "line_number": 10,
+      "severity": "error"
+     }
+    ],
+    "sast_risk_level": "high",
+    "total_findings": 0,
+    "webstore_analysis": "Listing review\n - Overall Risk Level: high\n - Summary: Model opinion: reviews mention malware and a scam.\n",
+    "webstore_risk_level": "high"
+   }
+  },
+  "report": {
+   "allow_count": 18,
+   "block_count": 0,
+   "created_at": "2026-12-16T23:37:43.940818Z",
+   "decision": {
+    "action_required": "Require developer justification or reduce scope to specific domains",
+    "block_rules": [],
+    "rationale": "1. [CWS_LIMITED_USE::R1] Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW\n2. [CWS_LIMITED_USE::R2] Matched: the store listing was read; Sensitive APIs detected: nativeMessaging; the listing declares no data categories. Verdict: NEEDS_REVIEW\n3. [CWS_LIMITED_USE::R9] Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW\n... and 4 more rule(s) triggered.",
+    "review_rules": [
+     "CWS_LIMITED_USE::R1",
+     "CWS_LIMITED_USE::R2",
+     "CWS_LIMITED_USE::R9",
+     "ENTERPRISE_GOV_BASELINE::R1",
+     "ENTERPRISE_GOV_BASELINE::R5",
+     "ENTERPRISE_GOV_BASELINE::R9",
+     "ENTERPRISE_GOV_BASELINE::R10"
+    ],
+    "triggered_rules": [
+     "CWS_LIMITED_USE::R1",
+     "CWS_LIMITED_USE::R2",
+     "CWS_LIMITED_USE::R9",
+     "ENTERPRISE_GOV_BASELINE::R1",
+     "ENTERPRISE_GOV_BASELINE::R5",
+     "ENTERPRISE_GOV_BASELINE::R9",
+     "ENTERPRISE_GOV_BASELINE::R10"
+    ],
+    "verdict": "NEEDS_REVIEW"
+   },
+   "extension_id": "abcdefghijklmnopabcdefghijklmnop",
+   "extension_name": "Bundle Test",
+   "review_count": 7,
+   "rule_results": [
+    {
+     "advisory": true,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_1"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW",
+     "finding": "Can access every website",
+     "matched": [
+      "host access includes <all_urls>"
+     ],
+     "recommended_action": "Require developer justification or reduce scope to specific domains",
+     "rule_id": "CWS_LIMITED_USE::R1",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.939888Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: the store listing was read; Sensitive APIs detected: nativeMessaging; the listing declares no data categories. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API, and the listing declares no data categories",
+     "matched": [
+      "the store listing was read",
+      "Sensitive APIs detected: nativeMessaging",
+      "the listing declares no data categories"
+     ],
+     "recommended_action": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+     "rule_id": "CWS_LIMITED_USE::R2",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.939986Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_3"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares third parties that receive it",
+     "matched": [],
+     "recommended_action": "Manual review required to confirm data handling practices",
+     "rule_id": "CWS_LIMITED_USE::R3",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940043Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Review \u2014 Limited Use requires an explicit third-party data sharing declaration",
+     "rule_id": "CWS_LIMITED_USE::R4",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940082Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Can read or write the clipboard",
+     "matched": [],
+     "recommended_action": "Verify clipboard access is limited to user-initiated copy/paste operations",
+     "rule_id": "CWS_LIMITED_USE::R5",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940103Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_6"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Asks for unlimited storage",
+     "matched": [],
+     "recommended_action": "Require justification for unlimited storage use",
+     "rule_id": "CWS_LIMITED_USE::R6",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940116Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_7"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Runs on banking, payment or health sites and uses a sensitive browser API",
+     "matched": [],
+     "recommended_action": "Manual security review required for sensitive domain access",
+     "rule_id": "CWS_LIMITED_USE::R7",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940184Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_8"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Require developer to disclose all external endpoints in store listing",
+     "rule_id": "CWS_LIMITED_USE::R8",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940216Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_9"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API",
+     "matched": [
+      "Sensitive APIs detected: nativeMessaging"
+     ],
+     "recommended_action": "Require disclosure of network interception capabilities",
+     "rule_id": "CWS_LIMITED_USE::R9",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940279Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1",
+      "NIST-SP-800-53::AC-3"
+     ],
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "explanation": "Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW",
+     "finding": "Can access every website",
+     "matched": [
+      "host access includes <all_urls>"
+     ],
+     "recommended_action": "Require explicit business justification from developer before allowing org-wide",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R1",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940331Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Can access banking, government or health sites",
+     "matched": [],
+     "recommended_action": "Verify extension purpose aligns with sensitive domain access",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R2",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940361Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2",
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares no data categories",
+     "matched": [],
+     "recommended_action": "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R3",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940391Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the store listing could not be read",
+     "matched": [],
+     "recommended_action": "Require manual verification of store listing or source code review",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R4",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940410Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_3"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API",
+     "matched": [
+      "Sensitive APIs detected: nativeMessaging"
+     ],
+     "recommended_action": "Require security review of API usage and network behavior",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R5",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940428Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Review external endpoints and require declaration on Chrome Web Store",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R6",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940449Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_4"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Has obfuscated code",
+     "matched": [],
+     "recommended_action": "Require source code transparency or additional dynamic analysis",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R7",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940507Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_6"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Matched: permissions includes storage. Verdict: NEEDS_REVIEW",
+     "finding": "Uses storage or clipboard permissions",
+     "matched": [
+      "permissions includes storage"
+     ],
+     "recommended_action": "Verify justification for each dangerous permission",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R9",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940566Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_7"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Matched: the store listing was read; no privacy policy link. Verdict: NEEDS_REVIEW",
+     "finding": "The listing has no privacy policy link",
+     "matched": [
+      "the store listing was read",
+      "no privacy policy link"
+     ],
+     "recommended_action": "Require developer to publish privacy policy",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R10",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940610Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "ChromeStats lists risk indicators for it",
+     "matched": [],
+     "recommended_action": "Manually review the extension's ChromeStats risk indicators before approval",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R11",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940619Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::TOS",
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Automates a protected government site and captures or sends its data",
+     "matched": [],
+     "recommended_action": "Block \u2014 automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R1",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940674Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Captures credentials on a protected government site",
+     "matched": [],
+     "recommended_action": "Block \u2014 captures government-portal credentials/security answers",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R2",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940696Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Intercepts a protected government site's responses",
+     "matched": [],
+     "recommended_action": "Review \u2014 intercepts a protected portal's API responses",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R3",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940717Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CAPTURE"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Takes screenshots of a protected government site",
+     "matched": [],
+     "recommended_action": "Review \u2014 captures screenshots of a protected portal (possible passport/identity exposure)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R4",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940739Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::EXFIL",
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends identity data to a third party",
+     "matched": [],
+     "recommended_action": "Review \u2014 sends data to an external third-party processor",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R5",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940747Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::SABOTAGE"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Interferes with other extensions",
+     "matched": [],
+     "recommended_action": "Review \u2014 deceptive manipulation of other extensions (CWS deceptive behavior policy)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R6",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940756Z",
+     "verdict": "ALLOW"
+    }
+   ],
+   "rules_triggered": 7,
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop",
+   "total_rules_evaluated": 25
+  },
+  "rule_results": {
+   "rule_results": [
+    {
+     "advisory": true,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_1"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW",
+     "finding": "Can access every website",
+     "matched": [
+      "host access includes <all_urls>"
+     ],
+     "recommended_action": "Require developer justification or reduce scope to specific domains",
+     "rule_id": "CWS_LIMITED_USE::R1",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.939888Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: the store listing was read; Sensitive APIs detected: nativeMessaging; the listing declares no data categories. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API, and the listing declares no data categories",
+     "matched": [
+      "the store listing was read",
+      "Sensitive APIs detected: nativeMessaging",
+      "the listing declares no data categories"
+     ],
+     "recommended_action": "Review \u2014 Limited Use policy requires explicit PII/data-category declaration",
+     "rule_id": "CWS_LIMITED_USE::R2",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.939986Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_3"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares third parties that receive it",
+     "matched": [],
+     "recommended_action": "Manual review required to confirm data handling practices",
+     "rule_id": "CWS_LIMITED_USE::R3",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940043Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Review \u2014 Limited Use requires an explicit third-party data sharing declaration",
+     "rule_id": "CWS_LIMITED_USE::R4",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940082Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Can read or write the clipboard",
+     "matched": [],
+     "recommended_action": "Verify clipboard access is limited to user-initiated copy/paste operations",
+     "rule_id": "CWS_LIMITED_USE::R5",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940103Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_6"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Asks for unlimited storage",
+     "matched": [],
+     "recommended_action": "Require justification for unlimited storage use",
+     "rule_id": "CWS_LIMITED_USE::R6",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940116Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_7"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Runs on banking, payment or health sites and uses a sensitive browser API",
+     "matched": [],
+     "recommended_action": "Manual security review required for sensitive domain access",
+     "rule_id": "CWS_LIMITED_USE::R7",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940184Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_8"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Require developer to disclose all external endpoints in store listing",
+     "rule_id": "CWS_LIMITED_USE::R8",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940216Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "CWS_LIMITED_USE::SECTION_9"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API",
+     "matched": [
+      "Sensitive APIs detected: nativeMessaging"
+     ],
+     "recommended_action": "Require disclosure of network interception capabilities",
+     "rule_id": "CWS_LIMITED_USE::R9",
+     "rulepack": "CWS_LIMITED_USE",
+     "triggered_at": "2026-12-16T23:37:43.940279Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1",
+      "NIST-SP-800-53::AC-3"
+     ],
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "explanation": "Matched: host access includes <all_urls>. Verdict: NEEDS_REVIEW",
+     "finding": "Can access every website",
+     "matched": [
+      "host access includes <all_urls>"
+     ],
+     "recommended_action": "Require explicit business justification from developer before allowing org-wide",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R1",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940331Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_1"
+     ],
+     "confidence": 0.85,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Can access banking, government or health sites",
+     "matched": [],
+     "recommended_action": "Verify extension purpose aligns with sensitive domain access",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R2",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940361Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2",
+      "CWS_LIMITED_USE::SECTION_5"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the listing declares no data categories",
+     "matched": [],
+     "recommended_action": "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R3",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940391Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends data out, and the store listing could not be read",
+     "matched": [],
+     "recommended_action": "Require manual verification of store listing or source code review",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R4",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940410Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_3"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "explanation": "Matched: Sensitive APIs detected: nativeMessaging. Verdict: NEEDS_REVIEW",
+     "finding": "Uses a sensitive browser API",
+     "matched": [
+      "Sensitive APIs detected: nativeMessaging"
+     ],
+     "recommended_action": "Require security review of API usage and network behavior",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R5",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940428Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_2"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Contacts external servers, and the listing declares no third parties",
+     "matched": [],
+     "recommended_action": "Review external endpoints and require declaration on Chrome Web Store",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R6",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940449Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_4"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Has obfuscated code",
+     "matched": [],
+     "recommended_action": "Require source code transparency or additional dynamic analysis",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R7",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940507Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_6"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Matched: permissions includes storage. Verdict: NEEDS_REVIEW",
+     "finding": "Uses storage or clipboard permissions",
+     "matched": [
+      "permissions includes storage"
+     ],
+     "recommended_action": "Verify justification for each dangerous permission",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R9",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940566Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [
+      "ENTERPRISE_GOV_BASELINE::GUIDE_7"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Matched: the store listing was read; no privacy policy link. Verdict: NEEDS_REVIEW",
+     "finding": "The listing has no privacy policy link",
+     "matched": [
+      "the store listing was read",
+      "no privacy policy link"
+     ],
+     "recommended_action": "Require developer to publish privacy policy",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R10",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940610Z",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": true,
+     "citations": [],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "ChromeStats lists risk indicators for it",
+     "matched": [],
+     "recommended_action": "Manually review the extension's ChromeStats risk indicators before approval",
+     "rule_id": "ENTERPRISE_GOV_BASELINE::R11",
+     "rulepack": "ENTERPRISE_GOV_BASELINE",
+     "triggered_at": "2026-12-16T23:37:43.940619Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::TOS",
+      "CWS_LIMITED_USE::SECTION_2"
+     ],
+     "confidence": 0.95,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Automates a protected government site and captures or sends its data",
+     "matched": [],
+     "recommended_action": "Block \u2014 automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R1",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940674Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"
+     ],
+     "confidence": 0.9,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Captures credentials on a protected government site",
+     "matched": [],
+     "recommended_action": "Block \u2014 captures government-portal credentials/security answers",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R2",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940696Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Intercepts a protected government site's responses",
+     "matched": [],
+     "recommended_action": "Review \u2014 intercepts a protected portal's API responses",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R3",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940717Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::CAPTURE"
+     ],
+     "confidence": 0.8,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Takes screenshots of a protected government site",
+     "matched": [],
+     "recommended_action": "Review \u2014 captures screenshots of a protected portal (possible passport/identity exposure)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R4",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940739Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::EXFIL",
+      "CWS_LIMITED_USE::SECTION_4"
+     ],
+     "confidence": 0.75,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Sends identity data to a third party",
+     "matched": [],
+     "recommended_action": "Review \u2014 sends data to an external third-party processor",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R5",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940747Z",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "citations": [
+      "PROTECTED_SERVICE_AUTOMATION::SABOTAGE"
+     ],
+     "confidence": 0.7,
+     "evidence_refs": [],
+     "explanation": "Condition not matched. Verdict: ALLOW",
+     "finding": "Interferes with other extensions",
+     "matched": [],
+     "recommended_action": "Review \u2014 deceptive manipulation of other extensions (CWS deceptive behavior policy)",
+     "rule_id": "PROTECTED_SERVICE_AUTOMATION::R6",
+     "rulepack": "PROTECTED_SERVICE_AUTOMATION",
+     "triggered_at": "2026-12-16T23:37:43.940756Z",
+     "verdict": "ALLOW"
+    }
+   ],
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop"
+  },
+  "scoring_v2": {
+   "coverage_review_reasons": [
+    "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+   ],
+   "decision": "BLOCK",
+   "decision_authority": "table_violation",
+   "gate_results": [
+    {
+     "confidence": 0.6,
+     "decision": "ALLOW",
+     "gate_id": "CRITICAL_SAST",
+     "reasons": [
+      "No critical SAST issues triggering block"
+     ],
+     "triggered": false
+    },
+    {
+     "confidence": 0.9,
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Restricted permission (nativeMessaging) combined with a high-risk capability",
+      "Any website can connect to this extension (externally_connectable: <all_urls>)"
+     ],
+     "triggered": true
+    },
+    {
+     "confidence": 0.8,
+     "decision": "ALLOW",
+     "gate_id": "PURPOSE_MISMATCH",
+     "reasons": [
+      "No purpose mismatch detected"
+     ],
+     "triggered": false
+    },
+    {
+     "confidence": 0.8,
+     "decision": "ALLOW",
+     "gate_id": "SENSITIVE_EXFIL",
+     "reasons": [
+      "No significant exfiltration risk"
+     ],
+     "triggered": false
+    }
+   ],
+   "hard_gates_triggered": [
+    "TOS_VIOLATION"
+   ],
+   "insufficient_data": false,
+   "insufficient_data_reason": null,
+   "reasons": [
+    "Restricted permission (nativeMessaging) combined with a high-risk capability",
+    "Any website can connect to this extension (externally_connectable: <all_urls>)"
+   ],
+   "risk_level": "high",
+   "scoring_version": "2.4.20",
+   "weights_version": "v2"
+  },
+  "signal_pack": {
+   "chromestats": {
+    "developer_reputation": {},
+    "enabled": false,
+    "install_trends": {},
+    "overall_risk_level": "low",
+    "provider_version": null,
+    "rating_patterns": {},
+    "risk_indicators": [],
+    "scanned_version": null,
+    "total_risk_score": 0,
+    "version_match": null
+   },
+   "created_at": "2026-12-16T23:37:43.927063Z",
+   "entropy": {
+    "file_entropy_map": {},
+    "files_analyzed": 0,
+    "high_risk_patterns": {},
+    "minified_files": [],
+    "obfuscated_count": 0,
+    "overall_risk": "normal",
+    "suspected_obfuscation_files": [],
+    "suspicious_count": 0,
+    "thresholds_used": {
+     "high_risk_min": 7.5,
+     "normal_max": 5.5,
+     "suspicious_min": 6.5
+    }
+   },
+   "evidence": [
+    {
+     "content_hash": "dfc2de67d11cb73f",
+     "evidence_id": "tool:sast:dfc2de67d11cb73f",
+     "file_path": "background.js",
+     "line_end": 10,
+     "line_start": 10,
+     "raw_data": {
+      "category": null,
+      "check_id": "eval-usage",
+      "severity": "ERROR"
+     },
+     "snippet": null,
+     "timestamp": "2026-12-16T23:37:43.927501Z",
+     "tool_name": "sast"
+    },
+    {
+     "content_hash": "3b4eb24abeb7e20c",
+     "evidence_id": "tool:webstore_reviews:3b4eb24abeb7e20c",
+     "file_path": null,
+     "line_end": null,
+     "line_start": null,
+     "raw_data": {
+      "keyword_hits": {
+       "malware": 1,
+       "scam": 1
+      }
+     },
+     "snippet": null,
+     "timestamp": "2026-12-16T23:37:43.927691Z",
+     "tool_name": "webstore_reviews"
+    },
+    {
+     "content_hash": "0b947da12b03b7d7",
+     "evidence_id": "tool:permissions:0b947da12b03b7d7",
+     "file_path": "manifest.json",
+     "line_end": null,
+     "line_start": null,
+     "raw_data": {
+      "justification": "Model opinion: storage is not needed for what this extension says it does.",
+      "permission": "storage",
+      "risk_level": "low"
+     },
+     "snippet": "\"storage\"",
+     "timestamp": "2026-12-16T23:37:43.927705Z",
+     "tool_name": "permissions"
+    },
+    {
+     "content_hash": "89b238947cc7f365",
+     "evidence_id": "tool:permissions:89b238947cc7f365",
+     "file_path": "manifest.json",
+     "line_end": null,
+     "line_start": null,
+     "raw_data": {
+      "justification": "Model opinion: nativeMessaging is not needed for what this extension says it does.",
+      "permission": "nativeMessaging",
+      "risk_level": "low"
+     },
+     "snippet": "\"nativeMessaging\"",
+     "timestamp": "2026-12-16T23:37:43.927711Z",
+     "tool_name": "permissions"
+    }
+   ],
+   "extension_id": "abcdefghijklmnopabcdefghijklmnop",
+   "network": {
+    "confidence": 0.0,
+    "data_sending_patterns": [],
+    "domains": [],
+    "enabled": false,
+    "external_request_count": 0,
+    "has_runtime_url_construction": false,
+    "suspicious_flags": {
+     "base64_encoded_urls": false,
+     "credential_exfil_pattern": false,
+     "data_harvest_pattern": false,
+     "dynamic_url_construction": false,
+     "high_entropy_payload": false,
+     "http_unencrypted": false
+    }
+   },
+   "permissions": {
+    "api_permissions": [
+     "storage",
+     "nativeMessaging"
+    ],
+    "broad_host_patterns": [],
+    "has_broad_host_access": false,
+    "high_risk_permissions": [
+     "nativeMessaging"
+    ],
+    "host_permissions": [],
+    "optional_permissions": [],
+    "permission_analysis": [
+     {
+      "category": "other",
+      "is_reasonable": false,
+      "justification": "Model opinion: storage is not needed for what this extension says it does.",
+      "permission_name": "storage",
+      "risk_level": "low"
+     },
+     {
+      "category": "other",
+      "is_reasonable": false,
+      "justification": "Model opinion: nativeMessaging is not needed for what this extension says it does.",
+      "permission_name": "nativeMessaging",
+      "risk_level": "low"
+     }
+    ],
+    "total_permissions": 2,
+    "unreasonable_permissions": [
+     "storage",
+     "nativeMessaging"
+    ]
+   },
+   "sast": {
+    "code_files": null,
+    "confidence": 0.6,
+    "counts_by_severity": {
+     "CRITICAL": 0,
+     "ERROR": 1,
+     "INFO": 0,
+     "WARNING": 0
+    },
+    "coverage_state": null,
+    "coverage_version": null,
+    "deduped_findings": [
+     {
+      "category": null,
+      "check_id": "eval-usage",
+      "code_snippet": null,
+      "file_path": "background.js",
+      "line_number": 10,
+      "message": "",
+      "severity": "ERROR",
+      "spans": null
+     }
+    ],
+    "files_scanned": 1,
+    "files_with_findings": 1,
+    "raw_findings": {
+     "background.js": 1
+    },
+    "scan_error": false,
+    "unanalyzed_examples": [],
+    "unanalyzed_files": 0
+   },
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop",
+   "webstore_reviews": {
+    "complaint_clusters": [],
+    "keyword_hits": {
+     "malware": 1,
+     "scam": 1
+    },
+    "manipulation_flags": [],
+    "negative_review_ratio": 0.0,
+    "sampled_reviews": [],
+    "time_trend": {},
+    "total_reviews_sampled": 0
+   },
+   "webstore_stats": {
+    "category": null,
+    "developer": null,
+    "developer_email": null,
+    "developer_profile": {
+     "email": null,
+     "name": null,
+     "verified": false,
+     "website": null
+    },
+    "developer_website": null,
+    "follows_best_practices": false,
+    "has_privacy_policy": null,
+    "installs": null,
+    "is_featured": false,
+    "last_updated": null,
+    "rating_avg": null,
+    "rating_count": null
+   }
+  },
+  "signals": {
+   "scan_id": "abcdefghijklmnopabcdefghijklmnop",
+   "signals": [
+    {
+     "confidence": 0.9,
+     "description": "Sensitive APIs detected: nativeMessaging",
+     "evidence_refs": [
+      "ev_002",
+      "ev_003"
+     ],
+     "severity": "high",
+     "signal_id": "sig_001",
+     "type": "SENSITIVE_API"
+    },
+    {
+     "confidence": 0.95,
+     "description": "Broad host permissions detected: <all_urls>",
+     "evidence_refs": [
+      "ev_004"
+     ],
+     "severity": "high",
+     "signal_id": "sig_001",
+     "type": "HOST_PERMS_BROAD"
+    }
+   ]
+  },
+  "store_listing": {
+   "declared_data_categories": [],
+   "declared_purposes": [],
+   "declared_third_parties": [],
+   "extraction": {
+    "extracted_at": "2026-12-16T23:37:43.928905Z",
+    "reason": "Successfully extracted from Chrome Web Store",
+    "status": "ok"
+   },
+   "privacy_policy_hash": null,
+   "privacy_policy_url": null
+  }
+ },
+ "governance_verdict": "BLOCK",
+ "manifest": {
+  "background": {
+   "service_worker": "background.js"
+  },
+  "externally_connectable": {
+   "matches": [
+    "<all_urls>"
+   ]
+  },
+  "manifest_version": 3,
+  "name": "Bundle Test",
+  "permissions": [
+   "storage",
+   "nativeMessaging"
+  ],
+  "version": "1.0.0"
+ },
+ "permissions_analysis": {
+  "permissions": [
+   "storage",
+   "nativeMessaging"
+  ],
+  "permissions_analysis": "Model opinion: the permissions exceed the stated purpose.",
+  "permissions_details": {
+   "nativeMessaging": {
+    "is_reasonable": false,
+    "justification_reasoning": "Model opinion: nativeMessaging is not needed for what this extension says it does."
+   },
+   "storage": {
+    "is_reasonable": false,
+    "justification_reasoning": "Model opinion: storage is not needed for what this extension says it does."
+   }
+  }
+ },
+ "sast_results": {
+  "sast_analysis": "[RISK: HIGH] Model opinion: the background script runs code it builds at run time.",
+  "sast_findings": {
+   "background.js": [
+    {
+     "check_id": "eval-usage",
+     "extra": {
+      "severity": "ERROR"
+     },
+     "path": "background.js",
+     "start": {
+      "line": 10
+     }
+    }
+   ]
+  },
+  "total_findings": 1
+ },
+ "scoring_v2": {
+  "coverage_review_reasons": [
+   "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+  ],
+  "decision": "BLOCK",
+  "decision_authority": "table_violation",
+  "gate_results": [
+   {
+    "confidence": 0.6,
+    "decision": "ALLOW",
+    "gate_id": "CRITICAL_SAST",
+    "reasons": [
+     "No critical SAST issues triggering block"
+    ],
+    "triggered": false
+   },
+   {
+    "confidence": 0.9,
+    "decision": "BLOCK",
+    "gate_id": "TOS_VIOLATION",
+    "reasons": [
+     "Restricted permission (nativeMessaging) combined with a high-risk capability",
+     "Any website can connect to this extension (externally_connectable: <all_urls>)"
+    ],
+    "triggered": true
+   },
+   {
+    "confidence": 0.8,
+    "decision": "ALLOW",
+    "gate_id": "PURPOSE_MISMATCH",
+    "reasons": [
+     "No purpose mismatch detected"
+    ],
+    "triggered": false
+   },
+   {
+    "confidence": 0.8,
+    "decision": "ALLOW",
+    "gate_id": "SENSITIVE_EXFIL",
+    "reasons": [
+     "No significant exfiltration risk"
+    ],
+    "triggered": false
+   }
+  ],
+  "hard_gates_triggered": [
+   "TOS_VIOLATION"
+  ],
+  "insufficient_data": false,
+  "insufficient_data_reason": null,
+  "reasons": [
+   "Restricted permission (nativeMessaging) combined with a high-risk capability",
+   "Any website can connect to this extension (externally_connectable: <all_urls>)"
+  ],
+  "risk_level": "high",
+  "scoring_version": "2.4.20",
+  "weights_version": "v2"
+ },
+ "shadow_decisions": {
+  "agrees_with_current": {
+   "decision_table": true
+  },
+  "models": {
+   "current": {
+    "authority": "table_violation",
+    "reasons": [
+     "Restricted permission (nativeMessaging) combined with a high-risk capability",
+     "Any website can connect to this extension (externally_connectable: <all_urls>)"
+    ],
+    "verdict": "BLOCK"
+   },
+   "decision_table": {
+    "assessments": [
+     {
+      "coverage": "partial",
+      "deciding": [
+       "unclassified_code_finding.error#3273531f"
+      ],
+      "dimension": "security",
+      "level": "concern",
+      "missing": [
+       "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+      ]
+     },
+     {
+      "coverage": "partial",
+      "deciding": [],
+      "dimension": "privacy",
+      "level": "none",
+      "missing": [
+       "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+      ]
+     },
+     {
+      "coverage": "partial",
+      "deciding": [
+       "privileged_bridge#630e7d74"
+      ],
+      "dimension": "governance",
+      "level": "violation",
+      "missing": [
+       "SAST coverage was not recorded for this scan; a rescan is needed to confirm every code unit was analyzed"
+      ]
+     }
+    ],
+    "authority": "table_violation",
+    "deciding_row": "R3",
+    "findings": [
+     {
+      "basis": "declared",
+      "claim": "open_external_connect",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "externally_connectable",
+        "source": "manifest"
+       }
+      ],
+      "grant": true,
+      "id": "open_external_connect#81aaaeb3",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": null
+     },
+     {
+      "basis": "declared",
+      "claim": "restricted_permission",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "nativeMessaging",
+        "source": "manifest"
+       }
+      ],
+      "grant": true,
+      "id": "restricted_permission#71cf86f9",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": null
+     },
+     {
+      "basis": "declared",
+      "claim": "rulepack.advisory:CWS_LIMITED_USE::R1",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "host access includes <all_urls>",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.advisory:CWS_LIMITED_USE::R1#e74ed46d",
+      "level": "note",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Can access every website"
+     },
+     {
+      "basis": "declared",
+      "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R1",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "host access includes <all_urls>",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R1#60940852",
+      "level": "note",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Can access every website"
+     },
+     {
+      "basis": "declared",
+      "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "the store listing was read",
+        "source": "policy rule"
+       },
+       {
+        "item": "no privacy policy link",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10#70bbbba7",
+      "level": "note",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "The listing has no privacy policy link"
+     },
+     {
+      "basis": "declared",
+      "claim": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "permissions includes storage",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9#c4d78d88",
+      "level": "note",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Uses storage or clipboard permissions"
+     },
+     {
+      "basis": "static_indicator",
+      "claim": "rulepack.review:CWS_LIMITED_USE::R2",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "the store listing was read",
+        "source": "policy rule"
+       },
+       {
+        "item": "Sensitive APIs detected: nativeMessaging",
+        "source": "policy rule"
+       },
+       {
+        "item": "the listing declares no data categories",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.review:CWS_LIMITED_USE::R2#a23bba44",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Uses a sensitive browser API, and the listing declares no data categories"
+     },
+     {
+      "basis": "static_indicator",
+      "claim": "rulepack.review:CWS_LIMITED_USE::R9",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "Sensitive APIs detected: nativeMessaging",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.review:CWS_LIMITED_USE::R9#13ba4945",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Uses a sensitive browser API"
+     },
+     {
+      "basis": "static_indicator",
+      "claim": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5",
+      "derived_from": [],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "Sensitive APIs detected: nativeMessaging",
+        "source": "policy rule"
+       }
+      ],
+      "grant": false,
+      "id": "rulepack.review:ENTERPRISE_GOV_BASELINE::R5#c6f0cb47",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": "Uses a sensitive browser API"
+     },
+     {
+      "basis": "static_indicator",
+      "claim": "unclassified_code_finding.error",
+      "derived_from": [],
+      "dimension": "security",
+      "examples": [
+       "background.js:10"
+      ],
+      "facts": [],
+      "grant": false,
+      "id": "unclassified_code_finding.error#3273531f",
+      "level": "concern",
+      "observations": 1,
+      "qualifiers": [],
+      "rule": null,
+      "title": null
+     },
+     {
+      "basis": "declared",
+      "claim": "privileged_bridge",
+      "derived_from": [
+       "open_external_connect#81aaaeb3",
+       "restricted_permission#71cf86f9"
+      ],
+      "dimension": "governance",
+      "examples": [],
+      "facts": [
+       {
+        "item": "externally_connectable",
+        "source": "manifest"
+       },
+       {
+        "item": "nativeMessaging",
+        "source": "manifest"
+       }
+      ],
+      "grant": true,
+      "id": "privileged_bridge#630e7d74",
+      "level": "violation",
+      "observations": 2,
+      "qualifiers": [],
+      "rule": "TOS_VIOLATION.privileged_bridge",
+      "title": null
+     }
+    ],
+    "policy_version": "0+3b9d0bd25b09",
+    "reasons": [
+     "Restricted permission (nativeMessaging) combined with a high-risk capability",
+     "Any website can connect to this extension (externally_connectable: <all_urls>)"
+    ],
+    "verdict": "BLOCK"
+   }
+  },
+  "shadow_version": "0.6.0"
+ },
+ "source": "webstore",
+ "status": "completed",
+ "summary": {
+  "one_liner": "Model opinion: do not install this extension.",
+  "what_to_watch": [
+   "Model opinion: watch for new permissions."
+  ],
+  "why_this_score": [
+   "Model opinion: it can talk to desktop apps."
+  ]
+ },
+ "visibility": "public",
+ "webstore_analysis": {
+  "webstore_analysis": "Listing review\n - Overall Risk Level: high\n - Summary: Model opinion: reviews mention malware and a scam.\n"
+ }
+}

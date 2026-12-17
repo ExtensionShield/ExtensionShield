@@ -69,7 +69,9 @@ class EvidenceIndexBuilder:
         # Extract evidence from all sources
         self._extract_sast_evidence(facts, evidence)
         self._extract_entropy_evidence(facts, evidence)
-        self._extract_permission_evidence(facts, evidence)
+        # No evidence item is made from facts.security_findings.permission_findings:
+        # whether a permission fits an extension's purpose is an opinion, and
+        # only older facts carry one.
         self._extract_manifest_evidence(facts, evidence)
         
         logger.info("Built evidence index with %d items", len(evidence))
@@ -192,40 +194,6 @@ class EvidenceIndexBuilder:
             if f.is_likely_obfuscated or f.risk_level == "high"
         )
         logger.debug("Extracted %d entropy evidence items", entropy_evidence_count)
-    
-    def _extract_permission_evidence(
-        self,
-        facts: Facts,
-        evidence: Dict[str, EvidenceItem]
-    ) -> None:
-        """Extract evidence from permission analysis findings."""
-        perm_findings = facts.security_findings.permission_findings or []
-        
-        for finding in perm_findings:
-            # Only create evidence for CONFIRMED-unreasonable permissions (D4).
-            # is_reasonable is None means analysis was unavailable, not unreasonable.
-            if finding.is_reasonable is False:
-                ev_id = self._next_evidence_id()
-                
-                provenance = (
-                    f"{EvidenceSource.PERMISSION}: {finding.permission_name} - "
-                    f"{finding.justification_reasoning}"
-                )
-                
-                evidence[ev_id] = EvidenceItem(
-                    evidence_id=ev_id,
-                    file_path="manifest.json",
-                    file_hash=self._get_file_hash(facts, "manifest.json"),
-                    line_start=None,
-                    line_end=None,
-                    snippet=f'"permissions": ["{finding.permission_name}"]',
-                    provenance=provenance,
-                    version=1,
-                    created_at=datetime.now(timezone.utc),
-                )
-        
-        perm_evidence_count = sum(1 for f in perm_findings if f.is_reasonable is False)
-        logger.debug("Extracted %d permission evidence items", perm_evidence_count)
     
     def _extract_manifest_evidence(
         self,

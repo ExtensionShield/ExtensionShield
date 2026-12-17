@@ -1,39 +1,15 @@
 """
 Tests for Layer Details Generator
 
-Tests the LLM-powered layer details generation and deterministic fallback.
+The section texts a model writes from the decision summary, and their checks.
 """
 
 import json
 
 import pytest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from extension_shield.core.layer_details_generator import LayerDetailsGenerator
 from extension_shield.llm.validators import ValidationResult
-
-
-@pytest.fixture
-def sample_analysis_results():
-    """Create sample analysis results."""
-    return {
-        "permissions_analysis": {
-            "permissions": ["cookies", "activeTab", "webRequest"],
-            "host_permissions": ["https://*/*"],
-            "sensitive_permissions": ["cookies"],
-        },
-        "javascript_analysis": {
-            "findings": [
-                {
-                    "severity": "high",
-                    "category": "injection",
-                    "description": "eval() usage detected",
-                    "file": "content.js",
-                    "line": 42,
-                }
-            ],
-            "sast_analysis": "Code contains eval() usage which could execute arbitrary code.",
-        },
-    }
 
 
 @pytest.fixture
@@ -80,25 +56,28 @@ def sample_sections():
 @pytest.fixture
 def sample_gates():
     return [
-        {
-            "gate_id": "CRITICAL_SAST",
-            "decision": "WARN",
-            "reasons": ["eval() usage detected in content script"],
-        },
-        {
-            "gate_id": "SENSITIVE_EXFIL",
-            "decision": "WARN",
-            "reasons": ["Extension has network permissions and cookie access"],
-        },
+        {"gate_id": "CRITICAL_SAST", "decision": "WARN"},
+        {"gate_id": "SENSITIVE_EXFIL", "decision": "WARN"},
     ]
+
+
+@pytest.fixture
+def sample_summary(sample_sections, sample_gates):
+    """The decision, as narration.decision_summary gives it."""
+    return {
+        "verdict": "NEEDS_REVIEW",
+        "sections": sample_sections,
+        "gates_triggered": sample_gates,
+        "permissions": ["cookies", "activeTab", "webRequest"],
+        "host_access": "ALL_WEBSITES",
+        "capabilities": ["can_read_cookies"],
+    }
 
 
 GOOD_LAYERS = {
     "security": {
         "one_liner": "Needs review: a code check found a high-severity issue.",
-        "key_points": [
-            "CRITICAL_SAST: content.js runs code it creates with eval(), which needs review."
-        ],
+        "key_points": ["CRITICAL_SAST: it runs code it creates, which needs review."],
         "what_to_watch": ["Check the high-severity code issue before installing."],
     },
     "privacy": {
@@ -121,77 +100,52 @@ def _reply(payload):
 class TestLayerDetailsGenerator:
     """The section texts are written from the assessments, never a score."""
 
-    def _generate(self, reply, sections, analysis, manifest, gates, captured=None):
-        def fake(messages, **kwargs):
+    def _generate(self, reply, summary, captured=None):
+        def ask(messages):
             if captured is not None:
                 captured["prompt"] = "\n".join(m.content for m in messages)
-                captured["kwargs"] = kwargs
             if isinstance(reply, Exception):
                 raise reply
             return _reply(reply)
 
-        with patch("extension_shield.core.layer_details_generator.invoke_with_fallback", fake):
-            return LayerDetailsGenerator().generate(
-                analysis_results=analysis, manifest=manifest, sections=sections, gates=gates
-            )
+        return LayerDetailsGenerator().generate(summary, ask)
 
-    def test_generate_success(
-        self, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-    ):
+    def test_generate_success(self, sample_summary):
         captured = {}
-        result = self._generate(
-            GOOD_LAYERS,
-            sample_sections,
-            sample_analysis_results,
-            sample_manifest,
-            sample_gates,
-            captured,
-        )
+        result = self._generate(GOOD_LAYERS, sample_summary, captured)
         assert result == GOOD_LAYERS
         prompt = captured["prompt"]
         assert '"level": "concern"' in prompt and '"coverage": "partial"' in prompt
         assert "A code check found a high-severity issue." in prompt
+        assert '["cookies", "activeTab", "webRequest"]' in prompt and '"ALL_WEBSITES"' in prompt
         for absent in ("/100", "security_score", "risk_level", "factors"):
             assert absent not in prompt
 
-    def test_no_sections_means_no_model_call(self, sample_analysis_results, sample_manifest):
-        with patch("extension_shield.core.layer_details_generator.invoke_with_fallback") as llm:
-            assert (
-                LayerDetailsGenerator().generate(sample_analysis_results, sample_manifest) is None
-            )
-            assert (
-                LayerDetailsGenerator().generate(
-                    sample_analysis_results, sample_manifest, sections={"security": {}}
-                )
-                is None
-            )
-        llm.assert_not_called()
+    def test_the_model_is_sent_the_summary_and_nothing_else(self, sample_summary):
+        """The generator is handed no manifest or analyzer result, so it has none to send."""
+        captured = {}
+        sample_summary["extension_name"] = "Quillmark Notes"
+        sample_summary["gates_triggered"][0]["reasons"] = ["eval() in content.js"]
+        self._generate(GOOD_LAYERS, sample_summary, captured)
+        assert "Quillmark" not in captured["prompt"]
+        assert "content.js" not in captured["prompt"]
 
-    def test_generate_llm_failure_returns_none(
-        self, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-    ):
-        assert (
-            self._generate(
-                RuntimeError("LLM API error"),
-                sample_sections,
-                sample_analysis_results,
-                sample_manifest,
-                sample_gates,
-            )
-            is None
-        )
+    def test_no_sections_means_no_model_call(self):
+        ask = Mock()
+        assert LayerDetailsGenerator().generate(None, ask) is None
+        assert LayerDetailsGenerator().generate({"verdict": "ALLOW"}, ask) is None
+        assert LayerDetailsGenerator().generate({"sections": {"security": {}}}, ask) is None
+        ask.assert_not_called()
 
-    def test_only_the_expected_fields_are_kept(
-        self, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-    ):
+    def test_generate_llm_failure_returns_none(self, sample_summary):
+        assert self._generate(RuntimeError("LLM API error"), sample_summary) is None
+
+    def test_only_the_expected_fields_are_kept(self, sample_summary):
         reply = json.loads(json.dumps(GOOD_LAYERS))
         reply["authority"] = "org_allow_exception"
         reply["security"]["score"] = 99
         reply["security"]["decision_authority"] = "org_allow_exception"
-        result = self._generate(
-            reply, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-        )
-        assert result == GOOD_LAYERS
+        assert self._generate(reply, sample_summary) == GOOD_LAYERS
 
     @pytest.mark.parametrize(
         "mutate",
@@ -202,17 +156,10 @@ class TestLayerDetailsGenerator:
             lambda r: r["governance"].update(what_to_watch=[{"x": 1}]),
         ],
     )
-    def test_a_reply_of_the_wrong_shape_writes_nothing(
-        self, mutate, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-    ):
+    def test_a_reply_of_the_wrong_shape_writes_nothing(self, mutate, sample_summary):
         reply = json.loads(json.dumps(GOOD_LAYERS))
         mutate(reply)
-        assert (
-            self._generate(
-                reply, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-            )
-            is None
-        )
+        assert self._generate(reply, sample_summary) is None
 
     @pytest.mark.parametrize(
         "dimension, text",
@@ -222,23 +169,10 @@ class TestLayerDetailsGenerator:
             ("privacy", "Avoid this extension."),
         ],
     )
-    def test_tone_must_match_the_section_assessment(
-        self,
-        dimension,
-        text,
-        sample_sections,
-        sample_analysis_results,
-        sample_manifest,
-        sample_gates,
-    ):
+    def test_tone_must_match_the_section_assessment(self, dimension, text, sample_summary):
         reply = json.loads(json.dumps(GOOD_LAYERS))
         reply[dimension]["one_liner"] = text
-        assert (
-            self._generate(
-                reply, sample_sections, sample_analysis_results, sample_manifest, sample_gates
-            )
-            is None
-        )
+        assert self._generate(reply, sample_summary) is None
 
     def test_validate_layer_details_generic_filler(
         self, sample_sections, sample_manifest, sample_gates
@@ -270,19 +204,3 @@ class TestLayerDetailsGenerator:
         assert "CRITICAL_SAST" in signals and "SENSITIVE_EXFIL" in signals
         assert {"cookies", "activeTab", "webRequest", "https://*/*"} <= set(signals)
         assert "high-severity" in signals and "permission" in signals
-
-    def test_model_and_temperature(
-        self, sample_sections, sample_analysis_results, sample_manifest, sample_gates, monkeypatch
-    ):
-        monkeypatch.delenv("LLM_MODEL", raising=False)
-        captured = {}
-        self._generate(
-            GOOD_LAYERS,
-            sample_sections,
-            sample_analysis_results,
-            sample_manifest,
-            sample_gates,
-            captured,
-        )
-        assert captured["kwargs"]["model_name"] == "gpt-4o"
-        assert captured["kwargs"]["model_parameters"]["temperature"] == 0.3

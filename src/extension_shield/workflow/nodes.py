@@ -4,12 +4,13 @@ Each step takes the workflow state and returns a langgraph Command naming the
 next step and the state it changes. The order is:
 
     route → (store page → package) | chrome-stats package | local package
-          → manifest → analyzers → impact → privacy → governance → summary → cleanup
+          → manifest → analyzers → privacy → governance → narration → cleanup
 
 A step that cannot go on sends the scan to cleanup as failed, with a message
-safe to show the user. The model-backed steps (impact, privacy, summary) never
-fail a scan: their result is None instead. A model is only called for a store
-scan (core/narration.py); for a private upload every call is refused.
+safe to show the user. The privacy and narration steps never fail a scan: their
+result is None instead. Only narration uses a model: after the decision, for a
+store scan, from the decision alone (core/narration.py). For a private upload
+every model call is refused.
 """
 
 import logging
@@ -24,11 +25,9 @@ from langgraph.types import Command
 from extension_shield.core import store_download, store_page
 from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
-from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
-from extension_shield.core.narration import model_calls
+from extension_shield.core.narration import narrate
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
-from extension_shield.core.summary_generator import SummaryGenerator, decision_context
 from extension_shield.utils.client_errors import (
     ANALYSIS_FAILED_MESSAGE,
     ARCHIVE_UNREADABLE_MESSAGE,
@@ -53,7 +52,6 @@ from extension_shield.workflow.node_types import (
     EXTENSION_DOWNLOADER_NODE,
     EXTENSION_METADATA_NODE,
     GOVERNANCE_NODE,
-    IMPACT_ANALYSIS_NODE,
     MANIFEST_PARSER_NODE,
     PRIVACY_COMPLIANCE_NODE,
 )
@@ -93,17 +91,12 @@ def _artifact_identity(path: Optional[str]) -> Optional[dict]:
         return None
 
 
-def _without_model(step: str, produce: Callable[[], Any]) -> Any:
-    """Run a model-backed step; on any failure log it and return None."""
+def _or_none(step: str, produce: Callable[[], Any]) -> Any:
+    """Run a step that must not fail a scan; on any failure log it and return None."""
     try:
         return produce()
     except Exception as exc:
-        from extension_shield.llm.clients.fallback import LLMFallbackError
-
-        if isinstance(exc, LLMFallbackError):
-            logger.warning("No model answered for %s; continuing without it: %s", step, exc)
-        else:
-            logger.warning("%s failed; continuing without it: %s", step, exc)
+        logger.warning("%s failed; continuing without it: %s", step, exc)
         return None
 
 
@@ -294,10 +287,9 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
         metadata.setdefault("extension_id", extension_id)
 
     try:
-        with model_calls(state):
-            results = ExtensionAnalyzer(
-                extension_dir=extension_dir, manifest=manifest, metadata=metadata
-            ).analyze()
+        results = ExtensionAnalyzer(
+            extension_dir=extension_dir, manifest=manifest, metadata=metadata
+        ).analyze()
     except Exception as exc:
         if not _is_rate_limit(exc):
             logger.exception("Extension analysis failed")
@@ -310,29 +302,7 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
             "webstore_analysis": None,
             "error": RATE_LIMITED_MESSAGE,
         }
-    return Command(goto=IMPACT_ANALYSIS_NODE, update={"analysis_results": results})
-
-
-def impact_analysis_node(state: WorkflowState) -> Command:
-    """User-facing impact buckets from capabilities and scope."""
-    results = state.get("analysis_results") or {}
-    manifest = state.get("manifest_data") or {}
-    if not manifest:
-        logger.warning("No manifest; skipping impact and privacy")
-        return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
-
-    extension_id = state.get("extension_id") or state.get("workflow_id")
-    with model_calls(state):
-        impact = _without_model(
-            "Impact analysis",
-            lambda: ImpactAnalyzer().generate(
-                analysis_results=results, manifest=manifest, extension_id=extension_id
-            ),
-        )
-    return Command(
-        goto=PRIVACY_COMPLIANCE_NODE,
-        update={"analysis_results": {**results, "impact_analysis": impact}, "impact_analysis": impact},
-    )
+    return Command(goto=PRIVACY_COMPLIANCE_NODE, update={"analysis_results": results})
 
 
 def privacy_compliance_node(state: WorkflowState) -> Command:
@@ -344,44 +314,28 @@ def privacy_compliance_node(state: WorkflowState) -> Command:
         return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
     metadata = state.get("extension_metadata") or {}
-    with model_calls(state):
-        privacy = _without_model(
-            "Privacy compliance",
-            lambda: PrivacyComplianceAnalyzer().generate(
-                analysis_results=results,
-                manifest=manifest,
-                extension_dir=state.get("extension_dir"),
-                webstore_metadata=metadata or {},
-            ),
-        )
+    privacy = _or_none(
+        "Privacy compliance",
+        lambda: PrivacyComplianceAnalyzer().generate(
+            analysis_results=results,
+            manifest=manifest,
+            extension_dir=state.get("extension_dir"),
+            webstore_metadata=metadata or {},
+        ),
+    )
     return Command(
         goto=GOVERNANCE_NODE,
         update={"analysis_results": {**results, "privacy_compliance": privacy}, "privacy_compliance": privacy},
     )
 
 
-def summary_generation_node(state: WorkflowState) -> Command:
-    """Executive summary, written after governance from the served verdict and its reasons."""
-    results = state.get("analysis_results")
-    decision = decision_context(state.get("governance_bundle"), state.get("governance_verdict"))
-    if not results or decision is None:
-        logger.info("No analysis results or served verdict; no executive summary")
-        return Command(goto=CLEANUP_NODE, update={"executive_summary": None})
+def narration_node(state: WorkflowState) -> Command:
+    """Report text a model writes about the decision, once the decision is made.
 
-    scan_id = state.get("workflow_id")
-    with model_calls(state):
-        summary = _without_model(
-            "Summary generation",
-            lambda: SummaryGenerator().generate(
-                analysis_results=results,
-                manifest=state.get("manifest_data"),
-                metadata=state.get("extension_metadata"),
-                scan_id=scan_id,
-                extension_id=state.get("extension_id") or scan_id,
-                decision=decision,
-            ),
-        )
-    return Command(goto=CLEANUP_NODE, update={"executive_summary": summary})
+    Runs after governance and changes nothing it decided: the text is kept
+    beside the results, in its own key. An upload gets none.
+    """
+    return Command(goto=CLEANUP_NODE, update={"narration": _or_none("Narration", lambda: narrate(state))})
 
 
 # --- end --------------------------------------------------------------------------

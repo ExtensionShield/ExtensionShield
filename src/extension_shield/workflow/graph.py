@@ -18,10 +18,9 @@ STEPS = {
     step.EXTENSION_DOWNLOADER_NODE: nodes.extension_downloader_node,
     step.MANIFEST_PARSER_NODE: nodes.manifest_parser_node,
     step.EXTENSION_ANALYZER_NODE: nodes.extension_analyzer_node,
-    step.SUMMARY_GENERATION_NODE: nodes.summary_generation_node,
-    step.IMPACT_ANALYSIS_NODE: nodes.impact_analysis_node,
     step.PRIVACY_COMPLIANCE_NODE: nodes.privacy_compliance_node,
     step.GOVERNANCE_NODE: governance_node,
+    step.NARRATION_NODE: nodes.narration_node,
     step.CLEANUP_NODE: nodes.cleanup_node,
 }
 

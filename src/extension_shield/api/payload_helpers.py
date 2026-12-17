@@ -131,10 +131,14 @@ def build_report_view_model_safe(
     metadata: Optional[Dict[str, Any]],
     extension_id: str,
     scan_id: str,
-    skip_llm: bool = False,
     decision_payload: Optional[Dict[str, Any]] = None,
+    narration: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Safely build the report view model, returning an empty dict on failure."""
+    """Safely build the report view model, returning an empty dict on failure.
+
+    ``narration`` is what the workflow's narration step returned, if anything;
+    no model is called here.
+    """
     decision = resolve_authoritative_decision(decision_payload, include_scoring=False)
     context = None
     if decision and not is_organization_authority(decision.authority):
@@ -148,11 +152,11 @@ def build_report_view_model_safe(
             metadata=metadata,
             extension_id=extension_id,
             scan_id=scan_id,
-            skip_llm=skip_llm,
             governance_verdict=decision.verdict if decision else None,
             governance_authority=decision.authority if decision else None,
             governance_reasons=list(decision.reasons) if decision else None,
             decision_context=context,
+            narration=narration,
         )
     except Exception as exc:
         logger.warning("Failed to build report_view_model, using empty dict: %s", exc)

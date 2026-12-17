@@ -5,7 +5,8 @@ Every connection that would leave the machine is refused and listed. A package
 is uploaded and scanned to completion, then its report is read through each
 endpoint. The provider must have received nothing, and nothing may have tried
 to leave. A store scan in the same setup does reach the provider, which shows
-the stand-in records what it is sent.
+the stand-in records what it is sent: two requests about the decision, made
+once, and none when its report is read.
 """
 
 import importlib
@@ -19,7 +20,16 @@ from extension_shield.api.database import Database
 from extension_shield.core import store_download, store_page
 from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.config import get_settings
-from tests.provider_stub import ProviderStub, outside_network_refused, sample_package
+from tests.provider_stub import (
+    ACCEPTED_SECTIONS,
+    ACCEPTED_SUMMARY,
+    PACKAGE_MARKERS,
+    SAMPLE_VERDICT,
+    ProviderStub,
+    narrating,
+    outside_network_refused,
+    sample_package,
+)
 
 main = importlib.import_module("extension_shield.api.main")
 
@@ -31,9 +41,8 @@ STORE_URL = f"https://chromewebstore.google.com/detail/sample/{STORE_ID}"
 
 @pytest.fixture
 def provider(monkeypatch):
-    with ProviderStub(
-        '{"is_reasonable": false, "justification_reasoning": "from the stub"}'
-    ) as stub:
+    """A provider that answers every request with text a report would show."""
+    with ProviderStub(narrating(ACCEPTED_SUMMARY, ACCEPTED_SECTIONS)) as stub:
         stub.configure(monkeypatch)
         yield stub
 
@@ -156,7 +165,24 @@ def test_a_report_rebuilt_on_read_makes_no_provider_request(api, provider, uploa
     assert attempts == []
 
 
-def test_a_store_scan_in_the_same_setup_reaches_the_provider(api, provider, monkeypatch, tmp_path):
+def test_the_upload_report_holds_no_text_from_a_model(api, provider, upload, tmp_path):
+    scan_id, _ = upload
+    saved = json.loads((tmp_path / f"{scan_id}_results.json").read_text(encoding="utf-8"))
+
+    report = _report(api, scan_id)
+
+    for stored in (saved, report):
+        assert stored["report_view_model"]["narration"] == {
+            "executive_summary": "scanner",
+            "layer_details": "scanner",
+        }
+    # The summary a model writes for a store scan is kept here; an upload has none.
+    assert saved["summary"] == {}
+
+
+def test_a_store_scan_in_the_same_setup_asks_only_about_its_decision(
+    api, provider, monkeypatch, tmp_path
+):
     package = tmp_path / f"{STORE_ID}.zip"
     package.write_bytes(sample_package())
 
@@ -176,8 +202,30 @@ def test_a_store_scan_in_the_same_setup_reaches_the_provider(api, provider, monk
             response = api.post("/api/scan/trigger", json={"url": STORE_URL})
             assert response.status_code == 200, response.text
             assert api.get(f"/api/scan/status/{STORE_ID}").json()["status"] == "completed"
-        assert provider.requests
         assert attempts == []
+
+        # One request for each text, about the decision and not about the package.
+        assert len(provider.requests) == 2
+        sent = provider.sent_text()
+        assert SAMPLE_VERDICT in sent
+        for marker in PACKAGE_MARKERS:
+            assert marker not in sent
+
+        # The report shows the two texts and says a model wrote them.
+        stored = main.scan_results[STORE_ID]
+        assert stored["governance_verdict"] == SAMPLE_VERDICT
+        assert stored["summary"]["one_liner"] == ACCEPTED_SUMMARY["one_liner"]
+        view = stored["report_view_model"]
+        assert view["narration"] == {"executive_summary": "model", "layer_details": "model"}
+        assert view["layer_details"] == ACCEPTED_SECTIONS
+
+        # Reading the report, from memory, the database and as a PDF, asks nothing more.
+        with outside_network_refused():
+            assert _report(api, STORE_ID)["report_view_model"]["layer_details"] == ACCEPTED_SECTIONS
+            main.scan_results.pop(STORE_ID)
+            assert _report(api, STORE_ID)["report_view_model"]["layer_details"] == ACCEPTED_SECTIONS
+            assert api.get(f"/api/scan/report/{STORE_ID}").content.startswith(b"%PDF")
+        assert len(provider.requests) == 2
     finally:
         for cache in (main.scan_results, main.scan_status):
             cache.pop(STORE_ID, None)

@@ -2,10 +2,13 @@
 
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
+from extension_shield.core import narration
+from extension_shield.core.layer_details_generator import LayerDetailsGenerator
+from extension_shield.core.narration import decision_summary
 from extension_shield.core.report_view_model import _fallback_executive_summary
 from extension_shield.core.summary_generator import (
     SummaryGenerator,
@@ -13,6 +16,8 @@ from extension_shield.core.summary_generator import (
 )
 from extension_shield.workflow import nodes
 from extension_shield.workflow.node_types import CLEANUP_NODE
+
+STORE = "https://chromewebstore.google.com/detail/_/abcdefghijklmnopabcdefghijklmnop"
 
 MANIFEST = {
     "name": "Example",
@@ -164,28 +169,40 @@ class TestGenerate:
     def _generate(self, reply, verdict="NEEDS_REVIEW"):
         captured = {}
 
-        def fake_invoke(messages, **kwargs):
+        def ask(messages):
             captured["prompt"] = "\n".join(m.content for m in messages)
             if isinstance(reply, Exception):
                 raise reply
             return _llm_reply(reply)
 
-        with patch("extension_shield.core.summary_generator.invoke_with_fallback", fake_invoke):
-            result = SummaryGenerator().generate(
-                analysis_results=ANALYSIS,
-                manifest=MANIFEST,
-                decision=decision_context(_bundle(verdict=verdict)),
-            )
+        summary = decision_summary(decision_context(_bundle(verdict=verdict)), MANIFEST, ANALYSIS)
+        result = SummaryGenerator().generate(summary, ask)
         return result, captured.get("prompt")
 
     def test_the_prompt_has_the_verdict_and_no_score(self):
         result, prompt = self._generate(GOOD_REPLY)
 
         assert '"verdict": "NEEDS_REVIEW"' in prompt
-        assert "network_send" in prompt and "Code reads data from pages you visit." in prompt
+        assert "network_send" in prompt
+        assert "Has code that could send data to outside servers." in prompt
         for absent in ("score_label", '"score"', "HIGH RISK", "41", "overall_security_score"):
             assert absent not in prompt
         assert result["one_liner"] == GOOD_REPLY["one_liner"]
+
+    def test_the_prompt_has_no_free_text_from_the_scan(self):
+        """Reasons, file locations and the extension's name stay out of the prompt."""
+        _, prompt = self._generate(GOOD_REPLY)
+
+        for absent in (
+            "Code reads data from pages you visit.",
+            "src/content.js",
+            "src/bg.js",
+            "BROAD_ACCESS",
+            MANIFEST["name"],
+            "<all_urls>",
+        ):
+            assert absent not in prompt
+        assert '"host_access": "ALL_WEBSITES"' in prompt and '"storage"' in prompt
 
     def test_score_fields_from_the_model_are_dropped(self):
         reply = {
@@ -208,20 +225,17 @@ class TestGenerate:
             ("ALLOW", "Avoid this extension."),
         ],
     )
-    def test_text_that_contradicts_the_verdict_is_replaced(self, verdict, text):
+    def test_text_that_contradicts_the_verdict_is_not_kept(self, verdict, text):
         result, _ = self._generate({**GOOD_REPLY, "one_liner": text}, verdict=verdict)
 
-        assert result["one_liner"] != text
-        assert "score" not in result
+        # Nothing is returned, so the report keeps its own text for the verdict.
+        assert result is None
 
     def test_no_verdict_means_no_model_call(self):
-        with patch("extension_shield.core.summary_generator.invoke_with_fallback") as invoke:
-            assert SummaryGenerator().generate(ANALYSIS, MANIFEST) is None
-            assert (
-                SummaryGenerator().generate(ANALYSIS, MANIFEST, decision={"verdict": "UNKNOWN"})
-                is None
-            )
-        invoke.assert_not_called()
+        ask = Mock()
+        assert SummaryGenerator().generate(None, ask) is None
+        assert SummaryGenerator().generate({"verdict": "UNKNOWN"}, ask) is None
+        ask.assert_not_called()
 
     def test_a_model_failure_writes_nothing(self):
         result, _ = self._generate(RuntimeError("provider down"))
@@ -263,80 +277,154 @@ class TestVerdictFallback:
 
 
 class TestWorkflowOrder:
-    def test_no_verdict_skips_the_summary(self):
-        command = nodes.summary_generation_node(
-            {
-                "analysis_results": ANALYSIS,
-                "manifest_data": MANIFEST,
-                "governance_bundle": None,
-                "governance_verdict": "ERROR",
-            }
-        )
-        assert command.goto == CLEANUP_NODE
-        assert command.update == {"executive_summary": None}
+    def _state(self, **changes):
+        return {
+            "scan_source": narration.STORE_SCAN,
+            "chrome_extension_path": STORE,
+            "analysis_results": ANALYSIS,
+            "manifest_data": MANIFEST,
+            "governance_bundle": _bundle(),
+            "governance_verdict": "NEEDS_REVIEW",
+            "workflow_id": "abc",
+            **changes,
+        }
 
-    def test_the_summary_reads_the_bundle(self):
-        with patch.object(SummaryGenerator, "generate", return_value={"one_liner": "x"}) as gen:
-            command = nodes.summary_generation_node(
-                {
-                    "analysis_results": ANALYSIS,
-                    "manifest_data": MANIFEST,
-                    "governance_bundle": _bundle(),
-                    "governance_verdict": "NEEDS_REVIEW",
-                    "workflow_id": "abc",
-                }
+    def test_no_verdict_skips_narration(self):
+        with patch.object(narration, "invoke_with_fallback") as invoke:
+            command = nodes.narration_node(
+                self._state(governance_bundle=None, governance_verdict="ERROR")
             )
         assert command.goto == CLEANUP_NODE
-        kwargs = gen.call_args.kwargs
-        assert kwargs["decision"]["verdict"] == "NEEDS_REVIEW"
-        assert "legacy_score" not in kwargs
+        assert command.update == {
+            "narration": {"verdict": None, "executive_summary": None, "layer_details": None}
+        }
+        invoke.assert_not_called()
 
-    def test_analysis_goes_to_impact_and_the_verdict_to_the_summary(self):
+    def test_narration_reads_the_bundle(self):
+        with (
+            patch.object(SummaryGenerator, "generate", return_value={"one_liner": "x"}) as summary,
+            patch.object(LayerDetailsGenerator, "generate", return_value=None) as sections,
+        ):
+            command = nodes.narration_node(self._state())
+        assert command.goto == CLEANUP_NODE
+        assert command.update == {
+            "narration": {
+                "verdict": "NEEDS_REVIEW",
+                "executive_summary": {"one_liner": "x"},
+                "layer_details": None,
+            }
+        }
+        for generate in (summary, sections):
+            told = generate.call_args.args[0]
+            assert told["verdict"] == "NEEDS_REVIEW"
+            assert set(told) == {
+                "verdict",
+                "sections",
+                "gates_triggered",
+                "permissions",
+                "host_access",
+                "capabilities",
+            }
+
+    def test_an_upload_is_not_narrated(self):
+        with patch.object(narration, "invoke_with_fallback") as invoke:
+            command = nodes.narration_node(
+                self._state(scan_source=narration.UPLOAD_SCAN, chrome_extension_path="/tmp/a.zip")
+            )
+        assert command.update["narration"] == {
+            "verdict": None,
+            "executive_summary": None,
+            "layer_details": None,
+        }
+        invoke.assert_not_called()
+
+    def test_analysis_goes_to_privacy_and_the_verdict_to_narration(self):
         import inspect
         from extension_shield.workflow import governance_nodes
 
         analyzer_src = inspect.getsource(nodes.extension_analyzer_node)
-        assert "goto=IMPACT_ANALYSIS_NODE" in analyzer_src
-        assert "goto=SUMMARY_GENERATION_NODE" not in analyzer_src
+        assert "goto=PRIVACY_COMPLIANCE_NODE" in analyzer_src
+        assert "NARRATION_NODE" not in analyzer_src
+        assert "NARRATION_NODE" not in inspect.getsource(nodes.privacy_compliance_node)
         governance_src = inspect.getsource(governance_nodes.governance_node)
-        assert governance_src.count("goto=SUMMARY_GENERATION_NODE") == 2
+        assert governance_src.count("goto=NARRATION_NODE") == 2
         assert "goto=CLEANUP_NODE" not in governance_src
 
 
 class TestViewModel:
-    """The report view model checks a stored summary against the verdict, not the score."""
+    """The report view model checks a narrated summary against the verdict, not the score."""
 
-    def _build(self, summary, verdict, authority="decision_table", reasons=None):
+    def _build(self, summary, verdict, authority="decision_table", reasons=None, about=None):
         import extension_shield.core.report_view_model as rvm
 
         return rvm.build_report_view_model(
             manifest={**MANIFEST, "host_permissions": []},
-            analysis_results={"executive_summary": summary},
+            analysis_results={},
             metadata={},
             extension_id="abcdefghijklmnopabcdefghijklmnop",
             scan_id="s1",
-            skip_llm=True,
             governance_verdict=verdict,
             governance_authority=authority,
             governance_reasons=reasons,
-        )["raw"]["executive_summary"]
+            narration={
+                "verdict": about or verdict,
+                "executive_summary": summary,
+                "layer_details": None,
+            },
+        )
 
     def test_an_agreeing_summary_is_kept(self):
-        stored = {**GOOD_REPLY, "score": 41, "score_label": "HIGH RISK"}
-        assert self._build(stored, "NEEDS_REVIEW")["one_liner"] == GOOD_REPLY["one_liner"]
+        narrated = {**GOOD_REPLY, "score": 41, "score_label": "HIGH RISK"}
+        report = self._build(narrated, "NEEDS_REVIEW")
+        # The text fields only: a score a model returned is not text.
+        assert report["raw"]["executive_summary"] == GOOD_REPLY
+        assert report["narration"] == {"executive_summary": "model", "layer_details": "scanner"}
 
     def test_a_contradicting_summary_is_replaced_by_verdict_text(self):
-        stored = {**GOOD_REPLY, "one_liner": "Low risk overall"}
-        result = self._build(stored, "BLOCK", reasons=["Reads saved passwords."])
+        narrated = {**GOOD_REPLY, "one_liner": "Low risk overall"}
+        report = self._build(narrated, "BLOCK", reasons=["Reads saved passwords."])
+        result = report["raw"]["executive_summary"]
         assert result["one_liner"] == "Blocked: do not install it without review."
         assert result["why_this_score"][0] == "Reads saved passwords."
+        assert report["narration"]["executive_summary"] == "scanner"
 
-    def test_no_stored_summary_gets_verdict_text(self):
-        assert self._build({}, "ALLOW")["one_liner"] == "No issues that need review were found."
+    def test_a_summary_about_another_verdict_is_not_shown(self):
+        report = self._build(GOOD_REPLY, "NEEDS_REVIEW", about="ALLOW")
+        assert report["raw"]["executive_summary"]["one_liner"] == "Needs review before you install it."
+        assert report["narration"]["executive_summary"] == "scanner"
+
+    def test_no_narrated_summary_gets_verdict_text(self):
+        report = self._build(None, "ALLOW")
+        assert report["raw"]["executive_summary"]["one_liner"] == "No issues that need review were found."
+        assert report["narration"] == {"executive_summary": "scanner", "layer_details": "scanner"}
+
+    def test_a_summary_left_in_the_analyzer_results_is_not_shown(self):
+        """Only the narration argument carries a model's text into the report."""
+        import extension_shield.core.report_view_model as rvm
+
+        report = rvm.build_report_view_model(
+            manifest={**MANIFEST, "host_permissions": []},
+            analysis_results={"executive_summary": GOOD_REPLY, "summary": GOOD_REPLY},
+            metadata={},
+            extension_id="abcdefghijklmnopabcdefghijklmnop",
+            scan_id="s1",
+            governance_verdict="NEEDS_REVIEW",
+            governance_authority="decision_table",
+        )
+        assert report["raw"]["executive_summary"]["one_liner"] == "Needs review before you install it."
+        assert report["narration"]["executive_summary"] == "scanner"
+
+    def test_the_confidence_label_does_not_follow_the_narration(self):
+        with_text = self._build(GOOD_REPLY, "NEEDS_REVIEW")
+        without = self._build(None, "NEEDS_REVIEW")
+        assert with_text["scorecard"]["confidence"] == without["scorecard"]["confidence"]
 
     def test_an_organization_decision_keeps_the_earlier_text(self):
-        result = self._build({}, "ALLOW", authority="org_allow_exception")
+        report = self._build(GOOD_REPLY, "ALLOW", authority="org_allow_exception")
+        result = report["raw"]["executive_summary"]
         assert result["one_liner"] != "No issues that need review were found."
+        assert result["one_liner"] != GOOD_REPLY["one_liner"]
+        assert report["narration"]["executive_summary"] == "scanner"
 
 
 class TestReviewFindings:
@@ -394,6 +482,10 @@ class TestReviewFindings:
 
         _, prompt = TestGenerate()._generate(GOOD_REPLY)
         assert "/100" not in prompt
+        # A model is told no reason at all, with or without a score in it.
+        summary = decision_summary(context, MANIFEST, ANALYSIS)
+        assert "Sends data to external servers" not in json.dumps(summary)
+        assert "Broad access" not in json.dumps(summary)
 
     def test_score_sentences_stay_out_of_the_fallback(self):
         result = _fallback_executive_summary("NONE",

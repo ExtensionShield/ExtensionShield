@@ -23,6 +23,8 @@ class WorkflowState(TypedDict):
     downloaded itself; cleanup deletes that file and keeps ``extension_dir``
     (the unpacked folder) for the report's file viewer. ``analysis_results``
     holds every analyzer's output. The governance keys hold the decision.
+    ``narration`` holds the report text a model wrote after the decision, for a
+    store scan only; nothing that decides reads it.
     """
 
     workflow_id: str
@@ -35,14 +37,13 @@ class WorkflowState(TypedDict):
     extension_metadata: Optional[Dict]
     manifest_data: Optional[Dict]
     analysis_results: Optional[Dict]
-    executive_summary: Optional[Dict]
-    impact_analysis: Optional[Dict]
     privacy_compliance: Optional[Dict]
     extracted_files: Optional[list]
     governance_bundle: Optional[Dict]
     governance_verdict: Optional[str]
     governance_report: Optional[Dict]
     governance_error: Optional[str]
+    narration: Optional[Dict]
     status: WorkflowStatus
     start_time: Optional[str]
     end_time: Optional[str]

@@ -1,8 +1,9 @@
 """Model provider errors never reach a served report.
 
 The permission analyzer once stored the provider's raw error after "Analysis
-unavailable: ", which can carry account or billing details. New scans store a
-fixed text; served copies of older reports are scrubbed the same way.
+unavailable: ", which can carry account or billing details. New scans ask no
+model about a permission and store a fixed text; served copies of older reports
+are scrubbed the same way.
 """
 
 import copy
@@ -32,15 +33,11 @@ def _stored_report():
     }
 
 
-def test_failed_model_call_stores_fixed_text(monkeypatch):
+def test_a_new_scan_stores_the_fixed_text():
     analyzer = PermissionsAnalyzer()
     analyzer.permission_notes = {"cookies": {"does": "x", "grants": []}}
 
-    def provider_error(*_args, **_kwargs):
-        raise RuntimeError("Error code: 429 - account billing detail")
-
-    monkeypatch.setattr(analyzer, "_analyze_permission", provider_error)
-    _summary, details = analyzer._analyze_permissions("Ext", "desc", ["cookies"])
+    _summary, details = analyzer._analyze_permissions(["cookies"])
 
     assert details["cookies"]["justification_reasoning"] == UNAVAILABLE_TEXT
     assert details["cookies"]["status"] == "unavailable"

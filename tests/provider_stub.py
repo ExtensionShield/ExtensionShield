@@ -5,6 +5,9 @@ keeps every request it receives, so a test can show that none was made, or
 read exactly what was sent. ``outside_network_refused`` refuses every
 connection and name lookup that is not to this machine and keeps a list of
 them, the way the capture tool does (scripts/scoring/evidence_bundles.py).
+
+The sample package and the answers a model could give about its scan are here
+too, so the tests that scan it agree on them.
 """
 
 import contextlib
@@ -184,3 +187,43 @@ def sample_package() -> bytes:
         archive.writestr("quillmark_worker.js", _WORKER)
         archive.writestr("content.js", _CONTENT)
     return data.getvalue()
+
+
+# What a scan of the sample package decides, and report text about that decision
+# that passes the report's checks. A store scan asks for the two texts in two
+# requests; only the request for the section texts names ``key_points``.
+SAMPLE_VERDICT = "NEEDS_REVIEW"
+ACCEPTED_SUMMARY = {
+    "one_liner": "Needs review: it could send data to outside servers.",
+    "why_this_score": [
+        "It has code that could record what you type.",
+        "It has code that could send data to outside servers.",
+    ],
+    "what_to_watch": ["It runs on all websites; check what it does on sensitive accounts."],
+}
+ACCEPTED_SECTIONS = {
+    "security": {
+        "one_liner": "No security findings in the checks performed.",
+        "key_points": [],
+        "what_to_watch": [],
+    },
+    "privacy": {
+        "one_liner": "Needs review: it can reach sensitive data and could send it out.",
+        "key_points": ["It requests a permission that reaches sensitive data."],
+        "what_to_watch": ["Check where it could send data before installing."],
+    },
+    "governance": {
+        "one_liner": "Needs review: it has code that could record what you type.",
+        "key_points": ["It matches a policy rule that needs review."],
+        "what_to_watch": ["Review the policy finding before you install it."],
+    },
+}
+
+
+def narrating(summary: Any, sections: Any) -> Callable[[Dict[str, Any]], str]:
+    """A reply that answers the summary request with one text and the sections request with the other."""
+
+    def reply(body: Dict[str, Any]) -> str:
+        return json.dumps(sections if "key_points" in json.dumps(body) else summary)
+
+    return reply

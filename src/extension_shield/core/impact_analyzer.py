@@ -1,35 +1,20 @@
 """
 Impact Analyzer
 
-Generates user-facing impact buckets based on extension capabilities.
+Capability flags and network evidence for the report's impact cards, read from
+the manifest and the analyzer results. The cards' text is the report's own
+(``report_view_model``).
 """
 
-import os
-import logging
 import re
 from typing import Dict, Optional, Any, List
-
-from extension_shield.core.prompt_helpers import (
-    classify_host_access_scope,
-    is_url_pattern,
-    json_block,
-)
 from urllib.parse import urlparse
 
-from dotenv import load_dotenv
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import JsonOutputParser
-
-from extension_shield.llm.prompts import get_prompts
-from extension_shield.llm.clients.fallback import invoke_with_fallback
-from extension_shield.llm.validators import validate_impact
-
-load_dotenv()
-logger = logging.getLogger(__name__)
+from extension_shield.core.prompt_helpers import is_url_pattern
 
 
 class ImpactAnalyzer:
-    """Generates impact analysis buckets from capabilities and scope."""
+    """Computes capability flags and network evidence from capabilities and scope."""
 
     NETWORK_KEYS = [
         "network_analysis",
@@ -37,6 +22,23 @@ class ImpactAnalyzer:
         "third_party_api_analysis",
         "urls_analysis",
     ]
+
+    def capability_flags(
+        self,
+        manifest: Dict[str, Any],
+        analysis_results: Dict[str, Any],
+        host_access_summary: Dict[str, Any],
+    ) -> Dict[str, bool]:
+        """The capability flags of an extension, from its manifest and the analyzer results."""
+        return self._compute_capability_flags(
+            manifest=manifest,
+            analysis_results=analysis_results,
+            host_access_summary=host_access_summary,
+            external_domains=self._extract_external_domains(analysis_results),
+            network_evidence=self._extract_network_evidence_from_sast(
+                analysis_results.get("javascript_analysis")
+            ),
+        )
 
     def _extract_external_domains(self, analysis_results: Dict[str, Any]) -> List[str]:
         """Extract external domains from any available network analysis payload."""
@@ -206,141 +208,3 @@ class ImpactAnalyzer:
             "has_externally_connectable": has_externally_connectable,
             "has_web_accessible_resources": has_web_accessible_resources,
         }
-
-    def _get_prompt_template(
-        self,
-        analysis_results: Dict[str, Any],
-        manifest: Dict[str, Any],
-        extension_id: Optional[str],
-    ) -> PromptTemplate:
-        """Create prompt template for impact analysis."""
-        template_str = get_prompts("impact_analysis.yaml")
-        template_str = template_str.get("impact_analysis")
-        if not template_str:
-            raise ValueError("Impact analysis prompt template not found")
-
-        host_access_summary = classify_host_access_scope(manifest)
-        external_domains = self._extract_external_domains(analysis_results)
-        network_evidence = self._extract_network_evidence_from_sast(
-            analysis_results.get("javascript_analysis")
-        )
-        capability_flags = self._compute_capability_flags(
-            manifest=manifest,
-            analysis_results=analysis_results,
-            host_access_summary=host_access_summary,
-            external_domains=external_domains,
-            network_evidence=network_evidence,
-        )
-
-        extension_name = manifest.get("name", "Unknown Extension")
-        extension_description = manifest.get("description", "")
-
-        template = PromptTemplate(
-            input_variables=[
-                "extension_id",
-                "extension_name",
-                "extension_description",
-                "host_access_summary_json",
-                "capability_flags_json",
-                "external_domains_json",
-                "network_evidence_json",
-                "content_scripts_json",
-                "web_accessible_resources_json",
-            ],
-            template=template_str,
-            template_format="jinja2",
-        ).partial(
-            extension_id=extension_id or "unknown",
-            extension_name=extension_name,
-            extension_description=extension_description,
-            host_access_summary_json=json_block(host_access_summary),
-            capability_flags_json=json_block(capability_flags),
-            external_domains_json=json_block(external_domains),
-            network_evidence_json=json_block(network_evidence),
-            content_scripts_json=json_block(manifest.get("content_scripts", []) or []),
-            web_accessible_resources_json=json_block(
-                manifest.get("web_accessible_resources", []) or []
-            ),
-        )
-
-        return template
-
-    def generate(
-        self,
-        analysis_results: Dict[str, Any],
-        manifest: Dict[str, Any],
-        extension_id: Optional[str] = None,
-    ) -> Optional[Dict[str, Any]]:
-        """Generate impact analysis from manifest + analyzer outputs."""
-        if not manifest:
-            logger.warning("No manifest data provided for impact analysis")
-            return None
-
-        prompt = self._get_prompt_template(
-            analysis_results=analysis_results or {},
-            manifest=manifest or {},
-            extension_id=extension_id,
-        )
-
-        model_name = os.getenv("LLM_MODEL", "rits/openai/gpt-oss-20b")
-        model_parameters = {
-            "temperature": 0.05,
-            "max_tokens": 1024,
-        }
-
-        try:
-            formatted_prompt = prompt.format_prompt()
-            messages = formatted_prompt.to_messages()
-
-            response = invoke_with_fallback(
-                messages=messages,
-                model_name=model_name,
-                model_parameters=model_parameters,
-            )
-
-            parser = JsonOutputParser()
-            impact = parser.parse(response.content if hasattr(response, "content") else str(response))
-            
-            # Validate against authoritative signals
-            host_access_summary = classify_host_access_scope(manifest)
-            external_domains = self._extract_external_domains(analysis_results)
-            network_evidence = self._extract_network_evidence_from_sast(
-                analysis_results.get("javascript_analysis")
-            )
-            capability_flags = self._compute_capability_flags(
-                manifest=manifest,
-                analysis_results=analysis_results,
-                host_access_summary=host_access_summary,
-                external_domains=external_domains,
-                network_evidence=network_evidence,
-            )
-            
-            if isinstance(impact, dict):
-                validation = validate_impact(
-                    output=impact,
-                    capability_flags=capability_flags,
-                    external_domains=external_domains,
-                    network_evidence=network_evidence,
-                )
-                
-                if not validation.ok:
-                    logger.warning(
-                        "LLM impact analysis validation failed, using fallback. Reasons: %s",
-                        "; ".join(validation.reasons),
-                    )
-                    # Return deterministic fallback
-                    from extension_shield.core.report_view_model import _fallback_impact_from_capability_flags
-                    return _fallback_impact_from_capability_flags(
-                        capability_flags=capability_flags,
-                        external_domains=external_domains,
-                        network_evidence=network_evidence,
-                        has_externally_connectable=bool(manifest.get("externally_connectable")),
-                    )
-            
-            logger.info("Impact analysis generated successfully")
-            return impact
-        except Exception as exc:
-            # Avoid noisy stack traces in normal operation; callers can fall back deterministically.
-            logger.warning("Failed to generate impact analysis: %s", exc)
-            return None
-
