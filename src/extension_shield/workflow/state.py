@@ -28,6 +28,9 @@ class WorkflowState(TypedDict):
     holds every analyzer's output. ``analyzer_runs`` holds one record for each
     analyzer's run (core/analyzer_runs.py): reported and stored with the scan,
     read by nothing that decides. The governance keys hold the decision.
+    ``evidence_record`` holds what the decision rests on, hashed
+    (governance/evidence_record.py): written after the decision, sealed by the
+    last step and stored with the scan; nothing that decides reads it.
     ``narration`` holds the report text a model wrote after the decision, for a
     store scan only; nothing that decides reads it.
     """
@@ -50,6 +53,7 @@ class WorkflowState(TypedDict):
     governance_verdict: Optional[str]
     governance_report: Optional[Dict]
     governance_error: Optional[str]
+    evidence_record: Optional[Dict]
     narration: Optional[Dict]
     status: WorkflowStatus
     start_time: Optional[str]

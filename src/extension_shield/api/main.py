@@ -1594,6 +1594,8 @@ async def run_analysis_workflow(
             "governance_verdict": None,
             "governance_report": None,
             "governance_error": None,
+            # What the decision rests on, hashed; written after the decision
+            "evidence_record": None,
             # Text a model writes after the decision, for a store scan only
             "narration": None,
             # Status fields
@@ -1732,6 +1734,8 @@ async def run_analysis_workflow(
                 "artifact": final_state.get("artifact_identity"),
                 # How each analyzer's run ended. Reported only.
                 "analyzer_runs": final_state.get("analyzer_runs"),
+                # What the decision rests on, hashed. Stored, not served.
+                "evidence_record": final_state.get("evidence_record"),
             }
 
             sync_governance_decision_fields(raw_results)

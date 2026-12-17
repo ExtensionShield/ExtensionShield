@@ -226,7 +226,10 @@ def test_the_records_change_nothing_the_governance_step_stores(state, runs):
 
 # Where the records are made, carried and stored, and where they are left out
 # of a served report. The two analyzers only say, in a comment, where their
-# failure messages are classed. Nothing else names them.
+# failure messages are classed. The evidence record shows the records of a scan
+# stored before it existed; a new scan's records are handed to it after the
+# decision, and tests/scoring/test_evidence_record.py shows nothing that decides
+# reads it. Nothing else names them.
 HANDLES_THE_RECORDS = {
     "api/main.py",
     "api/retired_score_fields.py",
@@ -234,13 +237,14 @@ HANDLES_THE_RECORDS = {
     "core/analyzers/chromestats.py",
     "core/analyzers/sast.py",
     "core/extension_analyzer.py",
+    "governance/evidence_record.py",
     "workflow/nodes.py",
     "workflow/state.py",
 }
 
 
 def test_only_the_code_that_carries_the_records_names_them():
-    """No module under scoring/ or governance/, and no report builder, reads a record."""
+    """No module that decides, and no report builder, reads a record."""
     package = Path(extension_shield.__file__).parent
     names_them = {
         path.relative_to(package).as_posix()

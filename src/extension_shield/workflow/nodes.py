@@ -32,6 +32,7 @@ from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
 from extension_shield.core.narration import UPLOAD_SCAN, narrate
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
+from extension_shield.governance import evidence_record
 from extension_shield.utils.client_errors import (
     ANALYSIS_FAILED_MESSAGE,
     ARCHIVE_UNREADABLE_MESSAGE,
@@ -416,12 +417,24 @@ def cleanup_node(state: WorkflowState) -> Command:
             logger.warning("Could not delete downloaded package %s: %s", package, exc)
 
     status = state.get("status")
+    runs = state.get("analyzer_runs") or analyzer_runs.not_reached()
     return Command(
         goto=END,
         update={
             "status": status if status == FAILED else WorkflowStatus.COMPLETED.value,
             "end_time": datetime.now().isoformat(),
             "extracted_files": files,
-            "analyzer_runs": state.get("analyzer_runs") or analyzer_runs.not_reached(),
+            "analyzer_runs": runs,
+            # The decision part, with the bytes it is about and how each run
+            # ended, hashed. None when the scan made no decision or failed.
+            "evidence_record": _or_none(
+                "Evidence record",
+                lambda: evidence_record.sealed(
+                    None if status == FAILED else state.get("evidence_record"),
+                    intake=state.get("intake"),
+                    identity=state.get("artifact_identity"),
+                    runs=runs,
+                ),
+            ),
         },
     )
