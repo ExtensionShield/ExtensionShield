@@ -44,7 +44,6 @@ def _build(
         metadata={},
         extension_id="abc",
         scan_id="s1",
-        skip_llm=True,
         governance_verdict=governance_verdict,
         governance_authority=governance_authority,
     )

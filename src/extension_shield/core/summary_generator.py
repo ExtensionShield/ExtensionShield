@@ -1,25 +1,21 @@
 """The executive summary shown on a report.
 
-Writes the executive summary for the served verdict, from the decision and the
-analysis results. The model never sees the score.
+Writes the executive summary for the served verdict from the decision summary
+(``narration.decision_summary``). The model never sees the score, the package
+or its listing.
 """
 
-import os
 import re
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
-from extension_shield.core.prompt_helpers import classify_host_access_scope, json_block
-from dotenv import load_dotenv
+from extension_shield.core.prompt_helpers import json_block
 from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 from extension_shield.llm.prompts import get_prompts
-from extension_shield.llm.clients.fallback import invoke_with_fallback
 from extension_shield.llm.validators import validate_summary, validate_summary_not_generic
-from extension_shield.core.impact_analyzer import ImpactAnalyzer
 from extension_shield.utils.verdict_risk import decision_assessments, is_organization_authority
 
-load_dotenv()
 logger = logging.getLogger(__name__)
 
 
@@ -55,11 +51,12 @@ def _string_list(value: Any) -> Optional[List[str]]:
 def decision_context(
     governance_bundle: Optional[Dict[str, Any]], verdict: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
-    """What the summary may see of the served decision. Never the score.
+    """What the report's own text may see of the served decision. Never the score.
 
     The verdict and its reasons; the assessments and findings only when the
     decision table decided this verdict. None without a verdict, and for an
     organization's own policy decision, whose findings may disagree with it.
+    A model is shown less: ``narration.decision_summary`` leaves the reasons out.
     """
     bundle = _mapping(governance_bundle)
     decision = _mapping(bundle.get("decision"))
@@ -110,167 +107,51 @@ def decision_context(
 
 
 class SummaryGenerator:
-    """Writes the executive summary from the analysis results and the served decision."""
+    """Writes the executive summary from the decision summary."""
 
-    def _build_facts_pack(
-        self,
-        analysis_results: Dict,
-        manifest: Dict,
-        metadata: Optional[Dict],
-        extension_id: Optional[str],
-        decision: Dict[str, Any],
-        host_access_summary: Dict[str, Any],
-        capability_flags: Dict[str, Any],
-        external_domains: Any,
-        network_evidence: Any,
-    ) -> Dict[str, Any]:
-        """The facts the summary is written from: the served decision and the evidence."""
-        metadata = metadata or {}
-        manifest = manifest if isinstance(manifest, dict) else {}
-        webstore = analysis_results.get("webstore_analysis") or {}
-        return {
-            "verdict": decision["verdict"],
-            "verdict_reasons": decision.get("reasons") or [],
-            "assessments": decision.get("assessments") or [],
-            "findings": decision.get("findings") or [],
-            "gates_triggered": decision.get("gates_triggered") or [],
-            "host_access": host_access_summary,
-            "manifest_permissions": {
-                "permissions": manifest.get("permissions", []),
-                "host_permissions": manifest.get("host_permissions", []),
-                "optional_permissions": manifest.get("optional_permissions", []),
-            },
-            "permissions_summary": analysis_results.get("permissions_analysis") or {},
-            "webstore": webstore,
-            "sast": analysis_results.get("javascript_analysis") or {},
-            "entropy": analysis_results.get("entropy_analysis") or {},
-            "capability_flags": capability_flags,
-            "external_domains": external_domains,
-            "network_evidence": network_evidence,
-            "extension": {
-                "name": (
-                    manifest.get("name")
-                    or metadata.get("title")
-                    or metadata.get("name")
-                    or extension_id
-                ),
-                "version": manifest.get("version") or metadata.get("version"),
-                "user_count": metadata.get("user_count") or metadata.get("users"),
-                "rating": metadata.get("rating")
-                or metadata.get("avg_rating")
-                or (webstore.get("rating") if isinstance(webstore, dict) else None),
-            },
-        }
-
-    def _get_summary_rewrite_prompt_template(
-        self,
-        facts_pack: Dict[str, Any],
-        draft_summary: Dict[str, Any],
-    ) -> Optional[PromptTemplate]:
-        """Create prompt template for summary_rewrite, if available."""
-        templates = get_prompts("summary_generation")
-        template_str = templates.get("summary_rewrite")
-        if not template_str:
+    @staticmethod
+    def _prompt(summary: Dict[str, Any], draft: Dict[str, Any]) -> Optional[PromptTemplate]:
+        """The summary_rewrite prompt for this decision, if the template is there."""
+        template = get_prompts("summary_generation").get("summary_rewrite")
+        if not template:
             return None
-
-        facts_pack_json = json_block(facts_pack)
-        draft_summary_json = json_block(draft_summary)
-
-        template = PromptTemplate(
-            input_variables=["facts_pack_json", "draft_summary_json"],
-            template=template_str,
+        return PromptTemplate(
+            input_variables=["decision_json", "draft_summary_json"],
+            template=template,
             template_format="jinja2",
-        ).partial(
-            facts_pack_json=facts_pack_json,
-            draft_summary_json=draft_summary_json,
-        )
-
-        return template
+        ).partial(decision_json=json_block(summary), draft_summary_json=json_block(draft))
 
     def generate(
-        self,
-        analysis_results: Dict,
-        manifest: Dict,
-        metadata: Optional[Dict] = None,
-        scan_id: Optional[str] = None,
-        extension_id: Optional[str] = None,
-        decision: Optional[Dict[str, Any]] = None,
+        self, summary: Optional[Dict[str, Any]], ask: Callable[[Any], Any]
     ) -> Optional[Dict]:
         """
         Write the executive summary for the served verdict.
 
         Args:
-            analysis_results: each analyzer's results, by analyzer
-            manifest: the extension's manifest.json
-            metadata: Extension metadata (optional)
-            scan_id: Scan identifier (optional, unused)
-            extension_id: Extension ID (optional)
-            decision: The served decision, as ``decision_context`` returns it.
+            summary: The decision, as ``narration.decision_summary`` gives it.
+                The model is sent this and the scanner's own draft, nothing else.
                 Without a verdict no summary is written.
+            ask: Sends the prompt's messages to a model and returns its reply.
 
         Returns:
             Dict with one_liner, why_this_score and what_to_watch, plus the legacy
             summary/key_findings/recommendations. No score fields.
-            None when no summary could be written.
+            None when the model gave no text the report can show; the report
+            then keeps its own.
         """
-        if not analysis_results:
-            logger.warning("No analysis results; not writing an executive summary")
-            return None
-
-        if not manifest:
-            logger.warning("No manifest; not writing an executive summary")
-            return None
-
-        verdict = (decision or {}).get("verdict")
+        verdict = (summary or {}).get("verdict")
         if verdict not in _VERDICTS:
             logger.info("No served verdict; not writing an executive summary")
             return None
 
-        reasons = without_score_text(decision.get("reasons"))
-        decision = {**decision, "reasons": reasons}
-
-        host_access_summary = classify_host_access_scope(manifest)
-        host_scope_label = host_access_summary.get("host_scope_label", "UNKNOWN")
-        impact_analyzer = ImpactAnalyzer()
-        external_domains = impact_analyzer._extract_external_domains(analysis_results)
-        network_evidence = ImpactAnalyzer._extract_network_evidence_from_sast(
-            analysis_results.get("javascript_analysis")
-        )
-        capability_flags = impact_analyzer._compute_capability_flags(
-            manifest=manifest,
-            analysis_results=analysis_results,
-            host_access_summary=host_access_summary,
-            external_domains=external_domains,
-            network_evidence=network_evidence,
-        )
-
         from extension_shield.core.report_view_model import _fallback_executive_summary
 
-        fallback = _fallback_executive_summary(
-            host_scope_label=host_scope_label,
-            verdict=verdict,
-            reasons=reasons,
-        )
-
+        host_scope_label = summary.get("host_access", "UNKNOWN")
+        # The scanner's own text for this verdict, without the decision's reasons.
+        fallback = _fallback_executive_summary(host_scope_label=host_scope_label, verdict=verdict)
+        draft = {key: fallback[key] for key in ("one_liner", "why_this_score", "what_to_watch")}
         try:
-            facts_pack = self._build_facts_pack(
-                analysis_results=analysis_results,
-                manifest=manifest,
-                metadata=metadata,
-                extension_id=extension_id,
-                decision=decision,
-                host_access_summary=host_access_summary,
-                capability_flags=capability_flags,
-                external_domains=external_domains,
-                network_evidence=network_evidence,
-            )
-            draft_summary = {
-                key: fallback[key] for key in ("one_liner", "why_this_score", "what_to_watch")
-            }
-            prompt = self._get_summary_rewrite_prompt_template(
-                facts_pack=facts_pack,
-                draft_summary=draft_summary,
-            )
+            prompt = self._prompt(summary, draft)
         except Exception as exc:
             logger.warning("Failed to build the summary prompt: %s", exc)
             return None
@@ -278,21 +159,9 @@ class SummaryGenerator:
             logger.warning("Summary prompt template not found")
             return None
 
-        model_name = os.getenv("LLM_MODEL", "gpt-4o")
-        model_parameters = {
-            "temperature": 0.3,  # Slightly higher for more natural language
-            "max_tokens": 4096,
-        }
-
         try:
-            messages = prompt.format_prompt().to_messages()
-            response = invoke_with_fallback(
-                messages=messages,
-                model_name=model_name,
-                model_parameters=model_parameters,
-            )
-            parser = JsonOutputParser()
-            reply = parser.parse(
+            response = ask(prompt.format_prompt().to_messages())
+            reply = JsonOutputParser().parse(
                 response.content if hasattr(response, "content") else str(response)
             )
         except Exception as exc:
@@ -311,7 +180,7 @@ class SummaryGenerator:
             logger.warning("Executive summary reply had the wrong shape")
             return None
 
-        summary = {
+        text = {
             "one_liner": one_liner,
             "why_this_score": why_this_score,
             "what_to_watch": what_to_watch,
@@ -322,19 +191,19 @@ class SummaryGenerator:
         }
 
         validation = validate_summary(
-            output=summary,
+            output=text,
             verdict=verdict,
             host_scope_label=host_scope_label,
-            capability_flags=capability_flags,
+            capability_flags={name: True for name in summary.get("capabilities") or []},
         )
         if validation.ok:
-            validation = validate_summary_not_generic(summary)
+            validation = validate_summary_not_generic(text)
         if not validation.ok:
             logger.info(
-                "Executive summary rejected (%s); using the deterministic summary",
+                "Executive summary rejected (%s); the report keeps its own",
                 "; ".join(validation.reasons)[:200],
             )
-            return fallback
+            return None
 
         logger.info("Executive summary written")
-        return summary
+        return text

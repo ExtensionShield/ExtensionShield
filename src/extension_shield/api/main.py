@@ -40,6 +40,7 @@ from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_generator import ReportGenerator
 from extension_shield.core import store_liveness
 
@@ -1566,6 +1567,8 @@ async def run_analysis_workflow(
         initial_state: WorkflowState = {
             "workflow_id": extension_id,
             "chrome_extension_path": url,
+            # An upload names itself; every other scan is of a store listing.
+            "scan_source": scan_source.get(extension_id) or STORE_SCAN,
             "extension_dir": None,
             "downloaded_crx_path": None,
             "artifact_identity": None,
@@ -1573,13 +1576,14 @@ async def run_analysis_workflow(
             "extension_metadata": None,
             "manifest_data": None,
             "analysis_results": None,
-            "executive_summary": None,
             "extracted_files": None,
             # Governance fields
             "governance_bundle": None,
             "governance_verdict": None,
             "governance_report": None,
             "governance_error": None,
+            # Text a model writes after the decision, for a store scan only
+            "narration": None,
             # Status fields
             "status": WorkflowStatus.PENDING,
             "start_time": datetime.now().isoformat(),
@@ -1646,6 +1650,25 @@ async def run_analysis_workflow(
             if not isinstance(scoring_v2_payload, dict) or not scoring_v2_payload.get("decision"):
                 raise RuntimeError("The decision step did not produce a verdict")
 
+            # UI-first payload (production). No model is called here: a text a
+            # model wrote comes from the workflow's narration step, which runs
+            # after the decision and only for a store scan.
+            report_view_model = build_report_view_model_safe(
+                manifest=manifest,
+                analysis_results=analysis_results,
+                metadata=metadata,
+                extension_id=extension_id,
+                scan_id=extension_id,
+                decision_payload=final_state,
+                narration=final_state.get("narration"),
+            )
+            # The summary a model wrote, only when the report shows it; the
+            # report says so in its own ``narration`` field.
+            narrated_summary: Dict[str, Any] = {}
+            if (report_view_model.get("narration") or {}).get("executive_summary") == "model":
+                # A copy: the database adds the report to the summary it stores.
+                narrated_summary = dict(report_view_model["raw"]["executive_summary"])
+
             # Build scan results - sanitize complex objects to prevent circular references
             raw_results = {
                 "extension_id": extension_id,
@@ -1659,7 +1682,7 @@ async def run_analysis_workflow(
                 "sast_results": analysis_results.get("javascript_analysis") or {},
                 "webstore_analysis": analysis_results.get("webstore_analysis") or {},
                 "entropy_analysis": analysis_results.get("entropy_analysis") or {},
-                "summary": final_state.get("executive_summary") or {},
+                "summary": narrated_summary,
                 "impact_analysis": analysis_results.get("impact_analysis") or {},
                 "privacy_compliance": analysis_results.get("privacy_compliance") or {},
                 "extracted_path": _storage_relative_extracted_path(
@@ -1669,18 +1692,7 @@ async def run_analysis_workflow(
                 "icon_path": icon_path,  # Relative path to icon (e.g., "icons/128.png")
                 "icon_base64": icon_base64,  # Persisted icon bytes for environments with ephemeral storage
                 "icon_media_type": icon_media_type,
-                # UI-first payload (production) - handle LLM failures gracefully
-                "report_view_model": build_report_view_model_safe(
-                    manifest=manifest,
-                    analysis_results={
-                        **analysis_results,
-                        "executive_summary": final_state.get("executive_summary") or {},
-                    },
-                    metadata=metadata,
-                    extension_id=extension_id,
-                    scan_id=extension_id,
-                    decision_payload=final_state,
-                ),
+                "report_view_model": report_view_model,
                 "decision_v2": scoring_v2_payload["decision"],
                 "decision_reasons_v2": scoring_v2_payload.get(
                     "decision_reasons", scoring_v2_payload.get("reasons")
@@ -1992,6 +2004,10 @@ def _attach_store_status(payload: Dict[str, Any]) -> None:
     try:
         ext_id = payload.get("extension_id")
         if not ext_id:
+            return
+        # An upload has no store listing, so nothing about it is looked up.
+        if payload.get("source") == "upload" or not _is_extension_id(ext_id):
+            payload["store_status"] = store_liveness.public_status(None)
             return
         payload["store_status"] = store_liveness.get_store_status_for_payload(db, ext_id)
     except Exception as exc:  # never let availability metadata break the report

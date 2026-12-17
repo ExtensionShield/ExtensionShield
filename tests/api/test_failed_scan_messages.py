@@ -113,7 +113,7 @@ def test_a_failed_step_saves_a_fixed_message(step, run, own_message, label, exc,
 
 def test_a_rate_limited_analysis_keeps_partial_results_with_a_fixed_note(tmp_path):
     command = _analyzer(RuntimeError(f"429 rate limit exceeded for {SERVER_PATH}"), tmp_path)
-    assert command.goto == nodes.IMPACT_ANALYSIS_NODE
+    assert command.goto == nodes.PRIVACY_COMPLIANCE_NODE
     assert command.update["analysis_results"]["error"] == RATE_LIMITED_MESSAGE
 
 

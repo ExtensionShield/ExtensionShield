@@ -52,7 +52,6 @@ LOCAL_HOSTS = ("chrome://", "chrome-extension://", "localhost", "127.0.0.1", "0.
 _FETCH_TO_HOST = re.compile(
     r'fetch\s*\(\s*["\']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["\']', re.IGNORECASE
 )
-_SEVERITY_RANK = {"CRITICAL": 0, "ERROR": 1, "WARNING": 2, "INFO": 3}
 
 
 def _is_third_party(finding: Dict) -> bool:
@@ -600,60 +599,20 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     counts[severity if severity in counts else "WARNING"] += 1
         return {"total_findings": total, "by_severity": counts, "files_with_findings": len(files)}
 
-    @staticmethod
-    def _format_findings_for_llm(all_findings: Dict[str, List], top_n: int = 10) -> str:
-        """The ``top_n`` most severe findings, one line each, for the summary prompt."""
-        rows = []
-        for rel, findings in all_findings.items():
-            for finding in findings:
-                extra = finding.get("extra", {})
-                rows.append(
-                    (
-                        extra.get("severity", "INFO"),
-                        f"{rel}:{finding.get('start', {}).get('line', '?')} - "
-                        f"[{extra.get('severity', 'INFO')}] {extra.get('message', 'No message')} "
-                        f"(category: {extra.get('metadata', {}).get('category', 'unknown')})",
-                    )
-                )
-        rows.sort(key=lambda row: _SEVERITY_RANK.get(row[0], 4))
-        if not rows:
-            return "No findings detected."
-        return "\n".join(text for _, text in rows[:top_n])
+    def _summarize_sast_findings(self, all_findings: Dict[str, List]) -> Optional[str]:
+        """A fixed line when the scan found nothing, else None.
 
-    def _summarize_sast_findings(
-        self, all_findings: Dict[str, List], files_scanned: int, metadata: Optional[Dict] = None
-    ) -> Optional[str]:
-        """The model's short summary of the findings; None when it cannot be had."""
-        from langchain_core.prompts import PromptTemplate
-
-        from extension_shield.llm.clients.fallback import invoke_with_fallback
-        from extension_shield.llm.prompts import get_prompts
-
+        Counting the findings also drops, in place, third-party findings that
+        name a local host.
+        """
         try:
             stats = self._aggregate_findings(all_findings)
-            if stats["total_findings"] == 0:
-                return "[RISK: LOW] No security findings detected in SAST analysis."
-            prompt = PromptTemplate.from_template(get_prompts("sast_analysis.yaml")["sast_analysis_prompt"])
-            severities = stats["by_severity"]
-            messages = prompt.format_prompt(
-                extension_name=metadata.get("name", "Unknown Extension") if metadata else "Unknown Extension",
-                files_scanned=files_scanned,
-                files_with_findings=stats["files_with_findings"],
-                critical_count=severities["CRITICAL"],
-                error_count=severities["ERROR"],
-                warning_count=severities["WARNING"],
-                info_count=severities["INFO"],
-                findings_details=self._format_findings_for_llm(all_findings, top_n=10),
-            ).to_messages()
-            response = invoke_with_fallback(
-                messages=messages,
-                model_name=os.getenv("LLM_MODEL", "meta-llama/llama-3-3-70b-instruct"),
-                model_parameters={"max_tokens": 500, "temperature": 0.1},
-            )
-            return (response.content if hasattr(response, "content") else str(response)).strip()
         except Exception as exc:
             logger.error("Could not summarise the SAST findings: %s", exc)
             return None
+        if stats["total_findings"] == 0:
+            return "[RISK: LOW] No security findings detected in SAST analysis."
+        return None
 
     def _scan(self, files: List[str], extension_dir: str, as_script) -> Dict[str, List]:
         """Scan in parallel batches, one batch, or file by file, as the settings say."""
@@ -752,9 +711,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         return {
-            "sast_analysis": self._summarize_sast_findings(
-                all_findings=findings, files_scanned=len(files), metadata=metadata
-            ),
+            "sast_analysis": self._summarize_sast_findings(all_findings=findings),
             "sast_findings": findings,
             "scan_error": error_detail is not None,
             "scan_error_detail": error_detail,

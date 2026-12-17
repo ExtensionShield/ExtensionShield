@@ -551,13 +551,6 @@ class WebstoreReviewsAdapter(BaseToolAdapter):
     
     TOOL_NAME = "webstore_reviews"
     
-    # Keywords that indicate security concerns
-    SECURITY_KEYWORDS = [
-        "malware", "virus", "spam", "hack", "steal", "data", "privacy",
-        "tracking", "suspicious", "phishing", "scam", "fake", "adware",
-        "spyware", "dangerous", "unsafe", "broken", "crashed",
-    ]
-    
     def adapt(
         self,
         analysis_results: Dict[str, Any],
@@ -575,20 +568,10 @@ class WebstoreReviewsAdapter(BaseToolAdapter):
         # Currently, reviews aren't directly analyzed in the pipeline
         # This adapter provides the structure for future implementation
         
-        webstore_analysis = analysis_results.get("webstore_analysis", {})
-        
-        # If we have webstore analysis text, scan for security keywords
+        # No reviews are read, so no keyword is counted. Text written about the
+        # listing (``webstore_analysis``) is not evidence and is not read here.
         keyword_hits: Dict[str, int] = {}
         manipulation_flags: List[str] = []
-        
-        if isinstance(webstore_analysis, dict):
-            analysis_text = webstore_analysis.get("webstore_analysis", "")
-            if analysis_text:
-                analysis_lower = analysis_text.lower()
-                for keyword in self.SECURITY_KEYWORDS:
-                    count = analysis_lower.count(keyword)
-                    if count > 0:
-                        keyword_hits[keyword] = count
         
         # Check for manipulation indicators
         stats = signal_pack.webstore_stats
@@ -608,15 +591,7 @@ class WebstoreReviewsAdapter(BaseToolAdapter):
             negative_review_ratio=0.0,
         )
         
-        # Create evidence for keyword hits
-        if keyword_hits:
-            evidence = self._create_evidence(
-                content=f"keyword_hits:{keyword_hits}",
-                raw_data={"keyword_hits": keyword_hits},
-            )
-            signal_pack.add_evidence(evidence)
-        
-        logger.debug("Webstore reviews adapter: %d keyword hits", len(keyword_hits))
+        logger.debug("Webstore reviews adapter: %d flags", len(manipulation_flags))
 
 
 # =============================================================================
@@ -657,7 +632,11 @@ class PermissionsAdapter(BaseToolAdapter):
             manifest: Extension manifest
             signal_pack: SignalPack to populate
         """
-        perm_analysis = analysis_results.get("permissions_analysis", {})
+        if analysis_results.get("permissions_analysis", {}) is None:
+            # The permission analyzer ran and gave no result. A scan is not
+            # decided without it; how a failed analyzer is reported is its own
+            # decision, so this stays an error here.
+            raise ValueError("The permission analyzer gave no result")
         
         # Extract permissions from manifest
         api_permissions = manifest.get("permissions", [])
@@ -671,46 +650,12 @@ class PermissionsAdapter(BaseToolAdapter):
         # Check for high-risk permissions
         high_risk = [p for p in api_permissions if p in self.HIGH_RISK_PERMISSIONS]
         
-        # Process permission details
+        # Whether a permission fits the extension's purpose is not a fact the
+        # scanner observes. The analyzer's per-permission notes
+        # (``permissions_details``) are not read, so no opinion about a
+        # permission is stored as evidence.
         permission_analysis: List[PermissionAnalysisResult] = []
         unreasonable_permissions: List[str] = []
-        
-        perm_details = perm_analysis.get("permissions_details", {})
-        if isinstance(perm_details, dict):
-            for perm_name, perm_info in perm_details.items():
-                # D4: no fail-open default. Missing/unavailable -> None (unknown),
-                # never True (which would read as verified-reasonable).
-                is_reasonable = perm_info.get("is_reasonable", None)
-                risk_level = perm_info.get("risk_level", "low")
-                justification = perm_info.get("justification_reasoning", "")
-                
-                result = PermissionAnalysisResult(
-                    permission_name=perm_name,
-                    risk_level=risk_level,
-                    is_reasonable=is_reasonable,
-                    justification=justification[:200] if justification else "",
-                    category=perm_info.get("category", "other"),
-                )
-                permission_analysis.append(result)
-
-                # D4: only CONFIRMED-unreasonable (False) counts; None is
-                # "unavailable" and must not inflate the unreasonable-permission
-                # count that drives signals/penalties.
-                if is_reasonable is False:
-                    unreasonable_permissions.append(perm_name)
-                    
-                    # Create evidence for unreasonable permission
-                    evidence = self._create_evidence(
-                        content=f"{perm_name}:{risk_level}:{is_reasonable}",
-                        file_path="manifest.json",
-                        snippet=f'"{perm_name}"',
-                        raw_data={
-                            "permission": perm_name,
-                            "risk_level": risk_level,
-                            "justification": justification[:100] if justification else "",
-                        },
-                    )
-                    signal_pack.add_evidence(evidence)
         
         # Populate signal pack
         signal_pack.permissions = PermissionsSignalPack(

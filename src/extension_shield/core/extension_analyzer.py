@@ -8,7 +8,6 @@ from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
 from extension_shield.core.analyzers.entropy import EntropyAnalyzer
 from extension_shield.core.analyzers.permissions import PermissionsAnalyzer
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
-from extension_shield.core.analyzers.webstore import WebstoreAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +17,8 @@ _ANALYZER_TIMEOUT = 30
 
 class ExtensionAnalyzer:
     """Each analyzer runs in its own thread. One that fails or times out gives None;
-    the others still report."""
+    the others still report. No analyzer uses a model: its thread holds no permit
+    for one, whatever the scan."""
 
     def __init__(self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None):
         self.extension_dir = extension_dir
@@ -26,7 +26,6 @@ class ExtensionAnalyzer:
         self.metadata = metadata
         self.permissions_analyzer = PermissionsAnalyzer()
         self.javascript_analyzer = JavaScriptAnalyzer()
-        self.webstore_analyzer = WebstoreAnalyzer()
         self.entropy_analyzer = EntropyAnalyzer()
         self.chromestats_analyzer = ChromeStatsAnalyzer()
 
@@ -36,14 +35,16 @@ class ExtensionAnalyzer:
         with_metadata = {**files, "metadata": self.metadata}
         jobs = {
             "permissions_analysis": (self.permissions_analyzer, files),
-            "webstore_analysis": (self.webstore_analyzer, with_metadata),
             "javascript_analysis": (self.javascript_analyzer, files),
             "entropy_analysis": (self.entropy_analyzer, with_metadata),
             "chromestats_analysis": (self.chromestats_analyzer, with_metadata),
         }
         results: Dict[str, Optional[Dict]] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-            running = {pool.submit(analyzer.analyze, **kwargs): key for key, (analyzer, kwargs) in jobs.items()}
+            running = {
+                pool.submit(analyzer.analyze, **kwargs): key
+                for key, (analyzer, kwargs) in jobs.items()
+            }
             for future in concurrent.futures.as_completed(running):
                 key = running[future]
                 try:

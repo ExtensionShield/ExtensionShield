@@ -29,7 +29,6 @@ from .schemas import (
     BackgroundFacts,
     FileInventoryItem,
     SecurityFindings,
-    PermissionAnalysisFinding,
     SastFinding,
     EntropyFileFinding,
     ExtensionMetadata,
@@ -323,27 +322,9 @@ class FactsBuilder:
         
         findings = SecurityFindings()
         
-        # Permission analysis
-        perm_analysis = analysis_results.get("permissions_analysis", {})
-        if perm_analysis:
-            perm_details = perm_analysis.get("permissions_details", {})
-            if perm_details:
-                for perm_name, details in perm_details.items():
-                    # Handle both dict and non-dict detail formats
-                    if isinstance(details, dict):
-                        findings.permission_findings.append(PermissionAnalysisFinding(
-                            permission_name=perm_name,
-                            # D4: no fail-open default; unavailable -> None.
-                            is_reasonable=details.get("is_reasonable", None),
-                            justification_reasoning=details.get("justification_reasoning", ""),
-                        ))
-
-            # Extract dangerous permissions (D4: only CONFIRMED-unreasonable;
-            # None = analysis unavailable, not a confirmed dangerous permission).
-            findings.dangerous_permissions = [
-                pf.permission_name for pf in findings.permission_findings
-                if pf.is_reasonable is False
-            ]
+        # Whether a permission fits the extension's purpose is not a fact: the
+        # analyzer's per-permission notes are not read, so permission_findings
+        # and dangerous_permissions stay empty.
         
         # SAST results - handle both workflow state and results file formats
         # Workflow state uses "javascript_analysis", results files use "sast_results"
@@ -386,30 +367,20 @@ class FactsBuilder:
                     ))
             
             # Calculate risk level from findings
-            # First try structured field, then text parsing, then severity distribution
+            # First try structured field, then severity distribution. The summary
+            # text (``sast_analysis``) is not read: it is not a finding.
             findings.sast_risk_level = sast_results.get("risk_level", "")
             
             if not findings.sast_risk_level:
-                # Fall back to text parsing from LLM summary
-                sast_text = sast_results.get("sast_analysis") or ""
-                if not isinstance(sast_text, str):
-                    sast_text = str(sast_text) if sast_text else ""
-                if "[RISK: HIGH]" in sast_text or "[RISK: CRITICAL]" in sast_text:
+                # Calculate from severity distribution
+                if severity_counts.get("CRITICAL", 0) > 0 or severity_counts.get("ERROR", 0) >= 3:
                     findings.sast_risk_level = "high"
-                elif "[RISK: MEDIUM]" in sast_text:
+                elif severity_counts.get("ERROR", 0) > 0 or severity_counts.get("HIGH", 0) > 0 or severity_counts.get("WARNING", 0) >= 5:
                     findings.sast_risk_level = "medium"
-                elif "[RISK: LOW]" in sast_text:
+                elif len(findings.sast_findings) > 0:
                     findings.sast_risk_level = "low"
                 else:
-                    # Calculate from severity distribution
-                    if severity_counts.get("CRITICAL", 0) > 0 or severity_counts.get("ERROR", 0) >= 3:
-                        findings.sast_risk_level = "high"
-                    elif severity_counts.get("ERROR", 0) > 0 or severity_counts.get("HIGH", 0) > 0 or severity_counts.get("WARNING", 0) >= 5:
-                        findings.sast_risk_level = "medium"
-                    elif len(findings.sast_findings) > 0:
-                        findings.sast_risk_level = "low"
-                    else:
-                        findings.sast_risk_level = "low"
+                    findings.sast_risk_level = "low"
         
         # Entropy analysis
         entropy_analysis = analysis_results.get("entropy_analysis", {})
@@ -431,24 +402,9 @@ class FactsBuilder:
                     obfuscation_patterns=[p.get("pattern_name", "") for p in patterns],
                 ))
         
-        # WebStore analysis
-        webstore_analysis = analysis_results.get("webstore_analysis", {})
-        if webstore_analysis:
-            analysis_text = webstore_analysis.get("webstore_analysis", "")
-            findings.webstore_analysis = analysis_text
-            if "high" in analysis_text.lower():
-                findings.webstore_risk_level = "high"
-            elif "medium" in analysis_text.lower():
-                findings.webstore_risk_level = "medium"
-            elif "low" in analysis_text.lower():
-                findings.webstore_risk_level = "low"
-            else:
-                findings.webstore_risk_level = "unknown"
-        
-        # Overall from summary
-        summary = analysis_results.get("summary", {})
-        if summary:
-            findings.total_findings = len(findings.sast_findings) + len(findings.dangerous_permissions)
+        # Text written about the listing or the scan (``webstore_analysis``,
+        # ``summary``) is not a fact and is not read: webstore_analysis,
+        # webstore_risk_level and total_findings keep their defaults.
         
         return findings
     

@@ -408,63 +408,55 @@ class TestValidatePrivacy:
 
 
 class TestGeneratorIntegration:
-    """Integration tests showing generators use fallbacks when validation fails."""
+    """A model's text that fails validation is dropped, and only narration asks a model."""
 
-    @patch("extension_shield.core.summary_generator.invoke_with_fallback")
-    def test_summary_generator_uses_fallback_on_validation_failure(self, mock_invoke):
-        """Test that SummaryGenerator uses fallback when validation fails."""
-        # Mock LLM response with violation
-        mock_response = MagicMock()
-        mock_response.content = '{"one_liner": "Extension has high risk issues", "why_this_score": ["a", "b", "c"], "what_to_watch": []}'
-        mock_invoke.return_value = mock_response
+    def test_summary_generator_writes_nothing_on_validation_failure(self):
+        """A reply that contradicts the verdict is not returned; the report keeps its own text."""
+        reply = MagicMock()
+        reply.content = '{"one_liner": "Extension has high risk issues", "why_this_score": ["a", "b", "c"], "what_to_watch": []}'
+        ask = MagicMock(return_value=reply)
+        summary = {
+            "verdict": "ALLOW",
+            "sections": {
+                d: {"level": "none", "coverage": "complete", "findings": []}
+                for d in ("security", "privacy", "governance")
+            },
+            "gates_triggered": [],
+            "permissions": [],
+            "host_access": "NONE",
+            "capabilities": [],
+        }
 
-        generator = SummaryGenerator()
-        result = generator.generate(
-            analysis_results={"permissions_analysis": {}},
-            manifest={"name": "Test", "version": "1.0.0", "manifest_version": 3, "permissions": []},
-            metadata={},
-            decision={"verdict": "ALLOW", "reasons": []},
-        )
+        assert SummaryGenerator().generate(summary, ask) is None
+        ask.assert_called_once()
 
-        # Should return fallback (not the LLM output)
-        assert result is not None
-        assert result["one_liner"] == "No issues that need review were found."
-        assert "high risk" not in str(result).lower()
+    def test_impact_cards_are_the_scanners_own(self):
+        """The impact analyzer asks no model; the cards come from the capability flags."""
+        from extension_shield.core.report_view_model import build_report_view_model
 
-    @patch("extension_shield.core.impact_analyzer.invoke_with_fallback")
-    def test_impact_analyzer_uses_fallback_on_validation_failure(self, mock_invoke):
-        """Test that ImpactAnalyzer uses fallback when validation fails."""
-        # Mock LLM response with violation (cookies mentioned but can_read_cookies=false)
-        mock_response = MagicMock()
-        mock_response.content = '{"data_access": {"risk_level": "HIGH", "bullets": ["Extension can access cookies"]}}'
-        mock_invoke.return_value = mock_response
-
-        analyzer = ImpactAnalyzer()
+        assert not hasattr(ImpactAnalyzer, "generate")
         manifest = {
             "name": "Test",
             "version": "1.0.0",
             "manifest_version": 3,
             "permissions": [],  # No cookies permission
         }
-        result = analyzer.generate(
-            analysis_results={"permissions_analysis": {}},
+        report = build_report_view_model(
             manifest=manifest,
+            analysis_results={"permissions_analysis": {}},
+            metadata={},
+            extension_id="abcdefghijklmnopabcdefghijklmnop",
+            scan_id="s",
         )
 
-        # Should return fallback (not the LLM output)
-        assert result is not None
-        assert "data_access" in result
-        # Fallback should not mention cookies if capability flag is false
-        data_access = result.get("data_access", {})
-        bullets = data_access.get("bullets", [])
-        bullets_text = " ".join(bullets).lower()
-        # If cookies permission is not present, fallback should not claim cookies access
-        assert "cookie" not in bullets_text or "cookies" not in manifest.get("permissions", [])
+        cards = {card["id"]: card for card in report["impact_cards"]}
+        assert set(cards) == {"data_access", "browser_control", "external_sharing"}
+        # Without the cookies permission no card claims cookie access.
+        assert "cookie" not in " ".join(cards["data_access"]["bullets"]).lower()
 
     @patch("extension_shield.llm.clients.fallback.invoke_with_fallback")
-    def test_privacy_analyzer_uses_fallback_on_validation_failure(self, mock_invoke):
-        """Test that PrivacyComplianceAnalyzer uses fallback when validation fails."""
-        # Mock LLM response with violation (claims sharing but no evidence)
+    def test_privacy_analyzer_asks_no_model(self, mock_invoke):
+        """The privacy snapshot is made from the manifest and the analyzer results alone."""
         mock_response = MagicMock()
         mock_response.content = '{"privacy_snapshot": "Extension shares data with third parties", "governance_checks": []}'
         mock_invoke.return_value = mock_response
@@ -481,10 +473,9 @@ class TestGeneratorIntegration:
             },
         )
 
-        # Should return fallback (not the LLM output)
+        mock_invoke.assert_not_called()
         assert result is not None
         assert "privacy_snapshot" in result
-        # Fallback should not claim sharing when no evidence
+        # It does not claim sharing when there is no evidence of it.
         snapshot = result.get("privacy_snapshot", "").lower()
-        # Fallback should be more conservative and not claim sharing without evidence
         assert "shares data" not in snapshot or "third parties" not in snapshot

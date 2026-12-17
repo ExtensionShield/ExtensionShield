@@ -33,6 +33,7 @@ def main():
 
     try:
         from extension_shield.llm.clients import get_chat_llm_client
+        from extension_shield.llm.clients.permit import permit_model_calls
         from extension_shield.llm.clients.provider_type import LLMProviderType
         from langchain_core.messages import HumanMessage
     except ImportError as e:
@@ -41,11 +42,13 @@ def main():
 
     model = os.getenv("LLM_MODEL", "gpt-4o")
     try:
-        llm = get_chat_llm_client(
-            model_name=model,
-            provider_override=LLMProviderType.OPENAI,
-        )
-        response = llm.invoke([HumanMessage(content="Reply with exactly: OK")])
+        # This script exists to call the provider, so it grants itself the permit.
+        with permit_model_calls():
+            llm = get_chat_llm_client(
+                model_name=model,
+                provider_override=LLMProviderType.OPENAI,
+            )
+            response = llm.invoke([HumanMessage(content="Reply with exactly: OK")])
         text = getattr(response, "content", None) or str(response)
         print(f"OpenAI API OK. Model={model}. Response: {text[:200]}")
         return 0

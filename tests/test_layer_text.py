@@ -181,7 +181,6 @@ class TestReportBuilder:
             metadata={},
             extension_id="abcdefghijklmnopabcdefghijklmnop",
             scan_id="s",
-            skip_llm=True,
             decision_payload=payload,
         )
         return report["layer_details"]

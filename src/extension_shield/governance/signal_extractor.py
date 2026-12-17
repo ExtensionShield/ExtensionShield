@@ -596,16 +596,10 @@ class SignalExtractor:
                 severity=severity,
             ))
         
-        # Unreasonable permissions
-        if len(perms.unreasonable_permissions) >= 3:
-            signals.append(Signal(
-                signal_id=self._next_signal_id(),
-                type=SignalType.UNREASONABLE_PERMISSIONS,
-                confidence=0.85,
-                evidence_refs=[],
-                description=f"{len(perms.unreasonable_permissions)} unreasonable permission(s) detected",
-                severity="medium",
-            ))
+        # No signal is raised from perms.unreasonable_permissions: whether a
+        # permission fits an extension's purpose is an opinion, and only older
+        # signal packs carry one. UNREASONABLE_PERMISSIONS stays a known type so
+        # that saved signals still load.
         
         return signals
     

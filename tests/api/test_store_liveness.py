@@ -234,6 +234,27 @@ def test_attach_gates_already_scanned_removed_without_probe_or_rescan(tmp_path):
     assert payload["overall_security_score"] == 94
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"extension_id": "5f0c1c1e-7a2b-4c3d-9e8f-0a1b2c3d4e5f", "source": "upload"},
+        # Either sign of an upload is enough: its source, or an id the store never issues.
+        {"extension_id": "bbnmecacdlabkdobimdkklpgmllebgip", "source": "upload"},
+        {"extension_id": "5f0c1c1e-7a2b-4c3d-9e8f-0a1b2c3d4e5f"},
+    ],
+)
+def test_attach_looks_nothing_up_for_an_upload(tmp_path, payload):
+    """An upload has no store listing: no probe, no saved status, and a normal report."""
+    import extension_shield.api.main as main
+    db = Database(db_path=str(tmp_path / "upload.db"))
+    with patch.object(main, "db", db), \
+         patch.object(sl, "probe_store_availability", side_effect=AssertionError("no probe")), \
+         patch.object(sl, "safe_get", side_effect=AssertionError("no request")):
+        main._attach_store_status(payload)
+    assert payload["store_status"]["status"] == "unknown"
+    assert db.get_store_status(payload["extension_id"]) is None
+
+
 def test_attach_is_independent_of_scan_timestamp(tmp_path):
     """Result-view gating does not depend on the scan's freshness/timestamp: a
     pre-cutoff and a post-cutoff payload both receive the same effective store_status."""

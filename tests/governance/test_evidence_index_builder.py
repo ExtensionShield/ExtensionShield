@@ -176,50 +176,27 @@ class TestEvidenceIndexBuilderEntropy:
 
 
 class TestEvidenceIndexBuilderPermissions:
-    """Tests for permission evidence extraction."""
-    
-    def test_extracts_dangerous_permission_evidence(self, base_facts):
-        """Should extract evidence from unreasonable permissions."""
+    """No evidence item is made from an opinion about a permission."""
+
+    @pytest.mark.parametrize("is_reasonable", [False, None, True])
+    def test_a_permission_opinion_is_not_evidence(self, base_facts, is_reasonable):
+        """Older facts may carry an opinion; it never becomes an evidence item."""
         base_facts.security_findings.permission_findings = [
             PermissionAnalysisFinding(
                 permission_name="webRequest",
-                is_reasonable=False,
+                is_reasonable=is_reasonable,
                 justification_reasoning="No clear business need for network interception",
             )
         ]
-        
+
         builder = EvidenceIndexBuilder()
         evidence_index = builder.build(base_facts)
-        
-        perm_evidence = [
-            ev for ev in evidence_index.evidence.values()
-            if ev.provenance.startswith(EvidenceSource.PERMISSION)
-        ]
-        assert len(perm_evidence) == 1
-        
-        ev = perm_evidence[0]
-        assert ev.file_path == "manifest.json"
-        assert "webRequest" in ev.provenance
-        assert "webRequest" in ev.snippet
-    
-    def test_ignores_reasonable_permissions(self, base_facts):
-        """Should not extract evidence from reasonable permissions."""
-        base_facts.security_findings.permission_findings = [
-            PermissionAnalysisFinding(
-                permission_name="storage",
-                is_reasonable=True,
-                justification_reasoning="Storage is commonly needed",
-            )
-        ]
-        
-        builder = EvidenceIndexBuilder()
-        evidence_index = builder.build(base_facts)
-        
-        perm_evidence = [
-            ev for ev in evidence_index.evidence.values()
-            if ev.provenance.startswith(EvidenceSource.PERMISSION)
-        ]
-        assert len(perm_evidence) == 0
+
+        assert not any(
+            ev.provenance.startswith(EvidenceSource.PERMISSION)
+            or "No clear business need" in ev.provenance
+            for ev in evidence_index.evidence.values()
+        )
 
 
 class TestEvidenceIndexBuilderManifest:

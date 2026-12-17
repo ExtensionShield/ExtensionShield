@@ -1,13 +1,18 @@
 """
-Regression tests for D4: the permission analyzer failed open. On any exception
-during LLM analysis it set is_reasonable=True ("reasonable to avoid blocking"),
-so a failed analysis was scored and rendered as verified-safe.
+A permission is never recorded as reasonable without a judgement (D4).
 
-The fix is tri-state: True=reasonable, False=unreasonable, None=unavailable.
-Unavailable is never counted as reasonable (no false-safe) and never counted as
-confirmed-unreasonable (no over-flagging); the report shows it as "Unknown".
+The permission analyzer once failed open: on any exception during model analysis
+it set is_reasonable=True ("reasonable to avoid blocking"), so a failed analysis
+was scored and rendered as verified-safe. The value became tri-state:
+True=reasonable, False=unreasonable, None=not assessed.
+
+The analyzer asks no model, so a scan records every known
+permission as not assessed, and the signal pack holds no opinion about a
+permission whatever an analyzer result says. Older reports keep the values they
+were saved with, and the report still shows not assessed as "Unknown".
 """
 
+import pytest
 from reportlab.platypus import Table
 
 from extension_shield.core.analyzers.permissions import PermissionsAnalyzer
@@ -16,49 +21,47 @@ from extension_shield.governance.signal_pack import SignalPack
 from extension_shield.governance.tool_adapters import PermissionsAdapter
 
 
-# --- source: failed analysis is unavailable, NOT reasonable ------------------
+# --- source: a permission is not assessed, NOT reasonable ---------------------
 
-def test_failed_permission_analysis_is_unavailable_not_reasonable(monkeypatch):
+def test_a_known_permission_is_not_assessed_not_reasonable():
     analyzer = PermissionsAnalyzer()
     analyzer.permission_notes = {"cookies": {"does": "x", "grants": []}}
 
-    def boom(*a, **k):
-        raise RuntimeError("LLM provider unavailable")
-
-    monkeypatch.setattr(analyzer, "_analyze_permission", boom)
-
-    _summary, details = analyzer._analyze_permissions("Ext", "desc", ["cookies"])
+    _summary, details = analyzer._analyze_permissions(["cookies"])
 
     assert details["cookies"]["is_reasonable"] is None
     assert details["cookies"]["is_reasonable"] is not True  # the old false-safe
     assert details["cookies"]["status"] == "unavailable"
 
 
-# --- adapter: None excluded from unreasonable; False counted -----------------
+# --- adapter: no opinion about a permission is stored ---------------------------
 
-def _unreasonable_for(perm_details):
+def _permissions_for(perm_details):
     sp = SignalPack(scan_id="t")
     PermissionsAdapter().adapt(
         {"permissions_analysis": {"permissions_details": perm_details}},
         {"permissions": list(perm_details.keys())},
         sp,
     )
-    return sp.permissions.unreasonable_permissions
+    return sp
 
 
-def test_unavailable_permission_not_counted_unreasonable():
-    unreasonable = _unreasonable_for({"cookies": {"is_reasonable": None}})
-    assert "cookies" not in unreasonable
+@pytest.mark.parametrize("is_reasonable", [None, False, True])
+def test_no_opinion_about_a_permission_reaches_the_signal_pack(is_reasonable):
+    details = {"debugger": {"is_reasonable": is_reasonable, "justification_reasoning": "Because."}}
+    sp = _permissions_for(details)
+
+    assert sp.permissions.api_permissions == ["debugger"]
+    assert sp.permissions.unreasonable_permissions == []
+    assert sp.permissions.permission_analysis == []
+    assert sp.evidence == []
 
 
-def test_confirmed_unreasonable_is_counted():
-    unreasonable = _unreasonable_for({"debugger": {"is_reasonable": False}})
-    assert "debugger" in unreasonable
-
-
-def test_reasonable_permission_not_counted():
-    unreasonable = _unreasonable_for({"storage": {"is_reasonable": True}})
-    assert "storage" not in unreasonable
+def test_a_scan_whose_permission_analyzer_gave_no_result_is_not_decided():
+    with pytest.raises(ValueError):
+        PermissionsAdapter().adapt(
+            {"permissions_analysis": None}, {"permissions": ["tabs"]}, SignalPack(scan_id="t")
+        )
 
 
 # --- report: unavailable renders as "Unknown", never verified-safe -----------

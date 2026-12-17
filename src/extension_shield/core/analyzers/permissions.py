@@ -1,9 +1,8 @@
-"""Permission review: what the extension asks for, and whether it fits its purpose.
+"""Permission review: what the extension asks for.
 
 Three parts:
-- each known API permission goes to the language model with the extension's
-  name and description, which answers whether the permission is reasonable;
-  a failed answer is "unavailable", never "reasonable";
+- each known API permission is listed. Whether it fits the extension's purpose
+  is not judged, so each is recorded as not assessed, never as reasonable;
 - host permissions are checked for all-sites patterns and for sensitive
   domains (config/sensitive_domains.json);
 - screenshot capture is detected from permissions and bundled libraries.
@@ -13,29 +12,18 @@ import json
 import logging
 import os
 import re
-import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from dotenv import load_dotenv
-from langchain_core.output_parsers import JsonOutputParser
-from langchain_core.prompts import PromptTemplate
-from langchain_core.runnables import RunnableSequence
-
 from extension_shield.core.analyzers import BaseAnalyzer
-from extension_shield.llm.clients import get_chat_llm_client
-from extension_shield.llm.prompts import get_prompts
 
-load_dotenv()
 logger = logging.getLogger(__name__)
 
 _PACKAGE = Path(__file__).parent.parent.parent
 PERMISSION_NOTES_PATH = _PACKAGE / "data" / "permission_notes.json"
 SENSITIVE_DOMAINS_PATH = _PACKAGE / "config" / "sensitive_domains.json"
 
-# Pause between model calls: some providers allow 2 requests a second.
-_MODEL_CALL_GAP_SECONDS = 0.6
-# What a report says when the model gave no answer for a permission.
+# What a report says for a permission whose fit was not assessed.
 UNAVAILABLE_TEXT = "Analysis unavailable."
 
 ALL_SITES = {
@@ -89,11 +77,7 @@ class PermissionsAnalyzer(BaseAnalyzer):
         if manifest is None:
             return None
         logger.info("Reviewing permissions")
-        summary, details = self._analyze_permissions(
-            manifest.get("name", "Unknown Extension"),
-            manifest.get("description", ""),
-            manifest.get("permissions", []),
-        )
+        summary, details = self._analyze_permissions(manifest.get("permissions", []))
         return {
             "permissions_analysis": summary,
             "permissions_details": details,
@@ -103,69 +87,22 @@ class PermissionsAnalyzer(BaseAnalyzer):
 
     # --- API permissions ----------------------------------------------------------
 
-    def _analyze_permissions(
-        self, extension_name: str, extension_description: str, permissions: List
-    ) -> Tuple[Optional[str], Optional[Dict]]:
-        """Ask the model about each known permission, one call at a time."""
+    def _analyze_permissions(self, permissions: List) -> Tuple[Optional[str], Optional[Dict]]:
+        """List the known permissions. None is judged reasonable or unreasonable."""
         known = [permission for permission in permissions if permission in self.permission_notes]
         if not known:
             logger.info("No known permissions to review")
             return None, None
 
-        verdicts: Dict[str, Dict[str, Any]] = {}
-        for index, permission in enumerate(known):
-            try:
-                chain = self._analyze_permission(
-                    extension_name=extension_name,
-                    extension_description=extension_description,
-                    permission_name=permission,
-                    permission_info=self.permission_notes[permission],
-                )
-                verdicts[permission] = chain.invoke({})
-                if index < len(known) - 1:
-                    time.sleep(_MODEL_CALL_GAP_SECONDS)
-            except Exception as exc:
-                logger.warning("No answer for permission %s: %s", permission, exc)
-                # The provider's error stays in the log: reports are public, and
-                # its text can carry account or billing details.
-                verdicts[permission] = {
-                    "is_reasonable": None,
-                    "status": "unavailable",
-                    "justification_reasoning": UNAVAILABLE_TEXT,
-                }
+        verdicts: Dict[str, Dict[str, Any]] = {
+            permission: {
+                "is_reasonable": None,
+                "status": "unavailable",
+                "justification_reasoning": UNAVAILABLE_TEXT,
+            }
+            for permission in known
+        }
         return describe_permission_review(permissions, verdicts), verdicts
-
-    def _analyze_permission(
-        self,
-        extension_name: str,
-        extension_description: str,
-        permission_name: str,
-        permission_info: Dict,
-    ) -> RunnableSequence:
-        template = get_prompts("permission_analysis").get("permission_analysis")
-        if not template:
-            raise NotImplementedError
-        prompt = PromptTemplate(
-            input_variables=[
-                "extension_name",
-                "extension_description",
-                "permission_name",
-                "permission_description",
-                "permission_capabilities",
-            ],
-            template=template,
-        ).partial(
-            extension_name=extension_name,
-            extension_description=extension_description,
-            permission_name=permission_name,
-            permission_description=permission_info.get("does", ""),
-            permission_capabilities=", ".join(permission_info.get("grants", [])),
-        )
-        model = get_chat_llm_client(
-            model_name=os.getenv("LLM_MODEL", "rits/openai/gpt-oss-20b"),
-            model_parameters={"temperature": 0.05, "max_tokens": 1024},
-        )
-        return prompt | model | JsonOutputParser()
 
     # --- host permissions ---------------------------------------------------------
 

@@ -3,6 +3,10 @@
 Generated text that contradicts the verdict, or that states a score, is not
 shown: the deterministic text is. Regressions for the independent review of
 the verdict-led report text (each example below was shown before the fix).
+
+Two texts can come from a model, both handed over by the narration step: the
+executive summary and the section texts. The unified summary is always the
+scanner's own.
 """
 
 import json
@@ -22,100 +26,110 @@ import tests.test_layer_details_generator as section_tests
 
 GOOD = {
     "ALLOW": {
-        "headline": "No issues that need review were found in the checks performed.",
-        "narrative": "It can store data locally and runs only on the sites it lists.",
-        "tldr": "No issues that need review were found.",
-        "concerns": ["It can store data locally."],
-        "recommendation": "Keep it updated and watch for new permissions.",
+        "one_liner": "No issues that need review were found in the checks performed.",
+        "why_this_score": ["It can store data locally.", "It runs only on the sites it lists."],
+        "what_to_watch": ["Keep it updated and watch for new permissions."],
     },
     "NEEDS_REVIEW": {
-        "headline": "Needs review: check these findings before installing.",
-        "narrative": "It can read site cookies and send data to other servers.",
-        "tldr": "Check the findings below before installing.",
-        "concerns": ["It can read site cookies."],
-        "recommendation": "Review the findings before you install it.",
+        "one_liner": "Needs review: check these findings before installing.",
+        "why_this_score": ["It can read site cookies.", "It could send data to other servers."],
+        "what_to_watch": ["Review the findings before you install it."],
     },
     "BLOCK": {
-        "headline": "Do not install: major concerns were found.",
-        "narrative": "Its code captures keystrokes and sends them to another server.",
-        "tldr": "Do not install it.",
-        "concerns": ["Captures keystrokes and transmits them externally."],
-        "recommendation": "Do not install it without a manual security review.",
+        "one_liner": "Do not install: major concerns were found.",
+        "why_this_score": ["Its code could record typing and send it to another server."],
+        "what_to_watch": ["Do not install it without a manual security review."],
     },
 }
 # The reviewer's example plus a contradiction placed in each other field.
 CONTRADICTIONS = {
     "ALLOW": [
-        ("headline", "Dangerous: this extension was blocked, do not install."),
-        ("recommendation", "Do not install this extension."),
-        ("concerns", ["This extension is malicious."]),
-        ("tldr", "Not safe to use."),
-        ("narrative", "It was blocked by the store."),
+        ("one_liner", "Dangerous: this extension was blocked, do not install."),
+        ("what_to_watch", ["Do not install this extension."]),
+        ("why_this_score", ["This extension is malicious."]),
+        ("summary", "Not safe to use."),
+        ("key_findings", ["It was blocked by the store."]),
     ],
     "NEEDS_REVIEW": [
-        ("recommendation", "It is safe to install."),
-        ("concerns", ["No concerns were found."]),
+        ("what_to_watch", ["It is safe to install."]),
+        ("why_this_score", ["No concerns were found."]),
     ],
     "BLOCK": [
-        ("recommendation", "It looks safe; install it."),
-        ("concerns", ["Nothing to worry about."]),
-        ("narrative", "This is a low risk extension."),
+        ("what_to_watch", ["It looks safe; install it."]),
+        ("why_this_score", ["Nothing to worry about."]),
+        ("recommendations", ["This is a low risk extension."]),
     ],
 }
 SCORES = ["It scored 92/100.", "Its score is 40.", "Rated 8 out of 10.", "A 65 / 100 rating."]
+SUMMARY_FIELDS = (
+    "one_liner",
+    "summary",
+    "why_this_score",
+    "key_findings",
+    "what_to_watch",
+    "recommendations",
+)
 
 
-def _unified(reply, verdict, monkeypatch):
-    import extension_shield.llm.clients.fallback as fallback
-
-    monkeypatch.setattr(
-        fallback, "invoke_with_fallback", lambda *a, **k: Mock(content=json.dumps(reply))
-    )
-    return rvm.build_unified_consumer_summary(
-        report_view_model={
-            "scorecard": {"score": 92, "score_label": "LOW RISK"},
-            "evidence": {"host_access_summary": {}, "capability_flags": {}},
-            "layer_details": {},
-            "highlights": {},
-            "meta": {"name": "Synthetic"},
-        },
-        scoring_v2={"decision": verdict},
+def _report(summary, verdict):
+    """A report built with ``summary`` as the narration step's executive summary."""
+    return rvm.build_report_view_model(
+        manifest={"name": "Synthetic", "version": "1.0.0", "manifest_version": 3},
+        analysis_results={},
+        metadata={},
+        extension_id="abcdefghijklmnopabcdefghijklmnop",
+        scan_id="s",
+        governance_verdict=verdict,
+        governance_authority="decision_table",
+        narration={"verdict": verdict, "executive_summary": summary, "layer_details": None},
     )
 
 
 @pytest.mark.parametrize("verdict", sorted(GOOD))
-def test_a_reply_that_agrees_is_shown(verdict, monkeypatch):
-    out = _unified(GOOD[verdict], verdict, monkeypatch)
-    assert out["source"] == "llm"
-    assert out["recommendation"] == GOOD[verdict]["recommendation"]
+def test_a_summary_that_agrees_is_shown(verdict):
+    report = _report(GOOD[verdict], verdict)
+    assert report["narration"]["executive_summary"] == "model"
+    assert report["raw"]["executive_summary"] == GOOD[verdict]
+    assert report["scorecard"]["one_liner"] == GOOD[verdict]["one_liner"]
 
 
 @pytest.mark.parametrize(
     ("verdict", "field", "text"),
     [(v, f, t) for v, cases in CONTRADICTIONS.items() for f, t in cases],
 )
-def test_a_contradiction_in_any_field_falls_back(verdict, field, text, monkeypatch):
-    reply = {**GOOD[verdict], field: text}
-    out = _unified(reply, verdict, monkeypatch)
-    assert out["source"] == "fallback"
-    assert json.dumps(text) not in json.dumps(out)
+def test_a_contradiction_in_any_field_is_not_shown(verdict, field, text):
+    report = _report({**GOOD[verdict], field: text}, verdict)
+    assert report["narration"]["executive_summary"] == "scanner"
+    assert json.dumps(text)[1:-1] not in json.dumps(report)
 
 
 @pytest.mark.parametrize("verdict", sorted(GOOD))
-@pytest.mark.parametrize("field", ["headline", "narrative", "tldr", "concerns", "recommendation"])
+@pytest.mark.parametrize("field", SUMMARY_FIELDS)
 @pytest.mark.parametrize("text", SCORES)
-def test_an_invented_score_in_any_field_falls_back(verdict, field, text, monkeypatch):
-    reply = {**GOOD[verdict], field: [text] if field == "concerns" else text}
-    out = _unified(reply, verdict, monkeypatch)
-    assert out["source"] == "fallback"
-    assert not score_text(json.dumps({k: v for k, v in out.items() if k != "source"}))
+def test_an_invented_score_in_any_field_is_not_shown(verdict, field, text):
+    value = text if field in ("one_liner", "summary") else [text]
+    report = _report({**GOOD[verdict], field: value}, verdict)
+    assert report["narration"]["executive_summary"] == "scanner"
+    assert not score_text(json.dumps(report["raw"]["executive_summary"]))
+    assert text not in json.dumps(report)
 
 
-def test_the_fallback_states_no_score_and_agrees_with_the_verdict(monkeypatch):
-    for verdict in GOOD:
-        out = _unified({**GOOD[verdict], "tldr": "It scored 92/100."}, verdict, monkeypatch)
-        fields = {k: out[k] for k in ("headline", "narrative", "tldr", "concerns", "recommendation")}
-        assert summary_text_problems(fields, verdict) == []
+@pytest.mark.parametrize("verdict", sorted(GOOD))
+def test_the_reports_own_text_states_no_score_and_agrees_with_the_verdict(verdict):
+    report = _report({**GOOD[verdict], "one_liner": "It scored 92/100."}, verdict)
+    shown = report["raw"]["executive_summary"]
+    assert summary_text_problems({f: shown.get(f) for f in SUMMARY_FIELDS}, verdict) == []
+    unified = report["unified_summary"]
+    assert unified["source"] == "fallback"
+    fields = {k: unified[k] for k in ("headline", "narrative", "tldr", "concerns", "recommendation")}
+    assert summary_text_problems(fields, verdict) == []
+
+
+def test_a_field_that_is_not_text_is_not_carried_into_the_report():
+    narrated = {**GOOD["ALLOW"], "confidence": "HIGH", "verdict": "BLOCK", "score": 3}
+    report = _report(narrated, "ALLOW")
+    assert report["narration"]["executive_summary"] == "model"
+    assert report["raw"]["executive_summary"] == GOOD["ALLOW"]
 
 
 @pytest.mark.parametrize(
@@ -144,8 +158,8 @@ def test_the_executive_summary_checks_every_field(field, value):
         ("what_to_watch", ["This extension is dangerous."]),
     ],
 )
-def test_a_saved_executive_summary_with_a_bad_field_is_replaced(field, value, monkeypatch):
-    saved = {
+def test_a_narrated_executive_summary_with_a_bad_field_is_replaced(field, value):
+    narrated = {
         "one_liner": "No issues that need review were found.",
         "why_this_score": ["It can store data locally."],
         "key_findings": ["It can store data locally."],
@@ -154,13 +168,13 @@ def test_a_saved_executive_summary_with_a_bad_field_is_replaced(field, value, mo
     }
     report = rvm.build_report_view_model(
         manifest={"name": "Synthetic", "version": "1.0.0", "manifest_version": 3},
-        analysis_results={"executive_summary": saved},
+        analysis_results={},
         metadata={},
         extension_id="abcdefghijklmnopabcdefghijklmnop",
         scan_id="s",
-        skip_llm=True,
         governance_verdict="ALLOW",
         governance_authority="table_pass",
+        narration={"verdict": "ALLOW", "executive_summary": narrated, "layer_details": None},
     )
     shown = json.dumps(report["scorecard"]) + json.dumps(report["highlights"])
     assert json.dumps(value)[1:-1] not in shown
@@ -195,38 +209,31 @@ SECTIONS = {
     "governance": {"level": "none", "coverage": "complete", "findings": []},
 }
 GATES = [
-    {"gate_id": "CRITICAL_SAST", "decision": "WARN", "reasons": ["eval() usage detected in content script"]},
-    {"gate_id": "SENSITIVE_EXFIL", "decision": "WARN", "reasons": ["Extension has network permissions and cookie access"]},
+    {"gate_id": "CRITICAL_SAST", "decision": "WARN"},
+    {"gate_id": "SENSITIVE_EXFIL", "decision": "WARN"},
 ]
-MANIFEST = {
-    "name": "Test Extension",
-    "version": "1.0.0",
+SUMMARY = {
+    "verdict": "NEEDS_REVIEW",
+    "sections": SECTIONS,
+    "gates_triggered": GATES,
     "permissions": ["cookies", "activeTab", "webRequest"],
-    "host_permissions": ["https://*/*"],
+    "host_access": "ALL_WEBSITES",
+    "capabilities": [],
 }
 
 
 def _sections(reply):
-    from unittest.mock import patch
-
     from extension_shield.core.layer_details_generator import LayerDetailsGenerator
 
-    with patch(
-        "extension_shield.core.layer_details_generator.invoke_with_fallback",
-        lambda *a, **k: Mock(content=json.dumps(reply)),
-    ):
-        return LayerDetailsGenerator().generate(
-            analysis_results={"permissions_analysis": {"permissions": MANIFEST["permissions"]}},
-            manifest=MANIFEST,
-            sections=SECTIONS,
-            gates=GATES,
-        )
+    return LayerDetailsGenerator().generate(
+        SUMMARY, lambda messages: Mock(content=json.dumps(reply))
+    )
 
 
 def test_ai_section_text_that_states_a_score_is_not_shown():
     reply = json.loads(json.dumps(section_tests.GOOD_LAYERS))
     assert _sections(reply) is not None
-    reply["security"]["key_points"][0] = "CRITICAL_SAST: eval() in content.js; security score 40/100."
+    reply["security"]["key_points"][0] = "CRITICAL_SAST: it runs code it creates; security score 40/100."
     assert _sections(reply) is None
 
 
@@ -280,7 +287,6 @@ def test_an_older_report_says_assessment_unavailable_and_keeps_saved_findings(
         metadata={},
         extension_id="abcdefghijklmnopabcdefghijklmnop",
         scan_id="s",
-        skip_llm=True,
         decision_payload=payload,
     )
     layers = report["layer_details"]
