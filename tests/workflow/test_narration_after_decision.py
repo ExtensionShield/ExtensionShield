@@ -17,7 +17,7 @@ from extension_shield.core.config import get_settings
 from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_view_model import build_report_view_model
 from extension_shield.core.summary_generator import decision_context
-from extension_shield.governance import decision_refresh
+from extension_shield.governance import decision_refresh, evidence_record
 from extension_shield.scoring import decision
 from extension_shield.workflow.graph import build_graph
 from scripts.scoring import evidence_bundles as eb
@@ -177,11 +177,14 @@ def _all_but_narration(scan):
     """Everything the scan produced except the text a model wrote.
 
     How long each analyzer took differs from scan to scan, so it is left out.
+    The evidence record is compared without its scan's id and time, which is
+    what its content hash covers.
     """
     state = _without_the_run(scan, scan.state)
     state.pop("narration")
     for run in state["analyzer_runs"]:
         run.pop("duration_ms")
+    state["evidence_record"] = evidence_record.content_view(state["evidence_record"])
     return state
 
 
@@ -244,6 +247,21 @@ def test_no_answer_changes_anything_else_the_scan_produced(scans):
         for part in expected:
             assert produced[part] == expected[part], (name, part)
         assert produced.keys() == expected.keys(), name
+
+
+def test_no_answer_changes_the_evidence_record(scans):
+    """The same bytes give the same record content, and no text a model wrote is in it."""
+    records = {name: scan.state["evidence_record"] for name, scan in scans.items()}
+
+    assert len({record["hashes"]["content"] for record in records.values()}) == 1
+    for name, record in records.items():
+        assert evidence_record.problems(record) == [], name
+        assert record["decision"]["verdict"] == VERDICT, name
+        text = json.dumps(record)
+        # The record names no folder of the scan that wrote it.
+        assert str(scans[name].work) not in text, name
+        for written in (SUMMARY["one_liner"], OTHER_SUMMARY["one_liner"]):
+            assert written not in text, name
 
 
 def test_a_models_text_is_kept_only_as_narration(scans):

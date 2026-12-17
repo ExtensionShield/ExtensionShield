@@ -1,0 +1,455 @@
+{
+ "asserted_max": "concern",
+ "claims": {
+  "capability_exceeds_purpose": {
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "high",
+   "source": "PURPOSE_MISMATCH simple purpose with clipboard, network or capture"
+  },
+  "credential_interception_pattern": {
+   "dimension": "security",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "CRITICAL_SAST blocking behavior rule"
+  },
+  "critical_code_pattern": {
+   "dimension": "security",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "CRITICAL_SAST critical-severity match"
+  },
+  "external_code": {
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "PURPOSE_MISMATCH remote or decoded code"
+  },
+  "key_capture": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "PURPOSE_MISMATCH key capture"
+  },
+  "keystrokes_sent_out": {
+   "derive": {
+    "any_of": [],
+    "established_by": "PURPOSE_MISMATCH.keys_sent",
+    "qualifiers": [
+     "co_located"
+    ],
+    "requires": [
+     "key_capture",
+     "network_send"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "PURPOSE_MISMATCH key capture and send, same file, in window"
+  },
+  "malicious_behavior_confirmed": {
+   "derive": {
+    "any_of": [],
+    "established_by": "PURPOSE_MISMATCH.malicious_confirmed",
+    "qualifiers": [],
+    "requires": [
+     "malicious_behavior_pattern"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "PURPOSE_MISMATCH named malicious behavior, located or corroborated"
+  },
+  "malicious_behavior_pattern": {
+   "dimension": "governance",
+   "impact": "critical",
+   "source": "PURPOSE_MISMATCH named malicious behavior"
+  },
+  "network_code_pattern": {
+   "dimension": "privacy",
+   "impact": "moderate",
+   "source": "SENSITIVE_EXFIL network code pattern"
+  },
+  "network_permission": {
+   "dimension": "privacy",
+   "impact": "moderate",
+   "source": "SENSITIVE_EXFIL network permission"
+  },
+  "network_send": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "PURPOSE_MISMATCH send"
+  },
+  "no_privacy_policy": {
+   "dimension": "privacy",
+   "impact": "moderate",
+   "source": "SENSITIVE_EXFIL no privacy policy"
+  },
+  "open_external_connect": {
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "high",
+   "source": "TOS_VIOLATION externally_connectable open to any site"
+  },
+  "privileged_bridge": {
+   "derive": {
+    "any_of": [],
+    "established_by": "TOS_VIOLATION.privileged_bridge",
+    "qualifiers": [],
+    "requires": [
+     "restricted_permission",
+     "open_external_connect"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "TOS_VIOLATION restricted permission with open externally_connectable"
+  },
+  "protected_service_access": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "TOS_VIOLATION protected visa site access"
+  },
+  "protected_service_automation": {
+   "derive": {
+    "any_of": [
+     "protected_service_capability",
+     "protected_service_code"
+    ],
+    "established_by": "TOS_VIOLATION.protected_service_automation",
+    "qualifiers": [],
+    "requires": [
+     "protected_service_access"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "TOS_VIOLATION protected visa site with automation capability"
+  },
+  "protected_service_capability": {
+   "dimension": "governance",
+   "impact": "moderate",
+   "source": "TOS_VIOLATION injection, capture or partner endpoint declared"
+  },
+  "protected_service_code": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "TOS_VIOLATION automation pattern or partner endpoint in code"
+  },
+  "restricted_capability_code": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "TOS_VIOLATION code tied to a restricted permission"
+  },
+  "restricted_capability_in_use": {
+   "derive": {
+    "any_of": [],
+    "established_by": "TOS_VIOLATION.restricted_capability_in_use",
+    "qualifiers": [],
+    "requires": [
+     "restricted_permission",
+     "restricted_capability_code"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "TOS_VIOLATION restricted permission with code tied to it"
+  },
+  "restricted_permission": {
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "high",
+   "source": "TOS_VIOLATION restricted permission"
+  },
+  "secret_read": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "PURPOSE_MISMATCH secret read"
+  },
+  "secret_sent_out": {
+   "derive": {
+    "any_of": [],
+    "established_by": "PURPOSE_MISMATCH.secret_sent",
+    "qualifiers": [
+     "co_located"
+    ],
+    "requires": [
+     "secret_read",
+     "network_send"
+    ]
+   },
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "PURPOSE_MISMATCH secret read and send, same file, in window"
+  },
+  "sensitive_common_capability": {
+   "dimension": "governance",
+   "grant": {
+    "from": "static_indicator",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "moderate",
+   "source": "PURPOSE_MISMATCH sensitive but common capability"
+  },
+  "sensitive_permission": {
+   "dimension": "privacy",
+   "impact": "moderate",
+   "source": "SENSITIVE_EXFIL sensitive permission"
+  },
+  "unclassified_code_finding.error": {
+   "dimension": "security",
+   "impact": "high",
+   "source": "Any other bundled-rule match, error severity"
+  },
+  "unclassified_code_finding.warning": {
+   "dimension": "security",
+   "impact": "low",
+   "source": "Any other bundled-rule match, warning severity or lower"
+  },
+  "undisclosed_data_exposure": {
+   "derive": {
+    "any_of": [
+     "sensitive_permission",
+     "network_permission",
+     "network_code_pattern",
+     "no_privacy_policy"
+    ],
+    "established_by": "SENSITIVE_EXFIL.exposure",
+    "qualifiers": [],
+    "requires": []
+   },
+   "dimension": "privacy",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "high",
+   "source": "SENSITIVE_EXFIL two of sensitive permission, network, no privacy policy"
+  },
+  "unusual_domain": {
+   "dimension": "governance",
+   "impact": "high",
+   "source": "PURPOSE_MISMATCH unusual hardcoded domain"
+  }
+ },
+ "grading": {
+  "critical": {
+   "declared": "note",
+   "runtime_observed": "violation",
+   "static_flow": "violation",
+   "static_indicator": "concern"
+  },
+  "high": {
+   "declared": "note",
+   "runtime_observed": "violation",
+   "static_flow": "concern",
+   "static_indicator": "concern"
+  },
+  "low": {
+   "declared": "note",
+   "runtime_observed": "note",
+   "static_flow": "note",
+   "static_indicator": "note"
+  },
+  "moderate": {
+   "declared": "note",
+   "runtime_observed": "concern",
+   "static_flow": "concern",
+   "static_indicator": "note"
+  }
+ },
+ "required_coverage": "every inventoried code unit analyzed by the bundled rules at the required inventory version, with no scan error (the engine's coverage reasons)",
+ "rows": {
+  "R1": "organization blocklist -> BLOCK",
+  "R2": "organization exception -> ALLOW (exception)",
+  "R3": "any dimension at violation -> BLOCK",
+  "R4": "any dimension at concern -> NEEDS_REVIEW",
+  "R5": "any dimension's required coverage not complete -> NEEDS_REVIEW",
+  "R6": "otherwise -> ALLOW, with the scope note"
+ },
+ "rulepack": {
+  "advisory": {
+   "dimension": "governance",
+   "impact": "low",
+   "source": "Advisory rulepack rule"
+  },
+  "block": {
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "violation"
+   },
+   "impact": "critical",
+   "source": "Non-advisory rulepack BLOCK rule"
+  },
+  "review": {
+   "dimension": "governance",
+   "grant": {
+    "from": "declared",
+    "justification": "D1 (2026-12-08): keeps a current block or review, for comparison only",
+    "level": "concern"
+   },
+   "impact": "high",
+   "source": "Non-advisory rulepack review rule"
+  }
+ },
+ "sources": {
+  "CRITICAL_SAST.critical_match": [
+   "critical_code_pattern",
+   "pattern",
+   "rule_id"
+  ],
+  "CRITICAL_SAST.high_blocking_behavior": [
+   "credential_interception_pattern",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.common_capability": [
+   "sensitive_common_capability",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.external_code": [
+   "external_code",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.key_capture": [
+   "key_capture",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.malicious_pattern": [
+   "malicious_behavior_pattern",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.network_send": [
+   "network_send",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.purpose_exceeded": [
+   "capability_exceeds_purpose",
+   "declaration",
+   "manifest"
+  ],
+  "PURPOSE_MISMATCH.secret_read": [
+   "secret_read",
+   "pattern",
+   "rule_id"
+  ],
+  "PURPOSE_MISMATCH.unusual_domain": [
+   "unusual_domain",
+   "pattern",
+   "rule_id"
+  ],
+  "SENSITIVE_EXFIL.network_code": [
+   "network_code_pattern",
+   "pattern",
+   "rule_id"
+  ],
+  "SENSITIVE_EXFIL.network_permission": [
+   "network_permission",
+   "declaration",
+   "manifest"
+  ],
+  "SENSITIVE_EXFIL.no_privacy_policy": [
+   "no_privacy_policy",
+   "declaration",
+   "listing"
+  ],
+  "SENSITIVE_EXFIL.sensitive_permission": [
+   "sensitive_permission",
+   "declaration",
+   "manifest"
+  ],
+  "TOS_VIOLATION.open_external_connect": [
+   "open_external_connect",
+   "declaration",
+   "manifest"
+  ],
+  "TOS_VIOLATION.protected_service_access": [
+   "protected_service_access",
+   "declaration",
+   "manifest"
+  ],
+  "TOS_VIOLATION.protected_service_capability": [
+   "protected_service_capability",
+   "declaration",
+   "manifest"
+  ],
+  "TOS_VIOLATION.protected_service_code": [
+   "protected_service_code",
+   "pattern",
+   "code_text"
+  ],
+  "TOS_VIOLATION.restricted_capability_code": [
+   "restricted_capability_code",
+   "pattern",
+   "rule_id"
+  ],
+  "TOS_VIOLATION.restricted_permission": [
+   "restricted_permission",
+   "declaration",
+   "manifest"
+  ]
+ },
+ "version": "0"
+}

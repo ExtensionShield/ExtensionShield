@@ -60,6 +60,15 @@ SEMGREP_ENV_PASSED_ON_WINDOWS = ("SYSTEMROOT", "SYSTEMDRIVE", "USERPROFILE", "PA
 # Always set: Semgrep sends no usage metrics and does not look for a newer version.
 SEMGREP_ENV_SET = {"SEMGREP_SEND_METRICS": "off", "SEMGREP_ENABLE_VERSION_CHECK": "false"}
 
+# What the installed Semgrep last answered to ``--version``.
+_semgrep_version: Optional[str] = None  # pylint: disable=invalid-name
+
+
+def semgrep_version_seen() -> Optional[str]:
+    """The version the installed Semgrep reported at its last check, if any."""
+    return _semgrep_version
+
+
 _own_home_lock = threading.Lock()
 _own_home: Optional[str] = None  # pylint: disable=invalid-name
 
@@ -468,8 +477,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 "Use the project venv (`uv run`) or set SEMGREP_BIN."
             )
             return False
+        global _semgrep_version  # pylint: disable=global-statement
         try:
-            subprocess.run(
+            answer = subprocess.run(
                 [semgrep, "--version"],
                 capture_output=True,
                 text=True,
@@ -477,6 +487,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 timeout=10,
                 env=semgrep_environment(),
             )
+            reported = (getattr(answer, "stdout", None) or "").strip().splitlines()
+            _semgrep_version = reported[-1].strip()[:64] if reported else None
             return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             logger.error("Semgrep at %s does not run: %s", semgrep, exc)

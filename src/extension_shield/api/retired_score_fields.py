@@ -37,8 +37,9 @@ SECURITY_FINDINGS_FIELDS = ("overall_security_score", "overall_risk_level")
 RISK_AND_SIGNALS_FIELDS = ("risk", "signals")
 STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distribution")
 # Kept with the stored scan, and not part of a served report: how each analyzer's
-# run ended, and the record of the package's bytes as they were received.
-STORED_ONLY_FIELDS = ("analyzer_runs", "intake")
+# run ended, the record of the package's bytes as they were received, and the
+# evidence record that holds both with the decision's inputs.
+STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
 
 
 # Each strip returns a stripped copy and never changes what it was given: a

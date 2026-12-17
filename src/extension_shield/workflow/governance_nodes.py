@@ -29,6 +29,8 @@ from extension_shield.governance import (
     get_context_for_rules_engine,
     SignalPackBuilder,
 )
+from extension_shield.core.analyzers.sast import semgrep_version_seen
+from extension_shield.governance import evidence_record
 from extension_shield.scoring.coverage import evaluate_coverage
 from extension_shield.scoring.gates import HardGates
 from extension_shield.scoring import decision_table
@@ -249,15 +251,17 @@ def governance_node(state: dict) -> Command:
         # The decision table (ADR 0006) reads the same gate results, rule results
         # and code findings, and decides the verdict. A failure here fails the
         # scan: there is no verdict without it.
-        table_decision, table_findings, table_observations = decision_table.evaluate(
-            extension_id=signal_pack.extension_id or "",
-            gate_results=gate_results,
-            rule_results=rule_results.rule_results,
-            sast_findings=signal_pack.sast.deduped_findings,
-            subject_id=facts.artifact_hash,
-            coverage_gaps=list(coverage.gaps),
-            analyzed=coverage.analyzed,
-        )
+        table_inputs = {
+            "extension_id": signal_pack.extension_id or "",
+            "gate_results": gate_results,
+            "rule_results": rule_results.rule_results,
+            "sast_findings": signal_pack.sast.deduped_findings,
+            "subject_id": facts.artifact_hash,
+            "coverage_gaps": list(coverage.gaps),
+            "analyzed": coverage.analyzed,
+        }
+        table_result = decision_table.evaluate(**table_inputs)
+        table_decision, table_findings, table_observations = table_result
         table_summary = decision_table.summarize(
             table_decision,
             table_findings,
@@ -338,6 +342,11 @@ def governance_node(state: dict) -> Command:
                 "governance_verdict": final_verdict,
                 "governance_report": report_dict,
                 "shadow_decisions": shadow_decisions,
+                # Written after the decision and read by nothing that decides.
+                # The scan's last step adds the subject and the runs and seals it.
+                "evidence_record": _decision_part_of_the_record(
+                    scan_id, table_inputs, table_result, signal_pack
+                ),
             },
         )
 
@@ -353,6 +362,40 @@ def governance_node(state: dict) -> Command:
                 "governance_error": str(exc),
             },
         )
+
+
+def _decision_part_of_the_record(
+    scan_id, table_inputs, table_result, signal_pack
+) -> Optional[dict]:
+    """What the decision table was called with and what it returned, for the evidence record.
+
+    The very arguments and result of the call that decided. A failure here
+    leaves the scan without a record and changes nothing else.
+    """
+    if not evidence_record.writer_enabled():
+        return None
+    try:
+        sast = signal_pack.sast
+        return evidence_record.decided(
+            scan_id=scan_id,
+            given=table_inputs,
+            result=table_result,
+            # The values the coverage gaps were worked out from.
+            coverage_basis={
+                "files_scanned": sast.files_scanned,
+                "code_files": sast.code_files,
+                "unanalyzed_files": sast.unanalyzed_files,
+                "coverage_state": sast.coverage_state,
+                "coverage_version": sast.coverage_version,
+                "scan_error": bool(sast.scan_error),
+                "code_matches": len(sast.deduped_findings),
+                "network_analysis": bool(signal_pack.network.enabled),
+            },
+            semgrep_version=semgrep_version_seen(),
+        )
+    except Exception:
+        logger.warning("The evidence record could not be written", exc_info=True)
+        return None
 
 
 def _extract_extension_id(url: str) -> Optional[str]:
