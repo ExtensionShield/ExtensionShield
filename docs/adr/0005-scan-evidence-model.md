@@ -1,11 +1,22 @@
 # ADR 0005: Scan Evidence Model — Coverage, Layer Proof, Evidence Contract, Calibration
 
-- **Status:** Proposed (revision 4, for owner review; not yet Accepted)
-- **Date:** 2026-12-06 (revision 1 merged with #319 as `4fa2837`; revision 2 was a draft and is superseded by this one; corrected 2026-12-07 after owner review; revision 4 drafted 2026-12-08 with [ADR 0006](0006-evidence-graded-decision-table.md))
+- **Status:** Proposed (revision 5, for owner review; not yet Accepted)
+- **Date:** 2026-12-06 (revision 1 merged with #319 as `4fa2837`; revision 2 was a draft and is superseded by this one; corrected 2026-12-07 after owner review; revision 4 drafted 2026-12-08 with [ADR 0006](0006-evidence-graded-decision-table.md); revision 5 drafted 2026-12-17 with the [evidence record](../scoring/evidence-record-v1.md))
 - **Area:** Extraction (`utils/extension.py`), code inventory and analyzers (`core/analyzers/`), gates and rules (`scoring/gates.py`, `config/custom_semgrep_rules.yaml`), decision (`scoring/decision.py`), storage (`api/database.py`), replay (`api/payload_helpers.py`, `governance/decision_refresh.py`)
 - **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0002](0002-scoring-layer-ownership.md) (§5 static-only ALLOW exception), [ADR 0003](0003-scoring-calibration-corpus.md) (corpus and sign-off), [ADR 0004](0004-controlled-malicious-ingestion.md) (malicious ingestion, **deferred**), [ADR 0006](0006-evidence-graded-decision-table.md) (decision table, Proposed)
 - **Baselines:** historical control `eec980a` (#318); engineering baseline `4fa2837f78a2929ee63639e2df5fe0608ace5d13` (#319)
 - **Evidence:** [independent review](../scoring/2026-12-independent-review.md), [test-rule removal record](../scoring/2026-12-test-rule-removal-diff.md), [inventory v3 record](../scoring/2026-12-inventory-v3-diff.md)
+
+## What changed from revision 4
+
+1. The record of §4.2 has a format, the
+   [evidence record, version 1](../scoring/evidence-record-v1.md). Besides what
+   §4.2 listed, it pins the policy document, each rulepack file, the gate
+   configuration, the Semgrep version and the scanner's code (§4.2).
+2. A record names one byte subject, the package as received. The other subject
+   kinds are not separate subjects in version 1 (§4.1).
+3. Replay from a record is defined, and so is how a scan stored before the
+   record existed is read (§4.5).
 
 ## What changed from revision 3
 
@@ -185,9 +196,20 @@ existing engine first, then Retire.js, then WebAssembly listing.
 4.1 **Subjects.** `crx_package`, `zip_payload`, `standalone_zip`, `file`,
 `release`, `listing`. Byte subjects carry SHA-256 and size. Parent links carry a
 method and `verified`, true only when derived from bytes we hold.
+*(revision 5)* Version 1 of the evidence record names one byte subject, the
+package as received, with how it was acquired. What is read from those bytes
+(container, signature state, signer and payload hash) describes that subject.
+The other kinds are not separate subjects yet.
 
 4.2 **Scans are append-only** and record subject root, `as_of`, analyzer build,
 bundled-rule hash, inventory version required, policy versions and the decision.
+*(revision 5)* The record is the
+[evidence record](../scoring/evidence-record-v1.md). It also holds the analyzer
+runs of §4.3, what the decision table was given and what it derived, and it pins
+the policy document, each rulepack file, the gate configuration, the Semgrep
+version and the scanner's code. It carries two SHA-256 hashes over its RFC 8785
+form: one over the whole record, and one that leaves out the scan's id and time
+and how long each run took.
 
 4.3 **Typed outcomes.** `match`, `no_match`, `verified_negative`, `skipped`
 (reason), `error` (class), `not_attempted`.
@@ -215,7 +237,11 @@ on scan start time and analyzer build, so a slower older scan cannot replace a
 newer report. The required inventory version is stored as data and read by every
 build, so a withdrawn coverage claim stays withdrawn under any deployed code.
 Replay is a pure function of stored records and pinned versions and performs no
-lookups.
+lookups. *(revision 5)* A replay from an evidence record reads the record and
+the policy document it pins. It is refused when the record does not verify or
+the policy document has another hash. A scan stored before the record existed
+is read in the same shape, as version 0, with `not recorded` where the old
+format holds nothing. It is never rewritten.
 
 ### 5. Calibration
 
