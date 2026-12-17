@@ -46,12 +46,34 @@ SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
 
+# How a failure reported here is classed in the scan's run record
+# (core/analyzer_runs.py): what its detail starts with, its class, and how the
+# work ended. A batch that timed out had the Semgrep process it started killed.
+# A detail that is not listed is a crash.
+_ERROR_CLASSES = (
+    ("batch scan timed out", "timeout", "killed"),
+    ("semgrep executable not found", "tool_missing", "returned"),
+    ("Semgrep executable unavailable", "tool_missing", "returned"),
+    ("Bundled Semgrep rules", "tool_missing", "returned"),
+    ("Semgrep returned", "invalid_output", "returned"),
+    ("Semgrep did not analyze every requested file", "invalid_output", "returned"),
+    ("Manifest contains invalid script references", "invalid_input", "returned"),
+)
+
 THIRD_PARTY_RULE = "banking.third_party.external_api_calls"
 # Hosts that are not a third party: a third-party finding naming one is dropped.
 LOCAL_HOSTS = ("chrome://", "chrome-extension://", "localhost", "127.0.0.1", "0.0.0.0")
 _FETCH_TO_HOST = re.compile(
     r'fetch\s*\(\s*["\']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["\']', re.IGNORECASE
 )
+
+
+def error_class(detail: Optional[str]) -> tuple[str, str]:
+    """(class, how the work ended) for a ``scan_error_detail`` this module wrote."""
+    for start, name, ended in _ERROR_CLASSES:
+        if isinstance(detail, str) and detail.startswith(start):
+            return name, ended
+    return "crash", "returned"
 
 
 def _is_third_party(finding: Dict) -> bool:

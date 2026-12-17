@@ -7,10 +7,12 @@ next step and the state it changes. The order is:
           → manifest → analyzers → privacy → governance → narration → cleanup
 
 A step that cannot go on sends the scan to cleanup as failed, with a message
-safe to show the user. The privacy and narration steps never fail a scan: their
-result is None instead. Only narration uses a model: after the decision, for a
-store scan, from the decision alone (core/narration.py). For a private upload
-every model call is refused.
+safe to show the user. The analyzer step leaves one record for each analyzer's
+run in ``analyzer_runs``, whether the step worked or not; no later step reads
+it. The privacy and narration steps never fail a scan: their result is None
+instead. Only narration uses a model: after the decision, for a store scan,
+from the decision alone (core/narration.py). For a private upload every model
+call is refused.
 """
 
 import logging
@@ -22,7 +24,7 @@ from langgraph.graph import END
 from langgraph.types import Command
 
 # Called through their modules so the bundle harness can answer them from disk.
-from extension_shield.core import store_download, store_page
+from extension_shield.core import analyzer_runs, store_download, store_page
 from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
@@ -275,7 +277,10 @@ def _is_rate_limit(exc: Exception) -> bool:
 
 
 def extension_analyzer_node(state: WorkflowState) -> Command:
-    """Run the analyzers. A provider rate limit leaves empty results instead of failing."""
+    """Run the analyzers and keep one record for each analyzer's run.
+
+    A provider rate limit leaves empty results instead of failing.
+    """
     extension_dir = _required(state, "extension_dir", "extension directory")
     manifest = state.get("manifest_data")
     metadata = state.get("extension_metadata")
@@ -286,15 +291,22 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
         metadata = dict(metadata or {})
         metadata.setdefault("extension_id", extension_id)
 
+    runner = None
     try:
-        results = ExtensionAnalyzer(
+        runner = ExtensionAnalyzer(
             extension_dir=extension_dir, manifest=manifest, metadata=metadata
-        ).analyze()
+        )
+        results = runner.analyze()
+        runs = analyzer_runs.one_per_analyzer(getattr(runner, "runs", None))
     except Exception as exc:
+        # The step failed as a whole: an analyzer that left no record gets the step's failure.
+        recorded = getattr(runner, "runs", None)
         if not _is_rate_limit(exc):
             logger.exception("Extension analysis failed")
-            return _fail(exc, ANALYSIS_FAILED_MESSAGE)
+            runs = analyzer_runs.one_per_analyzer(recorded, step_error="crash")
+            return _fail(exc, ANALYSIS_FAILED_MESSAGE, analyzer_runs=runs)
         logger.warning("Rate limited during analysis; continuing with empty results: %s", exc)
+        runs = analyzer_runs.one_per_analyzer(recorded, step_error="limit")
         results = {
             "permissions_analysis": None,
             "permissions_details": None,
@@ -302,7 +314,10 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
             "webstore_analysis": None,
             "error": RATE_LIMITED_MESSAGE,
         }
-    return Command(goto=PRIVACY_COMPLIANCE_NODE, update={"analysis_results": results})
+    return Command(
+        goto=PRIVACY_COMPLIANCE_NODE,
+        update={"analysis_results": results, "analyzer_runs": runs},
+    )
 
 
 def privacy_compliance_node(state: WorkflowState) -> Command:
@@ -362,7 +377,8 @@ def cleanup_node(state: WorkflowState) -> Command:
     """Delete a package the scan downloaded and finish the scan.
 
     The unpacked folder is kept so the report's file viewer can open it.
-    A failed scan stays failed; anything else is completed.
+    A failed scan stays failed; anything else is completed. A scan that ended
+    before its analyzers were started says so, one record for each analyzer.
     """
     extension_dir = state.get("extension_dir")
     files = state.get("extracted_files", [])
@@ -383,5 +399,6 @@ def cleanup_node(state: WorkflowState) -> Command:
             "status": status if status == FAILED else WorkflowStatus.COMPLETED.value,
             "end_time": datetime.now().isoformat(),
             "extracted_files": files,
+            "analyzer_runs": state.get("analyzer_runs") or analyzer_runs.not_reached(),
         },
     )

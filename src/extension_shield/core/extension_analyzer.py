@@ -1,24 +1,21 @@
 """Runs every analyzer on one extension, side by side."""
 
 import concurrent.futures
-import logging
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
+from extension_shield.core import analyzer_runs
 from extension_shield.core.analyzers.chromestats import ChromeStatsAnalyzer
 from extension_shield.core.analyzers.entropy import EntropyAnalyzer
 from extension_shield.core.analyzers.permissions import PermissionsAnalyzer
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 
-logger = logging.getLogger(__name__)
-
-# Seconds to wait for one analyzer's result once the others are collected.
-_ANALYZER_TIMEOUT = 30
-
 
 class ExtensionAnalyzer:
-    """Each analyzer runs in its own thread. One that fails or times out gives None;
-    the others still report. No analyzer uses a model: its thread holds no permit
-    for one, whatever the scan."""
+    """Each analyzer runs in its own thread. One that fails gives None; the others
+    still report. Every analyzer is waited for: none is stopped, and one that is
+    slow is recorded as late (core/analyzer_runs.py). After ``analyze``, ``runs``
+    holds one record for each analyzer. No analyzer uses a model: its thread
+    holds no permit for one, whatever the scan."""
 
     def __init__(self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None):
         self.extension_dir = extension_dir
@@ -28,6 +25,7 @@ class ExtensionAnalyzer:
         self.javascript_analyzer = JavaScriptAnalyzer()
         self.entropy_analyzer = EntropyAnalyzer()
         self.chromestats_analyzer = ChromeStatsAnalyzer()
+        self.runs: List[Dict] = []
 
     def analyze(self) -> Optional[Dict]:
         """Result key → that analyzer's output (None on failure)."""
@@ -40,19 +38,14 @@ class ExtensionAnalyzer:
             "chromestats_analysis": (self.chromestats_analyzer, with_metadata),
         }
         results: Dict[str, Optional[Dict]] = {}
+        self.runs = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             running = {
-                pool.submit(analyzer.analyze, **kwargs): key
+                pool.submit(analyzer_runs.run, key, analyzer, kwargs): key
                 for key, (analyzer, kwargs) in jobs.items()
             }
             for future in concurrent.futures.as_completed(running):
-                key = running[future]
-                try:
-                    results[key] = future.result(timeout=_ANALYZER_TIMEOUT)
-                except concurrent.futures.TimeoutError:
-                    logger.warning("Analyzer %s timed out after %ds", key, _ANALYZER_TIMEOUT)
-                    results[key] = None
-                except Exception as exc:
-                    logger.warning("Analyzer %s failed: %s", key, exc)
-                    results[key] = None
+                results[running[future]], finished = future.result()
+                self.runs.append(finished)
+        self.runs = analyzer_runs.one_per_analyzer(self.runs)
         return results

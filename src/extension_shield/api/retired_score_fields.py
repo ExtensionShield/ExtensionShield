@@ -36,6 +36,8 @@ BUNDLE_DECISION_FIELDS = ("v2_decision", "v2_overall_score", "v2_hard_gates")
 SECURITY_FINDINGS_FIELDS = ("overall_security_score", "overall_risk_level")
 RISK_AND_SIGNALS_FIELDS = ("risk", "signals")
 STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distribution")
+# Kept with the stored scan to be counted, and not part of a served report.
+STORED_ONLY_FIELDS = ("analyzer_runs",)
 
 
 # Each strip returns a stripped copy and never changes what it was given: a
@@ -121,7 +123,7 @@ def strip_report(payload: Any) -> Any:
     if not isinstance(payload, dict):
         return payload
     payload = _scrub_provider_errors(payload)
-    payload = _without(payload, REPORT_FIELDS)
+    payload = _without(payload, REPORT_FIELDS + STORED_ONLY_FIELDS)
     payload = _strip_scoring(payload, keep_decision=True)
     payload = _with_child(
         payload, "risk_and_signals", lambda r: _without(r, RISK_AND_SIGNALS_FIELDS)

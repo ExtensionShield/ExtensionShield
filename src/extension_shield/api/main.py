@@ -1553,6 +1553,7 @@ async def run_analysis_workflow(
     """Run analysis and return the failure payload if the attempt fails."""
     workflow_start = datetime.now(timezone.utc)
     logger.info("[TIMELINE] scan_started → extension_id=%s, url=%s", extension_id, url)
+    final_state: Dict[str, Any] = {}
 
     try:
         # Update status
@@ -1576,6 +1577,8 @@ async def run_analysis_workflow(
             "extension_metadata": None,
             "manifest_data": None,
             "analysis_results": None,
+            # One record for each analyzer's run; nothing that decides reads it
+            "analyzer_runs": None,
             "extracted_files": None,
             # Governance fields
             "governance_bundle": None,
@@ -1716,6 +1719,8 @@ async def run_analysis_workflow(
                 ),
                 # The exact package file this report is about.
                 "artifact": final_state.get("artifact_identity"),
+                # How each analyzer's run ended. Reported only.
+                "analyzer_runs": final_state.get("analyzer_runs"),
             }
 
             sync_governance_decision_fields(raw_results)
@@ -1835,6 +1840,8 @@ async def run_analysis_workflow(
                 "risk_distribution": {"high": 0, "medium": 0, "low": 0},
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
+            if final_state.get("analyzer_runs"):
+                failed_payload["analyzer_runs"] = sanitize_for_json(final_state["analyzer_runs"])
             if failed_payload["error"] == SERVICE_UNAVAILABLE_MESSAGE:
                 failed_payload["error_code"] = SERVICE_UNAVAILABLE_CODE
             # Preserve a previously-good report instead of clobbering it with a
@@ -1924,6 +1931,9 @@ async def run_analysis_workflow(
             "risk_distribution": {"high": 0, "medium": 0, "low": 0},
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+        # The analyzers may have run before the scan failed.
+        if final_state.get("analyzer_runs"):
+            failed_payload["analyzer_runs"] = sanitize_for_json(final_state["analyzer_runs"])
         _persist_scan_failure(
             extension_id, failed_payload, started_at=workflow_start, attempt_id=attempt_id
         )
