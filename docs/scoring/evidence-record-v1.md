@@ -83,11 +83,17 @@ reader; the table does not read it.
 `has_evidence` says whether a rule rests on located evidence. The table reads
 that and not the references.
 
-A code match's `check_id` is the id Semgrep reported for the rule. When the
-rule file lies under the directory the scanner was started in, Semgrep puts the
-path to it in front of the rule's own id: `src.extension_shield.config.` for a
-scan started in the repository's root. The ids of observations and findings
-are derived from it.
+A code match's `check_id` is the rule's own id in the bundled rule file. When
+the rule file lies under the directory the scanner was started in, Semgrep puts
+the dotted path from that directory to the rule file's directory in front of
+each id it reports. The scanner matches each reported id against the rule
+file's ids and records the rule's own id, so a scan records the same ids
+wherever it was started. An id that names no single rule is recorded as Semgrep
+reported it. The ids of observations and findings are derived from `check_id`.
+
+Records written before this was so may hold ids with a path in front, such as
+`src.extension_shield.config.` for a scan started in the repository's root or
+in the API image. They verify and replay as written.
 
 A scan whose decision is given an argument that has no place here writes no
 record. A record never leaves out an input.
@@ -174,20 +180,10 @@ written sorted, so the order in which analyzers finished does not change it.
 The coverage gaps keep the order they were given in.
 
 Two scans by the same build of the same bytes, received the same way, have the
-same content hash when they gathered the same evidence. The evidence of two
-such scans differs, and their content hashes with it:
-
-- when Semgrep finishes a file, or a rule on a file, in one scan and runs out
-  of time on it in the other;
-- when another process names other files, or the same files in another order,
-  in one sentence of evidence text. The sentence that says in which files
-  external endpoints were found names up to three files of an unordered set
-  (`governance/signal_extractor.py`), and the `matched` and `explanation` of
-  the rules that rest on it repeat it;
-- when the same build is started in another directory, because the rule ids
-  then carry another path (see `inputs`).
-
-The verdict does not depend on the second or the third.
+same content hash when they gathered the same evidence, in any process and
+whatever directory the scanner was started in. The evidence of two such scans
+differs, and their content hashes with it, when Semgrep finishes a file, or a
+rule on a file, in one scan and runs out of time on it in the other.
 
 ### Checking a record
 
