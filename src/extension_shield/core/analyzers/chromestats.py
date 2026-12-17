@@ -31,6 +31,9 @@ _LIKELIHOOD_POINTS = {
 }
 _REMOVED_FROM_STORE_POINTS = 15
 
+# The provider's record holds no assessment (core/analyzer_runs.py reads this).
+NO_RISK_EVIDENCE = "Chrome Stats response contains no risk evidence"
+
 
 def _reason_points(reasons: List[Dict[str, Any]], table, indicators: List[str], removed_counts: bool) -> int:
     points = 0
@@ -130,7 +133,7 @@ class ChromeStatsAnalyzer(BaseAnalyzer):
         if not isinstance(record, dict) or not record:
             return {"enabled": False, "error": "Failed to fetch Chrome Stats data"}
         if not has_provider_risk(record.get("risk")):
-            return {"enabled": False, "error": "Chrome Stats response contains no risk evidence"}
+            return {"enabled": False, "error": NO_RISK_EVIDENCE}
 
         assessment = score_provider_risk(record["risk"])
         points = assessment["risk_score"]

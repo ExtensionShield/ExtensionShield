@@ -22,7 +22,9 @@ class WorkflowState(TypedDict):
     may use a model. ``downloaded_crx_path`` is set only for a package the scan
     downloaded itself; cleanup deletes that file and keeps ``extension_dir``
     (the unpacked folder) for the report's file viewer. ``analysis_results``
-    holds every analyzer's output. The governance keys hold the decision.
+    holds every analyzer's output. ``analyzer_runs`` holds one record for each
+    analyzer's run (core/analyzer_runs.py): reported and stored with the scan,
+    read by nothing that decides. The governance keys hold the decision.
     ``narration`` holds the report text a model wrote after the decision, for a
     store scan only; nothing that decides reads it.
     """
@@ -37,6 +39,7 @@ class WorkflowState(TypedDict):
     extension_metadata: Optional[Dict]
     manifest_data: Optional[Dict]
     analysis_results: Optional[Dict]
+    analyzer_runs: Optional[list]
     privacy_compliance: Optional[Dict]
     extracted_files: Optional[list]
     governance_bundle: Optional[Dict]

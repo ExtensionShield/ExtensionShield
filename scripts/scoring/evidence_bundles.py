@@ -328,6 +328,7 @@ def initial_state(workflow_id: str, path: str, source: str) -> Dict[str, Any]:
         "extension_metadata": None,
         "manifest_data": None,
         "analysis_results": None,
+        "analyzer_runs": None,
         "extracted_files": None,
         "governance_bundle": None,
         "governance_verdict": None,
@@ -373,6 +374,7 @@ def capture_package(graph, package: Path, listings_dir: Optional[Path]) -> Dict[
         "artifact_identity": final.get("artifact_identity"),
         "extension_metadata": final.get("extension_metadata"),
         "analysis_results": final.get("analysis_results"),
+        "analyzer_runs": final.get("analyzer_runs"),
         "governance_bundle": bundle,
         "shadow_decisions": final.get("shadow_decisions"),
     }

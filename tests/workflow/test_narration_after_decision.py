@@ -174,9 +174,14 @@ def _without_the_run(scan, value):
 
 
 def _all_but_narration(scan):
-    """Everything the scan produced except the text a model wrote."""
+    """Everything the scan produced except the text a model wrote.
+
+    How long each analyzer took differs from scan to scan, so it is left out.
+    """
     state = _without_the_run(scan, scan.state)
     state.pop("narration")
+    for run in state["analyzer_runs"]:
+        run.pop("duration_ms")
     return state
 
 
