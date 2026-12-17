@@ -1,11 +1,10 @@
-"""Extension ids, package hashing, and unpacking CRX and ZIP files into extension storage."""
+"""Extension ids, and unpacking CRX and ZIP files into extension storage."""
 
 import zipfile
 import tempfile
 import os
 import re
 import logging
-import hashlib
 import struct
 import shutil
 from typing import Optional
@@ -73,16 +72,6 @@ def extract_extension_id_by_url(url):
     else:
         logger.warning("No extension id in URL")
     return None
-
-
-def calculate_file_hash(file_path: str) -> Optional[str]:
-    """SHA-256 of a file as hex, or None when it cannot be read."""
-    try:
-        with open(file_path, "rb") as handle:
-            return hashlib.file_digest(handle, "sha256").hexdigest()
-    except Exception as exc:
-        logger.error("Could not hash %s: %s", file_path, exc)
-        return None
 
 
 def _crx_zip_offset(file_path: str) -> Optional[int]:

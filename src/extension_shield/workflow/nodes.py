@@ -7,7 +7,9 @@ next step and the state it changes. The order is:
           → manifest → analyzers → privacy → governance → narration → cleanup
 
 A step that cannot go on sends the scan to cleanup as failed, with a message
-safe to show the user. The analyzer step leaves one record for each analyzer's
+safe to show the user. The package step names the package's exact bytes before
+anything opens it (core/intake.py); a package that cannot be named is not
+scanned. The analyzer step leaves one record for each analyzer's
 run in ``analyzer_runs``, whether the step worked or not; no later step reads
 it. The privacy and narration steps never fail a scan: their result is None
 instead. Only narration uses a model: after the decision, for a store scan,
@@ -24,11 +26,11 @@ from langgraph.graph import END
 from langgraph.types import Command
 
 # Called through their modules so the bundle harness can answer them from disk.
-from extension_shield.core import analyzer_runs, store_download, store_page
+from extension_shield.core import analyzer_runs, intake, store_download, store_page
 from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
-from extension_shield.core.narration import narrate
+from extension_shield.core.narration import UPLOAD_SCAN, narrate
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.utils.client_errors import (
     ANALYSIS_FAILED_MESSAGE,
@@ -79,14 +81,21 @@ def _fail(exc: Exception, fallback_message: str, **update: Any) -> Command:
     )
 
 
-def _artifact_identity(path: Optional[str]) -> Optional[dict]:
-    """Hash the package file while it is still on disk. Never fails a scan."""
+def _artifact_identity(path: Optional[str], received: Optional[dict] = None) -> Optional[dict]:
+    """Read the package's container and signature while it is on disk. Never fails a scan.
+
+    What is read describes the bytes intake named. If the file is no longer
+    those bytes, nothing is said about it.
+    """
     if not path:
         return None
     try:
         from extension_shield.utils.artifact_identity import identify_artifact
 
         identity = identify_artifact(path)
+        if identity and received and identity.file_sha256 != received.get("sha256"):
+            logger.warning("Package %s changed after intake; its identity is not recorded", path)
+            return None
         return identity.to_dict() if identity else None
     except Exception:
         logger.warning("Artifact identity unavailable for %s", path, exc_info=True)
@@ -151,12 +160,13 @@ def extension_metadata_node(state: WorkflowState) -> Command:
 def chromestats_downloader_node(state: WorkflowState) -> Command:
     """Scan by bare extension id: the package comes from chrome-stats.com."""
     extension_id = _required(state, "chrome_extension_path", "Chrome extension ID").strip().lower()
-    package = extension_dir = metadata = None
+    package = extension_dir = metadata = received = None
     try:
         saved, metadata = ChromeStatsClient().download(extension_id, file_format="ZIP")
         if not saved or not metadata:
             raise RuntimeError("Failed to download extension from chrome-stats.com")
         package = saved
+        received = intake.claim(package, intake.MIRROR)
         extension_dir = extract_extension_crx(package)
         if not extension_dir:
             raise RuntimeError("Failed to extract downloaded extension")
@@ -167,6 +177,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
             DOWNLOAD_FAILED_MESSAGE,
             extension_dir=extension_dir,
             downloaded_crx_path=package,
+            intake=received,
             extension_metadata=metadata if metadata else None,
         )
 
@@ -175,7 +186,8 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
         update={
             "extension_dir": extension_dir,
             "downloaded_crx_path": package,
-            "artifact_identity": _artifact_identity(package),
+            "intake": received,
+            "artifact_identity": _artifact_identity(package, received),
             "extension_metadata": metadata,
         },
     )
@@ -209,11 +221,13 @@ def _with_fallback_metadata(existing: Optional[Dict], fallback: Optional[Dict]) 
 def extension_downloader_node(state: WorkflowState) -> Command:
     """Unpack a local package, or download the store package (chrome-stats.com as fallback)."""
     path = _required(state, "chrome_extension_path", "Chrome extension path")
-    package = extension_dir = None
+    package = extension_dir = received = None
     extra: Dict[str, Any] = {}
     try:
         if is_local_extension_crx_file(path):
             logger.info("Unpacking local package %s", path)
+            uploaded = state.get("scan_source") == UPLOAD_SCAN
+            received = intake.claim(path, intake.UPLOAD if uploaded else intake.LOCAL_FILE)
             extension_dir = extract_extension_crx(path)
             if not extension_dir:
                 raise RuntimeError("Failed to extract extension file.")
@@ -221,6 +235,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
             saved = store_download.download_from_store(path)
             if saved and "file_path" in saved:
                 package = saved["file_path"]
+                received = intake.claim(package, intake.STORE)
                 extension_dir = extract_extension_crx(package)
                 if not extension_dir:
                     raise RuntimeError("Failed to extract extension file.")
@@ -232,6 +247,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
                 package, fallback_metadata = _try_chromestats_fallback(extension_id)
                 if not package:
                     raise RuntimeError("Extension download returned no file. All download sources failed.")
+                received = intake.claim(package, intake.MIRROR)
                 extension_dir = extract_extension_crx(package)
                 if not extension_dir:
                     raise RuntimeError("Failed to extract extension package.")
@@ -240,14 +256,21 @@ def extension_downloader_node(state: WorkflowState) -> Command:
                     extra["extension_metadata"] = merged
     except Exception as exc:
         logger.exception("Extension download or unpacking failed")
-        return _fail(exc, DOWNLOAD_FAILED_MESSAGE, extension_dir=extension_dir, downloaded_crx_path=package)
+        return _fail(
+            exc,
+            DOWNLOAD_FAILED_MESSAGE,
+            extension_dir=extension_dir,
+            downloaded_crx_path=package,
+            intake=received,
+        )
 
     return Command(
         goto=MANIFEST_PARSER_NODE,
         update={
             "extension_dir": extension_dir,
             "downloaded_crx_path": package,
-            "artifact_identity": _artifact_identity(package or path),
+            "intake": received,
+            "artifact_identity": _artifact_identity(package or path, received),
             **extra,
         },
     )

@@ -139,11 +139,17 @@ def subject_for(result: Dict[str, Any], artifact: Optional[Dict[str, Any]]) -> s
 
     A store extension is its extension id. An upload is its owner plus its bytes,
     so two uploads never share a pointer and an upload never stands in for a store
-    report.
+    report. The bytes are the ones intake named; a scan stored before intake
+    named them has the hash read with the package's identity.
     """
     if result.get("source") == "upload":
         owner = result.get("user_id") or "anonymous"
-        digest = (artifact or {}).get("file_sha256") or result.get("extension_id")
+        received = result.get("intake") if isinstance(result.get("intake"), dict) else {}
+        digest = (
+            received.get("sha256")
+            or (artifact or {}).get("file_sha256")
+            or result.get("extension_id")
+        )
         return f"upload:{owner}:{digest}"
     return f"cws:{result.get('extension_id')}"
 

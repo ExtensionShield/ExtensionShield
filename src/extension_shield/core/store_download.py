@@ -3,16 +3,19 @@
 Chrome asks https://clients2.google.com/service/update2/crx for a package and
 follows a redirect to the file. We make the same request, pretending to be the
 Chrome version in CHROME_VERSION, and save the package to extension storage.
+The package is hashed as its bytes arrive (core/intake.py).
 """
 
 import logging
 import os
 from datetime import datetime
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 
+from extension_shield.core import intake
 from extension_shield.core.config import get_settings
-from extension_shield.utils.extension import calculate_file_hash, extract_extension_id_by_url
-from extension_shield.utils.http_safety import safe_get, write_limited
+from extension_shield.utils.extension import extract_extension_id_by_url
+from extension_shield.utils.http_safety import safe_get
 
 logger = logging.getLogger(__name__)
 
@@ -74,11 +77,6 @@ def download_from_store(store_url: str) -> Optional[Dict[str, Any]]:
         if not saved:
             logger.error("Download failed for %s", extension_id)
             return None
-        digest = calculate_file_hash(saved["file_path"])
-        if not digest:
-            logger.error("Could not hash the package for %s", extension_id)
-            return None
-        saved["file_hash"] = digest
         saved["download_date"] = datetime.now().strftime("%Y%m%d_%H%M%S")
         return saved
     except Exception as exc:
@@ -87,7 +85,10 @@ def download_from_store(store_url: str) -> Optional[Dict[str, Any]]:
 
 
 def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str, Any]]:
-    """Stream ``url`` to ``storage``/<id>.crx. None on any failure; no partial file is left."""
+    """Stream ``url`` to ``storage``/<id>.crx, hashing it as it arrives.
+
+    None on any failure; no partial file is left.
+    """
     path = os.path.join(storage, f"{extension_id}.crx")
     limit = max_package_bytes()
     try:
@@ -106,12 +107,20 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
 
         if not _acceptable_type(response.headers.get("content-type")):
             return None
-        if not write_limited(response, path, limit, chunk_size=_CHUNK_BYTES):
+        try:
+            received = intake.receive(
+                response,
+                path,
+                limit,
+                source=intake.STORE,
+                host=_host(response, url),
+                chunk_size=_CHUNK_BYTES,
+            )
+        except intake.TooLarge:
             logger.error("Package for %s is over %s bytes; discarded", extension_id, limit)
-            _remove(path)
             return None
 
-        size = os.path.getsize(path)
+        size = received["size_bytes"]
         if size < _MIN_PACKAGE_BYTES:
             logger.error(
                 "Package for %s is only %s bytes, an error page or empty answer; "
@@ -120,10 +129,17 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
                 size,
             )
             _remove(path)
+            intake.forget(path)
             return None
 
         logger.info("Saved %s to %s (%s bytes)", extension_id, path, size)
-        return {"extension_id": extension_id, "file_path": path, "file_size": size, "download_url": url}
+        return {
+            "extension_id": extension_id,
+            "file_path": path,
+            "file_size": size,
+            "download_url": url,
+            "file_hash": received["sha256"],
+        }
     except Exception as exc:
         logger.error("Download from %s failed: %s", url, exc)
         return None
@@ -140,6 +156,12 @@ def _acceptable_type(header: Optional[str]) -> bool:
     if not any(known in media_type for known in _PACKAGE_TYPES):
         logger.warning("Unexpected package type %s", media_type)
     return True
+
+
+def _host(response: Any, url: str) -> Optional[str]:
+    """The host that served the file: the last one after the store's redirect."""
+    served = getattr(response, "url", None)
+    return urlparse(served if isinstance(served, str) else url).hostname
 
 
 def _remove(path: str) -> None:
