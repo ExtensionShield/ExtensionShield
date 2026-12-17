@@ -243,7 +243,7 @@ class SignalExtractor:
                 type=SignalType.ENDPOINT_FOUND,
                 confidence=0.85,
                 evidence_refs=[],
-                description=f"External endpoints detected in {len(unique_files)} file(s): {', '.join(list(unique_files)[:3])}{'...' if len(unique_files) > 3 else ''}",
+                description=f"External endpoints detected in {len(unique_files)} file(s): {', '.join(sorted(unique_files)[:3])}{'...' if len(unique_files) > 3 else ''}",
                 severity="medium",
             ))
             logger.debug("ENDPOINT_FOUND signal: %d findings", len(endpoint_findings))

@@ -11,6 +11,7 @@ and nothing else of the API's own.
 """
 
 import atexit
+import functools
 import json
 import logging
 import os
@@ -128,6 +129,60 @@ def error_class(detail: Optional[str]) -> tuple[str, str]:
         if isinstance(detail, str) and detail.startswith(start):
             return name, ended
     return "crash", "returned"
+
+
+def rule_ids(config: str) -> frozenset:
+    """The ids of the rules in a Semgrep rule file; empty when it cannot be read."""
+    try:
+        stat = os.stat(config)
+    except (OSError, TypeError, ValueError):
+        return frozenset()
+    return _rule_ids(os.path.abspath(config), stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=8)
+def _rule_ids(path: str, _mtime_ns: int, _size: int) -> frozenset:
+    try:
+        document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return frozenset()
+    rules = document.get("rules") if isinstance(document, dict) else None
+    return frozenset(
+        rule["id"]
+        for rule in rules or []
+        if isinstance(rule, dict) and isinstance(rule.get("id"), str)
+    )
+
+
+def own_rule_id(reported: str, known: frozenset) -> Optional[str]:
+    """The rule-file id Semgrep reported as ``reported``, or None when there is no single one.
+
+    When the rule file lies under the folder Semgrep was started in, Semgrep puts
+    the dotted path from that folder to the rule file's folder in front of each
+    id, so one rule is reported under different ids depending on where the
+    scanner starts. Rule ids hold dots themselves, so the id is found by
+    matching the rule file's ids, not by cutting a fixed prefix.
+    """
+    if reported in known:
+        return reported
+    candidates = [rule for rule in known if reported.endswith("." + rule)]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _record_own_rule_ids(findings: List[Dict], known: frozenset) -> int:
+    """Set each finding's ``check_id`` to its rule-file id; return how many named none."""
+    if not known:
+        return 0
+    unmatched = 0
+    for finding in findings:
+        own = own_rule_id(finding["check_id"], known)
+        if own is None:
+            unmatched += 1
+        else:
+            finding["check_id"] = own
+    if unmatched:
+        logger.warning("%d Semgrep finding(s) named no rule of the rule file", unmatched)
+    return unmatched
 
 
 def _is_third_party(finding: Dict) -> bool:
@@ -387,8 +442,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         result: subprocess.CompletedProcess,
         targets: List[str],
         aliases: Optional[Dict[str, str]] = None,
+        known_rules: frozenset = frozenset(),
     ) -> Dict:
-        """Keep reported findings and identify incomplete scanner coverage."""
+        """Keep reported findings and identify incomplete scanner coverage.
+
+        Each finding is recorded under its own id from the rule file
+        (``known_rules``), whatever folder Semgrep was started in. An id that
+        matches no single rule is kept as reported, and counted.
+        """
         try:
             payload = json.loads(result.stdout) if result.stdout else None
         except json.JSONDecodeError:
@@ -443,7 +504,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             detail = "Semgrep reported scan errors"
         elif not covered:
             detail = "Semgrep did not analyze every requested file"
-        return {"results": findings, "scan_error": detail, "incomplete": incomplete}
+        return {
+            "results": findings,
+            "scan_error": detail,
+            "incomplete": incomplete,
+            "unmatched_rule_ids": _record_own_rule_ids(findings, known_rules),
+        }
 
     @staticmethod
     def _batch_timeout(file_paths: List[str], timeout_per_file: int) -> int:
@@ -507,7 +573,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 check=False,  # exit status 1 means findings
                 env=semgrep_environment(),
             )
-        return JavaScriptAnalyzer._decode_semgrep_result(result, file_paths, aliases)
+        return JavaScriptAnalyzer._decode_semgrep_result(
+            result, file_paths, aliases, rule_ids(config)
+        )
 
     @staticmethod
     def _run_semgrep_scan(file_path: str, config: str = "auto", as_script=frozenset()) -> Optional[Dict]:
