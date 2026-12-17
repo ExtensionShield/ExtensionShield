@@ -5,8 +5,12 @@ Every script in the package is scanned with the bundled rules
 out. The result lists findings per file, says whether the scan failed, and
 records how much of the package's code Semgrep actually read. A failed or
 partial scan is reported as such, never as a clean one.
+
+Semgrep is started with a short, fixed environment (``semgrep_environment``)
+and nothing else of the API's own.
 """
 
+import atexit
 import json
 import logging
 import os
@@ -15,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -45,6 +50,46 @@ ERROR_KEY = "__sast_error__"
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
+
+# Semgrep reads code nobody here wrote. It is started with these variables and
+# no others: where to find programs, a home, a temp folder and the locale.
+# Nothing else the API holds in its environment is handed to it.
+SEMGREP_ENV_PASSED = ("PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE")
+# What a program needs to start at all on Windows.
+SEMGREP_ENV_PASSED_ON_WINDOWS = ("SYSTEMROOT", "SYSTEMDRIVE", "USERPROFILE", "PATHEXT", "COMSPEC")
+# Always set: Semgrep sends no usage metrics and does not look for a newer version.
+SEMGREP_ENV_SET = {"SEMGREP_SEND_METRICS": "off", "SEMGREP_ENABLE_VERSION_CHECK": "false"}
+
+_own_home_lock = threading.Lock()
+_own_home: Optional[str] = None  # pylint: disable=invalid-name
+
+
+def _writable_home(home: Optional[str]) -> str:
+    """``home`` when Semgrep can write its settings there, else a folder made for it.
+
+    Semgrep writes a settings folder under its home when it starts. An account
+    without a usable home gets a private folder under the temp folder, made
+    once for this process and removed when it exits.
+    """
+    global _own_home  # pylint: disable=global-statement
+    if home and os.path.isdir(home) and os.access(home, os.W_OK | os.X_OK):
+        return home
+    with _own_home_lock:
+        if _own_home is None or not os.path.isdir(_own_home):
+            _own_home = tempfile.mkdtemp(prefix="semgrep-home-")
+            atexit.register(shutil.rmtree, _own_home, ignore_errors=True)
+        return _own_home
+
+
+def semgrep_environment() -> Dict[str, str]:
+    """The whole environment Semgrep is started with."""
+    passed = SEMGREP_ENV_PASSED + (SEMGREP_ENV_PASSED_ON_WINDOWS if os.name == "nt" else ())
+    env = {name: os.environ[name] for name in passed if os.environ.get(name)}
+    env.setdefault("PATH", os.defpath)
+    env["HOME"] = _writable_home(env.get("HOME"))
+    env.update(SEMGREP_ENV_SET)
+    return env
+
 
 # How a failure reported here is classed in the scan's run record
 # (core/analyzer_runs.py): what its detail starts with, its class, and how the
@@ -424,7 +469,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             )
             return False
         try:
-            subprocess.run([semgrep, "--version"], capture_output=True, text=True, check=True, timeout=10)
+            subprocess.run(
+                [semgrep, "--version"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+                env=semgrep_environment(),
+            )
             return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             logger.error("Semgrep at %s does not run: %s", semgrep, exc)
@@ -441,6 +493,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 text=True,
                 timeout=timeout,
                 check=False,  # exit status 1 means findings
+                env=semgrep_environment(),
             )
         return JavaScriptAnalyzer._decode_semgrep_result(result, file_paths, aliases)
 
