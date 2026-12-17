@@ -122,7 +122,10 @@ def governance_node(state: dict) -> Command:
             extracted_files=extracted_files or [],
             extension_id=extension_id,
             metadata=extension_metadata,
-            artifact_hash=(state.get("artifact_identity") or {}).get("artifact_id"),
+            # The subject is the bytes intake named; a state without an intake
+            # record falls back to the hash read with the package's identity.
+            artifact_hash=(state.get("intake") or {}).get("subject_id")
+            or (state.get("artifact_identity") or {}).get("artifact_id"),
         )
         facts_dict = facts.model_dump(mode="json")
 

@@ -42,7 +42,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_generator import ReportGenerator
-from extension_shield.core import store_liveness
+from extension_shield.core import intake, store_liveness
 
 from extension_shield.workflow.graph import build_graph
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
@@ -237,8 +237,13 @@ def _format_byte_limit(max_bytes: int) -> str:
     return f"{max_bytes} bytes"
 
 
-async def _read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
-    """Read an UploadFile without accepting payloads larger than max_bytes."""
+async def _read_upload_with_limit(
+    file: UploadFile, max_bytes: int, receiver: Optional[intake.Receiver] = None
+) -> bytes:
+    """Read an UploadFile without accepting payloads larger than max_bytes.
+
+    ``receiver`` hashes the bytes as they arrive.
+    """
     chunk_size = 1024 * 1024
     chunks = []
     total = 0
@@ -254,6 +259,8 @@ async def _read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
                 status_code=413,
                 detail=f"File too large. Maximum size is {_format_byte_limit(max_bytes)}.",
             )
+        if receiver is not None:
+            receiver.update(chunk)
         chunks.append(chunk)
 
     return b"".join(chunks)
@@ -1572,6 +1579,8 @@ async def run_analysis_workflow(
             "scan_source": scan_source.get(extension_id) or STORE_SCAN,
             "extension_dir": None,
             "downloaded_crx_path": None,
+            # The package's exact bytes, named before anything opens it
+            "intake": None,
             "artifact_identity": None,
             "shadow_decisions": None,
             "extension_metadata": None,
@@ -1717,7 +1726,9 @@ async def run_analysis_workflow(
                 "publisher_disclosures": build_publisher_disclosures(
                     metadata, final_state.get("governance_bundle")
                 ),
-                # The exact package file this report is about.
+                # The exact bytes this report is about, named before they were opened,
+                # and what was then read from them: container and signature.
+                "intake": final_state.get("intake"),
                 "artifact": final_state.get("artifact_identity"),
                 # How each analyzer's run ended. Reported only.
                 "analyzer_runs": final_state.get("analyzer_runs"),
@@ -1842,6 +1853,8 @@ async def run_analysis_workflow(
             }
             if final_state.get("analyzer_runs"):
                 failed_payload["analyzer_runs"] = sanitize_for_json(final_state["analyzer_runs"])
+            if final_state.get("intake"):
+                failed_payload["intake"] = sanitize_for_json(final_state["intake"])
             if failed_payload["error"] == SERVICE_UNAVAILABLE_MESSAGE:
                 failed_payload["error_code"] = SERVICE_UNAVAILABLE_CODE
             # Preserve a previously-good report instead of clobbering it with a
@@ -1931,9 +1944,12 @@ async def run_analysis_workflow(
             "risk_distribution": {"high": 0, "medium": 0, "low": 0},
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        # The analyzers may have run before the scan failed.
+        # The package may have been received, and the analyzers may have run,
+        # before the scan failed.
         if final_state.get("analyzer_runs"):
             failed_payload["analyzer_runs"] = sanitize_for_json(final_state["analyzer_runs"])
+        if final_state.get("intake"):
+            failed_payload["intake"] = sanitize_for_json(final_state["intake"])
         _persist_scan_failure(
             extension_id, failed_payload, started_at=workflow_start, attempt_id=attempt_id
         )
@@ -2739,8 +2755,10 @@ async def upload_and_scan(
         )
 
     # Validate file size before saving/analysis. Read with a bounded loop rather than
-    # slurping an arbitrary body into memory first.
-    file_content = await _read_upload_with_limit(file, settings.upload_max_bytes)
+    # slurping an arbitrary body into memory first. The bytes are hashed as they
+    # arrive, before anything looks inside them.
+    received = intake.Receiver()
+    file_content = await _read_upload_with_limit(file, settings.upload_max_bytes, received)
 
     # Check content magic bytes for CRX (Chrome Extension) or ZIP
     is_crx = file_content[:4] == b"Cr24"  # CRX v3 magic bytes
@@ -2792,6 +2810,8 @@ async def upload_and_scan(
             status_code=500,
             detail=_internal_error_detail(e, f"Saving uploaded file {safe_filename}"),
         ) from e
+    # The scan claims the saved file and checks it is still the bytes received.
+    intake.remember(str(file_path), received.record(intake.UPLOAD))
 
     # Start background analysis with local file path (private upload: user_id + source for DB)
     scan_user_ids[extension_id] = getattr(getattr(request, "state", None), "user_id", None)

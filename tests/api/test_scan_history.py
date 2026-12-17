@@ -253,6 +253,23 @@ def test_uploads_never_share_a_pointer_with_the_store_or_each_other(db, history)
     assert history.get_current_report("upload:u2:aa")["scan_id"] == "c"
 
 
+def test_an_upload_is_about_the_bytes_intake_named(db, history):
+    named = {"subject_id": "sha256:cc", "sha256": "cc", "size_bytes": 10, "source": "upload"}
+    upload = {**_result("ALLOW", source="upload", user_id="u1", ext="upload-1"), "intake": named}
+
+    # The intake hash names the subject, with or without what was read from the package.
+    assert subject_for(upload, None) == "upload:u1:cc"
+    assert subject_for(upload, _artifact("cc")) == "upload:u1:cc"
+    # A scan stored before intake named its bytes keeps the subject it had.
+    del upload["intake"]
+    assert subject_for(upload, _artifact("aa")) == "upload:u1:aa"
+    assert subject_for(upload, None) == "upload:u1:upload-1"
+
+    upload["intake"] = named
+    db.record_scan(upload, scan_id="a", started_at=T0, artifact=None)
+    assert history.get_current_report("upload:u1:cc")["scan_id"] == "a"
+
+
 def test_artifact_is_stored_once_with_its_hashes(db, history):
     artifact = _artifact("f" * 64, key_id=EXT, signature="verified")
     db.record_scan(_result(), scan_id="a", started_at=T0, artifact=artifact)

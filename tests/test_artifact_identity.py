@@ -151,6 +151,23 @@ def test_crx2_reports_key_id_unchecked(tmp_path):
     assert identity.payload_sha256 == hashlib.sha256(payload).hexdigest()
 
 
+def test_what_is_read_from_a_package_describes_the_bytes_intake_named(tmp_path, rsa_key):
+    from extension_shield.core import intake
+
+    payload = _zip_bytes()
+    for name, data in (("signed.crx", _crx3(payload, rsa_key)), ("plain.zip", payload)):
+        path = _write(tmp_path, name, data)
+
+        named = intake.claim(path, intake.LOCAL_FILE)
+        identity = identify_artifact(path)
+
+        assert named["sha256"] == hashlib.sha256(data).hexdigest() == identity.file_sha256
+        assert named["subject_id"] == identity.artifact_id
+        assert named["size_bytes"] == len(data) == identity.size_bytes
+        # The container and signature are read from the package; intake does not open it.
+        assert set(named) == {"subject_id", "sha256", "size_bytes", "source", "host", "hashed"}
+
+
 def test_directory_and_missing_path_have_no_identity(tmp_path):
     assert identify_artifact(str(tmp_path)) is None
     assert identify_artifact(str(tmp_path / "nope.crx")) is None

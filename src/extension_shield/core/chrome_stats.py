@@ -7,9 +7,11 @@ See https://chrome-stats.com/api/download for the API.
 import logging
 import os
 from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
+from extension_shield.core import intake
 from extension_shield.core.config import get_settings
 from extension_shield.core.store_download import max_package_bytes
 from extension_shield.utils import http_safety
@@ -135,9 +137,11 @@ class ChromeStatsClient:
             os.makedirs(storage, exist_ok=True)
             label = details.get("name", "unknown").replace(" ", "_")[:50]
             path = os.path.join(storage, f"{label}_{extension_id}_{version}{FORMATS[file_format]}")
-            if not http_safety.write_limited(response, path, limit):
-                raise ValueError(f"package is over {limit} bytes")
-            size = os.path.getsize(path)
+            # Hashed as it arrives; over the limit or cut off, nothing is kept.
+            received = intake.receive(
+                response, path, limit, source=intake.MIRROR, host=urlparse(self.base_url).hostname
+            )
+            size = received["size_bytes"]
             logger.info("Saved chrome-stats.com package %s (%.2f MB)", path, size / 1024 / 1024)
             return path, _download_metadata(extension_id, version, details, file_format, size)
         except Exception as exc:
