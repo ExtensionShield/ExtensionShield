@@ -16,7 +16,9 @@ open-source base are replaced, apart from the API layer and the Semgrep rule
 patterns (see `docs/NOTICE`). Production ran policy version 0, the
 provisional parity policy. Policy version 1
 ([record](2026-12-code-claims-graded-diff.md)) changes one thing: a bare
-code-pattern match is graded as a note. It is not a calibration: Track R has not
+code-pattern match is graded as a note. Policy version 2
+([record](2026-12-flow-rules-diff.md)) records traced read-then-send flows as
+report-only claims, which change no decision. It is not a calibration: Track R has not
 started, and ADR 0003's labeled set is not signed off. The rest of this document is the record of how
 the migration was carried out; its status lines are as of the step they
 describe.
