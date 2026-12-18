@@ -208,6 +208,28 @@ def test_a_relay_to_a_background_script_that_sends_nothing_is_not_joined(tmp_pat
     assert "data_relayed" not in (gate.conditions or {})
 
 
+@requires_semgrep
+def test_only_the_scripts_the_manifest_declares_are_traced(tmp_path):
+    files = {"content.js": BENIGN_READ["content.js"], "popup.js": SAME_FILE["content.js"]}
+    result, sast, _ = _scan(tmp_path, files, CONTENT_ONLY)
+
+    assert sast.flow_findings == []
+    assert result["flow_coverage"]["files"] == 1
+    # The bundled rules still scan every script in the package.
+    assert "popup.js" in result["sast_findings"]
+
+
+@requires_semgrep
+def test_a_package_that_declares_no_script_skips_the_flow_run(tmp_path):
+    result, sast, _ = _scan(tmp_path, {"popup.js": SAME_FILE["content.js"]}, {"name": "Tool"})
+
+    assert sast.flow_findings == []
+    assert result["flow_coverage"] == {
+        "ran": False,
+        "reason": "the manifest declares no content or background script",
+    }
+
+
 # --- report-only, and the enforcing pass ---------------------------------------
 
 

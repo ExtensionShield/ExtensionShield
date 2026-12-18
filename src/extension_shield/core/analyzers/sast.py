@@ -10,9 +10,10 @@ Semgrep is started with a short, fixed environment (``semgrep_environment``)
 and nothing else of the API's own.
 
 The data-flow rules (config/flow_semgrep_rules.yaml) run in a second Semgrep run
-over the same files. Their findings and their own coverage are returned apart
-(``flow_findings``, ``flow_coverage``), so a flow rule that times out on a large
-file never makes the main scan incomplete.
+over the content and background scripts the manifest declares. Their findings
+and their own coverage are returned apart (``flow_findings``,
+``flow_coverage``), so a flow rule that times out on a large file never makes
+the main scan incomplete.
 """
 
 import atexit
@@ -876,7 +877,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
-        flow_findings, flow_coverage = self._flow_scan(files, extension_dir, as_script)
+        # The data-flow rules run only over the content and background scripts the
+        # manifest declares: those are the files the purpose-mismatch gate joins.
+        flow_findings, flow_coverage = self._flow_scan(
+            _declared_only(files, declared), extension_dir, as_script
+        )
         return {
             "sast_analysis": self._summarize_sast_findings(all_findings=findings),
             "sast_findings": findings,
@@ -890,6 +895,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
     def _flow_scan(self, files: List[str], extension_dir: str, as_script) -> tuple:
         """The data-flow rules over ``files``: findings per file, and their own coverage.
 
+        ``files`` are the content and background scripts the manifest declares.
         Kept apart from the main scan: a flow rule that times out or fails is
         recorded here and nowhere else. Only flow rule ids are kept, so findings
         the batch scan adds from file text never enter this result.
@@ -898,6 +904,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {}, {"ran": False, "reason": "data-flow rules are turned off"}
         if not FLOW_RULES_PATH.is_file():
             return {}, {"ran": False, "reason": "data-flow rules are missing"}
+        if not files:
+            reason = "the manifest declares no content or background script"
+            return {}, {"ran": False, "reason": reason}
         found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
         error = found.pop(ERROR_KEY, None)
         unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
@@ -917,6 +926,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "incomplete": unfinished,
             "error": detail,
         }
+
+
+def _declared_only(files: List[str], declared: List[str]) -> List[str]:
+    """The scanned files that the manifest declares as content or background scripts."""
+    named = {os.path.normpath(path) for path in declared}
+    return [path for path in files if os.path.normpath(path) in named]
 
 
 def _names_local_host(finding: Dict) -> bool:

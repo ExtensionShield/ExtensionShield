@@ -5,7 +5,8 @@
 # the extension. A match means the code passes the read data to the send, not
 # only that both exist.
 #
-# These rules run in their own Semgrep run, apart from custom_semgrep_rules.yaml.
+# These rules run in their own Semgrep run, apart from custom_semgrep_rules.yaml,
+# over the content and background scripts the manifest declares.
 # Their findings, timeouts and errors are kept apart too (the SAST result's
 # flow_findings and flow_coverage): they never reach the bundled-rule findings,
 # the coverage that decides a review, or the code that reads rule messages.

@@ -28,13 +28,14 @@ and disclosure claims.
    `runtime.connect` port. Encoding on the way (`btoa`, string building) keeps
    the trace. An address built by `runtime.getURL()` points into the
    extension's own package and stops it. Taint is followed within one file.
-2. **A separate run.** The flow rules run in their own Semgrep run over the same
-   files. Their findings (`flow_findings`) and coverage (`flow_coverage`) are
+2. **A separate run.** The flow rules run in their own Semgrep run over the
+   content and background scripts the manifest declares, the files the gate
+   joins. Their findings (`flow_findings`) and coverage (`flow_coverage`) are
    kept apart from the bundled-rule findings, so no code that reads rule
    messages sees them, and a flow rule that times out never makes the scan's
    coverage incomplete. A setting (`scanning.flow_rules_enabled`) turns them off.
 3. **The gate.** The purpose-mismatch gate records two conditions:
-   `data_sent`, a traced send in a file that is not the background script, and
+   `data_sent`, a traced send in a content script, and
    `data_relayed`, a content script that passes page data in a message while a
    background script sends data out (a bundled-rule send or a traced one). The
    gate's decision and reasons do not change, and an allowing gate still
