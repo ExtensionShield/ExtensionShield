@@ -153,6 +153,9 @@ SAST_COVERAGE_FIELDS = (
     "unanalyzed_files",
     "unanalyzed_examples",
 )
+# Fields of the data-flow run (policy version 2). A pack saved before it has none;
+# their absence reads as no traced flow.
+SAST_FLOW_FIELDS = ("flow_findings", "flow_coverage")
 
 # The code inventory that coverage must have been measured with before it can
 # clear a package. This is the floor ALLOW requires; the analyzer stamps
@@ -232,6 +235,22 @@ class SastSignalPack(BaseModel):
     unanalyzed_examples: List[str] = Field(
         default_factory=list,
         description="Up to 20 package-relative descriptions of code units that were not analyzed",
+    )
+    flow_findings: List[SastFindingNormalized] = Field(
+        default_factory=list,
+        description=(
+            "Data-flow rule matches (config/flow_semgrep_rules.yaml): data read from a "
+            "cookie, the clipboard or the page passed to a send. Kept apart from "
+            "deduped_findings; only the PURPOSE_MISMATCH gate reads them."
+        ),
+    )
+    flow_coverage: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description=(
+            "The data-flow run's own coverage: whether it ran, files given, files it "
+            "did not finish, and its error. None means the scan predates the flow rules. "
+            "It never changes the coverage above."
+        ),
     )
 
     @property

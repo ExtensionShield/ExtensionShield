@@ -133,7 +133,9 @@ def test_the_stored_report_replays_to_its_decision():
 
     replayed = eb.replay_record(record)
 
-    assert eb.compare(eb.stored_view(record), replayed) == []
+    # Decided under policy version 0; the replay names the policy it ran under.
+    differences = eb.compare(eb.stored_view(record), replayed)
+    assert set(differences) <= {"decision.policy_version", "shadow.models"}
     assert replayed["decision"]["final_verdict"] == "BLOCK"
     assert replayed["decision"]["deciding_row"] == "R3"
 

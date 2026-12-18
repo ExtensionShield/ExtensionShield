@@ -488,14 +488,21 @@ def replay_evidence(record: Dict[str, Any]) -> Dict[str, Any]:
     rebuilt: it was removed in phase 7.6.
     """
     from extension_shield.governance.rules_engine import RulesEngine
-    from extension_shield.governance.signal_pack import SignalPack
+    from extension_shield.governance.signal_pack import SAST_FLOW_FIELDS, SignalPack
     from extension_shield.scoring.coverage import evaluate_coverage
     from extension_shield.scoring.gates import HardGates
 
     bundle = record["governance_bundle"]
     saved_pack = bundle["signal_pack"]
     pack = SignalPack.model_validate(copy.deepcopy(saved_pack), strict=False)
-    if pack.model_dump(mode="json") != saved_pack:
+    dumped = pack.model_dump(mode="json")
+    # A pack saved before the data-flow rules has no flow fields; they read as empty.
+    saved_sast, dumped_sast = saved_pack.get("sast"), dumped.get("sast")
+    if isinstance(saved_sast, dict) and isinstance(dumped_sast, dict):
+        for name in SAST_FLOW_FIELDS:
+            if name not in saved_sast:
+                dumped_sast.pop(name, None)
+    if dumped != saved_pack:
         raise ValueError("saved signal pack does not survive a round trip")
 
     manifest = record.get("manifest")

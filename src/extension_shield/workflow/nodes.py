@@ -38,10 +38,12 @@ from extension_shield.utils.client_errors import (
     ARCHIVE_UNREADABLE_MESSAGE,
     DOWNLOAD_FAILED_MESSAGE,
     INVALID_INPUT_MESSAGE,
+    PACKAGE_TOO_LARGE_MESSAGE,
     RATE_LIMITED_MESSAGE,
     failure_message,
 )
 from extension_shield.utils.extension import (
+    PackageTooLarge,
     cleanup_downloaded_crx,
     extract_extension_crx,
     extract_extension_id_by_url,
@@ -76,10 +78,13 @@ def _required(state: WorkflowState, key: str, what: str) -> str:
 
 def _fail(exc: Exception, fallback_message: str, **update: Any) -> Command:
     """Send the scan to cleanup as failed."""
-    return Command(
-        goto=CLEANUP_NODE,
-        update={**update, "status": FAILED, "error": failure_message(exc, fallback_message)},
+    # A package over the extraction limits was downloaded; it is too large to scan.
+    message = (
+        PACKAGE_TOO_LARGE_MESSAGE
+        if isinstance(exc, PackageTooLarge)
+        else failure_message(exc, fallback_message)
     )
+    return Command(goto=CLEANUP_NODE, update={**update, "status": FAILED, "error": message})
 
 
 def _artifact_identity(path: Optional[str], received: Optional[dict] = None) -> Optional[dict]:

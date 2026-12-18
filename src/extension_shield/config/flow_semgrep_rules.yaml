@@ -1,0 +1,109 @@
+# Data-flow rules for ExtensionShield's JavaScript scan (core/analyzers/sast.py).
+#
+# Each rule traces data read from a cookie, the clipboard or the page's content
+# to a place that sends it: a network request, or a message to another part of
+# the extension. A match means the code passes the read data to the send, not
+# only that both exist.
+#
+# These rules run in their own Semgrep run, apart from custom_semgrep_rules.yaml,
+# over the content and background scripts the manifest declares and the scripts
+# its popup and options pages load, each up to a size cap (sast_config.json).
+# Their findings, timeouts and errors are kept apart too (the SAST result's
+# flow_findings and flow_coverage): they never reach the bundled-rule findings,
+# the coverage that decides a review, or the code that reads rule messages.
+# Only the PURPOSE_MISMATCH gate reads them. Rule ids are referenced by code and
+# saved reports: keep them stable.
+#
+# An address built by runtime.getURL() points into the extension's own package, so
+# data that passes through it is not followed.
+#
+# Taint tracking is within one file. A send in another file is joined by the
+# gate, from the manifest: a content script that passes page data in a message,
+# and a background script that sends data out.
+
+rules:
+- id: flow.page_data.sent_to_network
+  message: Data read from a cookie, the clipboard or the page's content is passed to a network request (fetch, XMLHttpRequest,
+    WebSocket, sendBeacon or an image address) in this file.
+  severity: WARNING
+  languages:
+  - javascript
+  - typescript
+  metadata:
+    category: data-flow
+  mode: taint
+  pattern-sources:
+  - pattern: document.cookie
+  - pattern: $NAV.clipboard.readText()
+  - pattern: $NAV.clipboard.read()
+  - patterns:
+    - pattern-either:
+      - pattern-inside: $NAV.clipboard.readText().then(($T) => ...)
+      - pattern-inside: $NAV.clipboard.readText().then(function ($T) {...})
+      - pattern-inside: $NAV.clipboard.read().then(($T) => ...)
+      - pattern-inside: $NAV.clipboard.read().then(function ($T) {...})
+    - pattern: $T
+  - pattern: document.body.innerText
+  - pattern: document.body.innerHTML
+  - pattern: document.body.outerHTML
+  - pattern: document.body.textContent
+  - pattern: document.documentElement.innerText
+  - pattern: document.documentElement.innerHTML
+  - pattern: document.documentElement.outerHTML
+  - pattern: document.documentElement.textContent
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
+  pattern-sinks:
+  - pattern: fetch(...)
+  - pattern: $NAV.sendBeacon(...)
+  - pattern: $REQ.open($METHOD, $URL, ...)
+  - pattern: $REQ.send(...)
+  - pattern: new WebSocket(...)
+  - patterns:
+    - pattern: $IMG.src = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: $.ajax(...)
+  - pattern: $.post(...)
+  - pattern: $.get(...)
+  - pattern: axios(...)
+  - pattern: axios.$METHOD(...)
+- id: flow.page_data.sent_to_extension
+  message: Data read from a cookie, the clipboard or the page's content is passed in a message to another part of
+    the extension.
+  severity: WARNING
+  languages:
+  - javascript
+  - typescript
+  metadata:
+    category: data-flow
+  mode: taint
+  pattern-sources:
+  - pattern: document.cookie
+  - pattern: $NAV.clipboard.readText()
+  - pattern: $NAV.clipboard.read()
+  - patterns:
+    - pattern-either:
+      - pattern-inside: $NAV.clipboard.readText().then(($T) => ...)
+      - pattern-inside: $NAV.clipboard.readText().then(function ($T) {...})
+      - pattern-inside: $NAV.clipboard.read().then(($T) => ...)
+      - pattern-inside: $NAV.clipboard.read().then(function ($T) {...})
+    - pattern: $T
+  - pattern: document.body.innerText
+  - pattern: document.body.innerHTML
+  - pattern: document.body.outerHTML
+  - pattern: document.body.textContent
+  - pattern: document.documentElement.innerText
+  - pattern: document.documentElement.innerHTML
+  - pattern: document.documentElement.outerHTML
+  - pattern: document.documentElement.textContent
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
+  pattern-sinks:
+  - pattern: chrome.runtime.sendMessage(...)
+  - pattern: browser.runtime.sendMessage(...)
+  - patterns:
+    - pattern-inside: $PORT = chrome.runtime.connect(...); ...
+    - pattern: $PORT.postMessage(...)
+  - patterns:
+    - pattern-inside: $PORT = browser.runtime.connect(...); ...
+    - pattern: $PORT.postMessage(...)

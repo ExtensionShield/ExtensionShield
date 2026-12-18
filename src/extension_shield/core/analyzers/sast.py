@@ -8,6 +8,13 @@ partial scan is reported as such, never as a clean one.
 
 Semgrep is started with a short, fixed environment (``semgrep_environment``)
 and nothing else of the API's own.
+
+The data-flow rules (config/flow_semgrep_rules.yaml) run in a second Semgrep run
+over the content and background scripts the manifest declares and the scripts
+its popup and options pages load, each up to a size cap. Their findings and
+their own coverage are returned apart (``flow_findings``, ``flow_coverage``),
+so a flow rule that times out on a large file never makes the main scan
+incomplete.
 """
 
 import atexit
@@ -36,6 +43,7 @@ from extension_shield.core.analyzers.code_inventory import (
     build_inventory,
     relative,
 )
+from extension_shield.core.analyzers.flow_scope import file_size, flow_targets
 from extension_shield.utils.extension import archive_anomalies
 
 load_dotenv()
@@ -51,6 +59,12 @@ ERROR_KEY = "__sast_error__"
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
+FLOW_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "flow_semgrep_rules.yaml"
+# Every data-flow rule id starts with this.
+FLOW_RULE_PREFIX = "flow."
+# Files larger than this are not traced, which bounds the flow run's time
+# (sast_config.json can set it).
+FLOW_MAX_FILE_SIZE_KB = 256
 
 # Semgrep reads code nobody here wrote. It is started with these variables and
 # no others: where to find programs, a home, a temp folder and the locale.
@@ -769,15 +783,18 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return "[RISK: LOW] No security findings detected in SAST analysis."
         return None
 
-    def _scan(self, files: List[str], extension_dir: str, as_script) -> Dict[str, List]:
+    def _scan(
+        self, files: List[str], extension_dir: str, as_script, config: Optional[str] = None
+    ) -> Dict[str, List]:
         """Scan in parallel batches, one batch, or file by file, as the settings say."""
+        config = config or self.semgrep_config
         scanning = self.sast_config.get("scanning", {})
         workers = scanning.get("max_parallel_workers", 4)
         if scanning.get("parallel_enabled", True) and len(files) > workers:
             return self._run_parallel_batch_scans(
                 file_paths=files,
                 extension_dir=extension_dir,
-                config=self.semgrep_config,
+                config=config,
                 max_workers=workers,
                 as_script=as_script,
             )
@@ -785,13 +802,13 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return self._run_semgrep_batch_scan(
                 file_paths=files,
                 extension_dir=extension_dir,
-                config=self.semgrep_config,
+                config=config,
                 timeout=self._batch_timeout(files, scanning.get("batch_timeout_per_file_seconds", 10)),
                 as_script=as_script,
             )
         found: Dict[str, List] = {}
         for path in files:
-            evidence = self._run_semgrep_scan(file_path=path, config=self.semgrep_config, as_script=as_script)
+            evidence = self._run_semgrep_scan(file_path=path, config=config, as_script=as_script)
             rel = self._get_relative_path(path, extension_dir)
             found[rel] = evidence["results"] if evidence else []
             error = evidence["scan_error"] if evidence else "Sequential Semgrep scan failed"
@@ -865,13 +882,69 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
+        # The data-flow rules run only over the scripts the manifest declares, and
+        # the scripts its popup and options pages load: the purpose-mismatch gate
+        # joins flows in those files and no others.
+        flow_findings, flow_coverage = self._flow_scan(
+            flow_targets(files, declared, extension_dir, manifest), extension_dir, as_script
+        )
         return {
             "sast_analysis": self._summarize_sast_findings(all_findings=findings),
             "sast_findings": findings,
             "scan_error": error_detail is not None,
             "scan_error_detail": error_detail,
             "coverage": self._coverage_record(extension_dir, inventory, analyzed, skipped, error_detail is not None),
+            "flow_findings": flow_findings,
+            "flow_coverage": flow_coverage,
         }
+
+    def _flow_scan(self, files: List[str], extension_dir: str, as_script) -> tuple:
+        """The data-flow rules over ``files``: findings per file, and their own coverage.
+
+        ``files`` are the declared scripts and the scripts the popup and options
+        pages load. A file over the size cap is listed in ``too_large`` and not
+        scanned, which bounds the run's time.
+        Kept apart from the main scan: a flow rule that times out or fails is
+        recorded here and nowhere else. Only flow rule ids are kept, so findings
+        the batch scan adds from file text never enter this result.
+        """
+        scanning = self.sast_config.get("scanning", {})
+        if not scanning.get("flow_rules_enabled", True):
+            return {}, {"ran": False, "reason": "data-flow rules are turned off"}
+        if not FLOW_RULES_PATH.is_file():
+            return {}, {"ran": False, "reason": "data-flow rules are missing"}
+        if not files:
+            return {}, {"ran": False, "reason": "no declared, popup or options script"}
+        cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
+        too_large = sorted(
+            self._get_relative_path(path, extension_dir) for path in files if file_size(path) > cap
+        )
+        files = [path for path in files if file_size(path) <= cap]
+        if not files:
+            reason = "every script is over the size cap"
+            return {}, {"ran": False, "reason": reason, "too_large": too_large}
+        found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
+        error = _flow_error(found.pop(ERROR_KEY, None))
+        unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
+        flows = {}
+        for rel, items in sorted(found.items()):
+            kept = [f for f in items or [] if str(f.get("check_id", "")).startswith(FLOW_RULE_PREFIX)]
+            if kept:
+                flows[rel] = kept
+        return flows, {
+            "ran": True,
+            "files": len(files),
+            "incomplete": unfinished,
+            "too_large": too_large,
+            "error": error,
+        }
+
+
+def _flow_error(error) -> Optional[str]:
+    """What went wrong in the flow run, from the batch scan's error entry, or None."""
+    if isinstance(error, list) and error and isinstance(error[0], dict):
+        return error[0].get("detail") or "data-flow scan failed"
+    return "data-flow scan failed" if error else None
 
 
 def _names_local_host(finding: Dict) -> bool:

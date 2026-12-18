@@ -7,6 +7,7 @@ stored error, and the message the website shows for each kind of failure.
 from __future__ import annotations
 
 import asyncio
+import zipfile
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -21,6 +22,7 @@ from extension_shield.utils.client_errors import (
     ARCHIVE_UNREADABLE_MESSAGE,
     CLIENT_MESSAGES,
     DOWNLOAD_FAILED_MESSAGE,
+    PACKAGE_TOO_LARGE_MESSAGE,
     RATE_LIMITED_MESSAGE,
     SCAN_FAILED_MESSAGE,
     SCAN_INTERRUPTED_MESSAGE,
@@ -109,6 +111,24 @@ def test_a_failed_step_saves_a_fixed_message(step, run, own_message, label, exc,
     error = command.update["error"]
     _assert_clean(error)
     assert error == (SERVICE_UNAVAILABLE_MESSAGE if outage else own_message)
+
+
+def test_a_package_over_the_file_limit_is_too_large_not_undownloadable(tmp_path):
+    archive = tmp_path / "many.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        for i in range(3):
+            zf.writestr(f"f{i}.js", b"x")
+    settings = MagicMock(
+        zip_extract_max_files=2,
+        zip_extract_max_uncompressed_bytes=10**9,
+        extension_storage_path=str(tmp_path),
+    )
+    with patch("extension_shield.utils.extension.get_settings", return_value=settings), \
+         patch.object(nodes.store_download, "download_from_store", return_value={"file_path": str(archive)}):
+        command = nodes.extension_downloader_node({"chrome_extension_path": STORE_URL})
+    error = command.update["error"]
+    _assert_clean(error)
+    assert error == PACKAGE_TOO_LARGE_MESSAGE != DOWNLOAD_FAILED_MESSAGE
 
 
 def test_a_rate_limited_analysis_keeps_partial_results_with_a_fixed_note(tmp_path):

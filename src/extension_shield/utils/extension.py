@@ -20,6 +20,10 @@ CRX_MAGIC = b"Cr24"
 CHROME_EXTENSION_ID_PATTERN = re.compile(r"^[a-z]{32}$")
 
 
+class PackageTooLarge(ValueError):
+    """The archive holds more files or bytes than the extraction limits allow."""
+
+
 def _check_zip_bomb_limits(
     zip_ref: zipfile.ZipFile, max_files: int, max_uncompressed_bytes: int
 ) -> None:
@@ -34,7 +38,7 @@ def _check_zip_bomb_limits(
             continue
         file_count += 1
         if file_count > max_files:
-            raise ValueError(
+            raise PackageTooLarge(
                 f"Zip file count ({file_count}) exceeds limit ({max_files}). "
                 "Refusing to extract (zip-bomb protection)."
             )
@@ -44,7 +48,7 @@ def _check_zip_bomb_limits(
             size = 0
         total_uncompressed += size
         if total_uncompressed > max_uncompressed_bytes:
-            raise ValueError(
+            raise PackageTooLarge(
                 f"Zip total uncompressed size ({total_uncompressed}) exceeds limit ({max_uncompressed_bytes}). "
                 "Refusing to extract (zip-bomb protection)."
             )

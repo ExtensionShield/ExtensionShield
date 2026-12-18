@@ -109,6 +109,12 @@ What the table derived, under the names of ADR 0006 §3.
 | the decision | `verdict`, `authority`, `deciding_row`, `policy_version`, `decision_version`, `insufficient_data`, `reasons`, `assessments` |
 | an assessment | `dimension`, `level`, `coverage`, `deciding`, `missing` |
 
+A finding's `level` is the level the decision counted. From policy version 2 a
+claim can be report-only: it is recorded with level `none` and counted by no
+assessment. Its observations are of kind `flow_match`, from `semgrep.flow`, and
+the gate conditions it comes from are in `inputs.gates`; the flow matches
+themselves are not inputs.
+
 The decision is the one the scan stored. It is stated as it was made when the
 scan ended. Deciding a stored scan again when a report is read does not read or
 change the record.
@@ -119,7 +125,7 @@ change the record.
 |---|---|
 | `policy.version` | the version of the policy document the table decided with |
 | `policy.sha256` | SHA-256 of that document's canonical form |
-| `policy.file_sha256` | SHA-256 of the data file that holds it, `scoring/policy/policy-0.json` |
+| `policy.file_sha256` | SHA-256 of the data file that holds it, `scoring/policy/policy-<version>.json` |
 | `rulepacks` | SHA-256 of each rulepack file, by file name |
 | `bundled_rules_sha256` | SHA-256 of the bundled Semgrep rule file |
 | `config` | SHA-256 of each file in `config/`, by file name |
@@ -251,9 +257,12 @@ read the record.
 
 ## The policy document as data
 
-`scoring/policy/policy-0.json` holds the policy document the code decides
-with. `scripts/scoring/export_policy.py` writes it, and a test fails when the
-file and the document in the code differ.
+`scoring/policy/policy-<version>.json` holds the policy document the code
+decides with. `scripts/scoring/export_policy.py` writes it, and a test fails
+when the file and the document in the code differ. Earlier documents stay beside
+it unchanged (`policy-0.json` since policy version 1, `policy-1.json` since
+policy version 2), so a record pinned to one
+can be replayed with it.
 
 The document's hash is the SHA-256 of its canonical form. For this document the
 form the code already used and the RFC 8785 form are the same bytes, so

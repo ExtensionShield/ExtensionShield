@@ -60,7 +60,9 @@ CHECKS_V0 = {
 }
 
 _PACKAGE = Path(__file__).resolve().parent.parent
-POLICY_FILE = _PACKAGE / "scoring" / "policy" / "policy-0.json"
+# The data file of the policy the code decides with. Earlier documents stay beside
+# it, unchanged, so a record pinned to one can still be replayed with it.
+POLICY_FILE = _PACKAGE / "scoring" / "policy" / f"policy-{decision_table.POLICY['version']}.json"
 RULEPACKS_DIR = _PACKAGE / "governance" / "rulepacks"
 CONFIG_DIR = _PACKAGE / "config"
 BUNDLED_RULES = CONFIG_DIR / "custom_semgrep_rules.yaml"
@@ -311,7 +313,9 @@ def _decision(decision: Any, decision_version: Optional[str]) -> Dict[str, Any]:
 def _findings(findings: Iterable[Any], policy: Dict[str, Any]) -> List[Dict[str, Any]]:
     rows = []
     for f in sorted(findings, key=lambda finding: finding.finding_id):
-        level, granted = decision_table.grade(f.claim_id, f.basis, policy)
+        # A report-only claim (policy version 2) counts as none, as in the decision.
+        _graded, granted = decision_table.grade(f.claim_id, f.basis, policy)
+        level = decision_table.decided_level(f.claim_id, f.basis, policy)
         rows.append(
             {
                 "id": f.finding_id,

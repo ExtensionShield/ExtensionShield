@@ -76,10 +76,8 @@ def test_each_candidate_changes_only_what_it_names():
         "/claims/unclassified_code_finding.warning/impact",
         "/version",
     ]
-    assert _changed_paths(dt.POLICY, candidates["table_common_capability_note"]) == [
-        "/claims/sensitive_common_capability/grant",
-        "/version",
-    ]
+    # Policy version 1 grades the claim as a note already: only the name changes.
+    assert _changed_paths(dt.POLICY, candidates["table_common_capability_note"]) == ["/version"]
     changed = _changed_paths(dt.POLICY, candidates["table_no_declared_grants"])
     assert changed[-1] == "/version"
     assert changed[:-1] and all(path.endswith("/grant/from") for path in changed[:-1])
@@ -93,8 +91,8 @@ def test_a_candidate_records_its_own_policy_version():
     row = pc.decide_all(_record(REVIEW_STATE), pc.policies())
     versions = {name: row["models"][name]["policy_version"] for name in CANDIDATE_NAMES}
     assert versions["table_residual_a"] == dt.POLICY_VERSION
-    assert versions["table_residual_b"].startswith("0-residual-b+")
-    assert len(set(versions.values())) == 4
+    assert versions["table_residual_b"].startswith(f"{dt.POLICY['version']}-residual-b+")
+    assert len(set(versions.values())) == 4  # same document, other name: still distinct
 
 
 # --- one bundle --------------------------------------------------------------------
