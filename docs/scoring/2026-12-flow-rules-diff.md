@@ -80,12 +80,8 @@ same packages.
 
 - **Cost.** The second run took the known-good capture from about 11 to about
   19 minutes and the cohort capture from about 8 to about 31.
-- **Timeouts.** Taint rules are slow on large bundled files: the flow run left
-  at least one file unfinished on 40 of 59 known-good packages (399 files) and
-  33 of 96 cohort packages (195 files). The absence of a traced flow says little
-  about a large bundle.
-- **Not followed.** Taint across files, ES module imports, an MV2 background
-  page, `chrome.storage` as a hand-off, and messages from a popup or an options
-  page. The cross-file condition is a join of two facts, not a trace.
+- **Coverage.** The flow run's coverage is recorded in `flow_coverage` and is
+  not counted toward the scan's coverage. Taint is followed within one file;
+  the cross-file condition is a join of two facts, not a trace.
 - No catch rate is claimed. The packages with a traced flow are crafted test
   packages, which are not independent labels.
