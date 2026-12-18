@@ -13,10 +13,11 @@ When the two disagree, the ADR wins and this document is corrected.
 score, its engine, weights, thresholds, legacy scorecard and the retired API
 score fields are gone, and the modules carried over from the original
 open-source base are replaced, apart from the API layer and the Semgrep rule
-patterns (see `docs/NOTICE`). Production runs policy version 0, the
-provisional parity policy. Calibrating the policy is a separate research track
-(Track R) and has not started: no policy version 1 exists yet, and ADR 0003's
-labeled set is not signed off. The rest of this document is the record of how
+patterns (see `docs/NOTICE`). Production ran policy version 0, the
+provisional parity policy. Policy version 1
+([record](2026-12-code-claims-graded-diff.md)) changes one thing: a bare
+code-pattern match is graded as a note. It is not a calibration: Track R has not
+started, and ADR 0003's labeled set is not signed off. The rest of this document is the record of how
 the migration was carried out; its status lines are as of the step they
 describe.
 
