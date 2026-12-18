@@ -1,4 +1,4 @@
-"""Evidence-graded decision table (ADR 0006), policy version 1.
+"""Evidence-graded decision table (ADR 0006), policy version 2.
 
 Turns what a scan already produced into findings, grades each finding by its
 claim's impact and its evidence basis, folds the grades into one assessment per
@@ -20,9 +20,17 @@ review. The joined claims built from them (secret_sent_out, keystrokes_sent_out,
 malicious_behavior_confirmed) are unchanged, and two claims are added: a secret
 read or key capture with a real send in the package that is not located with it
 (secret_read_with_send, keystrokes_with_send) is a concern, as the gate already
-asked for review of that case. Gates still decide their own
-conditions; this module records them as claims, so the table and the verdict
-read the same evidence. See docs/scoring/2026-12-code-claims-graded-diff.md.
+asked for review of that case. See docs/scoring/2026-12-code-claims-graded-diff.md.
+
+Version 2 adds two claims from the data-flow rules: data read from a cookie, the
+clipboard or the page traced to a network send in the same file
+(page_data_sent_out), or passed by a content script to a background script that
+sends data out (page_data_relayed_out). Both are report-only: they are recorded
+and shown with the level they would have, and no assessment counts them. See
+docs/scoring/2026-12-flow-rules-diff.md.
+
+Gates still decide their own conditions; this module records them as claims, so
+the table and the verdict read the same evidence.
 """
 
 from __future__ import annotations
@@ -54,9 +62,13 @@ def _claim(
     source: str,
     grant: Optional[str] = None,
     grant_from: str = "declared",
+    *,
+    report_only: bool = False,
     **derive: Any,
 ) -> Dict[str, Any]:
     entry: Dict[str, Any] = {"dimension": dimension, "impact": impact, "source": source}
+    if report_only:
+        entry["report_only"] = True
     if grant:
         entry["grant"] = {"level": grant, "from": grant_from, "justification": D1}
     if derive:
@@ -65,7 +77,7 @@ def _claim(
 
 
 POLICY: Dict[str, Any] = {
-    "version": "1",
+    "version": "2",
     "grading": {
         "critical": {
             "declared": "note",
@@ -164,6 +176,21 @@ POLICY: Dict[str, Any] = {
             "privacy", "moderate", "SENSITIVE_EXFIL network code pattern"
         ),
         "no_privacy_policy": _claim("privacy", "moderate", "SENSITIVE_EXFIL no privacy policy"),
+        # Policy version 2, report-only: recorded and shown, counted by no
+        # assessment. A traced flow (static_flow) of a high-impact claim would be
+        # a concern.
+        "page_data_sent_out": _claim(
+            "governance",
+            "high",
+            "PURPOSE_MISMATCH data-flow rule: cookie, clipboard or page data to a network send, same file",
+            report_only=True,
+        ),
+        "page_data_relayed_out": _claim(
+            "governance",
+            "high",
+            "PURPOSE_MISMATCH data-flow rule: content script passes such data to a background script that sends",
+            report_only=True,
+        ),
         # Derived claims. `established_by` is the gate condition that checked the
         # join or count; gates are ported to registry rules later.
         "secret_sent_out": _claim(
@@ -302,6 +329,8 @@ POLICY: Dict[str, Any] = {
         "SENSITIVE_EXFIL.network_permission": ("network_permission", "declaration", "manifest"),
         "SENSITIVE_EXFIL.network_code": ("network_code_pattern", "pattern", "rule_id"),
         "SENSITIVE_EXFIL.no_privacy_policy": ("no_privacy_policy", "declaration", "listing"),
+        "PURPOSE_MISMATCH.data_sent": ("page_data_sent_out", "dataflow", "flow_rule_id"),
+        "PURPOSE_MISMATCH.data_relayed": ("page_data_relayed_out", "dataflow", "flow_rule_id"),
     },
     # Rulepack results, by the rule's class. Claim id: rulepack.<class>:<rule id>.
     "rulepack": {
@@ -348,7 +377,7 @@ class Observation:
     """A located fact, with no judgement attached."""
 
     observation_id: str
-    kind: str  # rule_match | code_match | manifest_fact | listing_fact
+    kind: str  # rule_match | flow_match | code_match | manifest_fact | listing_fact
     method: str  # declaration | pattern | dataflow | runtime | lookup
     source: str  # producing analyzer
     subject_id: Optional[str]  # artifact content hash
@@ -415,6 +444,16 @@ def grade(claim_id: str, basis: str, policy: Dict[str, Any] = POLICY) -> Tuple[s
     return level, False
 
 
+def is_report_only(claim_id: str, policy: Dict[str, Any] = POLICY) -> bool:
+    """Whether a claim is recorded and shown but counted by no assessment."""
+    return bool(claim_entry(claim_id, policy).get("report_only"))
+
+
+def decided_level(claim_id: str, basis: str, policy: Dict[str, Any] = POLICY) -> str:
+    """The level a finding counts with: its grade, or none for a report-only claim."""
+    return "none" if is_report_only(claim_id, policy) else grade(claim_id, basis, policy)[0]
+
+
 def validate_policy(policy: Dict[str, Any] = POLICY) -> List[str]:
     """Problems that make a policy document invalid (ADR 0006 §5, §6, §9)."""
     problems: List[str] = []
@@ -431,6 +470,8 @@ def validate_policy(policy: Dict[str, Any] = POLICY) -> List[str]:
             problems.append(f"{claim_id}: unknown dimension")
         if entry["impact"] not in policy["grading"]:
             problems.append(f"{claim_id}: unknown impact")
+        if "report_only" in entry and entry["report_only"] is not True:
+            problems.append(f"{claim_id}: report_only is true or absent")
         grant = entry.get("grant")
         if grant and (
             grant["level"] not in LEVELS
@@ -477,6 +518,8 @@ def _locator(finding: Any) -> Optional[str]:
 
 _ITEM_KIND = {
     "rule_id": ("rule_match", "semgrep.bundled"),
+    # A data-flow rule's id (config/flow_semgrep_rules.yaml, its own Semgrep run).
+    "flow_rule_id": ("flow_match", "semgrep.flow"),
     "code_text": ("code_match", "semgrep.bundled"),
     "manifest": ("manifest_fact", "manifest"),
     "listing": ("listing_fact", "store_listing"),
@@ -532,8 +575,8 @@ def project(
     consumed: Set[str] = set()
 
     for gate in gate_results or []:
-        if not getattr(gate, "triggered", False):
-            continue
+        # A gate records conditions when it fires. The one exception is a traced
+        # data flow, recorded even when its gate allows (policy version 2).
         for code, items in (getattr(gate, "conditions", None) or {}).items():
             key = f"{gate.gate_id}.{code}"
             fired.add(key)
@@ -632,15 +675,18 @@ def assess(
 ) -> Tuple[Assessment, Assessment, Assessment]:
     """One assessment per dimension. Coverage never changes a level.
 
-    Every dimension needs the same coverage in policy versions 0 and 1, so the gaps
-    apply to all three. `analyzed` False means no code analysis ran at all.
+    Every dimension needs the same coverage in policy versions 0 to 2, so the gaps
+    apply to all three. `analyzed` False means no code analysis ran at all. A
+    report-only claim counts as none.
     """
     gaps = tuple(dict.fromkeys(g for g in coverage_gaps if g))
     coverage = "complete" if not gaps else ("partial" if analyzed else "none")
     out = []
     for dimension in DIMENSIONS:
         graded = [
-            (grade(f.claim_id, f.basis, policy)[0], f) for f in findings if f.dimension == dimension
+            (decided_level(f.claim_id, f.basis, policy), f)
+            for f in findings
+            if f.dimension == dimension
         ]
         level = max((lv for lv, _ in graded), key=lambda lv: _rank(LEVELS, lv), default="none")
         deciding = (
@@ -804,33 +850,38 @@ def summarize(
     rows = []
     for f in findings:
         level, granted = grade(f.claim_id, f.basis, policy)
+        report_only = is_report_only(f.claim_id, policy)
         located = [
             observations[i].locator
             for i in f.observation_ids
             if i in observations and observations[i].locator
         ]
-        rows.append(
-            {
-                "id": f.finding_id,
-                "claim": f.claim_id,
-                "dimension": f.dimension,
-                "basis": f.basis,
-                "level": level,
-                "grant": granted,
-                "qualifiers": list(f.qualifiers),
-                "derived_from": list(f.derived_from),
-                "rule": f.derivation_rule,
-                "observations": len(f.observation_ids),
-                "examples": sorted(set(located))[:3],
-                "facts": _facts(f, observations, matched),
-                # A rule finding's own sentence; other claims are worded by the report.
-                "title": (
-                    stated.get(f.claim_id.split(":", 1)[1])
-                    if f.claim_id.startswith("rulepack.")
-                    else None
-                ),
-            }
-        )
+        row = {
+            "id": f.finding_id,
+            "claim": f.claim_id,
+            "dimension": f.dimension,
+            "basis": f.basis,
+            # A report-only claim shows none here, so no report counts it, and
+            # the level it would have under report_only_level.
+            "level": "none" if report_only else level,
+            "grant": granted,
+            "qualifiers": list(f.qualifiers),
+            "derived_from": list(f.derived_from),
+            "rule": f.derivation_rule,
+            "observations": len(f.observation_ids),
+            "examples": sorted(set(located))[:3],
+            "facts": _facts(f, observations, matched),
+            # A rule finding's own sentence; other claims are worded by the report.
+            "title": (
+                stated.get(f.claim_id.split(":", 1)[1])
+                if f.claim_id.startswith("rulepack.")
+                else None
+            ),
+        }
+        if report_only:
+            row["report_only"] = True
+            row["report_only_level"] = level
+        rows.append(row)
     return {
         "verdict": decision.verdict.value,
         "authority": decision.authority,

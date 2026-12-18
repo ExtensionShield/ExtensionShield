@@ -313,7 +313,9 @@ def _decision(decision: Any, decision_version: Optional[str]) -> Dict[str, Any]:
 def _findings(findings: Iterable[Any], policy: Dict[str, Any]) -> List[Dict[str, Any]]:
     rows = []
     for f in sorted(findings, key=lambda finding: finding.finding_id):
-        level, granted = decision_table.grade(f.claim_id, f.basis, policy)
+        # A report-only claim (policy version 2) counts as none, as in the decision.
+        _graded, granted = decision_table.grade(f.claim_id, f.basis, policy)
+        level = decision_table.decided_level(f.claim_id, f.basis, policy)
         rows.append(
             {
                 "id": f.finding_id,

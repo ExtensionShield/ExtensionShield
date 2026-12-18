@@ -69,8 +69,9 @@ class GateResult:
         evidence_ids: Evidence supporting this gate result
         details: Additional details for debugging/explainability
         conditions: For a triggered gate, each condition that contributed, with
-            the items it rests on (rule ids, permissions, domains). Read by the
-            decision-table practice model (ADR 0006); no verdict reads it.
+            the items it rests on (rule ids, permissions, domains). A gate that
+            allows carries only the data-flow conditions of PURPOSE_MISMATCH.
+            Read by the decision table (ADR 0006).
     """
     gate_id: str
     decision: Literal["ALLOW", "WARN", "BLOCK"]
@@ -311,6 +312,15 @@ _PM_CREDENTIALED_SEND = frozenset({
 })
 # Suspicious external destinations (hardcoded DGA-looking / C2-style domains).
 _PM_SUSPICIOUS_EXTERNAL = frozenset({"random_domain_pattern"})
+# Any network send a background script makes, for a flow that crosses from a
+# content script: an exfiltration send (not an encoder or a canvas read), a
+# credentialed or generic API call, a WebSocket, or a beacon channel.
+_PM_ANY_SEND = (
+    (_PM_EXFIL - _PM_NOT_A_SEND) | _PM_CREDENTIALED_SEND | frozenset({"generic_channels"})
+)
+# Data-flow rule matches (config/flow_semgrep_rules.yaml), by their last segment.
+_FLOW_TO_NETWORK = "sent_to_network"
+_FLOW_TO_EXTENSION = "sent_to_extension"
 
 
 def _pm_behavior_suffix(check_id: str) -> str:
@@ -354,6 +364,86 @@ def _pm_standalone_high_quality(finding: "SastFindingNormalized", corroborated: 
 
 def _pm_finding_file(finding: "SastFindingNormalized") -> str:
     return (getattr(finding, "file_path", None) or "").strip()
+
+
+def _pm_path(path: Any) -> str:
+    """A package path as the manifest and the SAST findings can both be compared by."""
+    parts = [p for p in str(path or "").replace("\\", "/").split("/") if p and p != "."]
+    return "/".join(parts)
+
+
+def _pm_manifest_scripts(manifest: Dict[str, Any]) -> Tuple[set, set]:
+    """The content-script files and the background script files the manifest names.
+
+    A background page (MV2 ``background.page``) names no script here: its scripts
+    are in its HTML, so a flow through it is not joined.
+    """
+    content: set = set()
+    for entry in manifest.get("content_scripts") or []:
+        if isinstance(entry, dict):
+            content.update(_pm_path(js) for js in entry.get("js") or [] if isinstance(js, str))
+    background: set = set()
+    bg = manifest.get("background")
+    if isinstance(bg, dict):
+        if isinstance(bg.get("service_worker"), str):
+            background.add(_pm_path(bg["service_worker"]))
+        background.update(_pm_path(js) for js in bg.get("scripts") or [] if isinstance(js, str))
+    content.discard("")
+    background.discard("")
+    return content, background
+
+
+def _pm_flow_conditions(
+    manifest: Dict[str, Any], sast: "SastSignalPack"
+) -> Dict[str, List[str]]:
+    """Read-then-send flows the data-flow rules traced, as gate conditions.
+
+    ``data_sent``: data read from a cookie, the clipboard or the page passed to a
+    network request in the same file, outside the background script (a service
+    worker has no page). ``data_relayed``: a content script passes such data in a
+    message to the extension, and a background script makes a network send.
+    Recorded for the decision table only; this gate's decision and reasons are
+    unchanged by them.
+    """
+    flows = list(getattr(sast, "flow_findings", None) or [])
+    if not flows:
+        return {}
+    content, background = _pm_manifest_scripts(manifest)
+    sent = sorted(
+        {
+            f.check_id
+            for f in flows
+            if _pm_behavior_suffix(f.check_id) == _FLOW_TO_NETWORK
+            and _pm_path(_pm_finding_file(f)) not in background
+        }
+    )
+    background_sends = [
+        f
+        for f in list(sast.deduped_findings) + flows
+        if _pm_path(_pm_finding_file(f)) in background
+        and (
+            _pm_behavior_suffix(f.check_id) in _PM_ANY_SEND
+            or _pm_behavior_suffix(f.check_id) == _FLOW_TO_NETWORK
+        )
+    ]
+    relayed = (
+        sorted(
+            {
+                f.check_id
+                for f in flows
+                if _pm_behavior_suffix(f.check_id) == _FLOW_TO_EXTENSION
+                and _pm_path(_pm_finding_file(f)) in content
+            }
+        )
+        if background_sends
+        else []
+    )
+    out = {}
+    if sent:
+        out["data_sent"] = sent
+    if relayed:
+        out["data_relayed"] = relayed
+    return out
 
 
 # How far apart, in characters, a read and a send may be and still count as one
@@ -1092,8 +1182,11 @@ class HardGates:
             decision = "BLOCK"
         elif review_reasons:
             decision = "WARN"
+        flow_conditions = _pm_flow_conditions(manifest, sast)
 
         if decision == "ALLOW":
+            # A traced flow is recorded even when the gate allows: the decision
+            # table reads it, and the gate's own decision does not change.
             return GateResult(
                 gate_id=gate_id,
                 decision="ALLOW",
@@ -1101,6 +1194,7 @@ class HardGates:
                 confidence=0.8,
                 reasons=["No purpose mismatch detected"],
                 details={"is_benign_claimed": is_benign_claimed},
+                conditions=flow_conditions,
             )
 
         reasons = block_reasons if decision == "BLOCK" else review_reasons
@@ -1130,6 +1224,7 @@ class HardGates:
             purpose.append("screen capture")
         if purpose:
             rule_ids["purpose_exceeded"] = purpose
+        rule_ids.update(flow_conditions)
         conditions = {code: sorted(set(ids)) for code, ids in rule_ids.items() if ids}
         evidence_ids = (
             [f"mismatch:remote_code:{s}" for s in sorted(set(remote_code))]

@@ -49,6 +49,12 @@ CLAIM_TEXT = {
         "Has code that could record typing and code that sends data, not shown to be connected."
     ),
     "malicious_behavior_confirmed": "Its code matches a known malicious behavior pattern.",
+    "page_data_sent_out": (
+        "Its code passes data read from a cookie, the clipboard or the page to a network request."
+    ),
+    "page_data_relayed_out": (
+        "Its code passes data read from the page to its background script, which sends data out."
+    ),
     "privileged_bridge": "A store-restricted permission can be reached from any website.",
     "restricted_capability_in_use": "Its code uses a store-restricted permission.",
     "protected_service_automation": "Can automate protected government visa sites.",
