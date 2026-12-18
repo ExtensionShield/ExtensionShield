@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
+from extension_shield.core.analyzers.sast import FLOW_RULES_PATH, JavaScriptAnalyzer
 from extension_shield.core.analyzers.code_inventory import INVENTORY_VERSION
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
 from extension_shield.governance.tool_adapters import SastAdapter
@@ -356,7 +356,9 @@ def test_a_script_declared_with_a_dot_prefix_is_scanned_once(monkeypatch, tmp_pa
     monkeypatch.setattr(analyzer, "_summarize_sast_findings", lambda **kwargs: None)
 
     def scan(file_paths, extension_dir, **kwargs):
-        seen.extend(file_paths)
+        # The data-flow rules run over the same files in a second run.
+        if kwargs.get("config") != str(FLOW_RULES_PATH):
+            seen.extend(file_paths)
         return {JavaScriptAnalyzer._get_relative_path(p, extension_dir): [] for p in file_paths}
 
     monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)

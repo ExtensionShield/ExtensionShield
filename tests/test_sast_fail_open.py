@@ -14,7 +14,7 @@ import subprocess
 
 import pytest
 
-from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
+from extension_shield.core.analyzers.sast import FLOW_RULES_PATH, JavaScriptAnalyzer
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from tests.scoring.decide_pack import decide_pack
 from extension_shield.scoring.models import Decision
@@ -152,7 +152,9 @@ def test_manifest_script_selection_is_confined_to_extension_root(monkeypatch, tm
     seen = []
 
     def scan(file_paths, **kwargs):
-        seen.extend(file_paths)
+        # The data-flow rules run over the same files in a second run.
+        if kwargs.get("config") != str(FLOW_RULES_PATH):
+            seen.extend(file_paths)
         return {"app.js": []}
 
     monkeypatch.setattr(JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: True))
@@ -250,7 +252,8 @@ def test_malformed_manifest_references_preserve_valid_targets(monkeypatch, tmp_p
     recorded = []
 
     def scan(file_paths, **kwargs):
-        recorded.extend(file_paths)
+        if kwargs.get("config") != str(FLOW_RULES_PATH):
+            recorded.extend(file_paths)
         return {"worker.js": []}
 
     monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)

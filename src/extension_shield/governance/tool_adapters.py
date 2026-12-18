@@ -85,6 +85,42 @@ class BaseToolAdapter:
             return [start, end]
         return None
 
+    def _flow_fields(self, js_analysis: Dict[str, Any]) -> Dict[str, Any]:
+        """The data-flow run's matches and coverage, kept apart from the bundled-rule findings."""
+        flows = js_analysis.get("flow_findings")
+        flow_coverage = js_analysis.get("flow_coverage")
+        out: Dict[str, Any] = {}
+        if isinstance(flow_coverage, dict):
+            out["flow_coverage"] = flow_coverage
+        if not isinstance(flows, dict):
+            return out
+        seen: Dict[str, SastFindingNormalized] = {}
+        for file_path, items in sorted(flows.items()):
+            for finding in items or []:
+                if not isinstance(finding, dict) or not finding.get("check_id"):
+                    continue
+                extra = finding.get("extra", {}) or {}
+                line_num = (finding.get("start") or {}).get("line")
+                key = f"{finding['check_id']}:{file_path}:{line_num}"
+                span = self._match_span(finding)
+                if key in seen:
+                    kept = seen[key]
+                    if span and kept.spans is not None and len(kept.spans) < MAX_FINDING_SPANS:
+                        kept.spans.append(span)
+                    continue
+                seen[key] = SastFindingNormalized(
+                    check_id=finding["check_id"],
+                    file_path=file_path,
+                    line_number=line_num,
+                    severity=str(extra.get("severity", "INFO")).upper(),
+                    message=extra.get("message", ""),
+                    category=(extra.get("metadata") or {}).get("category"),
+                    code_snippet=self._truncate_snippet(extra.get("lines", ""), 150),
+                    spans=[span] if span else None,
+                )
+        out["flow_findings"] = list(seen.values())
+        return out
+
     def _truncate_snippet(self, text: Optional[str], max_len: int = 200) -> Optional[str]:
         """Return a real, truncated code snippet or None (drops fake placeholders).
 
@@ -152,13 +188,14 @@ class SastAdapter(BaseToolAdapter):
         sast_findings = js_analysis.get("sast_findings", {})
         scan_error = bool(js_analysis.get("scan_error", False))
         coverage = self._coverage_fields(js_analysis.get("coverage"), scan_error)
+        flow = self._flow_fields(js_analysis)
         if not sast_findings:
             # D2: a failed/incomplete Semgrep run is missing coverage, not a clean
             # result. Even with zero findings, record the error so scoring forces
             # review rather than treating the absence of findings as safe.
             if scan_error or coverage:
                 signal_pack.sast = SastSignalPack(
-                    files_scanned=0, scan_error=scan_error, **coverage
+                    files_scanned=0, scan_error=scan_error, **coverage, **flow
                 )
             return
         
@@ -245,6 +282,7 @@ class SastAdapter(BaseToolAdapter):
             files_with_findings=files_with_findings,
             scan_error=scan_error,
             **coverage,
+            **flow,
         )
         
         logger.info(

@@ -16,7 +16,11 @@ from extension_shield.governance.retired_evidence import (
     mentions_retired_provider,
     strip_retired_provider,
 )
-from extension_shield.governance.signal_pack import SAST_COVERAGE_FIELDS, SignalPack
+from extension_shield.governance.signal_pack import (
+    SAST_COVERAGE_FIELDS,
+    SAST_FLOW_FIELDS,
+    SignalPack,
+)
 from extension_shield.scoring import decision_table
 from extension_shield.scoring.coverage import evaluate_coverage
 from extension_shield.scoring.stored_block import gate_result_records, scoring_block
@@ -58,14 +62,15 @@ def _independent_bundle(bundle: dict) -> dict:
 
 
 def _round_trip(pack: SignalPack, saved_pack: dict) -> dict:
-    """Dump the validated pack, leaving out coverage fields an older pack never saved.
+    """Dump the validated pack, leaving out SAST fields an older pack never saved.
 
-    Their absence reads as unrecorded coverage, which keeps the replay in review.
+    An absent coverage field reads as unrecorded coverage, which keeps the replay
+    in review. Absent data-flow fields read as no traced flow.
     """
     dumped = pack.model_dump(mode="json")
     saved_sast = saved_pack.get("sast")
     if isinstance(saved_sast, dict):
-        for key in SAST_COVERAGE_FIELDS:
+        for key in SAST_COVERAGE_FIELDS + SAST_FLOW_FIELDS:
             if key not in saved_sast:
                 dumped["sast"].pop(key, None)
     return dumped
