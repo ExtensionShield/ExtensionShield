@@ -21,6 +21,7 @@ INVALID_INPUT_MESSAGE = (
 )
 DOWNLOAD_FAILED_MESSAGE = "The extension could not be downloaded. Please try again later."
 ARCHIVE_UNREADABLE_MESSAGE = "The extension package could not be read."
+PACKAGE_TOO_LARGE_MESSAGE = "The extension package is too large to scan."
 ANALYSIS_FAILED_MESSAGE = "The analysis could not be completed. Please try again later."
 SCAN_INTERRUPTED_MESSAGE = "The scan was interrupted. Please try again."
 RATE_LIMITED_MESSAGE = "Rate limit reached. Some checks were skipped."
@@ -32,6 +33,7 @@ CLIENT_MESSAGES = frozenset(
         INVALID_INPUT_MESSAGE,
         DOWNLOAD_FAILED_MESSAGE,
         ARCHIVE_UNREADABLE_MESSAGE,
+        PACKAGE_TOO_LARGE_MESSAGE,
         ANALYSIS_FAILED_MESSAGE,
         SCAN_INTERRUPTED_MESSAGE,
         RATE_LIMITED_MESSAGE,
