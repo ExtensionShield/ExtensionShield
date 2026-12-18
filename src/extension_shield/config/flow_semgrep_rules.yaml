@@ -12,6 +12,9 @@
 # Only the PURPOSE_MISMATCH gate reads them. Rule ids are referenced by code and
 # saved reports: keep them stable.
 #
+# An address built by runtime.getURL() points into the extension's own package, so
+# data that passes through it is not followed.
+#
 # Taint tracking is within one file. A send in another file is joined by the
 # gate, from the manifest: a content script that passes page data in a message,
 # and a background script that sends data out.
@@ -46,6 +49,8 @@ rules:
   - pattern: document.documentElement.innerHTML
   - pattern: document.documentElement.outerHTML
   - pattern: document.documentElement.textContent
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
   pattern-sinks:
   - pattern: fetch(...)
   - pattern: $NAV.sendBeacon(...)
@@ -89,6 +94,8 @@ rules:
   - pattern: document.documentElement.innerHTML
   - pattern: document.documentElement.outerHTML
   - pattern: document.documentElement.textContent
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
   pattern-sinks:
   - pattern: chrome.runtime.sendMessage(...)
   - pattern: browser.runtime.sendMessage(...)

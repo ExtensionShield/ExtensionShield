@@ -68,6 +68,16 @@ BENIGN_READ = {
         "fetch('https://api.example/config').then(r => r.json());\n"
     )
 }
+# A cookie value used to build an address inside the extension's own package.
+OWN_PACKAGE = {
+    "content.js": (
+        "const id = (document.cookie.split('k=')[1] || '').split(';')[0];\n"
+        "const url = 'blob:' + chrome.runtime.getURL(id);\n"
+        "const xhr = new XMLHttpRequest();\n"
+        "xhr.open('GET', url, false);\n"
+        "xhr.send();\n"
+    )
+}
 CROSS_FILE = {
     "content.js": (
         "const text = document.body.innerText;\n"
@@ -170,6 +180,13 @@ def test_a_read_with_no_send_of_it_is_not_traced(tmp_path):
     for policy in (dt.POLICY, _enforcing()):
         _, found = _decide([gate], policy)
         assert "page_data_sent_out" not in found
+
+
+@requires_semgrep
+def test_an_address_inside_the_extension_package_is_not_a_send_out(tmp_path):
+    _, sast, gate = _scan(tmp_path, OWN_PACKAGE, CONTENT_ONLY)
+    assert sast.flow_findings == []
+    assert "data_sent" not in (gate.conditions or {})
 
 
 @requires_semgrep
