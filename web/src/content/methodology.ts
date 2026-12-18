@@ -10,7 +10,7 @@
 import type { PageContent } from "./contract";
 import { CREDITS } from "./credits";
 
-export const DECISION_VERSION = "2.3.0";
+export const DECISION_VERSION = "2.5.0";
 
 export type Verdict = "ALLOW" | "NEEDS_REVIEW" | "BLOCK";
 
@@ -97,7 +97,7 @@ export const METHODOLOGY: PageContent = {
             {
               tag: "Layer 1",
               title: "Security",
-              text: "Static code analysis. Semgrep runs the 36 rules bundled with ExtensionShield, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator that warrants review, not proof of conduct.",
+              text: "Static code analysis. Semgrep runs the 36 rules bundled with ExtensionShield, matching code patterns associated with credential capture, command-and-control traffic and obfuscation. A pattern match is an indicator, not proof of conduct, and a match that shows only a read or a call is a note.",
               chips: ["Semgrep", "36 bundled rules", "Obfuscation signals"],
             },
             {
