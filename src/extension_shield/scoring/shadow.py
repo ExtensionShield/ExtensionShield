@@ -5,7 +5,7 @@ records what the other decision models say for the same scan, so they can be
 compared with it:
 
 - `current`     the live verdict, copied for reference.
-- `decision_table`  the evidence-graded decision table (ADR 0006), policy version 0:
+- `decision_table`  the evidence-graded decision table (ADR 0006), policy version 1:
                 gate conditions, rulepack results and bundled-rule matches become
                 findings, graded by impact and evidence basis; resolve() reads only
                 the three dimension assessments. No score decides.

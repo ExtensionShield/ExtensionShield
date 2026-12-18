@@ -69,9 +69,9 @@ def claims(found):
 # --- the policy document -------------------------------------------------------
 
 
-def test_policy_version_0_is_valid_and_hashed():
+def test_policy_version_1_is_valid_and_hashed():
     assert dt.validate_policy() == []
-    assert dt.POLICY_VERSION.startswith("0+") and len(dt.POLICY_SHA256) == 64
+    assert dt.POLICY_VERSION.startswith("1+") and len(dt.POLICY_SHA256) == 64
 
 
 @pytest.mark.parametrize(
@@ -121,9 +121,24 @@ def test_basis_order_raising_a_basis_never_lowers_a_level(claim_id):
 
 def test_a_grant_says_so_and_applies_only_from_its_basis_up():
     assert dt.grade("restricted_permission", "declared") == ("concern", True)
-    assert dt.grade("network_send", "static_indicator") == ("concern", False)
-    assert dt.grade("sensitive_common_capability", "declared") == ("note", False)
-    assert dt.grade("sensitive_common_capability", "static_indicator") == ("concern", True)
+    assert dt.grade("secret_sent_out", "static_indicator") == ("violation", True)
+    assert dt.grade("secret_sent_out", "declared") == ("note", False)
+
+
+@pytest.mark.parametrize(
+    "claim_id",
+    [
+        "secret_read",
+        "key_capture",
+        "network_send",
+        "malicious_behavior_pattern",
+        "sensitive_common_capability",
+    ],
+)
+def test_policy_1_a_bare_code_pattern_is_a_note(claim_id):
+    """A single rule match of a read or a call; a traced flow would be a concern."""
+    assert dt.grade(claim_id, "static_indicator") == ("note", False)
+    assert dt.grade(claim_id, "static_flow") == ("concern", False)
 
 
 def test_an_assertion_is_at_most_a_concern():
@@ -153,8 +168,50 @@ def test_case_1_read_and_send_placed_together_blocks():
 
 
 def test_case_2_read_and_send_in_different_files_is_review():
-    decision, found, _ = decide([gate("PURPOSE_MISMATCH", secret_read=[READ], network_send=[SEND])])
+    decision, found, _ = decide(
+        [
+            gate(
+                "PURPOSE_MISMATCH",
+                secret_read=[READ],
+                network_send=[SEND],
+                secret_with_send=[READ, SEND],
+            )
+        ]
+    )
     assert decision.verdict == Decision.NEEDS_REVIEW and "secret_sent_out" not in claims(found)
+    assert "secret_read_with_send" in claims(found)
+
+
+def test_policy_1_a_read_or_a_send_alone_is_a_note():
+    for conditions in (
+        {"secret_read": [READ]},
+        {"network_send": [SEND]},
+        {"key_capture": [KEY]},
+        {"malicious_pattern": ["r.x"]},
+        {"common_capability": ["r.c"]},
+    ):
+        decision, found, _ = decide([gate("PURPOSE_MISMATCH", **conditions)])
+        assert decision.verdict == Decision.ALLOW, conditions
+        assert all(a.level == "note" for a in decision.assessments if a.dimension == "governance")
+
+
+def test_policy_1_the_gate_records_a_read_and_a_send_that_are_apart():
+    g = HardGates().evaluate_purpose_mismatch(
+        {"name": "Tool", "description": "A helper"},
+        SastSignalPack(
+            deduped_findings=[
+                sast(READ, path="content.js"),
+                sast(SEND, path="background.js"),
+            ],
+            files_scanned=2,
+            confidence=0.9,
+        ),
+        PermissionsSignalPack(),
+    )
+    assert "secret_with_send" in g.conditions and "secret_sent" not in g.conditions
+    decision, found, _ = decide([g])
+    assert decision.verdict == Decision.NEEDS_REVIEW
+    assert "secret_read_with_send" in claims(found)
 
 
 def test_case_3_an_unplaced_pair_is_not_joined():
@@ -177,7 +234,7 @@ def test_case_3_an_unplaced_pair_is_not_joined():
 
 def test_case_4_and_5_named_behavior_needs_location_or_corroboration_to_block():
     weak, _, _ = decide([gate("PURPOSE_MISMATCH", malicious_pattern=["r.x"])])
-    assert weak.verdict == Decision.NEEDS_REVIEW
+    assert weak.verdict == Decision.ALLOW  # policy 1: an unlocated, uncorroborated match is a note
     strong, found, _ = decide(
         [gate("PURPOSE_MISMATCH", "BLOCK", malicious_pattern=["r.x"], malicious_confirmed=["r.x"])]
     )
@@ -238,7 +295,14 @@ def test_case_11_a_violation_with_partial_coverage_blocks():
 
 
 def test_case_12_clean_evidence_never_dilutes_a_concern():
-    base = [gate("PURPOSE_MISMATCH", key_capture=[KEY])]
+    base = [
+        gate(
+            "PURPOSE_MISMATCH",
+            key_capture=[KEY],
+            network_send=[SEND],
+            keys_with_send=[KEY, SEND],
+        )
+    ]
     decision, _, _ = decide(base)
     more, _, _ = decide(base, findings=[sast(f"r.w{i}") for i in range(50)])
     assert decision.verdict == more.verdict == Decision.NEEDS_REVIEW

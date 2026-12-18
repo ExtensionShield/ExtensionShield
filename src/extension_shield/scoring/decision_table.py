@@ -1,4 +1,4 @@
-"""Evidence-graded decision table (ADR 0006), policy version 0.
+"""Evidence-graded decision table (ADR 0006), policy version 1.
 
 Turns what a scan already produced into findings, grades each finding by its
 claim's impact and its evidence basis, folds the grades into one assessment per
@@ -9,14 +9,20 @@ score.
     derive(findings, fired conditions)   -> findings plus derived findings
     assess(findings, coverage gaps)      -> security, privacy, governance
 
-Policy version 0 is the parity registry in docs/scoring/decision-table-migration.md
-§2: every block and review the current gates and rulepacks produce is kept as a
-provisional grant (owner decision D1), for comparison only. Gates still decide
-their own conditions; this module records them as claims, so the table and the
-live verdict read the same evidence.
-
-The table runs as a practice model (scoring/shadow.py). It does not change a
-live verdict.
+Policy version 0 was the parity registry in docs/scoring/decision-table-migration.md
+§2: every block and review the gates and rulepacks produced was kept as a
+provisional grant (owner decision D1). Version 1 changes one thing: the five
+code-pattern claims a single bundled-rule match produces (secret_read,
+key_capture, network_send, malicious_behavior_pattern and
+sensitive_common_capability) are graded as notes. Their patterns match a read
+or a call and never check that data leaves, so on their own they do not ask for
+review. The joined claims built from them (secret_sent_out, keystrokes_sent_out,
+malicious_behavior_confirmed) are unchanged, and two claims are added: a secret
+read or key capture with a real send in the package that is not located with it
+(secret_read_with_send, keystrokes_with_send) is a concern, as the gate already
+asked for review of that case. Gates still decide their own
+conditions; this module records them as claims, so the table and the verdict
+read the same evidence. See docs/scoring/2026-12-code-claims-graded-diff.md.
 """
 
 from __future__ import annotations
@@ -59,7 +65,7 @@ def _claim(
 
 
 POLICY: Dict[str, Any] = {
-    "version": "0",
+    "version": "1",
     "grading": {
         "critical": {
             "declared": "note",
@@ -111,19 +117,18 @@ POLICY: Dict[str, Any] = {
             "violation",
             "static_indicator",
         ),
-        "secret_read": _claim("governance", "high", "PURPOSE_MISMATCH secret read"),
-        "key_capture": _claim("governance", "high", "PURPOSE_MISMATCH key capture"),
-        "network_send": _claim("governance", "high", "PURPOSE_MISMATCH send"),
+        # A bare match of a read or a call: moderate, so a pattern alone is a note
+        # and a traced flow (static_flow) a concern. The joined claims below carry
+        # the source-and-send case (policy version 1).
+        "secret_read": _claim("governance", "moderate", "PURPOSE_MISMATCH secret read"),
+        "key_capture": _claim("governance", "moderate", "PURPOSE_MISMATCH key capture"),
+        "network_send": _claim("governance", "moderate", "PURPOSE_MISMATCH send"),
         "unusual_domain": _claim("governance", "high", "PURPOSE_MISMATCH unusual hardcoded domain"),
         "malicious_behavior_pattern": _claim(
-            "governance", "critical", "PURPOSE_MISMATCH named malicious behavior"
+            "governance", "moderate", "PURPOSE_MISMATCH named malicious behavior"
         ),
         "sensitive_common_capability": _claim(
-            "governance",
-            "moderate",
-            "PURPOSE_MISMATCH sensitive but common capability",
-            "concern",
-            "static_indicator",
+            "governance", "moderate", "PURPOSE_MISMATCH sensitive but common capability"
         ),
         "capability_exceeds_purpose": _claim(
             "governance",
@@ -180,6 +185,23 @@ POLICY: Dict[str, Any] = {
             requires=["key_capture", "network_send"],
             qualifiers=["co_located"],
             established_by="PURPOSE_MISMATCH.keys_sent",
+        ),
+        # Policy version 1: a read and a real send both present, in any files. The
+        # standalone claims are notes, so this keeps the case where the read and
+        # the send sit in different parts of the extension under review.
+        "secret_read_with_send": _claim(
+            "governance",
+            "high",
+            "PURPOSE_MISMATCH secret read and a send in the package, not located together",
+            requires=["secret_read", "network_send"],
+            established_by="PURPOSE_MISMATCH.secret_with_send",
+        ),
+        "keystrokes_with_send": _claim(
+            "governance",
+            "high",
+            "PURPOSE_MISMATCH key capture and a send in the package, not located together",
+            requires=["key_capture", "network_send"],
+            established_by="PURPOSE_MISMATCH.keys_with_send",
         ),
         "malicious_behavior_confirmed": _claim(
             "governance",
@@ -610,7 +632,7 @@ def assess(
 ) -> Tuple[Assessment, Assessment, Assessment]:
     """One assessment per dimension. Coverage never changes a level.
 
-    Every dimension needs the same coverage in policy version 0, so the gaps
+    Every dimension needs the same coverage in policy versions 0 and 1, so the gaps
     apply to all three. `analyzed` False means no code analysis ran at all.
     """
     gaps = tuple(dict.fromkeys(g for g in coverage_gaps if g))

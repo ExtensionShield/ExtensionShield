@@ -42,6 +42,12 @@ CLAIM_TEXT = {
     "no_privacy_policy": "No privacy policy was found.",
     "secret_sent_out": "Code that reads secrets and code that sends data are in the same file.",
     "keystrokes_sent_out": "Code that records typing and code that sends data are in the same file.",
+    "secret_read_with_send": (
+        "Has code that could read secrets and code that sends data, not shown to be connected."
+    ),
+    "keystrokes_with_send": (
+        "Has code that could record typing and code that sends data, not shown to be connected."
+    ),
     "malicious_behavior_confirmed": "Its code matches a known malicious behavior pattern.",
     "privileged_bridge": "A store-restricted permission can be reached from any website.",
     "restricted_capability_in_use": "Its code uses a store-restricted permission.",

@@ -61,24 +61,25 @@ def _no_declared_grants(policy: Dict[str, Any]) -> None:
 
 
 def _common_capability_note(policy: Dict[str, Any]) -> None:
-    del policy["claims"]["sensitive_common_capability"]["grant"]
+    # Policy version 1 already grades the claim as a note, so this is a no-op there.
+    policy["claims"]["sensitive_common_capability"].pop("grant", None)
 
 
 CANDIDATES = {
-    BASELINE: ("0", None, "Policy version 0: the parity registry with residual rule A."),
+    BASELINE: ("", None, "The current policy document, with residual rule A."),
     "table_residual_b": (
-        "0-residual-b",
+        "residual-b",
         _residual_b,
         "Any unclassified bundled-rule match is a concern, at any severity.",
     ),
     "table_no_declared_grants": (
-        "0-no-declared-grants",
+        "no-declared-grants",
         _no_declared_grants,
         "A grant applies only from a code indicator upward; declared-only findings keep "
         "their default level.",
     ),
     "table_common_capability_note": (
-        "0-common-capability-note",
+        "common-capability-note",
         _common_capability_note,
         "The grant on 'sensitive common capability' is removed; it is a note.",
     ),
@@ -95,7 +96,8 @@ def policies() -> Dict[str, Dict[str, Any]]:
             out[name] = dt.POLICY
             continue
         policy = copy.deepcopy(dt.POLICY)
-        policy["version"] = version
+        # A candidate is named after the document it changes: <version>-<change>.
+        policy["version"] = f"{dt.POLICY['version']}-{version}"
         change(policy)
         problems = dt.validate_policy(policy)
         if problems:

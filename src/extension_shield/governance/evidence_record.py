@@ -60,7 +60,9 @@ CHECKS_V0 = {
 }
 
 _PACKAGE = Path(__file__).resolve().parent.parent
-POLICY_FILE = _PACKAGE / "scoring" / "policy" / "policy-0.json"
+# The data file of the policy the code decides with. Earlier documents stay beside
+# it, unchanged, so a record pinned to one can still be replayed with it.
+POLICY_FILE = _PACKAGE / "scoring" / "policy" / f"policy-{decision_table.POLICY['version']}.json"
 RULEPACKS_DIR = _PACKAGE / "governance" / "rulepacks"
 CONFIG_DIR = _PACKAGE / "config"
 BUNDLED_RULES = CONFIG_DIR / "custom_semgrep_rules.yaml"

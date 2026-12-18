@@ -1114,6 +1114,15 @@ class HardGates:
             if pairing is not None:
                 name = code if pairing == "located" else f"{code}_unplaced"
                 rule_ids[name] = [f.check_id for f in reads + sends_found]
+        # A read and a real send in the package that are not located together: an
+        # extension's content script often reads and its background page sends.
+        # Recorded for the decision table only; this gate's decision is unchanged.
+        for code, present, pairing, reads in (
+            ("secret_with_send", secret_read, secret_pairing, secret_found),
+            ("keys_with_send", key_capture, keys_pairing, key_found),
+        ):
+            if present and sends_found and pairing != "located":
+                rule_ids[code] = [f.check_id for f in reads + sends_found]
         purpose = []
         if is_benign_claimed and has_network and has_clipboard:
             purpose.append("clipboardRead with network access")

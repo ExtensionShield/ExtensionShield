@@ -180,6 +180,17 @@ def test_the_policy_hash_is_also_the_hash_of_its_rfc_8785_form():
     assert er.digest(document) == decision_table.POLICY_SHA256
 
 
+def test_earlier_policy_documents_stay_beside_the_current_one_unchanged():
+    """A record pins the policy it was decided under; replaying it needs that document."""
+    earlier = er.POLICY_FILE.parent / "policy-0.json"
+    document = json.loads(earlier.read_text(encoding="utf-8"))
+
+    assert document["version"] == "0"
+    # The hash every scan decided under policy version 0 recorded.
+    assert decision_table.policy_sha256(document)[:12] == "3b9d0bd25b09"
+    assert er.POLICY_FILE.name == f"policy-{decision_table.POLICY['version']}.json"
+
+
 def test_a_changed_policy_document_has_another_hash():
     document = json.loads(er.POLICY_FILE.read_text(encoding="utf-8"))
     path, value = next((path, value) for path, value in _leaves(document) if isinstance(value, str))
@@ -202,7 +213,7 @@ def deployed(tmp_path):
 
 def _pins_of(build):
     return er.file_pins(
-        policy_file=build / "scoring" / "policy" / "policy-0.json",
+        policy_file=build / "scoring" / "policy" / er.POLICY_FILE.name,
         rulepacks_dir=build / "governance" / "rulepacks",
         config_dir=build / "config",
         bundled_rules=build / "config" / "custom_semgrep_rules.yaml",
@@ -228,7 +239,7 @@ def test_the_copy_of_the_build_pins_as_the_build_does(deployed):
     "changed, named",
     [
         (
-            "scoring/policy/policy-0.json",
+            f"scoring/policy/{er.POLICY_FILE.name}",
             {"policy.file_sha256", "code.scoring", "code.build"},
         ),
         (
