@@ -1,10 +1,12 @@
 {
-  "about": "Settings for the Semgrep scan (core/analyzers/sast.py). Files over sast_max_file_size_kb are not scanned. More files than max_parallel_workers are split into that many batches and scanned side by side; each batch gets batch_timeout_per_file_seconds per file plus 20 seconds per megabyte plus 60 seconds.",
+  "about": "Settings for the Semgrep scan (core/analyzers/sast.py). Files over sast_max_file_size_kb are not scanned. More files than max_parallel_workers are split into that many batches and scanned side by side; each batch gets batch_timeout_per_file_seconds per file plus 20 seconds per megabyte plus 60 seconds. The data-flow rules (flow_semgrep_rules.yaml) run in a second Semgrep run over the declared content and background scripts and the scripts the popup and options pages load, each up to flow_max_file_size_kb; flow_rules_enabled turns them off.",
   "sast_max_file_size_kb": 20480,
   "scanning": {
     "batch_enabled": true,
     "batch_timeout_per_file_seconds": 10,
     "parallel_enabled": true,
-    "max_parallel_workers": 4
+    "max_parallel_workers": 4,
+    "flow_rules_enabled": true,
+    "flow_max_file_size_kb": 256
   }
 }

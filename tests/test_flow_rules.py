@@ -105,6 +105,7 @@ def _package(tmp_path: Path, files: dict, manifest: dict) -> str:
     root.mkdir()
     (root / "manifest.json").write_text(json.dumps(manifest))
     for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
     return str(root)
 
@@ -209,24 +210,77 @@ def test_a_relay_to_a_background_script_that_sends_nothing_is_not_joined(tmp_pat
 
 
 @requires_semgrep
-def test_only_the_scripts_the_manifest_declares_are_traced(tmp_path):
-    files = {"content.js": BENIGN_READ["content.js"], "popup.js": SAME_FILE["content.js"]}
+def test_a_script_nothing_declares_or_loads_is_not_traced(tmp_path):
+    files = {"content.js": BENIGN_READ["content.js"], "lib/unused.js": SAME_FILE["content.js"]}
     result, sast, _ = _scan(tmp_path, files, CONTENT_ONLY)
 
     assert sast.flow_findings == []
     assert result["flow_coverage"]["files"] == 1
     # The bundled rules still scan every script in the package.
-    assert "popup.js" in result["sast_findings"]
+    assert "lib/unused.js" in result["sast_findings"]
 
 
 @requires_semgrep
-def test_a_package_that_declares_no_script_skips_the_flow_run(tmp_path):
-    result, sast, _ = _scan(tmp_path, {"popup.js": SAME_FILE["content.js"]}, {"name": "Tool"})
+def test_the_scripts_the_popup_and_options_pages_load_are_traced(tmp_path):
+    files = {
+        "popup.html": '<script src="popup.js"></script><script src="https://cdn.example/x.js"></script>',
+        "popup.js": SAME_FILE["content.js"],
+        "pages/options.html": (
+            '<script type="text/template" src="template.js"></script>'
+            '<script type="module" src="../js/options.js?v=2"></script>'
+        ),
+        "template.js": SAME_FILE["content.js"],
+        "js/options.js": CLIPBOARD["content.js"],
+    }
+    manifest = {
+        "manifest_version": 3,
+        "name": "Tool",
+        "action": {"default_popup": "popup.html"},
+        "options_ui": {"page": "pages/options.html"},
+    }
+    result, sast, gate = _scan(tmp_path, files, manifest)
+
+    assert sorted(f.file_path for f in sast.flow_findings) == ["js/options.js", "popup.js"]
+    assert result["flow_coverage"]["files"] == 2
+    assert gate.conditions["data_sent"] == ["flow.page_data.sent_to_network"]
+
+
+@requires_semgrep
+def test_a_script_over_the_size_cap_is_listed_and_not_traced(tmp_path):
+    big = SAME_FILE["content.js"] + "// padding\n" * 200
+    root = _package(
+        tmp_path,
+        {"content.js": big, "small.js": SAME_FILE["content.js"]},
+        {
+            **CONTENT_ONLY,
+            "content_scripts": [{"matches": ["<all_urls>"], "js": ["content.js", "small.js"]}],
+        },
+    )
+    analyzer = JavaScriptAnalyzer()
+    analyzer.sast_config = {"scanning": {"flow_max_file_size_kb": 1}}
+    result = analyzer.analyze(
+        root,
+        manifest={
+            **CONTENT_ONLY,
+            "content_scripts": [{"matches": ["<all_urls>"], "js": ["content.js", "small.js"]}],
+        },
+    )
+
+    assert list(result["flow_findings"]) == ["small.js"]
+    assert result["flow_coverage"]["too_large"] == ["content.js"]
+    assert result["flow_coverage"]["files"] == 1
+    # The size cap is the flow run's own: the main scan covers both files.
+    assert result["coverage"]["state"] == "complete"
+
+
+@requires_semgrep
+def test_a_package_with_no_script_to_trace_skips_the_flow_run(tmp_path):
+    result, sast, _ = _scan(tmp_path, {"lib.js": SAME_FILE["content.js"]}, {"name": "Tool"})
 
     assert sast.flow_findings == []
     assert result["flow_coverage"] == {
         "ran": False,
-        "reason": "the manifest declares no content or background script",
+        "reason": "no declared, popup or options script",
     }
 
 
@@ -350,6 +404,7 @@ def test_a_flow_rule_timeout_never_makes_the_main_scan_incomplete(monkeypatch, t
         "ran": True,
         "files": 1,
         "incomplete": ["content.js"],
+        "too_large": [],
         "error": None,
     }
     assert result["flow_findings"] == {}

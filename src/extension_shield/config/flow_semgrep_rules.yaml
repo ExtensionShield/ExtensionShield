@@ -6,7 +6,8 @@
 # only that both exist.
 #
 # These rules run in their own Semgrep run, apart from custom_semgrep_rules.yaml,
-# over the content and background scripts the manifest declares.
+# over the content and background scripts the manifest declares and the scripts
+# its popup and options pages load, each up to a size cap (sast_config.json).
 # Their findings, timeouts and errors are kept apart too (the SAST result's
 # flow_findings and flow_coverage): they never reach the bundled-rule findings,
 # the coverage that decides a review, or the code that reads rule messages.
