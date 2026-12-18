@@ -29,13 +29,17 @@ and disclosure claims.
    the trace. An address built by `runtime.getURL()` points into the
    extension's own package and stops it. Taint is followed within one file.
 2. **A separate run.** The flow rules run in their own Semgrep run over the
-   content and background scripts the manifest declares, the files the gate
-   joins. Their findings (`flow_findings`) and coverage (`flow_coverage`) are
-   kept apart from the bundled-rule findings, so no code that reads rule
+   content and background scripts the manifest declares and the scripts its
+   popup and options pages load by script tag. Module imports are not
+   followed. Each file is traced up to 256 KB
+   (`scanning.flow_max_file_size_kb`); a larger file is listed in
+   `flow_coverage.too_large` and not traced. The bundled rules still scan every
+   script. The flow findings (`flow_findings`) and coverage (`flow_coverage`)
+   are kept apart from the bundled-rule findings, so no code that reads rule
    messages sees them, and a flow rule that times out never makes the scan's
    coverage incomplete. A setting (`scanning.flow_rules_enabled`) turns them off.
 3. **The gate.** The purpose-mismatch gate records two conditions:
-   `data_sent`, a traced send in a content script, and
+   `data_sent`, a traced send in a script other than a background script, and
    `data_relayed`, a content script that passes page data in a message while a
    background script sends data out (a bundled-rule send or a traced one). The
    gate's decision and reasons do not change, and an allowing gate still
@@ -55,13 +59,13 @@ and disclosure claims.
 ## After
 
 Fresh captures with the real Semgrep, saved store listings, no network, no
-model and no VirusTotal, compared with the policy version 1 captures of the
-same packages.
+model and no VirusTotal, compared with captures of the same packages by the
+policy version 1 code, made in the same session.
 
 | Set | Decided | Verdict or row moves (report-only) | Dimension level moves | With a traced flow |
 |---|---|---|---|---|
-| Known-good packages | 59 | 0 | 4 | 0 |
-| Cohort (store and crafted packages) | 96 | 0 | 1 | 10, all crafted |
+| Known-good packages | 59 | 0 | 3 | 0 |
+| Cohort (store and crafted packages) | 96 | 0 | 2 | 10, all crafted |
 
 - **Report-only holds by construction.** Deciding every bundle again with the
   flow conditions removed gives the same verdict, row, levels, coverage and
@@ -79,10 +83,12 @@ same packages.
 
 ## Limits
 
-- **Cost.** The second run took the known-good capture from about 11 to about
-  19 minutes and the cohort capture from about 8 to about 31.
-- **Coverage.** The flow run's coverage is recorded in `flow_coverage` and is
-  not counted toward the scan's coverage. Taint is followed within one file;
-  the cross-file condition is a join of two facts, not a trace.
+- **Cost.** Measured in the same session, the second run took the known-good
+  capture from 605 to 684 seconds (13 percent more) and the cohort capture
+  from 440 to 507 seconds (15 percent more).
+- **Coverage.** The flow run's coverage, including files over the size cap and
+  files it does not finish, is recorded in `flow_coverage` and is not counted
+  toward the scan's coverage. Taint is followed within one file; the
+  cross-file condition is a join of two facts, not a trace.
 - No catch rate is claimed. The packages with a traced flow are crafted test
   packages, which are not independent labels.
