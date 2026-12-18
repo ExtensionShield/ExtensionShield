@@ -103,7 +103,7 @@ rules:
         fetch($URL, { method: 'GET', ... });
 
   - id: banking.mobserver.dynamic_dom_hook
-    message: 'A MutationObserver adds page elements or starts a network send: possibly a fake overlay or exfiltration.'
+    message: 'Creates a MutationObserver, which watches the page for changes. The match is the observer only; whether it adds elements or starts a network send is not checked, so it is not evidence of exfiltration by itself.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -273,7 +273,7 @@ rules:
   # WARNING: a capability signal that needs corroboration, never a block on
   # its own.
   - id: credential.theft.form_serialization
-    message: 'Form data is serialized and sent over the network: a credential exfiltration risk.'
+    message: 'Collects a form''s fields into a FormData object or reads its inputs. The match is the collection only; whether the data is sent over the network is not checked, so it is not evidence of credential exfiltration by itself.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -306,7 +306,7 @@ rules:
         var $C = document.cookie;
 
   - id: cookie.theft.cookie_exfiltration
-    message: 'Cookie data is sent to an external server: possible session theft.'
+    message: 'Reads document.cookie. The match is the read only; whether cookie data is sent to an external server is not checked, so it is not evidence of session theft by itself.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -314,7 +314,7 @@ rules:
       mitre: [T1539, T1041]
       cwe: [CWE-539, CWE-319]
       owasp: [A07-Identification and Authentication]
-      description: Cookies read and then sent over the network
+      description: document.cookie reads
     pattern: document.cookie
 
   - id: cookie.theft.chrome_cookies_api
@@ -371,14 +371,14 @@ rules:
           setInterval(async (...) => { ... }, ...)
 
   - id: c2.exfiltration.base64_encoded_data
-    message: Data is Base64-encoded and sent over the network, which hides what is sent.
+    message: 'Encodes or decodes Base64 (btoa, atob or Buffer). The match is the call only; whether encoded data is sent over the network is not checked.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1041, T1132.001]
       cwe: [CWE-319, CWE-311]
-      description: Base64 encoding before a network send
+      description: Base64 encoding or decoding calls
     pattern-either:
     - pattern: btoa($DATA)
     - pattern: Buffer.from($DATA).toString('base64')
@@ -400,14 +400,14 @@ rules:
         regex: https?://[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/(\?|#)?[a-zA-Z0-9+/=]{20,}
 
   - id: c2.exfiltration.image_steganography
-    message: Canvas or image data is built and sent over the network, which can hide data inside an image.
+    message: 'Reads canvas or image pixel data (getImageData, toDataURL or toBlob). The match is the read only; whether the data is sent over the network is not checked.'
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1027.003, T1041]
       cwe: [CWE-311]
-      description: Canvas or image data sent over the network
+      description: Canvas or image data reads
     pattern-either:
     - pattern: |
         $CTX.getImageData(...)

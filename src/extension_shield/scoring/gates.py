@@ -301,7 +301,7 @@ def is_retired_remote_code_rule(check_id: str) -> bool:
 _PM_STANDALONE_DANGEROUS = frozenset({
     "clipboard_hijack",    # crypto-clipper: read clipboard + replace address
     "silent_payment",      # automated money transfer
-    "cookie_exfiltration", # explicitly sends cookies to an external server
+    "cookie_exfiltration", # matches any document.cookie read; no send is checked
 })
 # Credentialed / generic send channels: benign for a first-party or disclosed
 # backend (REVIEW on their own), but the exfiltration vector when the extension
