@@ -170,3 +170,6 @@ signals pending a separate scanning-in-scope decision) is in
 [malicious_source_decision.md](malicious_source_decision.md); the scan-ingestion
 scoping decision (**DEFER**, gated on legal + security sign-off) is in
 [ADR 0004](../adr/0004-controlled-malicious-ingestion.md).
+ADR 0004 revision 1 (proposed 2026-12-18) replaces chrome-mal-ids as the label
+source of record with a two-source rule: Google's store "Malware" label plus a
+primary report.

@@ -8,6 +8,11 @@ decision**: it adds no data, no code, no corpus entries, and triggers no scans.
 The real evidence-backed labeled count remains **0** (see
 [`corpus_inventory.md`](corpus_inventory.md), the source of truth).
 
+> **2026-12-18:** [ADR 0004](../adr/0004-controlled-malicious-ingestion.md)
+> revision 1 (proposed) changes the source of record below: a `malicious` label
+> needs Google's store "Malware" label plus a primary report, and chrome-mal-ids
+> is used only as an index of reports.
+
 ## Question
 
 The `malicious` class (MVP target 15, currently **0**) cannot come from the local
