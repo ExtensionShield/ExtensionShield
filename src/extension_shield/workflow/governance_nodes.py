@@ -15,8 +15,6 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from langgraph.types import Command
-
 from extension_shield.governance import (
     FactsBuilder,
     SignalExtractor,
@@ -37,7 +35,7 @@ from extension_shield.scoring import decision_table
 from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.stored_block import scoring_block
 from extension_shield.governance.decision_refresh import DECISION_VERSION
-from extension_shield.workflow.node_types import NARRATION_NODE
+from extension_shield.workflow.node_types import NARRATION_NODE, Step
 
 
 logger = logging.getLogger(__name__)
@@ -46,7 +44,7 @@ logger = logging.getLogger(__name__)
 GOVERNANCE_NODE = "governance_node"
 
 
-def governance_node(state: dict) -> Command:
+def governance_node(state: dict) -> Step:
     """
     Node that runs the governance decisioning pipeline.
 
@@ -68,7 +66,7 @@ def governance_node(state: dict) -> Command:
         state: The current workflow state
 
     Returns:
-        Command with governance results
+        Step with governance results
     """
     logger.info("Starting governance decisioning pipeline (3-Layer Architecture)")
 
@@ -335,7 +333,7 @@ def governance_node(state: dict) -> Command:
             table_summary, authoritative=True
         )
 
-        return Command(
+        return Step(
             goto=NARRATION_NODE,
             update={
                 "governance_bundle": governance_bundle,
@@ -354,7 +352,7 @@ def governance_node(state: dict) -> Command:
         logger.exception("Governance pipeline failed: %s", exc)
 
         # Return partial results on error
-        return Command(
+        return Step(
             goto=NARRATION_NODE,
             update={
                 "governance_bundle": None,

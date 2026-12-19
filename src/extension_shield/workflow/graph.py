@@ -1,34 +1,36 @@
 """The scan workflow as a langgraph state graph.
 
-Steps choose their successor themselves (each returns a Command), so the graph
-only registers them and names the entry step.
+Steps choose their successor themselves (each returns a Step, workflow/node_types.py),
+so the graph only registers them, as LangGraph Commands, and names the entry
+step. This is the only module that imports LangGraph; the steps do not.
 """
 
 from langgraph.graph import StateGraph
+from langgraph.types import Command
 
-from extension_shield.workflow import node_types as step
-from extension_shield.workflow import nodes
-from extension_shield.workflow.governance_nodes import governance_node
+from extension_shield.pipeline.steps import ENTRY, STEPS, StepFunction
 from extension_shield.workflow.state import WorkflowState
 
-STEPS = {
-    step.EXTENSION_PATH_ROUTING_NODE: nodes.extension_path_routing_node,
-    step.EXTENSION_METADATA_NODE: nodes.extension_metadata_node,
-    step.CHROMESTATS_DOWNLOADER_NODE: nodes.chromestats_downloader_node,
-    step.EXTENSION_DOWNLOADER_NODE: nodes.extension_downloader_node,
-    step.MANIFEST_PARSER_NODE: nodes.manifest_parser_node,
-    step.EXTENSION_ANALYZER_NODE: nodes.extension_analyzer_node,
-    step.PRIVACY_COMPLIANCE_NODE: nodes.privacy_compliance_node,
-    step.GOVERNANCE_NODE: governance_node,
-    step.NARRATION_NODE: nodes.narration_node,
-    step.CLEANUP_NODE: nodes.cleanup_node,
-}
+__all__ = ["STEPS", "build_graph"]
+
+
+def _as_node(run: StepFunction):
+    """``run`` as LangGraph calls it: the same state in, its Step returned as a Command."""
+
+    def node(state: WorkflowState) -> Command:
+        result = run(state)
+        return Command(goto=result.goto, update=result.update)
+
+    node.__name__ = run.__name__
+    node.__qualname__ = run.__qualname__
+    node.__doc__ = run.__doc__
+    return node
 
 
 def build_graph():
     """Compile the scan workflow."""
     graph = StateGraph(WorkflowState)
     for name, run in STEPS.items():
-        graph.add_node(name, run)
-    graph.set_entry_point(step.EXTENSION_PATH_ROUTING_NODE)
+        graph.add_node(name, _as_node(run))
+    graph.set_entry_point(ENTRY)
     return graph.compile()
