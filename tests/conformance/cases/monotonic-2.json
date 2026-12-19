@@ -1,0 +1,149 @@
+{
+ "about": "Step 2 adds a note to the step before.",
+ "conformance_case": "monotonic-2",
+ "covers": [
+  "monotonicity",
+  "row:R6"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "network_permission#1fea7404"
+     ],
+     "dimension": "privacy",
+     "level": "note",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "governance",
+     "level": "none",
+     "missing": []
+    }
+   ],
+   "authority": "table_pass",
+   "deciding_row": "R6",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "No finding above a note in the checks performed",
+    "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
+   ],
+   "verdict": "ALLOW"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "network_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "network_permission#1fea7404",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "d99b10e9c3da27dd"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "be59c224a5e3cf49c35891d1bb2eb0c99c9d0e3a76290fe75ebc3432727466a7",
+   "record": "0dab32bcfbd2f8e31ff99525a93170ba4e04f253dad27f555b7768fa001a507c"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "network_permission": [
+       "example-host-permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "SENSITIVE_EXFIL",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "d99b10e9c3da27dd",
+    "item": "example-host-permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-monotonic-2"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R6",
+  "result": "agree",
+  "verdict": "ALLOW"
+ },
+ "family": {
+  "name": "monotonic",
+  "step": 2
+ }
+}

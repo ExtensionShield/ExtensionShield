@@ -1,0 +1,108 @@
+{
+ "about": "An id in both organisation lists is blocked: R1 comes before R2.",
+ "conformance_case": "row-r1-block-before-exception",
+ "covers": [
+  "row:R1"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "governance",
+     "level": "none",
+     "missing": []
+    }
+   ],
+   "authority": "org_block",
+   "deciding_row": "R1",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Organization policy blocks this extension"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "e4778e9081b1450850cd7faf5499709e729d9165243a1005265fb5d993fda832",
+   "record": "b685c2d6545b8497c3a5f8b910ad58f35a1c4ccc9e69d613af0ba25febed88a5"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [],
+   "org_policy": {
+    "allow_ids": [
+     "example-extension"
+    ],
+    "block_ids": [
+     "example-extension"
+    ],
+    "extension_id": "example-extension"
+   },
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-row-r1-block-before-exception"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R1",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}

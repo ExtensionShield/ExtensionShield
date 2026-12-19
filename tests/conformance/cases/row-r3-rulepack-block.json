@@ -1,0 +1,141 @@
+{
+ "about": "A non-advisory rulepack block is a violation, worded by the rule's finding.",
+ "conformance_case": "row-r3-rulepack-block",
+ "covers": [
+  "basis:declared",
+  "grant",
+  "row:R3"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "rulepack.block:EXAMPLE_PACK::R1#3d4f8049"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": []
+    }
+   ],
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example rule blocks this extension"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "rulepack.block:EXAMPLE_PACK::R1",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "rulepack.block:EXAMPLE_PACK::R1#3d4f8049",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "dae856350b160cb7"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "2a5d5e00d95d36cbbb5acc9f36c6fefd3a083d28a55d7cb063410982206e7138",
+   "record": "63bd28ce84416af489ad939252d4791094acd49e1c07e67f67086e10d8fb52e4"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [],
+   "org_policy": null,
+   "rules": [
+    {
+     "advisory": false,
+     "explanation": null,
+     "finding": "Example rule blocks this extension",
+     "has_evidence": false,
+     "matched": [],
+     "recommended_action": null,
+     "rule_id": "EXAMPLE_PACK::R1",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "BLOCK"
+    }
+   ],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "dae856350b160cb7",
+    "item": "EXAMPLE_PACK::R1",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-row-r3-rulepack-block"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R3",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}

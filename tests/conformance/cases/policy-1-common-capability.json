@@ -1,0 +1,153 @@
+{
+ "about": "A sensitive common capability at a location under policy 1.",
+ "conformance_case": "policy-1-common-capability",
+ "covers": [
+  "grant",
+  "policy:1",
+  "row:R6"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "sensitive_common_capability#ca4d6516"
+     ],
+     "dimension": "governance",
+     "level": "note",
+     "missing": []
+    }
+   ],
+   "authority": "table_pass",
+   "deciding_row": "R6",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "1+1e33a1d3aa1a",
+   "reasons": [
+    "No finding above a note in the checks performed",
+    "Limited to the checks performed: static analysis of every code file, plus the manifest, permissions and available store listing data. Network behavior and threat-intelligence reputation were not assessed."
+   ],
+   "verdict": "ALLOW"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "sensitive_common_capability",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "sensitive_common_capability#ca4d6516",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "96b468eb2baaac5c"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "50256d6e70fe527c44dbebca1ce493a75f0b0935631d5af9de1c6a9de673fcb3",
+   "record": "520aee9aa0083a1e64a6eed76e9de916cd80269d4f8f79e2bf83c46b3c78e3db"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.rule.common",
+     "file_path": "src/example.js",
+     "line_number": 1,
+     "severity": "WARNING"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "common_capability": [
+       "example.rule.common"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "PURPOSE_MISMATCH",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "96b468eb2baaac5c",
+    "item": "example.rule.common",
+    "kind": "rule_match",
+    "locator": "src/example.js:1",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "affa99c6b3ad682b6ae4f41c5b4af39c0513fd5b902644b65f0b2bd2576a7180",
+    "sha256": "1e33a1d3aa1a6cdc2ff3cb5577cc566e4a112e0ccc031eb8f607224d0e20a2d4",
+    "version": "1+1e33a1d3aa1a"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-policy-1-common-capability"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R6",
+  "result": "agree",
+  "verdict": "ALLOW"
+ }
+}

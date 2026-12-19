@@ -1,0 +1,135 @@
+{
+ "about": "One unclassified error-level match: the reason is in the singular.",
+ "conformance_case": "unmapped-one-code-match",
+ "covers": [
+  "adr0006:7.4",
+  "row:R4"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [
+      "unclassified_code_finding.error#6b5a9153"
+     ],
+     "dimension": "security",
+     "level": "concern",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "governance",
+     "level": "none",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Static analysis matched 1 code pattern that needs review"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "unclassified_code_finding.error",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": false,
+    "id": "unclassified_code_finding.error#6b5a9153",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "0dcfea0ac58121b0"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "8332ba0e5c7c46348b0e33aee1c3f0e343bb4aabc7644e2330d4a3a7ff4b3f53",
+   "record": "92dc746b0f2624d9f2893ba157878c562463fc30dcf5d2870fabd2b4b30f34db"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.unmapped.one",
+     "file_path": "src/example.js",
+     "line_number": 9,
+     "severity": "ERROR"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "0dcfea0ac58121b0",
+    "item": "example.unmapped.one",
+    "kind": "rule_match",
+    "locator": "src/example.js:9",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-unmapped-one-code-match"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R4",
+  "result": "agree",
+  "verdict": "NEEDS_REVIEW"
+ }
+}

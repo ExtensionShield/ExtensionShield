@@ -1,0 +1,249 @@
+{
+ "about": "Items and reasons with quotes, a backslash, control characters, accents, a line separator, a character outside the basic plane and DEL: ids hash the escaped form, and the reasons keep the text as it was given.",
+ "conformance_case": "text-outside-ascii",
+ "covers": [
+  "encoding",
+  "row:R4"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "network_permission#4889b699",
+      "no_privacy_policy#389c39cc"
+     ],
+     "dimension": "privacy",
+     "level": "note",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "restricted_permission#fe3ce947",
+      "rulepack.review:EXAMPLE_PACK::É#3948dd97"
+     ],
+     "dimension": "governance",
+     "level": "concern",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Exémple \"reason\" \\ ✓ 🛡 \ttab",
+    "Second line ü",
+    "Règle → review 🔍"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "network_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "network_permission#4889b699",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "4aa0fbd8b8498ada"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "no_privacy_policy",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "no_privacy_policy#389c39cc",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "52bc4876423cca08"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "restricted_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_permission#fe3ce947",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "2b1b87dabd807e92"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "rulepack.review:EXAMPLE_PACK::É",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "rulepack.review:EXAMPLE_PACK::É#3948dd97",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "cc5ac5bb4e073faf"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "79d058f2c5c5269fc6bfc923ebc94d4e177b5721d0c4a25124ac78aee78dae47",
+   "record": "4ff75c6b9adad812fca04777ec73ce2eae80f1ed0451682df851deaddc949b32"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "network_permission": [
+       "https://éxample.test/*"
+      ],
+      "no_privacy_policy": [
+       "Política: \"none\" \\ \n☃ 😀"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "SENSITIVE_EXFIL",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    },
+    {
+     "conditions": {
+      "restricted_permission": [
+       "permïssion \"x\" \\  "
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Exémple \"reason\" \\ ✓ 🛡 \ttab",
+      "Second line ü",
+      "Third reason, not used"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [
+    {
+     "advisory": false,
+     "explanation": null,
+     "finding": "Règle → review 🔍",
+     "has_evidence": false,
+     "matched": [],
+     "recommended_action": null,
+     "rule_id": "EXAMPLE_PACK::É",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "NEEDS_REVIEW"
+    }
+   ],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "2b1b87dabd807e92",
+    "item": "permïssion \"x\" \\  ",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "4aa0fbd8b8498ada",
+    "item": "https://éxample.test/*",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "52bc4876423cca08",
+    "item": "Política: \"none\" \\ \n☃ 😀",
+    "kind": "listing_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "store_listing"
+   },
+   {
+    "id": "cc5ac5bb4e073faf",
+    "item": "EXAMPLE_PACK::É",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-text-outside-ascii"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R4",
+  "result": "agree",
+  "verdict": "NEEDS_REVIEW"
+ }
+}

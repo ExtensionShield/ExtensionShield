@@ -1,0 +1,1080 @@
+{
+ "about": "Every source and every derivation rule of policy 0 fires once, so every claim it registers is derived.",
+ "conformance_case": "registry-every-claim-policy-0",
+ "covers": [
+  "policy:0",
+  "registry",
+  "row:R3"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [
+      "credential_interception_pattern#02ab17d4",
+      "critical_code_pattern#c5720b01"
+     ],
+     "dimension": "security",
+     "level": "violation",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "undisclosed_data_exposure#373e2903"
+     ],
+     "dimension": "privacy",
+     "level": "concern",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "external_code#dd4fc747",
+      "keystrokes_sent_out#ec70f59c",
+      "malicious_behavior_confirmed#53cf313f",
+      "privileged_bridge#11c975e7",
+      "protected_service_automation#9eed53b6",
+      "restricted_capability_in_use#fda770a0",
+      "rulepack.block:EXAMPLE_PACK::BLOCK#6bddf2ac",
+      "secret_sent_out#56bfd97f"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": []
+    }
+   ],
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "0+3b9d0bd25b09",
+   "reasons": [
+    "Example gate reason one (CRITICAL_SAST)",
+    "Example gate reason two (CRITICAL_SAST)",
+    "Example gate reason one (PURPOSE_MISMATCH)",
+    "Example gate reason two (PURPOSE_MISMATCH)",
+    "Example gate reason one (TOS_VIOLATION)",
+    "Example gate reason two (TOS_VIOLATION)",
+    "Example block rule finding"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "capability_exceeds_purpose",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "capability_exceeds_purpose#7db6561c",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "1cd0c1ed9b9744b3"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "credential_interception_pattern",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": true,
+    "id": "credential_interception_pattern#02ab17d4",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "7b35cd0f05db9600"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "critical_code_pattern",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": true,
+    "id": "critical_code_pattern#c5720b01",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "6dd5c728d941b077"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "external_code",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "external_code#dd4fc747",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "9aa8425d9af1a24d"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "key_capture",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "key_capture#c35d96ce",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "a445229225fe0870"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "keystrokes_sent_out",
+    "derivation_rule": "PURPOSE_MISMATCH.keys_sent",
+    "derived_from": [
+     "key_capture#c35d96ce",
+     "network_send#e5f42662"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "keystrokes_sent_out#ec70f59c",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "00869b8acbaf29d8",
+     "a445229225fe0870"
+    ],
+    "qualifiers": [
+     "co_located"
+    ]
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "malicious_behavior_confirmed",
+    "derivation_rule": "PURPOSE_MISMATCH.malicious_confirmed",
+    "derived_from": [
+     "malicious_behavior_pattern#53cf313f"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "malicious_behavior_confirmed#53cf313f",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "73c0716ae01c6096"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "malicious_behavior_pattern",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "malicious_behavior_pattern#53cf313f",
+    "impact": "critical",
+    "level": "concern",
+    "observations": [
+     "73c0716ae01c6096"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "network_code_pattern",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "network_code_pattern#73ef8fb5",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "38a485aab047564b"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "network_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "network_permission#11cac1f5",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "4827b2b565165656"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "network_send",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "network_send#e5f42662",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "00869b8acbaf29d8"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "no_privacy_policy",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "no_privacy_policy#8380f1f4",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "bb8eaa6e94730445"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "open_external_connect",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "open_external_connect#a943f428",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "a2e6e3effe22c308"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "privileged_bridge",
+    "derivation_rule": "TOS_VIOLATION.privileged_bridge",
+    "derived_from": [
+     "open_external_connect#a943f428",
+     "restricted_permission#ce8b2b60"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "privileged_bridge#11c975e7",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "5ec586d1b75daf5d",
+     "a2e6e3effe22c308"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "protected_service_access",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "protected_service_access#68b4c5d0",
+    "impact": "high",
+    "level": "note",
+    "observations": [
+     "5312447e2f112914"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "protected_service_automation",
+    "derivation_rule": "TOS_VIOLATION.protected_service_automation",
+    "derived_from": [
+     "protected_service_access#68b4c5d0",
+     "protected_service_capability#cbe7b4b4",
+     "protected_service_code#d4ec233f"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "protected_service_automation#9eed53b6",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "2527f0cf08c5e3f6",
+     "5312447e2f112914",
+     "c5d9d83c7af4e5c2"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "protected_service_capability",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "protected_service_capability#cbe7b4b4",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "2527f0cf08c5e3f6"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "protected_service_code",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "protected_service_code#d4ec233f",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "c5d9d83c7af4e5c2"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "restricted_capability_code",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "restricted_capability_code#14ad55d3",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "f883fefd6b1e18d8"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "restricted_capability_in_use",
+    "derivation_rule": "TOS_VIOLATION.restricted_capability_in_use",
+    "derived_from": [
+     "restricted_capability_code#14ad55d3",
+     "restricted_permission#ce8b2b60"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_capability_in_use#fda770a0",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "5ec586d1b75daf5d",
+     "f883fefd6b1e18d8"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "restricted_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_permission#ce8b2b60",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "5ec586d1b75daf5d"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "rulepack.advisory:EXAMPLE_PACK::ADVISORY",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "rulepack.advisory:EXAMPLE_PACK::ADVISORY#ecd5cdef",
+    "impact": "low",
+    "level": "note",
+    "observations": [
+     "2ffacb7c46a070fe"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "rulepack.block:EXAMPLE_PACK::BLOCK",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "rulepack.block:EXAMPLE_PACK::BLOCK#6bddf2ac",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "5b2748b46815200b"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "rulepack.review:EXAMPLE_PACK::REVIEW",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "rulepack.review:EXAMPLE_PACK::REVIEW#bec1b771",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "70418d36a92f8568"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "secret_read",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "secret_read#aa720687",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "733f0a6ffca4f3f4"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "secret_sent_out",
+    "derivation_rule": "PURPOSE_MISMATCH.secret_sent",
+    "derived_from": [
+     "network_send#e5f42662",
+     "secret_read#aa720687"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "secret_sent_out#56bfd97f",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "00869b8acbaf29d8",
+     "733f0a6ffca4f3f4"
+    ],
+    "qualifiers": [
+     "co_located"
+    ]
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "sensitive_common_capability",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "sensitive_common_capability#b6c9f101",
+    "impact": "moderate",
+    "level": "concern",
+    "observations": [
+     "9a327d53a0b843bb"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "sensitive_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "sensitive_permission#b5a0f6b3",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "2e5d5d5fd3dfa86b"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "unclassified_code_finding.error",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": false,
+    "id": "unclassified_code_finding.error#ed021c9c",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "d8dc5b4cfb600f93"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "unclassified_code_finding.warning",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": false,
+    "id": "unclassified_code_finding.warning#481040f4",
+    "impact": "low",
+    "level": "note",
+    "observations": [
+     "2538444c9bbd8099"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "undisclosed_data_exposure",
+    "derivation_rule": "SENSITIVE_EXFIL.exposure",
+    "derived_from": [
+     "network_code_pattern#73ef8fb5",
+     "network_permission#11cac1f5",
+     "no_privacy_policy#8380f1f4",
+     "sensitive_permission#b5a0f6b3"
+    ],
+    "dimension": "privacy",
+    "grant": false,
+    "id": "undisclosed_data_exposure#373e2903",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "2e5d5d5fd3dfa86b",
+     "38a485aab047564b",
+     "4827b2b565165656",
+     "bb8eaa6e94730445"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "unusual_domain",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "unusual_domain#934496f5",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "125e638783f26a1a"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "2e614c4d573bd2c9ef9ecf7e5bbdbb1b3dc7169c834047eec0234556510c0b3a",
+   "record": "1d383bb09cf4f97b585343b2df3fef0dcf5a7123392538e910b74e1f3e60017a"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.rule.common_capability",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.critical_match",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.external_code",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.high_blocking_behavior",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.key_capture",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.malicious_pattern",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.network_code",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.network_send",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.restricted_capability_code",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.secret_read",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.rule.unusual_domain",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.unmapped.error",
+     "file_path": "src/example.js",
+     "line_number": 20,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.unmapped.warning",
+     "file_path": "src/example.js",
+     "line_number": 21,
+     "severity": "WARNING"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "critical_match": [
+       "example.rule.critical_match"
+      ],
+      "high_blocking_behavior": [
+       "example.rule.high_blocking_behavior"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "CRITICAL_SAST",
+     "reasons": [
+      "Example gate reason one (CRITICAL_SAST)",
+      "Example gate reason two (CRITICAL_SAST)",
+      "Example gate reason three (CRITICAL_SAST)"
+     ],
+     "triggered": true
+    },
+    {
+     "conditions": {
+      "common_capability": [
+       "example.rule.common_capability"
+      ],
+      "external_code": [
+       "example.rule.external_code"
+      ],
+      "key_capture": [
+       "example.rule.key_capture"
+      ],
+      "keys_sent": [],
+      "malicious_confirmed": [],
+      "malicious_pattern": [
+       "example.rule.malicious_pattern"
+      ],
+      "network_send": [
+       "example.rule.network_send"
+      ],
+      "purpose_exceeded": [
+       "example-permission-purpose_exceeded"
+      ],
+      "secret_read": [
+       "example.rule.secret_read"
+      ],
+      "secret_sent": [],
+      "unusual_domain": [
+       "example.rule.unusual_domain"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "PURPOSE_MISMATCH",
+     "reasons": [
+      "Example gate reason one (PURPOSE_MISMATCH)",
+      "Example gate reason two (PURPOSE_MISMATCH)",
+      "Example gate reason three (PURPOSE_MISMATCH)"
+     ],
+     "triggered": true
+    },
+    {
+     "conditions": {
+      "exposure": [],
+      "network_code": [
+       "example.rule.network_code"
+      ],
+      "network_permission": [
+       "example-permission-network_permission"
+      ],
+      "no_privacy_policy": [
+       "example listing fact no_privacy_policy"
+      ],
+      "sensitive_permission": [
+       "example-permission-sensitive_permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "SENSITIVE_EXFIL",
+     "reasons": [
+      "Example gate reason one (SENSITIVE_EXFIL)",
+      "Example gate reason two (SENSITIVE_EXFIL)",
+      "Example gate reason three (SENSITIVE_EXFIL)"
+     ],
+     "triggered": true
+    },
+    {
+     "conditions": {
+      "open_external_connect": [
+       "example-permission-open_external_connect"
+      ],
+      "privileged_bridge": [],
+      "protected_service_access": [
+       "example-permission-protected_service_access"
+      ],
+      "protected_service_automation": [],
+      "protected_service_capability": [
+       "example-permission-protected_service_capability"
+      ],
+      "protected_service_code": [
+       "exampleCall_protected_service_code()"
+      ],
+      "restricted_capability_code": [
+       "example.rule.restricted_capability_code"
+      ],
+      "restricted_capability_in_use": [],
+      "restricted_permission": [
+       "example-permission-restricted_permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Example gate reason one (TOS_VIOLATION)",
+      "Example gate reason two (TOS_VIOLATION)",
+      "Example gate reason three (TOS_VIOLATION)"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [
+    {
+     "advisory": true,
+     "explanation": "Example advisory rule explanation",
+     "finding": null,
+     "has_evidence": false,
+     "matched": [],
+     "recommended_action": null,
+     "rule_id": "EXAMPLE_PACK::ADVISORY",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "NEEDS_REVIEW"
+    },
+    {
+     "advisory": false,
+     "explanation": null,
+     "finding": "Example block rule finding",
+     "has_evidence": false,
+     "matched": [],
+     "recommended_action": null,
+     "rule_id": "EXAMPLE_PACK::BLOCK",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "BLOCK"
+    },
+    {
+     "advisory": false,
+     "explanation": null,
+     "finding": "Example passing rule",
+     "has_evidence": false,
+     "matched": [],
+     "recommended_action": null,
+     "rule_id": "EXAMPLE_PACK::PASS",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "ALLOW"
+    },
+    {
+     "advisory": false,
+     "explanation": null,
+     "finding": null,
+     "has_evidence": true,
+     "matched": [],
+     "recommended_action": "Example review rule action",
+     "rule_id": "EXAMPLE_PACK::REVIEW",
+     "rulepack": "EXAMPLE_PACK",
+     "verdict": "NEEDS_REVIEW"
+    }
+   ],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "00869b8acbaf29d8",
+    "item": "example.rule.network_send",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "125e638783f26a1a",
+    "item": "example.rule.unusual_domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "1cd0c1ed9b9744b3",
+    "item": "example-permission-purpose_exceeded",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "2527f0cf08c5e3f6",
+    "item": "example-permission-protected_service_capability",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "2538444c9bbd8099",
+    "item": "example.unmapped.warning",
+    "kind": "rule_match",
+    "locator": "src/example.js:21",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "2e5d5d5fd3dfa86b",
+    "item": "example-permission-sensitive_permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "2ffacb7c46a070fe",
+    "item": "EXAMPLE_PACK::ADVISORY",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "38a485aab047564b",
+    "item": "example.rule.network_code",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "4827b2b565165656",
+    "item": "example-permission-network_permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "5312447e2f112914",
+    "item": "example-permission-protected_service_access",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "5b2748b46815200b",
+    "item": "EXAMPLE_PACK::BLOCK",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "5ec586d1b75daf5d",
+    "item": "example-permission-restricted_permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "6dd5c728d941b077",
+    "item": "example.rule.critical_match",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "70418d36a92f8568",
+    "item": "EXAMPLE_PACK::REVIEW",
+    "kind": "code_match",
+    "locator": null,
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "733f0a6ffca4f3f4",
+    "item": "example.rule.secret_read",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "73c0716ae01c6096",
+    "item": "example.rule.malicious_pattern",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "7b35cd0f05db9600",
+    "item": "example.rule.high_blocking_behavior",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "9a327d53a0b843bb",
+    "item": "example.rule.common_capability",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "9aa8425d9af1a24d",
+    "item": "example.rule.external_code",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "a2e6e3effe22c308",
+    "item": "example-permission-open_external_connect",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "a445229225fe0870",
+    "item": "example.rule.key_capture",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "bb8eaa6e94730445",
+    "item": "example listing fact no_privacy_policy",
+    "kind": "listing_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "store_listing"
+   },
+   {
+    "id": "c5d9d83c7af4e5c2",
+    "item": "exampleCall_protected_service_code()",
+    "kind": "code_match",
+    "locator": null,
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "d8dc5b4cfb600f93",
+    "item": "example.unmapped.error",
+    "kind": "rule_match",
+    "locator": "src/example.js:20",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "f883fefd6b1e18d8",
+    "item": "example.rule.restricted_capability_code",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "81c2900a7a5452cc62fbe80fed471e9e5fb25ab0ca84ad023e3a98ebd6949c4c",
+    "sha256": "3b9d0bd25b09fb47f642e550a264a691f7f17cde28d53b8c32286892677cf531",
+    "version": "0+3b9d0bd25b09"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-registry-every-claim-policy-0"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R3",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}

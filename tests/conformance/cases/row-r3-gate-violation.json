@@ -1,0 +1,153 @@
+{
+ "about": "A critical code pattern at a location is a violation by its grant, worded by the gate's first two reasons.",
+ "conformance_case": "row-r3-gate-violation",
+ "covers": [
+  "basis:static_indicator",
+  "grant",
+  "row:R3"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [
+      "critical_code_pattern#d5a172e5"
+     ],
+     "dimension": "security",
+     "level": "violation",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "governance",
+     "level": "none",
+     "missing": []
+    }
+   ],
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "critical_code_pattern",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": true,
+    "id": "critical_code_pattern#d5a172e5",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "f62ba5fdcc6dfc51"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "ff18f025063a2030bb78073f14eb12dc114d42b12d32a3d909714ba5dc171276",
+   "record": "80e3e28ce850bdaa8a5fe8986ba2c70d26ece04c239bd568a275cce2307f92e5"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.rule.critical",
+     "file_path": "src/example.js",
+     "line_number": 7,
+     "severity": "ERROR"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "critical_match": [
+       "example.rule.critical"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "CRITICAL_SAST",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "f62ba5fdcc6dfc51",
+    "item": "example.rule.critical",
+    "kind": "rule_match",
+    "locator": "src/example.js:7",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-row-r3-gate-violation"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R3",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}

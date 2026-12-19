@@ -1,0 +1,797 @@
+{
+ "about": "One rule matched at 40 places, ten times at one of them: one finding at the level of one match. Repetition does not raise a level.",
+ "conformance_case": "repeated-observation",
+ "covers": [
+  "adr0006:10",
+  "row:R4"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "unusual_domain#38e2eb34"
+     ],
+     "dimension": "governance",
+     "level": "concern",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "unusual_domain",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "unusual_domain#38e2eb34",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "235cf9ff048e0935",
+     "2610a4d17cdd873e",
+     "32327af21402b2ca",
+     "36a088aaf03ba455",
+     "3a4ecdfb0ab5f7c1",
+     "3b082eeb237e119b",
+     "420bf1cf9aed584c",
+     "45fd30e6afb6543b",
+     "4ac56dc5f8b1bca2",
+     "4c4682757fdd4c8d",
+     "4f384baebfe6c75b",
+     "53e5dcaa7ff6d231",
+     "638f05e1365ef73c",
+     "798698bd4cc003db",
+     "7f67e3533fb93f86",
+     "81ac216ecdb07fc1",
+     "87814dca55c9859c",
+     "97b5c4bcc394be7e",
+     "9f00aaec86d21d17",
+     "a0fc69d19a699a88",
+     "a8e1aae8cab10c1a",
+     "acc8bf9dcb009cbb",
+     "aeabf78422411465",
+     "b6cf6185c4026e52",
+     "b829dbf299466d0c",
+     "d052929e5acee265",
+     "d0a053959a4bf95e",
+     "d49d80a9469785c2",
+     "da7d243fc324e008",
+     "dc0080670370172f",
+     "e2c0aa35141d133f",
+     "e43df1e5eb5ea5f3",
+     "e698bbf843cfcb47",
+     "e9e1c2e51d1aa24c",
+     "efc7287a7b722951",
+     "f372e47cc20efa12",
+     "f5f59689e72b095a",
+     "f64152af29c5416e",
+     "f6bad656203f5f0c",
+     "fc2d796d9ad6f84f"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "e69d269ad6504de8681eb0b7696703fdcfdca174e31b4c5a5745af5ba285b09d",
+   "record": "280da16a8f80e4aa615e71123787945a52cd739ae99f7852d76a778b2e50ef39"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 1,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 2,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 3,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 4,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 6,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 7,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 8,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 9,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 10,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 11,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 12,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 13,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 14,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 15,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 16,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 17,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 18,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 19,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 20,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 21,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 22,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 23,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 24,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 25,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 26,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 27,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 28,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 29,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 30,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 31,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 32,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 33,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 34,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 35,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 36,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 37,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 38,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 39,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.domain",
+     "file_path": "src/example.js",
+     "line_number": 40,
+     "severity": "WARNING"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "unusual_domain": [
+       "example.rule.domain"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "PURPOSE_MISMATCH",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "235cf9ff048e0935",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:29",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "2610a4d17cdd873e",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:17",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "32327af21402b2ca",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:35",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "36a088aaf03ba455",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:24",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "3a4ecdfb0ab5f7c1",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:19",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "3b082eeb237e119b",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:34",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "420bf1cf9aed584c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:12",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "45fd30e6afb6543b",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:11",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "4ac56dc5f8b1bca2",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:10",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "4c4682757fdd4c8d",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:7",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "4f384baebfe6c75b",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:23",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "53e5dcaa7ff6d231",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:38",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "638f05e1365ef73c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:21",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "798698bd4cc003db",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:6",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "7f67e3533fb93f86",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:20",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "81ac216ecdb07fc1",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:22",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "87814dca55c9859c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:26",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "97b5c4bcc394be7e",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:39",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "9f00aaec86d21d17",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:8",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "a0fc69d19a699a88",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:1",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "a8e1aae8cab10c1a",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:32",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "acc8bf9dcb009cbb",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:3",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "aeabf78422411465",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:28",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "b6cf6185c4026e52",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:2",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "b829dbf299466d0c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:14",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "d052929e5acee265",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:4",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "d0a053959a4bf95e",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:16",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "d49d80a9469785c2",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:36",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "da7d243fc324e008",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:25",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "dc0080670370172f",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:27",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "e2c0aa35141d133f",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:5",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "e43df1e5eb5ea5f3",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:37",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "e698bbf843cfcb47",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:18",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "e9e1c2e51d1aa24c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:9",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "efc7287a7b722951",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:15",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "f372e47cc20efa12",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:33",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "f5f59689e72b095a",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:40",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "f64152af29c5416e",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:30",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "f6bad656203f5f0c",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:31",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "fc2d796d9ad6f84f",
+    "item": "example.rule.domain",
+    "kind": "rule_match",
+    "locator": "src/example.js:13",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-repeated-observation"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R4",
+  "result": "agree",
+  "verdict": "NEEDS_REVIEW"
+ }
+}

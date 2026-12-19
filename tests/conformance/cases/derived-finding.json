@@ -1,0 +1,226 @@
+{
+ "about": "Key capture and a network send with the rule that ties them give two derived findings, one with its qualifier.",
+ "conformance_case": "derived-finding",
+ "covers": [
+  "derived",
+  "row:R3"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "keystrokes_sent_out#570c1cf7"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": []
+    }
+   ],
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "key_capture",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "key_capture#571f2bc1",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "2f94f3d7468801aa"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "keystrokes_sent_out",
+    "derivation_rule": "PURPOSE_MISMATCH.keys_sent",
+    "derived_from": [
+     "key_capture#571f2bc1",
+     "network_send#6967c6e7"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "keystrokes_sent_out#570c1cf7",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "2f94f3d7468801aa",
+     "43d148d343e963ce"
+    ],
+    "qualifiers": [
+     "co_located"
+    ]
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "keystrokes_with_send",
+    "derivation_rule": "PURPOSE_MISMATCH.keys_with_send",
+    "derived_from": [
+     "key_capture#571f2bc1",
+     "network_send#6967c6e7"
+    ],
+    "dimension": "governance",
+    "grant": false,
+    "id": "keystrokes_with_send#570c1cf7",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "2f94f3d7468801aa",
+     "43d148d343e963ce"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "network_send",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": false,
+    "id": "network_send#6967c6e7",
+    "impact": "moderate",
+    "level": "note",
+    "observations": [
+     "43d148d343e963ce"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "e7cd33eabe456248c63871bf3ba11ad9a38047ebe76c46803d7d05bb246cfb86",
+   "record": "2a1748cf93331593a35bc7bc64e2538e598fe1c2e3e25f8117191ebdbf5cb8cf"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.rule.keys",
+     "file_path": "src/example.js",
+     "line_number": 1,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.rule.send",
+     "file_path": "src/example.js",
+     "line_number": 2,
+     "severity": "WARNING"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "key_capture": [
+       "example.rule.keys"
+      ],
+      "keys_sent": [],
+      "keys_with_send": [],
+      "network_send": [
+       "example.rule.send"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "PURPOSE_MISMATCH",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "2f94f3d7468801aa",
+    "item": "example.rule.keys",
+    "kind": "rule_match",
+    "locator": "src/example.js:1",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "43d148d343e963ce",
+    "item": "example.rule.send",
+    "kind": "rule_match",
+    "locator": "src/example.js:2",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-derived-finding"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R3",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}
