@@ -20,6 +20,7 @@ from extension_shield.pipeline.compare import (
     differences,
     replays,
 )
+from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.pipeline.steps import STEPS
 from extension_shield.workflow import node_types as step
 from extension_shield.workflow.graph import build_graph
@@ -119,6 +120,26 @@ def test_compare_mode_asks_a_model_no_more_than_the_graph(tmp_path, package_byte
                 asked[route, how] = len(provider.requests)
     assert asked["upload", "graph"] == asked["upload", "compare"] == 0
     assert asked["store", "compare"] == asked["store", "graph"] > 0
+
+
+def test_the_typed_path_asks_a_model_only_where_the_graph_does(tmp_path, package_bytes):
+    """On the typed path too, an upload asks no model and a store scan asks as the graph does."""
+    asked = {}
+    for route in ("upload", "store"):
+        for how in ("graph", "typed"):
+            with ProviderStub("{}") as provider:
+                work = tmp_path / f"{route}-{how}"
+                if how == "graph":
+                    _graph(work, route, package_bytes, provider=provider)
+                else:
+                    with scanning(work, provider=provider) as attempts:
+                        asyncio.run(
+                            TypedPipeline().ainvoke(initial_state(work, route, package_bytes))
+                        )
+                    assert attempts == []
+                asked[route, how] = len(provider.requests)
+    assert asked["upload", "graph"] == asked["upload", "typed"] == 0
+    assert asked["store", "typed"] == asked["store", "graph"] > 0
 
 
 def test_a_different_decision_in_the_typed_run_is_reported_and_not_served(tmp_path, package_bytes):
