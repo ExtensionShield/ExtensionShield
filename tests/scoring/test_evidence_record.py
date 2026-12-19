@@ -1392,6 +1392,8 @@ HANDLES_THE_RECORD = {
     "api/main.py",
     "api/retired_score_fields.py",
     "governance/evidence_record.py",
+    # Compare mode leaves the record's clock fields out when it compares two scans.
+    "pipeline/compare.py",
     "workflow/governance_nodes.py",
     "workflow/nodes.py",
     "workflow/state.py",

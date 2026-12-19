@@ -44,7 +44,7 @@ from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_generator import ReportGenerator
 from extension_shield.core import intake, store_liveness
 
-from extension_shield.workflow.graph import build_graph
+from extension_shield.pipeline.select import build_pipeline
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
 from extension_shield.api.scan_attempts import INTERRUPTED, LEASE_DURATION, ScanAttemptSchemaMissing
@@ -1569,7 +1569,8 @@ async def run_analysis_workflow(
 
         # Build and run workflow
         logger.info("[TIMELINE] building_workflow_graph → extension_id=%s", extension_id)
-        graph = build_graph()
+        # LangGraph unless SCAN_PIPELINE says otherwise (pipeline/select.py)
+        graph = build_pipeline()
         logger.info("[TIMELINE] workflow_graph_built → extension_id=%s", extension_id)
 
         initial_state: WorkflowState = {

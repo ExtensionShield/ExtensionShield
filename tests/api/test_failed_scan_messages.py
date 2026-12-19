@@ -154,7 +154,7 @@ def test_the_failure_payload_carries_a_fixed_message(label, exc, outage, saved_b
     # build or any other writer, which must not pass through either.
     saved = failure_message(exc, ANALYSIS_FAILED_MESSAGE) if saved_by == "fixed" else str(exc)
     graph = SimpleNamespace(ainvoke=AsyncMock(return_value={"status": "failed", "error": saved}))
-    with patch.object(main, "build_graph", return_value=graph), \
+    with patch.object(main, "build_pipeline", return_value=graph), \
          patch.object(main, "_persist_scan_failure") as persist:
         payload = asyncio.run(main.run_analysis_workflow(STORE_URL, EXTENSION_ID))
     main.scan_status.pop(EXTENSION_ID, None)

@@ -37,7 +37,9 @@ repository root.
     permissions_analysis, sast_results, webstore_analysis and summary), as
     stored in saved reports and test bundles.
   * The scan workflow (workflow/): node names, state fields and the graph
-    that connects them. The list of steps is in pipeline/steps.py.
+    that connects them. The list of steps is in pipeline/steps.py, and the
+    typed coordinator (pipeline/coordinator.py) runs the same steps under the
+    same names and keeps the same state fields.
   * The analyzer classes and their orchestration: core/extension_analyzer.py,
     core/analyzers/__init__.py, core/analyzers/sast.py and
     core/analyzers/permissions.py, including its host pattern descriptions.

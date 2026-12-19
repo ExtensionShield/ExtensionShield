@@ -1,8 +1,9 @@
 """The scan's steps by name, as every coordinator runs them.
 
-The LangGraph graph (workflow/graph.py) registers these functions under these
-names and starts at ``ENTRY``. Each step chooses its successor itself, so the
-order is the steps' own:
+The LangGraph graph (workflow/graph.py) and the typed coordinator
+(pipeline/coordinator.py) register the same functions under the same names and
+start at the same step. Each step chooses its successor itself, so the order is
+the steps' own:
 
     route → (store page → package) | chrome-stats package | local package
           → manifest → analyzers → privacy → governance → narration → cleanup

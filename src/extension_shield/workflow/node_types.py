@@ -2,8 +2,9 @@
 
 A step is a plain function of the scan's state. It returns a ``Step``: the name
 of the step to run next, or ``END``, and the state keys it changes. Nothing
-here depends on the coordinator that runs the steps; the LangGraph graph
-(workflow/graph.py) turns each Step into its own Command.
+here depends on the coordinator that runs the steps: the LangGraph graph
+(workflow/graph.py) and the typed coordinator (pipeline/coordinator.py) run the
+same functions.
 """
 
 from dataclasses import dataclass
