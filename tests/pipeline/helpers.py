@@ -13,6 +13,23 @@ from tests.provider_stub import outside_network_refused
 
 STORE_ID = "abcdefghijklmnopabcdefghijklmnop"
 
+# Every setting that can give a scan a model. With none of them set, each provider in the
+# default chain fails before it sends anything, whatever the environment held (CI sets a
+# placeholder OpenAI key).
+MODEL_SETTINGS = (
+    "LLM_PROVIDER",
+    "LLM_PROVIDER_PRIMARY",
+    "LLM_FALLBACK_CHAIN",
+    "OPENAI_API_KEY",
+    "GROQ_API_KEY",
+    "RITS_API_KEY",
+    "RITS_API_BASE_URL",
+    "WATSONX_API_KEY",
+    "WATSONX_PROJECT_ID",
+    "WATSONX_API_ENDPOINT",
+    "OLLAMA_BASE_URL",
+)
+
 
 @contextmanager
 def scan_settings(work, env=None, provider=None):
@@ -21,7 +38,8 @@ def scan_settings(work, env=None, provider=None):
         mp.setenv("EXTENSION_STORAGE_PATH", str(work / "storage"))
         mp.delenv("CHROMESTATS_API_KEY", raising=False)
         if provider is None:
-            mp.setenv("LLM_PROVIDER", "none")
+            for name in MODEL_SETTINGS:
+                mp.delenv(name, raising=False)
         else:
             provider.configure(mp)
         for key, value in (env or {}).items():
