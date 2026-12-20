@@ -216,7 +216,9 @@ implemented beside the workflow (I7) and serves no scan until the cutover
    looked up. A page that cannot be read gives a listing marked failed, as
    before. The decision step reads the result from the scan state and reaches
    nothing outside the scan, as ADR 0005 §4.5 and §7 below require. The result
-   is not stored or shown, and the lookup writes no run record yet (§7).
+   is not stored or shown, and the lookup writes no run record yet (§7). The
+   before-and-after comparison is in
+   [its record](../scoring/2026-12-listing-lookup-diff.md).
 
 ### 5. Package identity and provenance (implemented, I4)
 

@@ -197,7 +197,8 @@ or remove `pipeline/`.
 
 **After both comparisons passed, each as its own change with its own record.**
 The store listing fetch moved out of the decision step into a lookup step
-before it (ADR 0007 §4.8, ADR 0005 §4.5). Then I8.
+before it (ADR 0007 §4.8, ADR 0005 §4.5;
+[record](2026-12-listing-lookup-diff.md)). Then I8.
 
 ## I8. Cutover
 
