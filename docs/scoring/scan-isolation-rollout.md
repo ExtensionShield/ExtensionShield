@@ -1,0 +1,274 @@
+# Scan isolation and typed pipeline: rollout
+
+The plan for [ADR 0007](../adr/0007-typed-pipeline-and-scan-isolation.md). It
+holds the order of the milestones, what each must show before it merges, and
+where its record is. The ADR holds the decision and the boundaries.
+
+## Rules for every change
+
+- **Parity gate.** `python tools/parity.py P B --bundles <frozen sets>` runs the
+  test suite, then verify, replay, table and serve on the frozen sets. The
+  gate's report on the change equals its report on the master it starts from:
+  every verdict, deciding row and reason is unchanged unless the change says
+  otherwise. The frozen sets stay outside the repository (ADR 0003 amendment
+  1); a change cites their manifest hashes.
+- **Before and after record.** One file under `docs/scoring/`, as ADR 0003 §7
+  requires, with no extension named.
+- **Verdict changes.** A change that can move a verdict lists every affected
+  package by hash, with its old and new deciding row, for the owner's approval
+  before it merges. It bumps `DECISION_VERSION`.
+- **Rollback.** One setting or a plain revert. A rollback never lowers the
+  coverage floor (ADR 0005 §1.4).
+- **Inherited code.** A change that removes, replaces or reuses inherited code
+  updates `docs/NOTICE` in the same change.
+- **One change, one purpose.** No unrelated refactoring, formatting or cleanup.
+- **Nothing is turned on by merging.** A new path starts off or in compare or
+  shadow mode. Turning it on in production is its own approval.
+
+## Settings
+
+| Setting | Values | Default | Introduced in |
+|---|---|---|---|
+| `SCAN_PIPELINE` | `langgraph`, `typed`, `compare` | `langgraph`, then `typed` in I8 | I7 |
+| `WORKER_MODE` | `off`, `shadow`, `enforce` | `off`, then `shadow` in I9 and `enforce` in I10 | I9 |
+
+A private upload is never narrated, and no setting changes that (ADR 0007 §8).
+
+## Order and state
+
+| Order | Change | State | Record |
+|---|---|---|---|
+| I1 | Model text only after the verdict, none for private uploads, a permit on every model call | Merged, #439 | [narration after the decision](2026-12-narration-after-decision-diff.md) |
+| I2 | A run record for every analyzer run, reported only | Merged, #440 | [run records](2026-12-analyzer-run-records-diff.md) |
+| S1 | Semgrep started with a fixed environment | Merged, #442 | [Semgrep environment](2026-12-semgrep-environment-diff.md) |
+| I4 | SHA-256 of the package at intake, before parsing | Merged, #441 | [intake hash](2026-12-intake-hash-diff.md) |
+| I5 | Evidence record version 1 | Merged, #443 | [evidence record](2026-12-evidence-record-diff.md), [format](evidence-record-v1.md) |
+| | Stable rule ids and evidence text | Merged, #444 | [stable ids](2026-12-evidence-stable-ids-diff.md) |
+| I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
+| I6 | Independent verifier and conformance cases | Not started | `verifier.md` |
+| I7 | Typed coordinator beside the workflow, compare mode | Not started | `2026-12-typed-pipeline-compare.md` |
+| I8 | Cutover to the typed coordinator | Not started | |
+| I9 | Workers in the same container, shadow mode | Not started | |
+| I10 | Workers enforced | Not started | |
+
+I3 waits on a count from production run records, which is a production read
+and needs its own approval. I6 and I7 do not depend on I3 and can proceed
+before it. I8 needs I6 and I7. I9 needs I7, and I10 needs I9.
+
+## I3. Deadlines that stop work
+
+ADR 0006 §7.3 already requires it and ADR 0005 §2.2 requires one change and
+one verdict diff per part, so it is a series.
+
+| Part | Change |
+|---|---|
+| 3a | A hard deadline for Semgrep that ends its whole process group |
+| 3b, 3c | A deadline for each other analyzer that reads the package, one part each |
+| 3d | A deadline for the whole scan, which ends it as an open failure with no verdict |
+
+In every part, a run that is stopped or fails becomes a coverage gap (ADR 0006
+§7.3), so a part can move a verdict from allow to review, and 3d can end a late
+scan as a failure instead.
+
+**Evidence required to authorize each part.** A count from production run
+records over a period the owner chooses: how many scans that ended in allow had
+a late or failed run of that analyzer. The list of those packages by hash, with
+the old and new deciding row. The frozen sets replayed under the new mapping,
+with every change listed. The before and after report of ADR 0003 amendment 1
+§A2, because the policy document changes.
+
+**Acceptance tests.** An injected timeout in each analyzer ends as a coverage
+gap and row R5, never as a clean result. After a Semgrep deadline, no process
+of its group is left. A scan past the whole-scan deadline ends as failed,
+releases its slot and leaves the previous report in place.
+
+**Rollback.** Return to the previous policy document version. Decisions made
+under the stricter mapping keep their recorded version and hash.
+
+**Owner decisions.** The required runs per dimension. The deadline values.
+Whether a whole-scan deadline gives a failure or a review.
+
+## I6. Independent verifier
+
+**Change.** `tools/verifier/`: a program in plain JavaScript on Node with no
+packages, sharing no code with the scanner. It reads one evidence record and
+the policy file the record pins, checks the record, derives the decision from
+the record's inputs and the policy, and reports every difference. Public
+conformance cases with synthetic data in `tests/conformance/cases/`, a new
+parity check, and a CI step that runs the public cases. Documentation in
+`verifier.md`.
+
+**Acceptance tests.**
+
+- It needs no database, network, model, key or scanner run, and it imports
+  nothing from the repository's Python code. It runs and passes from a copy
+  that holds only its own folder, the cases and the policy files.
+- It checks the record's kind and version, both record hashes (RFC 8785), the
+  policy file's hash and the pinned policy hash (the sorted, compact JSON form
+  the scanner uses for the policy). It supports policy versions 0, 1 and 2 and
+  refuses any other, and it refuses version-0 records.
+- It derives the observations, findings, grades, assessments, deciding row,
+  ordered reasons and verdict from the inputs and the policy alone. What the
+  record states about them is checked, never used.
+- It agrees with the scanner on every version 1 record in the frozen sets, for
+  the verdict, the deciding row and the ordered reasons (claim, level and
+  finding ids). The change cites each set's manifest hash.
+- Positive and negative cases: a valid record; an altered verdict, deciding row
+  or reason; an invalid hash; an unsupported policy version; a policy hash that
+  does not match; missing inputs; a malformed record; an unknown record version;
+  a version-0 record.
+- Cases for the paths the frozen sets do not reach: rows R1 and R2, including an
+  organization exception against a violation, marked undecided (ADR 0006
+  decision D4); the bases `static_flow`, `runtime_observed` and `asserted`,
+  with the policy's cap on asserted evidence; every registry claim the frozen
+  sets never produce; every grading cell; an unmapped rule match (ADR 0006
+  §7.4); a derived finding; one observation repeated many times (ADR 0006 §10);
+  coverage `none`; a scan where nothing was analyzed; monotonicity. Each case
+  gives the same result in the verifier and in the scanner's `evaluate()`.
+- Changing any single grading cell or row in a copy of the policy makes at
+  least one case fail.
+- Its output is deterministic and machine-readable. It exits nonzero on any
+  disagreement or refusal.
+
+**Verdict effect.** None. It changes no scanner code. **Rollback.** Remove the
+folder, the cases and the CI step.
+
+## I7. Typed coordinator beside the workflow
+
+**Change.** `pipeline/`: the typed coordinator, the step list, the
+`SCAN_PIPELINE` setting and compare mode (ADR 0007 §4). The workflow stays the
+default. The step functions are shared: they return a plain `Step`, and the
+workflow turns it into the framework's command. The API's scan runner chooses
+the path through one function and is otherwise unchanged. Nothing in the change
+sets `typed` or `compare` in any deployed environment.
+
+**Acceptance tests.** Two comparisons, run outside the repository on the frozen
+packages. Neither substitutes for the other.
+
+*Comparison A, deterministic orchestration.* Both paths scan through the API's
+scan runner with identical inputs: the same package bytes; the saved store
+listings; Semgrep's output recorded once per package with the current rules and
+given to both paths; stubs for store downloads, the chrome-stats.com lookup and
+the model clients; the same policy, rulepacks, configuration, source tree and
+start folder; and a fixed `PYTHONHASHSEED`, then the whole comparison again with
+two other seeds. Every outside connection is refused and counted. Compared:
+intake identity, the inputs each analyzer was called with, analyzer outcomes and
+reasons, findings, coverage, the evidence record, governance inputs, the
+decision table's inputs, verdict, deciding row, ordered reasons, rejection and
+failure behavior, the saved report, the results file, the scan history entry,
+and side effects (files written, programs started, connection attempts, model
+requests). The failure cases are included: a package refused for too many
+files, an injected analyzer error, an injected timeout, the bad-archive cases, a
+failed download, the rate-limit path, an analysis step that fails, an input that
+is not a package, and the store route with a saved listing and a stubbed
+download.
+
+Pass: zero differences outside a list of volatile fields written before the run
+(scan id, timestamps, durations, run ids, and the record hash that covers
+them). Where a list's order or numbering follows the order in which parallel
+work finishes, so that two runs of the same path on the same input differ, the
+list is compared by content, and injected changes show that the comparison
+still finds a real difference.
+
+*Comparison B, live integration.* Both paths scan the same packages with the
+real analyzers, no keys, no model and no network, in containers limited to 4
+CPUs, 3 GiB of memory with no swap and 512 processes, built from the change's
+commit, one scan at a time. The passes run old, new, new, old, so each path is
+also compared with itself. Recorded for each scan: limits, concurrency, Semgrep
+version and thread count, rulepack hashes, timing, each Semgrep call's return
+code and time, the container's memory events and confirmed out-of-memory kills,
+timeouts, findings, coverage, verdict and deciding row, and rejection and
+failure.
+
+Pass, for this change: the verdict and the deciding row are equal for every
+package in every pair, and any difference in either, in any pair, goes to the
+owner with its recorded cause for a decision. Every difference in findings or
+coverage between old and new has a recorded analyzer cause (a timeout, a kill
+or a nonzero return), and the old-old and new-new pairs show the same kinds of
+difference at a similar rate. A difference without a recorded cause fails the
+change. Comparison B covers the local-package path; the store path's live
+comparison is the production sample of I8.
+
+**Record.** `2026-12-typed-pipeline-compare.md`: counts only, no extension
+named.
+
+**Verdict effect.** None. The workflow serves. **Rollback.** `SCAN_PIPELINE=langgraph`,
+or remove `pipeline/`.
+
+**After both comparisons pass, each as its own change with its own record.**
+The store listing fetch moves out of the decision step into the lookup lane
+(ADR 0005 §4.5). Then I8.
+
+## I8. Cutover
+
+**Change.** The default of `SCAN_PIPELINE` becomes `typed`. Evidence records
+name the path that wrote them, so mixed history stays readable. LangGraph stays
+installed for one release as the rollback. A later change removes the workflow
+code and the `langgraph` dependency and updates `docs/NOTICE` in the same
+change. The LangChain packages stay for as long as narration uses them.
+
+**Evidence required to authorize it.**
+
+- Both I7 comparisons passed.
+- Compare mode in production on a sample the owner sizes, with zero verdict
+  differences and every evidence difference explained. Turning compare mode on
+  in production is its own approval.
+- The verifier agrees with every record the typed path wrote in that sample.
+- A rollback drill: the setting is set back and the next scan is served by the
+  workflow.
+
+**Rollback.** The setting, for one release. **Owner decisions.** The sample
+size and period. The date the workflow code is removed.
+
+## I9. Workers in the same container, shadow mode
+
+**Change.** Unpacking and each analyzer get a worker entry point that takes the
+staged bytes and limits and writes one run record to a pipe. A launcher applies
+the profile of ADR 0007 §12: an explicit environment, handles closed, its own
+process group, resource limits, no new privileges, filesystem and socket
+restrictions, and a deadline that ends the group. A self-test runs the checks
+and writes the attestation. In shadow mode the in-process result is served and
+the worker's result is compared with it.
+
+**Acceptance tests.** Every required check passes in CI and on the built image.
+A hostile set (an oversized archive, too many entries, a path that escapes,
+links, nested archives, a damaged header, a file that hangs an analyzer, a
+process that forks, one that allocates without bound) ends each case as a typed
+`error` run inside the deadline, with the API still serving and no file written
+outside the worker's scratch folder. Every frozen package gives identical
+findings restricted and unrestricted. Scan time and peak memory are recorded for
+both modes.
+
+**Verdict effect.** None. Shadow results are not served. **Rollback.** Setting
+`off`.
+
+## I10. Workers enforced
+
+**Change.** The setting becomes `enforce`. Only a worker with a valid
+attestation reads package bytes. Enforce mode has no in-process path to fall
+back to.
+
+**Evidence required to authorize it.**
+
+- The self-test attestation from the production runtime, with every required
+  check passing. This is a production check and needs the owner's approval
+  before anyone runs it.
+- Shadow mode in production on a sample the owner sizes: zero verdict
+  differences, every evidence difference explained.
+- Measured overhead the owner accepts: scan time at the median and 95th
+  percentile, and memory.
+- Failure drills on the built image: a killed worker, a memory limit hit, a
+  deadline. Each ends as an `error` run with its class, and the API stays up.
+- A rollback drill back to `shadow`.
+
+If the production attestation fails, I10 does not merge. The options are then a
+runtime that passes, or stage 2 (ADR 0007 §12). Until one is in place, every
+record says `isolation: none`.
+
+**Verdict effect.** A worker that fails gives an `error` run and a coverage
+gap, which can move an allow to review. Each such
+package is listed by hash for approval, from the shadow sample, before the
+switch. **Rollback.** Setting back to `shadow`.
+
+**Owner decisions.** Running the production isolation check. Accepting the
+overhead. Stage 1 or stage 2 if a check fails.
