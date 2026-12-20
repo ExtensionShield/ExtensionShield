@@ -195,9 +195,9 @@ named.
 **Verdict effect.** None. The workflow serves. **Rollback.** `SCAN_PIPELINE=langgraph`,
 or remove `pipeline/`.
 
-**After both comparisons pass, each as its own change with its own record.**
-The store listing fetch moves out of the decision step into the lookup lane
-(ADR 0005 §4.5). Then I8.
+**After both comparisons passed, each as its own change with its own record.**
+The store listing fetch moved out of the decision step into a lookup step
+before it (ADR 0007 §4.8, ADR 0005 §4.5). Then I8.
 
 ## I8. Cutover
 

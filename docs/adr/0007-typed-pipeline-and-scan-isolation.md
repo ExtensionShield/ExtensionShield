@@ -89,7 +89,7 @@ state of each part.
 ### 2. Current architecture (implemented)
 
 The API's scan runner builds the workflow for each scan and runs it with the
-scan's initial state. Ten steps run in a fixed order; a step names the next
+scan's initial state. Eleven steps run in a fixed order; a step names the next
 step and the state keys it changes. A step that fails sends the scan to the
 cleanup step with status `failed`, and the scan ends with no verdict.
 
@@ -106,7 +106,8 @@ flowchart TD
     dl --> mp
     mp --> an["extension_analyzer_node<br/>permissions, code rules, entropy, lookup"]
     an --> pc["privacy_compliance_node"]
-    pc --> gov["governance_node<br/>gates, rules, project, derive, assess, resolve<br/>decision part of the evidence record"]
+    pc --> lk["listing_lookup_node<br/>store listing, when the store page step could not read it"]
+    lk --> gov["governance_node<br/>gates, rules, project, derive, assess, resolve<br/>decision part of the evidence record"]
     gov --> nar["narration_node<br/>store scans only, after the verdict"]
     nar --> clean["cleanup_node<br/>run records, subject, record hashes"]
     clean --> done(["state returned to the scan runner"])
@@ -114,9 +115,11 @@ flowchart TD
 ```
 
 Intake hashes the bytes before the archive is opened (§5). The analyzer step
-runs each analyzer and writes one run record for each (§6). The decision step
-calls the decision table, the only verdict authority (ADR 0006), and writes the
-decision part of the evidence record. Narration runs after it (§8). The scan
+runs each analyzer and writes one run record for each (§6). The listing lookup
+reads the store listing again for a store scan whose store page could not be
+read (§4.8). The decision step reads only the scan state. It calls the decision
+table, the only verdict authority (ADR 0006), and writes the decision part of
+the evidence record. Narration runs after it (§8). The scan
 runner stores the report, the scan history and the record; serving, the
 database and authentication are outside the steps.
 
@@ -162,7 +165,7 @@ implemented beside the workflow (I7) and serves no scan until the cutover
 | Coordinator | Database only | Yes | Never opens them | Job state, the evidence record, the verdict through `resolve()` | Implemented beside the workflow (I7). The LangGraph workflow serves every scan until the cutover (I8) |
 | Package intake | Store hosts only | At most the key of the source it downloads from | Receives and hashes, never parses | Staged bytes, SHA-256, size, source | Implemented (I4) |
 | Workers: unpack, then one per analyzer | None | None | Yes | One run record each, with observations | Proposed (I9, I10). Analyzers run in the API process today |
-| Lookups | Their own hosts | Their own key | Never | Runs with method `lookup` | Partly implemented: one lookup writes a run record (§7) |
+| Lookups | Their own hosts | Their own key | Never | Runs with method `lookup` | Partly implemented: the listing lookup runs as its own step before the decision (§4.8), and one lookup writes a run record (§7) |
 | Decision | None | None | Never | Findings, assessments, verdict, deciding row, reasons | Implemented (ADR 0006) |
 | Narration (optional) | Model provider | Model key | Never | Commentary stored beside the report | Implemented (I1) |
 | Verifier | None | None | Never | Agreement or disagreement with a stored decision | Implemented (I6) |
@@ -191,24 +194,29 @@ implemented beside the workflow (I7) and serves no scan until the cutover
    coordinator then runs the same scan in lockstep, step by step, from the
    inputs the workflow's steps were given:
    - A step that reaches outside the process or writes outside the scan (the
-     store listing, downloads, lookups, the analyzers, narration and cleanup,
-     and the decision step when it would fetch a listing) is not run a second
-     time. The coordinator is given that step's recorded answer. Compare mode
-     therefore makes no outside request and no model request of its own.
-   - Every other step runs again. Its input, its next step and its changes are
-     compared with the workflow's, and so is the final state, leaving out a
-     list of clock and duration fields fixed in the code.
+     store listing, downloads, lookups, the analyzers, narration and cleanup)
+     is not run a second time. The coordinator is given that step's recorded
+     answer. Compare mode therefore makes no outside request and no model
+     request of its own.
+   - Every other step runs again, the decision step included. Its input, its
+     next step and its changes are compared with the workflow's, and so is the
+     final state, leaving out a list of clock and duration fields fixed in the
+     code.
    - Differences are logged by place, never by value, so a log holds no package
      content. A failure of the typed path is logged and never changes what is
      served.
 7. **One record.** Both paths write the same evidence record, version `1.0`. A
    field that names the path that wrote a record is added with the cutover
    (I8), not before.
-8. **The listing fetch.** The decision step fetches the store listing today
-   when the metadata step has none. The typed coordinator reproduces that
-   unchanged. Moving the fetch to the
-   lookup lane, which ADR 0005 §4.5 and §7 below require, is a separate change
-   made after the typed path is shown equal (§14).
+8. **The listing fetch.** The decision step used to fetch the store listing
+   itself when the metadata step had none. That read now runs in its own step,
+   `listing_lookup_node`, just before the decision step and in the same cases:
+   a store scan whose store page could not be read and that no other source
+   gave details for. An upload, a local file and a bare extension id are never
+   looked up. A page that cannot be read gives a listing marked failed, as
+   before. The decision step reads the result from the scan state and reaches
+   nothing outside the scan, as ADR 0005 §4.5 and §7 below require. The result
+   is not stored or shown, and the lookup writes no run record yet (§7).
 
 ### 5. Package identity and provenance (implemented, I4)
 
@@ -252,15 +260,15 @@ Rules for an outside tool:
 ### 7. Lookups and outside providers
 
 Items 1 to 3 are the rules for the lookup lane. Today one lookup writes a run
-record with method `lookup`. The store listing is read by the metadata step,
-and by the decision step when the metadata step has none (§4.8).
+record with method `lookup`. The store listing is read by the metadata step
+and, when that read fails, once more by the listing lookup step before the
+decision (§4.8), which writes no run record yet.
 
 1. A lookup receives the extension id and never the package. Its result is a run
    with method `lookup`, so its findings have basis `asserted` (ADR 0006 §4),
    capped by the policy. It is stored with its retrieval time and content hash.
 2. No lookup runs inside or after the decision step, and replay performs none
-   (ADR 0005 §4.5). The listing fetch is the one lookup the decision step
-   still makes (§4.8) until it moves to the lookup lane.
+   (ADR 0005 §4.5).
 3. A failed lookup is a stated gap in context. It is not a gap in code coverage.
 4. A provider signal follows ADR 0005 §4.4: it is report-only first, never
    blocks alone, is never required for ALLOW and never grants one. Reputation
@@ -432,9 +440,9 @@ flowchart LR
 | I9 | Workers in shadow mode, with the self-test (§12) | None. Shadow results are not served | Setting `off` |
 | I10 | Workers enforced (§12) | Open failures and coverage gaps possible. Listed for approval | Setting back to `shadow` |
 
-Two changes wait until both comparisons of I7 pass, each with its own record:
-moving the listing fetch to the lookup lane (§4.8), and the record field naming
-the path that wrote it (§4.7, with I8).
+Two changes waited until both comparisons of I7 passed, each with its own
+record: moving the listing fetch to the lookup lane (§4.8), which is done, and
+the record field naming the path that wrote it (§4.7), which comes with I8.
 
 ```mermaid
 sequenceDiagram

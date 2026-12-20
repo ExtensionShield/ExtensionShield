@@ -4,17 +4,20 @@ Each step takes the workflow state and returns a Step naming the next step
 and the state it changes (workflow/node_types.py). The order is:
 
     route → (store page → package) | chrome-stats package | local package
-          → manifest → analyzers → privacy → governance → narration → cleanup
+          → manifest → analyzers → privacy → listing lookup → governance
+          → narration → cleanup
 
 A step that cannot go on sends the scan to cleanup as failed, with a message
 safe to show the user. The package step names the package's exact bytes before
 anything opens it (core/intake.py); a package that cannot be named is not
 scanned. The analyzer step leaves one record for each analyzer's
 run in ``analyzer_runs``, whether the step worked or not; no later step reads
-it. The privacy and narration steps never fail a scan: their result is None
-instead. Only narration uses a model: after the decision, for a store scan,
-from the decision alone (core/narration.py). For a private upload every model
-call is refused.
+it. The listing lookup reads the store listing a second time for a store scan
+whose store page could not be read, so the decision step reaches nothing
+outside the scan. The privacy, listing lookup and narration steps never fail
+a scan: their result is None instead. Only narration uses a model: after the
+decision, for a store scan, from the decision alone (core/narration.py). For a
+private upload every model call is refused.
 """
 
 import logging
@@ -30,6 +33,7 @@ from extension_shield.core.manifest_reader import read_manifest
 from extension_shield.core.narration import UPLOAD_SCAN, narrate
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.governance import evidence_record
+from extension_shield.governance.store_listing_extractor import StoreListingExtractor
 from extension_shield.utils.client_errors import (
     ANALYSIS_FAILED_MESSAGE,
     ARCHIVE_UNREADABLE_MESSAGE,
@@ -57,6 +61,7 @@ from extension_shield.workflow.node_types import (
     EXTENSION_DOWNLOADER_NODE,
     EXTENSION_METADATA_NODE,
     GOVERNANCE_NODE,
+    LISTING_LOOKUP_NODE,
     MANIFEST_PARSER_NODE,
     PRIVACY_COMPLIANCE_NODE,
     Step,
@@ -354,7 +359,7 @@ def privacy_compliance_node(state: WorkflowState) -> Step:
     manifest = state.get("manifest_data") or {}
     if not manifest:
         logger.warning("No manifest; skipping privacy")
-        return Step(goto=GOVERNANCE_NODE, update={"analysis_results": results})
+        return Step(goto=LISTING_LOOKUP_NODE, update={"analysis_results": results})
 
     metadata = state.get("extension_metadata") or {}
     privacy = _or_none(
@@ -367,9 +372,36 @@ def privacy_compliance_node(state: WorkflowState) -> Step:
         ),
     )
     return Step(
-        goto=GOVERNANCE_NODE,
+        goto=LISTING_LOOKUP_NODE,
         update={"analysis_results": {**results, "privacy_compliance": privacy}, "privacy_compliance": privacy},
     )
+
+
+# --- lookups ----------------------------------------------------------------------
+
+STORE_PAGE = "https://chromewebstore"
+
+
+def listing_lookup_node(state: WorkflowState) -> Step:
+    """Read the store listing again for a store scan that has none, before the decision.
+
+    The store page step reads the listing first. When that read failed and no
+    other source gave the extension's details, this is the second attempt: the
+    read the decision step made itself before it moved here (ADR 0007 §4.8).
+    An upload, a local file and a bare extension id are never looked up. A page
+    that cannot be read gives a listing marked failed, as before. The decision
+    step reads the result; nothing stores or shows it.
+    """
+    path = state.get("chrome_extension_path")
+    if not isinstance(path, str) or not path.startswith(STORE_PAGE):
+        return Step(goto=GOVERNANCE_NODE)
+    if state.get("extension_metadata"):
+        return Step(goto=GOVERNANCE_NODE)
+    listing = _or_none(
+        "Store listing lookup",
+        lambda: StoreListingExtractor().extract_from_url(path).model_dump(mode="json"),
+    )
+    return Step(goto=GOVERNANCE_NODE, update={"listing_lookup": listing})
 
 
 def narration_node(state: WorkflowState) -> Step:

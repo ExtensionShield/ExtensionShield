@@ -26,6 +26,7 @@ from extension_shield.governance import (
     link_evidence_to_signals,
     get_context_for_rules_engine,
     SignalPackBuilder,
+    StoreListing,
 )
 from extension_shield.core.analyzers.sast import semgrep_version_seen
 from extension_shield.governance import evidence_record
@@ -179,7 +180,9 @@ def governance_node(state: dict) -> Step:
             len(merged_signals),
         )
 
-        # Stage 5: Extract Store Listing
+        # Stage 5: Extract Store Listing. A store scan the metadata step left
+        # without a listing was looked up by the step before this one; this
+        # step reads the scan state and reaches nothing outside the scan.
         logger.info("Stage 5: Extracting store listing...")
         store_extractor = StoreListingExtractor()
 
@@ -193,7 +196,7 @@ def governance_node(state: dict) -> Step:
                 extension_metadata, store_url=chrome_extension_path
             )
         else:
-            store_listing = store_extractor.extract_from_url(chrome_extension_path)
+            store_listing = _looked_up_listing(state, store_extractor)
 
         store_listing_dict = store_listing.model_dump(mode="json")
 
@@ -360,6 +363,14 @@ def governance_node(state: dict) -> Step:
                 "governance_error": str(exc),
             },
         )
+
+
+def _looked_up_listing(state: dict, extractor: StoreListingExtractor) -> StoreListing:
+    """The listing the lookup step read; one that could not be read when there is none."""
+    found = state.get("listing_lookup")
+    if not found:
+        return extractor.create_unread_listing()
+    return StoreListing.model_validate(found)
 
 
 def _decision_part_of_the_record(
