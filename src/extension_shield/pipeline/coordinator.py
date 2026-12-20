@@ -2,7 +2,8 @@
 
 It runs the same step functions the LangGraph graph runs (pipeline/steps.py),
 starting at the same step, and follows the step each one names next until one
-names ``END``. It keeps the scan's state the way that graph keeps it:
+names ``END``. Its cleanup step names the typed coordinator in the evidence
+record. It keeps the scan's state the way that graph keeps it:
 
 * a key that is not a field of ``WorkflowState`` is dropped, from the input
   and from every step's update;
@@ -25,7 +26,7 @@ a step that would run a second time (the graph stops after 10,007 steps).
 import asyncio
 from typing import Any, Dict, List, Mapping, Optional, Tuple, get_type_hints
 
-from extension_shield.pipeline.steps import ENTRY, STEPS, StepFunction
+from extension_shield.pipeline.steps import ENTRY, TYPED_STEPS, StepFunction
 from extension_shield.pipeline.types import ScanRun, StepCall
 from extension_shield.workflow.node_types import END, Step
 from extension_shield.workflow.state import WorkflowState
@@ -56,7 +57,7 @@ class TypedPipeline:
     """The typed coordinator. ``invoke`` and ``ainvoke`` are called as the compiled graph's are."""
 
     def __init__(self, steps: Optional[Mapping[str, StepFunction]] = None, entry: str = ENTRY):
-        self.steps: Mapping[str, StepFunction] = STEPS if steps is None else steps
+        self.steps: Mapping[str, StepFunction] = TYPED_STEPS if steps is None else steps
         self.entry = entry
 
     def _next(self, name: str, ran: List[StepCall]) -> StepFunction:

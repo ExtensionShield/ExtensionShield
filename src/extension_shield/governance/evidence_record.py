@@ -16,7 +16,7 @@ scan's id and time, and how long each run took. The record hash covers
 everything.
 
 ``decided`` writes the decision part where the decision is made. ``sealed``
-adds the subject and the runs at the end of the scan. ``read`` presents a stored
+adds the subject, the runs and the path that ran the scan at its end. ``read`` presents a stored
 scan as a record, an older one as version 0 with "not recorded" where the old
 format holds nothing. ``replay`` decides again from a record alone.
 
@@ -29,6 +29,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -38,8 +39,136 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from extension_shield.scoring import decision_table
 
 RECORD_KIND = "extensionshield.evidence_record"
-RECORD_VERSION = "1.0"
+RECORD_VERSION = "1.1"
 NOT_RECORDED = "not recorded"
+
+# The path that wrote a record, in ``scan.coordinator`` from version 1.1 (ADR 0007
+# §4.7): the LangGraph workflow or the typed coordinator.
+LANGGRAPH = "langgraph"
+TYPED = "typed"
+COORDINATORS = (LANGGRAPH, TYPED)
+
+# Every field name the format defines (docs/scoring/evidence-record-v1.md). A
+# key inside a record that is not one of these is data: a rule pack's or a
+# config file's name, a gate condition's code, a code tree's name.
+FIELD_NAMES = frozenset(
+    {
+        # the record
+        "record_kind",
+        "record_version",
+        "scan",
+        "subject",
+        "runs",
+        "inputs",
+        "observations",
+        "findings",
+        "decision",
+        "pins",
+        "checks",
+        "hashes",
+        # scan
+        "scan_id",
+        "extension_id",
+        "as_of",
+        "coordinator",
+        # subject
+        "id",
+        "sha256",
+        "size_bytes",
+        "acquisition",
+        "container",
+        "source",
+        "host",
+        "hashed",
+        "type",
+        "signature",
+        "key_id",
+        "payload_sha256",
+        # a run
+        "analyzer_id",
+        "result_key",
+        "method",
+        "outcome",
+        "reason",
+        "error",
+        "scope",
+        "duration_ms",
+        "soft_deadline_ms",
+        "late",
+        # inputs
+        "subject_id",
+        "gates",
+        "rules",
+        "code_matches",
+        "coverage",
+        "org_policy",
+        "gate_id",
+        "triggered",
+        "reasons",
+        "conditions",
+        "rule_id",
+        "rulepack",
+        "verdict",
+        "advisory",
+        "has_evidence",
+        "finding",
+        "recommended_action",
+        "explanation",
+        "matched",
+        "check_id",
+        "file_path",
+        "line_number",
+        "severity",
+        "gaps",
+        "analyzed",
+        "basis",
+        "allow_ids",
+        "block_ids",
+        # observations and findings
+        "kind",
+        "item",
+        "locator",
+        "claim",
+        "dimension",
+        "impact",
+        "level",
+        "grant",
+        "qualifiers",
+        "derived_from",
+        "derivation_rule",
+        # the decision and its assessments
+        "authority",
+        "deciding_row",
+        "policy_version",
+        "decision_version",
+        "insufficient_data",
+        "assessments",
+        "deciding",
+        "missing",
+        # pins
+        "policy",
+        "rulepacks",
+        "bundled_rules_sha256",
+        "config",
+        "code",
+        "versions",
+        "version",
+        "file_sha256",
+        "scoring",
+        "inventory",
+        "inventory_required",
+        "semgrep",
+        # checks
+        "verdict_replay",
+        "independent_derivation",
+        "analyzer_rerun",
+        # hashes
+        "algorithm",
+        "canonical_form",
+        "content",
+        "record",
+    }
+)
 
 # What a record can be used to check.
 SUPPORTED = "supported"
@@ -483,6 +612,7 @@ def seal(record: Dict[str, Any]) -> Dict[str, Any]:
 def sealed(
     draft: Optional[Dict[str, Any]],
     *,
+    coordinator: str,
     intake: Optional[Dict[str, Any]] = None,
     identity: Optional[Dict[str, Any]] = None,
     runs: Optional[List[Dict[str, Any]]] = None,
@@ -490,9 +620,12 @@ def sealed(
 ) -> Optional[Dict[str, Any]]:
     """The finished record: the decision part with its subject and runs, hashed.
 
-    ``as_of`` is when the scan ended, now unless given. None when the scan made
-    no decision.
+    ``coordinator`` is the path that ran the scan and writes the record, one of
+    ``COORDINATORS``. ``as_of`` is when the scan ended, now unless given. None
+    when the scan made no decision.
     """
+    if coordinator not in COORDINATORS:
+        raise ValueError("a record is written by the langgraph or the typed coordinator")
     if not isinstance(draft, dict) or draft.get("record_kind") != RECORD_KIND:
         return None
     return seal(
@@ -501,6 +634,7 @@ def sealed(
             "scan": {
                 **draft.get("scan", {}),
                 "as_of": as_of or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "coordinator": coordinator,
             },
             "subject": _subject(intake, identity),
             "runs": runs if runs else NOT_RECORDED,
@@ -514,6 +648,18 @@ def sealed(
 
 def _major(version: Any) -> Optional[str]:
     return version.split(".", 1)[0] if isinstance(version, str) and version else None
+
+
+def _minor(version: Any) -> int:
+    """The part of a version after the dot, as a number; 0 when there is none."""
+    parts = version.split(".") if isinstance(version, str) else []
+    return int(parts[1]) if len(parts) > 1 and re.fullmatch("[0-9]+", parts[1]) else 0
+
+
+def coordinator_of(record: Any) -> Any:
+    """``scan.coordinator`` of a record, or None when it has none."""
+    scan = record.get("scan") if isinstance(record, dict) else None
+    return scan.get("coordinator") if isinstance(scan, dict) else None
 
 
 def problems(record: Any) -> List[str]:
@@ -560,6 +706,8 @@ def problems(record: Any) -> List[str]:
         and subject != decided_about
     ):
         out.append("the decision is about other bytes than the subject")
+    if _minor(record["record_version"]) >= 1 and coordinator_of(record) not in COORDINATORS:
+        out.append("scan.coordinator does not name langgraph or typed")
     return out
 
 

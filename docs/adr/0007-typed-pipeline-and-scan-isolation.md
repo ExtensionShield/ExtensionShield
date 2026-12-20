@@ -19,7 +19,7 @@
 | Stable rule ids and evidence text in the record (§9) | | Implemented, #444 |
 | Independent verifier and public conformance cases (§10) | I6 | Implemented, #448 |
 | The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow still serves every scan |
-| Cutover to the typed coordinator (§4, §14) | I8 | Proposed |
+| Cutover to the typed coordinator (§4, §14), in three steps: I8a, the production windows, the cutover by the setting | I8 | I8a implemented: the typed run seals its own record, the record names its path, and the compare line holds no package content (§4.6, §4.7). The production windows and the cutover are proposed. The workflow still serves every scan |
 | Workers in shadow mode, with the isolation self-test (§12) | I9 | Proposed |
 | Workers enforced (§12) | I10 | Proposed |
 
@@ -189,7 +189,9 @@ implemented beside the workflow (I7) and serves no scan until the cutover
    it is removed (§14).
 5. **One setting selects the path:** `SCAN_PIPELINE` = `langgraph` (the
    default), `typed` or `compare`. An unknown value selects `langgraph` and logs
-   a warning. Changing it needs no code change and no migration.
+   a warning. Changing it needs no code change and no migration. The service
+   logs the path it runs when it starts, named from the three, never the
+   setting's own text.
 6. **Compare mode.** The workflow runs the scan and its result is served. The
    coordinator then runs the same scan in lockstep, step by step, from the
    inputs the workflow's steps were given:
@@ -202,12 +204,29 @@ implemented beside the workflow (I7) and serves no scan until the cutover
      next step and its changes are compared with the workflow's, and so is the
      final state, leaving out a list of clock and duration fields fixed in the
      code.
+   - Cleanup's file work is not done twice: its input is compared and the
+     typed run is given the workflow's file list. The typed run then seals its
+     own evidence record from its own state, as cleanup does. Nothing is
+     copied from the workflow's record. The two records are compared field by
+     field, and each must be whole on its own and name its own path (§4.7).
    - Differences are logged by place, never by value, so a log holds no package
-     content. A failure of the typed path is logged and never changes what is
-     served.
-7. **One record.** Both paths write the same evidence record, version `1.0`. A
-   field that names the path that wrote a record is added with the cutover
-   (I8), not before.
+     content. Compare mode logs one line for each scan, at warning level. It
+     holds how each path ended, whether each sealed a record, the time each
+     took, step names from a fixed list, an error's type and the step that
+     raised it but never its message, the places that differ with every name
+     outside a fixed list written as `*`, the record hash of each record, and
+     when the typed record was sealed. It holds no scan id, extension or upload
+     id, file name, path or setting value. The typed run's own log records are
+     kept out of the logs and counted in the line. A failure of the typed path
+     is logged and never changes what is served.
+7. **One record.** Both paths write the same evidence record. From version
+   `1.1` the record names the path that wrote it, `scan.coordinator`:
+   `langgraph` or `typed`. The field is outside the content hash, so the two
+   paths' records of the same evidence have the same content hash. It came
+   with I8a, the first step of I8, so that compare mode checks each path's
+   record on its own and history written by either path stays readable after
+   the cutover. The verifier refuses a `1.1` record that does not name one of
+   the two paths, and reads `1.0` records as before.
 8. **The listing fetch.** The decision step used to fetch the store listing
    itself when the metadata step had none. That read now runs in its own step,
    `listing_lookup_node`, just before the decision step and in the same cases:
@@ -444,7 +463,8 @@ flowchart LR
 
 Two changes waited until both comparisons of I7 passed, each with its own
 record: moving the listing fetch to the lookup lane (§4.8), which is done, and
-the record field naming the path that wrote it (§4.7), which comes with I8.
+the record field naming the path that wrote it (§4.7), which came with I8a, the
+first step of I8.
 
 ```mermaid
 sequenceDiagram
@@ -459,7 +479,7 @@ sequenceDiagram
     Local->>Owner: results, every difference with its cause
     Owner->>Prod: approves compare mode on a sample the owner sizes
     Prod->>Prod: workflow serves, typed path compared in lockstep
-    Prod->>V: every record the typed path wrote in the sample
+    Prod->>V: every record the typed path sealed in the sample, rebuilt from the stored record and the compare line
     V-->>Owner: agreement on each, or the differences
     Owner->>Prod: rollback drill: setting back, next scan served by the workflow
     Owner->>Prod: I8: SCAN_PIPELINE=typed
@@ -486,9 +506,14 @@ Acceptance tests for each milestone are in the
   similar rate. Passed on 2026-12-20 with an exception for three items, each
   tracked separately, in #449
   ([record](../scoring/2026-12-typed-pipeline-compare.md)).
-- **I8.** Compare mode in production on a sample the owner sizes, with zero
-  verdict differences and every evidence difference explained; the verifier
-  agrees with every record the typed path wrote; a rollback drill.
+- **I8.** In three steps. I8a, local: the typed run seals its own record from
+  its own state, the record names its path, and the compare line holds no
+  package content; a planted difference in the typed record is found.
+  Production windows: compare mode in production on a sample the owner sizes,
+  with zero verdict differences and every evidence difference explained, the
+  verifier agreeing with every record the typed path sealed, and a rollback
+  drill. The cutover: the production setting, with LangGraph kept for one
+  release.
 - **I9 and I10.** The self-test's checks pass in CI and on the built image; a
   hostile set ends each case as a typed `error` run inside its deadline; the
   production attestation is approved separately before enforcement.

@@ -133,13 +133,27 @@ def policy_pin(version: str) -> Dict[str, str]:
     }
 
 
-def record(name: str, given: Dict[str, Any], version: str = "2") -> Dict[str, Any]:
-    """A sealed record whose decision part is what today's table derives from ``given``."""
+def record(
+    name: str,
+    given: Dict[str, Any],
+    version: str = "2",
+    *,
+    record_version: str = "1.0",
+    coordinator: Optional[str] = None,
+) -> Dict[str, Any]:
+    """A sealed record whose decision part is what today's table derives from ``given``.
+
+    Version 1.0 unless ``record_version`` says otherwise; from version 1.1 the
+    scan part names the path that wrote the record, ``coordinator``.
+    """
     subject_id = given["subject_id"]
+    scan = {"scan_id": f"conformance-{name}", "extension_id": EXTENSION, "as_of": AS_OF}
+    if coordinator is not None:
+        scan["coordinator"] = coordinator
     draft = {
         "record_kind": er.RECORD_KIND,
-        "record_version": er.RECORD_VERSION,
-        "scan": {"scan_id": f"conformance-{name}", "extension_id": EXTENSION, "as_of": AS_OF},
+        "record_version": record_version,
+        "scan": scan,
         "subject": {
             "id": subject_id or NR,
             "sha256": subject_id.split(":", 1)[1] if subject_id else NR,
@@ -212,9 +226,11 @@ def agree(
     *,
     version: str = "2",
     covers: Sequence[str] = (),
+    record_version: str = "1.0",
+    coordinator: Optional[str] = None,
     **extra: Any,
 ) -> Dict[str, Any]:
-    rec = record(name, given, version)
+    rec = record(name, given, version, record_version=record_version, coordinator=coordinator)
     row = rec["decision"]["deciding_row"]
     return {
         "conformance_case": name,
@@ -1057,6 +1073,56 @@ def negatives() -> List[Dict[str, Any]]:
             ["hashes"],
             reseal=False,
         ),
+    ]
+
+
+@builds
+def version_1_1() -> List[Dict[str, Any]]:
+    """Version 1.1: the scan part names the path that wrote the record (ADR 0007 §4.7)."""
+    given = inputs(
+        gates=[
+            gate(
+                "TOS_VIOLATION",
+                triggered=True,
+                reasons=REASONS,
+                conditions={"restricted_permission": ["example-permission"]},
+            )
+        ],
+    )
+    named = [
+        agree(
+            f"version-1-1-{coordinator}",
+            f"A version 1.1 record written by the {coordinator} path.",
+            given,
+            record_version="1.1",
+            coordinator=coordinator,
+            covers=["version", "coordinator"],
+        )
+        for coordinator in er.COORDINATORS
+    ]
+    base = named[0]["evidence_record"]
+    return named + [
+        _negative(
+            name,
+            about,
+            base,
+            changes,
+            reseal=True,
+            expect={"result": "refused", "refusal": "coordinator"},
+            covers=["version", "coordinator"],
+        )
+        for name, about, changes in (
+            (
+                "refused-coordinator-missing",
+                "A version 1.1 record that does not name the path that wrote it.",
+                [("scan.coordinator", DELETE)],
+            ),
+            (
+                "refused-coordinator-unknown",
+                "A version 1.1 record that names a path other than langgraph or typed.",
+                [("scan.coordinator", "example-path")],
+            ),
+        )
     ]
 
 

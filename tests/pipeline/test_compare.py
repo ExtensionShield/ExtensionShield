@@ -21,6 +21,7 @@ from extension_shield.pipeline.compare import (
 )
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.pipeline.steps import STEPS
+from extension_shield.pipeline.types import Failure
 from extension_shield.workflow import node_types as step
 from extension_shield.workflow.graph import build_graph
 from extension_shield.workflow.node_types import Step
@@ -181,11 +182,13 @@ def test_a_failing_typed_run_is_logged_and_the_scan_is_served(tmp_path, package_
         served, comparison, _ = _compare(tmp_path, "upload", package_bytes, steps=steps)
 
     assert served["status"] == "completed"
-    assert comparison.error == "RuntimeError: typed run broke"
+    assert comparison.error == Failure("RuntimeError", step.MANIFEST_PARSER_NODE)
     assert not comparison.same
     line = next(r.getMessage() for r in caplog.records if "[PIPELINE_COMPARE]" in r.getMessage())
     logged = json.loads(line.split("[PIPELINE_COMPARE] ", 1)[1])
-    assert logged["error"] == "RuntimeError: typed run broke" and logged["same"] is False
+    assert logged["typed"]["error"] == {"type": "RuntimeError", "step": step.MANIFEST_PARSER_NODE}
+    assert logged["typed"]["outcome"] == "failed" and logged["same"] is False
+    assert "typed run broke" not in line
 
 
 def test_the_logged_line_names_places_not_values(tmp_path, package_bytes, caplog):
@@ -269,5 +272,6 @@ def test_a_state_that_cannot_be_copied_is_reported_and_the_scan_is_served(tmp_pa
         package_bytes,
         steps={**STEPS, step.MANIFEST_PARSER_NODE: adds_uncopyable},
     )
-    assert comparison.error and "could not be copied" in comparison.error
+    assert comparison.error == Failure("TypeError", step.MANIFEST_PARSER_NODE)
+    assert comparison.typed_outcome == "failed" and not comparison.same
     assert served["governance_verdict"] in {"ALLOW", "NEEDS_REVIEW", "BLOCK"}

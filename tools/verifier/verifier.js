@@ -67,6 +67,8 @@ const TOP_LEVEL = Object.freeze([
   'scan', 'subject', 'runs', 'inputs', 'observations', 'findings', 'decision', 'pins', 'checks', 'hashes',
 ]);
 const HASH_FIELDS = Object.freeze(['algorithm', 'canonical_form', 'content', 'record']);
+// From record version 1.1, scan.coordinator names the path that wrote the record.
+const COORDINATORS = Object.freeze(['langgraph', 'typed']);
 
 class Refused extends Error {
   constructor(code, detail) {
@@ -233,7 +235,19 @@ function checkRecord(record) {
   ) {
     throw new Refused('subject_mismatch', 'the decision is about other bytes than the subject');
   }
+  if (minorVersion(version) >= 1) {
+    const coordinator = isObject(record.scan) ? record.scan.coordinator : undefined;
+    if (!COORDINATORS.includes(coordinator)) {
+      throw new Refused('coordinator', 'from version 1.1 scan.coordinator must name the path that wrote the record: langgraph or typed');
+    }
+  }
   return expected;
+}
+
+/** The part of a record version after the dot, as a number; 0 when there is none. */
+function minorVersion(version) {
+  const parts = version.split('.');
+  return parts.length > 1 && /^[0-9]+$/.test(parts[1]) ? Number(parts[1]) : 0;
 }
 
 // --- the policy --------------------------------------------------------------------
@@ -889,6 +903,7 @@ function verifyText(text, options = {}) {
 module.exports = {
   ALLOW_SCOPE_NOTE,
   BASES,
+  COORDINATORS,
   DEFAULT_POLICY_DIR,
   DIMENSIONS,
   LEVELS,

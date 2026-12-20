@@ -50,3 +50,25 @@ def test_the_default_is_langgraph(monkeypatch):
 
 def test_the_api_builds_its_scan_through_the_setting():
     assert main.build_pipeline is select.build_pipeline
+
+
+@pytest.mark.parametrize(
+    "value, line",
+    [
+        (None, "[SCAN_PIPELINE] path=langgraph"),
+        ("typed", "[SCAN_PIPELINE] path=typed"),
+        (" Compare ", "[SCAN_PIPELINE] path=compare"),
+        ("compare-0c4a1e", "[SCAN_PIPELINE] path=langgraph (the setting names no path)"),
+    ],
+)
+def test_the_startup_line_names_the_path_and_never_the_settings_text(monkeypatch, value, line):
+    if value is None:
+        monkeypatch.delenv(select.SETTING, raising=False)
+    else:
+        monkeypatch.setenv(select.SETTING, value)
+    assert select.startup_line() == line
+    assert "0c4a1e" not in select.startup_line()
+
+
+def test_the_api_logs_the_startup_line():
+    assert main.startup_line is select.startup_line

@@ -42,20 +42,51 @@ class Difference:
     new: Any
 
 
+@dataclass(frozen=True)
+class Failure:
+    """An exception that ended a run: its type's name and the step it came from, never its message."""
+
+    type: str
+    step: str
+
+
 @dataclass
 class Comparison:
-    """What compare mode found for one scan. Logged; never stored or served."""
+    """What compare mode found for one scan. Logged as one line without values; never stored or served."""
 
-    scan_id: str
-    old_steps: List[str]
-    new_steps: List[str]
+    old_steps: List[str] = field(default_factory=list)
+    new_steps: List[str] = field(default_factory=list)
     # Steps the typed run ran again, and steps it was given the old run's answer for.
     rerun: List[str] = field(default_factory=list)
     replayed: List[str] = field(default_factory=list)
     differences: List[Difference] = field(default_factory=list)
-    error: Optional[str] = None
+    # Why the typed run failed or could not be checked; and the graph's own failure,
+    # which is raised to the caller as before.
+    error: Optional[Failure] = None
+    served_error: Optional[Failure] = None
+    # How each path ended: decided, no_decision, failed, or for the typed path not_run.
+    served_outcome: str = "failed"
+    typed_outcome: str = "not_run"
+    # The record each path sealed, held for the caller and never logged or stored.
+    served_record: Optional[Dict[str, Any]] = None
+    typed_record: Optional[Dict[str, Any]] = None
+    # Milliseconds, which add up to the scan's wall time: the graph's run and the
+    # typed run, each without the comparison's own work, and that work: the
+    # recorder's copies and every check.
+    served_ms: Optional[int] = None
+    typed_ms: Optional[int] = None
+    compare_ms: Optional[int] = None
+    # Log records the typed run's steps emitted, by level; kept out of the logs.
+    typed_logs: Dict[str, int] = field(default_factory=dict)
+    # The step the typed run is in or last ran.
+    typed_step: Optional[str] = None
 
     @property
     def same(self) -> bool:
         """True when the runs took the same steps, agreed everywhere and the typed run finished."""
-        return self.error is None and self.old_steps == self.new_steps and not self.differences
+        return (
+            self.error is None
+            and self.served_error is None
+            and self.old_steps == self.new_steps
+            and not self.differences
+        )

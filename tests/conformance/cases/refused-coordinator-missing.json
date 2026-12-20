@@ -1,0 +1,152 @@
+{
+ "about": "A version 1.1 record that does not name the path that wrote it.",
+ "altered": [
+  {
+   "from": "langgraph",
+   "path": "scan.coordinator",
+   "to": "(removed)"
+  }
+ ],
+ "conformance_case": "refused-coordinator-missing",
+ "covers": [
+  "version",
+  "coordinator"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "restricted_permission#22b8beb5"
+     ],
+     "dimension": "governance",
+     "level": "concern",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "restricted_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_permission#22b8beb5",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "b7f63d9f044c2288"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "d577cbe29878b74ea15e37ec0a3c8bbae58c25ec4920f53216c5e4f8cf4e7155",
+   "record": "0076e7e36703be83d977ffe0ac770e89d559d55bfd620c65e5c85eed9af449bc"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "restricted_permission": [
+       "example-permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "b7f63d9f044c2288",
+    "item": "example-permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.1",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-version-1-1-langgraph"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "refusal": "coordinator",
+  "result": "refused"
+ },
+ "resealed": true
+}

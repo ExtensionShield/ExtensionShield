@@ -29,7 +29,7 @@ where its record is. The ADR holds the decision and the boundaries.
 
 | Setting | Values | Default | Introduced in |
 |---|---|---|---|
-| `SCAN_PIPELINE` | `langgraph`, `typed`, `compare` | `langgraph`, then `typed` in I8 | I7 |
+| `SCAN_PIPELINE` | `langgraph`, `typed`, `compare` | `langgraph` until the workflow is removed; production sets `typed` at the cutover (I8) | I7 |
 | `WORKER_MODE` | `off`, `shadow`, `enforce` | `off`, then `shadow` in I9 and `enforce` in I10 | I9 |
 
 A private upload is never narrated, and no setting changes that (ADR 0007 §8).
@@ -47,7 +47,7 @@ A private upload is never narrated, and no setting changes that (ADR 0007 §8).
 | I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
 | I6 | Independent verifier and conformance cases | Merged, #448 | [verifier](verifier.md), [record](2026-12-independent-verifier-diff.md) |
 | I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow still serves every scan | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
-| I8 | Cutover to the typed coordinator | Not started | |
+| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a in this change. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
 | I9 | Workers in the same container, shadow mode | Not started | |
 | I10 | Workers enforced | Not started | |
 
@@ -202,21 +202,93 @@ before it (ADR 0007 §4.8, ADR 0005 §4.5;
 
 ## I8. Cutover
 
-**Change.** The default of `SCAN_PIPELINE` becomes `typed`. Evidence records
-name the path that wrote them, so mixed history stays readable. LangGraph stays
-installed for one release as the rollback. A later change removes the workflow
-code and the `langgraph` dependency and updates `docs/NOTICE` in the same
-change. The LangChain packages stay for as long as narration uses them.
+Three steps, each with its own approval: I8a, the production windows, and the
+cutover by the setting.
+
+### I8a. Compare mode produces the evidence
+
+**Change.** In compare mode the typed run seals its own evidence record from its
+own state, with the function cleanup uses. Cleanup's file work is not done
+twice: its input is compared, and the typed run is given the workflow's file
+list. The two records are compared field by field, and their content hashes
+must be equal. Record version `1.1` adds `scan.coordinator`, the path that
+wrote the record, `langgraph` or `typed`, written by both paths and outside the
+content hash. A rule of its own checks that each record compare mode sealed is
+version `1.1` and whole on its own, with a valid record hash, that the served
+record names `langgraph` and that the typed record names `typed`. The verifier
+refuses a `1.1` record that names neither, with its own reason, and reads `1.0`
+records as before.
+
+Compare mode logs one line for each scan, at warning level. It holds how each
+path ended, whether each sealed a record, the time each took and the
+comparison's own time, step names from the fixed list, an error's type and the
+step that raised it, the places that differ with every name outside a fixed
+list written as `*`, the served and typed record hashes, and when the typed
+record was sealed. It holds no scan id, extension or upload id, file name, path,
+setting value or error message. The typed run's own log records are kept out of
+the logs and counted in the line. The service logs the path it runs when it
+starts, from the fixed set. Nothing sets `typed` or `compare` in any deployed
+environment, and the setting's default stays `langgraph`.
+
+**Acceptance tests.** The parity gate on each commit, with every difference
+from master limited to the code pins, the record version, the new field and the
+hashes that cover them. The verifier on the frozen sets. Compare mode over every
+frozen package, as an upload and as a store scan where a listing is saved, from
+recorded answers only, with program starts and outside connections refused:
+every comparison the same; every served and typed record checked by the verifier
+on its own; every typed record rebuilt from the served record and the compare
+line, and equal to the record the typed run sealed; planted differences in the
+typed record, the typed decision draft and the coordinator value each found;
+each compare line checked against its fields and for ids, paths, file names and
+package text, and every other log record the same as the workflow's alone. The
+workflow and the typed coordinator alone, before and after, identical apart
+from the code pins, the record version, the new field and the hashes that cover
+them.
+
+**Record.** `2026-12-compare-mode-evidence.md`: rules and counts only, no
+extension named.
+
+**Verdict effect.** None. **Rollback.** A plain revert. Nothing is turned on.
+
+### Production windows
+
+**Change.** None in code. Compare mode in production for a window the owner
+sizes. The workflow serves every scan.
+
+**Evidence required.**
+
+- Zero verdict and deciding-row differences, and every evidence difference
+  explained.
+- Every typed record a window sealed, rebuilt offline from the stored served
+  record and the compare line, and the verifier agreeing with each. A record
+  that cannot be found, rebuilt or verified is counted as missing, incomplete,
+  refused or disagreeing, never as agreement.
+- Scans that end without a decision counted by how each path ended.
+- Time and memory against scans the workflow serves alone.
+- A rollback drill: the setting is set back, and the next scan's record names
+  `langgraph` and no compare line is logged.
+
+Each production step is its own approval: setting compare mode, reading the
+compare lines, exporting the window's stored records, checking that the scan
+history holds every scan of the window, and the rollback drill. Private uploads
+are included only with their own approval.
+
+**Rollback.** The setting.
+
+### Cutover by the setting
+
+**Change.** Production sets `SCAN_PIPELINE=typed`. The code default stays
+`langgraph` until the change that removes the workflow. Records name the path
+that wrote them, so mixed history stays readable. LangGraph stays installed for
+one release as the rollback. A later change removes the workflow code and the
+`langgraph` dependency and updates `docs/NOTICE` in the same change. The
+LangChain packages stay for as long as narration uses them.
 
 **Evidence required to authorize it.**
 
 - Both I7 comparisons passed.
-- Compare mode in production on a sample the owner sizes, with zero verdict
-  differences and every evidence difference explained. Turning compare mode on
-  in production is its own approval.
-- The verifier agrees with every record the typed path wrote in that sample.
-- A rollback drill: the setting is set back and the next scan is served by the
-  workflow.
+- I8a merged.
+- The production windows passed, as above.
 
 **Rollback.** The setting, for one release. **Owner decisions.** The sample
 size and period. The date the workflow code is removed.

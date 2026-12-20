@@ -52,7 +52,7 @@ SET_ASIDE = ("scan", "hashes", "duration_ms", "late")
 def _sealed(state, **parts):
     """The record of a ready-made scan: the governance step's part, then sealed."""
     draft = governance_node(copy.deepcopy(state)).update["evidence_record"]
-    return er.sealed(draft, **{"runs": RUNS, "as_of": ENDED, **parts})
+    return er.sealed(draft, **{"coordinator": er.LANGGRAPH, "runs": RUNS, "as_of": ENDED, **parts})
 
 
 def _leaves(value, path=()):
@@ -392,11 +392,12 @@ def test_the_record_of_a_scan_is_whole(state):
     assert er.problems(record) == []
     assert er.read(record) is record
     assert er.read({"extension_id": "any", "evidence_record": record}) is record
-    assert record["record_kind"] == er.RECORD_KIND and record["record_version"] == "1.0"
+    assert record["record_kind"] == er.RECORD_KIND and record["record_version"] == "1.1"
     assert record["scan"] == {
         "scan_id": state["workflow_id"],
         "extension_id": state["workflow_id"],
         "as_of": ENDED,
+        "coordinator": "langgraph",
     }
     assert record["runs"] == RUNS
     # It claims the two checks it holds everything for, and says what the third needs.
@@ -413,7 +414,7 @@ def test_the_record_of_a_scan_is_whole(state):
 def test_the_record_states_the_decision_the_scan_stored(state):
     update = governance_node(copy.deepcopy(state)).update
     stored = json.loads(json.dumps(update["governance_bundle"], default=str))["decision"]
-    decision = er.sealed(update["evidence_record"], runs=RUNS)["decision"]
+    decision = er.sealed(update["evidence_record"], coordinator=er.LANGGRAPH, runs=RUNS)["decision"]
 
     assert decision["verdict"] == update["governance_verdict"] == stored["final_verdict"]
     assert decision["authority"] == stored["final_authority"]
@@ -495,7 +496,7 @@ def test_a_damaged_record_is_refused_and_not_read_as_an_older_scan():
 def test_a_record_holds_only_plain_json_values():
     """Text, whole numbers, true, false and null, in lists and objects with text keys."""
     draft = governance_node(copy.deepcopy(BLOCK_STATE)).update["evidence_record"]
-    record = er.sealed(draft, intake=INTAKE, runs=RUNS)
+    record = er.sealed(draft, coordinator=er.LANGGRAPH, intake=INTAKE, runs=RUNS)
 
     def plain(value):
         if type(value) is dict:
@@ -631,8 +632,8 @@ def test_the_content_hash_sets_aside_only_what_differs_between_two_scans():
             assert resealed["hashes"]["content"] != record["hashes"]["content"], path
             covered += 1
 
-    # scan_id, extension_id and as_of, then a duration and a late mark for each run.
-    assert set_aside == 3 + 2 * len(RUNS)
+    # scan_id, extension_id, as_of and coordinator, then a duration and a late mark for each run.
+    assert set_aside == 4 + 2 * len(RUNS)
     assert covered > 300
 
 
@@ -840,16 +841,16 @@ def test_sealing_reads_the_clock_only_for_the_time_the_scan_ended():
 
     assert er.canonical(draft) == er.canonical(again)
     assert "as_of" not in draft["scan"] and "hashes" not in draft
-    first, second = er.sealed(draft, runs=RUNS), er.sealed(draft, runs=RUNS, as_of=ENDED)
+    first = er.sealed(draft, coordinator=er.LANGGRAPH, runs=RUNS)
+    second = er.sealed(draft, coordinator=er.LANGGRAPH, runs=RUNS, as_of=ENDED)
     assert first["scan"]["as_of"][:2] == "20" and second["scan"]["as_of"] == ENDED
     assert first["hashes"]["content"] == second["hashes"]["content"]
     assert "as_of" not in draft["scan"]  # sealing changes nothing it was given
 
 
 def test_a_scan_that_made_no_decision_has_no_record():
-    assert er.sealed(None, intake=INTAKE, runs=RUNS) is None
-    assert er.sealed({}, runs=RUNS) is None
-    assert er.sealed({"record_kind": "something else"}, runs=RUNS) is None
+    for draft in (None, {}, {"record_kind": "something else"}):
+        assert er.sealed(draft, coordinator=er.LANGGRAPH, intake=INTAKE, runs=RUNS) is None
 
 
 def test_the_subject_is_the_bytes_as_received_and_what_was_read_from_them():
@@ -970,8 +971,13 @@ def test_an_older_stored_scan_reads_in_the_same_shape_as_version_0(state):
 
     assert old["record_kind"] == er.RECORD_KIND and old["record_version"] == "0"
     assert set(old) == set(new)
-    for part in ("scan", "subject", "decision", "checks"):
+    for part in ("subject", "decision", "checks"):
         assert _shape(old[part]) == _shape(new[part]), part
+    # From version 1.1 the scan part names the path that wrote the record; older
+    # scans, like version 1.0 records, do not.
+    assert _shape(old["scan"]) == _shape(
+        {key: value for key, value in new["scan"].items() if key != "coordinator"}
+    )
     assert set(old["pins"]) == set(new["pins"])
     for part in ("policy", "versions"):
         assert set(old["pins"][part]) == set(new["pins"][part]), part
@@ -1121,7 +1127,8 @@ def test_a_scan_that_analyzed_nothing_is_recorded_as_such_and_replays():
         "analyzed": False,
     }
     result = decision_table.evaluate(**given)
-    record = er.sealed(er.decided(scan_id="scan-1", given=given, result=result), runs=RUNS)
+    draft = er.decided(scan_id="scan-1", given=given, result=result)
+    record = er.sealed(draft, coordinator=er.LANGGRAPH, runs=RUNS)
 
     assert record["inputs"]["coverage"] == {
         "gaps": ["No code file could be read"],
@@ -1195,7 +1202,8 @@ def test_an_organisations_lists_are_recorded_with_the_id_they_were_looked_up_by(
     }
     result = decision_table.evaluate(**given)
 
-    record = er.sealed(er.decided(scan_id="scan-1", given=given, result=result), runs=RUNS)
+    draft = er.decided(scan_id="scan-1", given=given, result=result)
+    record = er.sealed(draft, coordinator=er.LANGGRAPH, runs=RUNS)
 
     assert result[0].verdict.value == "BLOCK"
     assert record["inputs"]["org_policy"] == {
@@ -1237,7 +1245,8 @@ def test_with_the_writer_off_a_scan_stores_everything_else_unchanged(state, swit
     assert written["evidence_record"]["record_kind"] == er.RECORD_KIND
     assert not_written["evidence_record"] is None
     assert {**written, "evidence_record": None} == not_written
-    assert nodes.cleanup_node({"evidence_record": None}).update["evidence_record"] is None
+    ended = nodes.cleanup_node({"evidence_record": None}, coordinator=er.LANGGRAPH)
+    assert ended.update["evidence_record"] is None
 
 
 def test_the_record_is_not_part_of_what_the_decision_is_stored_with():
@@ -1264,10 +1273,11 @@ def test_a_record_that_cannot_be_sealed_does_not_fail_the_scan(monkeypatch):
     draft = governance_node(copy.deepcopy(REVIEW_STATE)).update["evidence_record"]
     state = {"evidence_record": draft, "analyzer_runs": RUNS, "status": "running"}
 
-    sealed = nodes.cleanup_node(state).update
+    sealed = nodes.cleanup_node(state, coordinator=er.LANGGRAPH).update
     # A fraction has no canonical form, so this record cannot be hashed.
     unsealable = nodes.cleanup_node(
-        {**state, "evidence_record": {**draft, "inputs": {"ratio": 0.5}}}
+        {**state, "evidence_record": {**draft, "inputs": {"ratio": 0.5}}},
+        coordinator=er.LANGGRAPH,
     ).update
 
     assert er.problems(sealed["evidence_record"]) == [] and sealed["status"] == "completed"
@@ -1281,8 +1291,8 @@ def test_a_failed_scan_seals_no_record():
     draft = governance_node(copy.deepcopy(REVIEW_STATE)).update["evidence_record"]
     state = {"evidence_record": draft, "analyzer_runs": RUNS}
 
-    completed = nodes.cleanup_node({**state, "status": "running"}).update
-    failed = nodes.cleanup_node({**state, "status": nodes.FAILED}).update
+    completed = nodes.cleanup_node({**state, "status": "running"}, coordinator=er.LANGGRAPH).update
+    failed = nodes.cleanup_node({**state, "status": nodes.FAILED}, coordinator=er.LANGGRAPH).update
 
     assert completed["status"] == "completed" and er.problems(completed["evidence_record"]) == []
     assert failed["status"] == nodes.FAILED and failed["evidence_record"] is None
@@ -1392,7 +1402,7 @@ HANDLES_THE_RECORD = {
     "api/main.py",
     "api/retired_score_fields.py",
     "governance/evidence_record.py",
-    # Compare mode leaves the record's clock fields out when it compares two scans.
+    # Compare mode seals the typed run's record and compares the two records.
     "pipeline/compare.py",
     "workflow/governance_nodes.py",
     "workflow/nodes.py",

@@ -19,8 +19,8 @@ the decision it records.
 
 | | |
 |---|---|
-| Written | By a scan that completes with a decision. The decision step writes the decision part. The scan's last step adds the subject and the runs, and hashes the whole. |
-| Stored | Under `evidence_record` in the scan's result: the report file and the scan history (`scan_records.result`). The `scan_results` row does not hold it. |
+| Written | By a scan that completes with a decision. The decision step writes the decision part. The scan's last step adds the subject, the runs and the path that ran the scan, and hashes the whole. |
+| Stored | Under `evidence_record` in the scan's result: the report file and the scan history (`scan_records.result`). The `scan_results` row does not hold it. In compare mode the record the workflow wrote is the one stored; the typed run seals its own, which is compared with it and not stored ([ADR 0007](../adr/0007-typed-pipeline-and-scan-isolation.md)). |
 | Served | Nowhere. A served report leaves it out. |
 | Absent | For a scan that failed or made no decision, and while the writer is off. |
 | Captures | `scripts/scoring/evidence_bundles.py` stores it under the same key. The bundle format stays `1`. |
@@ -30,8 +30,8 @@ the decision it records.
 | Key | Holds |
 |---|---|
 | `record_kind` | `extensionshield.evidence_record` |
-| `record_version` | `1.0` |
-| `scan` | `scan_id`, `extension_id`, and `as_of`: when the scan ended, in UTC |
+| `record_version` | `1.1` |
+| `scan` | `scan_id`, `extension_id`, `as_of`: when the scan ended, in UTC, and `coordinator`: the path that ran the scan |
 | `subject` | the package's bytes |
 | `runs` | how each analyzer's run ended |
 | `inputs` | what the decision table was given |
@@ -43,6 +43,14 @@ the decision it records.
 | `hashes` | two SHA-256 hashes over the record |
 
 A value the scan does not have reads `"not recorded"`.
+
+### `scan`
+
+`coordinator` names the path that ran the scan and wrote the record:
+`langgraph` (the LangGraph workflow) or `typed` (the typed coordinator). Version
+`1.1` added it; a `1.0` record does not have it. Like the rest of `scan`, it is
+outside the content hash and inside the record hash, so the two paths' records
+of the same evidence have the same content hash.
 
 ### `subject`
 
@@ -203,6 +211,8 @@ rule on a file, in one scan and runs out of time on it in the other.
    The SHA-256 of its canonical form must be `hashes.record`.
 4. `hashes` must hold the four fields above and no other.
 5. When both are recorded, `subject.id` must be `inputs.subject_id`.
+6. From version `1.1`, `scan.coordinator` must be `langgraph` or `typed`. A `1.0`
+   record has no such field and is read as before.
 
 A record that fails a step is refused. It is never read as an older scan.
 
@@ -218,6 +228,8 @@ which version 1 does not define.
 - A `1.x` does not change the canonical form, what the content hash leaves out,
   or the meaning of a field. Such a change is a new major version.
 - A reader refuses a major version it does not know.
+- `1.1` adds `scan.coordinator`. A record of version `1.0` is read as before;
+  which path wrote it is not recorded.
 
 ## An older scan, read as version 0
 
