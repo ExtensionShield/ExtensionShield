@@ -75,6 +75,7 @@ FOUND_BY_PROBLEMS = {
     "unknown_version",
     "subject_mismatch",
     "no_canonical_form",
+    "coordinator",
 }
 
 

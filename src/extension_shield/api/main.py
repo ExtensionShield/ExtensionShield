@@ -44,7 +44,7 @@ from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_generator import ReportGenerator
 from extension_shield.core import intake, store_liveness
 
-from extension_shield.pipeline.select import build_pipeline
+from extension_shield.pipeline.select import build_pipeline, startup_line
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
 from extension_shield.api.scan_attempts import INTERRUPTED, LEASE_DURATION, ScanAttemptSchemaMissing
@@ -1090,6 +1090,9 @@ def load_existing_results():
 
 
 load_existing_results()
+
+# The path scans run through, named from a fixed set (pipeline/select.py).
+logger.warning("%s", startup_line())
 
 # Directory for storing analysis results
 # Use centralized config (maps current behavior)

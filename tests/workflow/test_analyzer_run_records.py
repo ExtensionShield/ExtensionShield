@@ -179,7 +179,8 @@ def test_cleanup_keeps_the_records_the_analyzers_wrote(unpacked):
         "analyzer_runs"
     ]
 
-    assert nodes.cleanup_node({"analyzer_runs": runs}).update["analyzer_runs"] == runs
+    ended = nodes.cleanup_node({"analyzer_runs": runs}, coordinator="langgraph")
+    assert ended.update["analyzer_runs"] == runs
 
 
 # --- nothing that decides reads the records ----------------------------------------

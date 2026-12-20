@@ -4,7 +4,9 @@ The sample package is scanned by the LangGraph graph and by the typed
 coordinator: as an upload, as a store listing, and down the routes that end a
 scan early or with gaps. The two final states are compared field by field.
 Only the fields in ``compare.VOLATILE`` (clock readings and what is worked out
-from them) and the unpacked folder's random name may differ. The outside
+from them) and the unpacked folder's random name may differ, and the evidence
+record's ``scan.coordinator``, which names the path that wrote the record and
+is checked by its own rule (``compare.record_differences``). The outside
 network is refused, and no scan may try to reach it.
 """
 
@@ -18,7 +20,7 @@ import pytest
 from extension_shield.core import store_download
 from extension_shield.core.analyzers.entropy import EntropyAnalyzer
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
-from extension_shield.pipeline.compare import differences
+from extension_shield.pipeline.compare import path_differences
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.workflow import nodes
 from extension_shield.workflow.graph import build_graph
@@ -95,7 +97,7 @@ def test_both_coordinators_give_the_same_scan(case, tmp_path, package_bytes):
     new, new_attempts = _scan(TypedPipeline, tmp_path / "new", route, change, package_bytes)
 
     assert old["status"] == status, old.get("error")
-    assert differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
+    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
     assert old_attempts == new_attempts == []
 
 
@@ -136,7 +138,7 @@ def test_the_unpacked_folders_name_changes_nothing(word, tmp_path, package_bytes
     assert old["extension_dir"].endswith(f"_0001{word}")
     assert new["extension_dir"].endswith("_00000001")
     assert _entropy(new) == _entropy(old) == ENTROPY
-    assert differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
+    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
 
 
 def test_an_upload_and_a_store_scan_reach_a_decision_and_a_record(tmp_path, package_bytes):

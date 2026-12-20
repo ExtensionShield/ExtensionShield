@@ -433,12 +433,33 @@ def _list_files(extension_dir: str, known):
         return known
 
 
-def cleanup_node(state: WorkflowState) -> Step:
+def sealed_record(state: WorkflowState, coordinator: str) -> Optional[Dict[str, Any]]:
+    """The scan's evidence record, sealed at its end, naming ``coordinator`` as its writer.
+
+    The decision part, with the bytes it is about and how each run ended,
+    hashed. None when the scan failed or made no decision, or when the record
+    cannot be sealed.
+    """
+    status = state.get("status")
+    return _or_none(
+        "Evidence record",
+        lambda: evidence_record.sealed(
+            None if status == FAILED else state.get("evidence_record"),
+            coordinator=coordinator,
+            intake=state.get("intake"),
+            identity=state.get("artifact_identity"),
+            runs=state.get("analyzer_runs") or analyzer_runs.not_reached(),
+        ),
+    )
+
+
+def cleanup_node(state: WorkflowState, *, coordinator: str) -> Step:
     """Delete a package the scan downloaded and finish the scan.
 
     The unpacked folder is kept so the report's file viewer can open it.
     A failed scan stays failed; anything else is completed. A scan that ended
     before its analyzers were started says so, one record for each analyzer.
+    The evidence record names ``coordinator``, the path that ran the scan.
     """
     extension_dir = state.get("extension_dir")
     files = state.get("extracted_files", [])
@@ -461,16 +482,20 @@ def cleanup_node(state: WorkflowState) -> Step:
             "end_time": datetime.now().isoformat(),
             "extracted_files": files,
             "analyzer_runs": runs,
-            # The decision part, with the bytes it is about and how each run
-            # ended, hashed. None when the scan made no decision or failed.
-            "evidence_record": _or_none(
-                "Evidence record",
-                lambda: evidence_record.sealed(
-                    None if status == FAILED else state.get("evidence_record"),
-                    intake=state.get("intake"),
-                    identity=state.get("artifact_identity"),
-                    runs=runs,
-                ),
-            ),
+            "evidence_record": sealed_record(state, coordinator),
         },
     )
+
+
+def cleanup_step(coordinator: str) -> Callable[[WorkflowState], Step]:
+    """The cleanup step of a scan that ``coordinator`` runs (pipeline/steps.py)."""
+    if coordinator not in evidence_record.COORDINATORS:
+        raise ValueError("a scan is run by the langgraph or the typed coordinator")
+
+    def cleanup(state: WorkflowState) -> Step:
+        return cleanup_node(state, coordinator=coordinator)
+
+    cleanup.__name__ = cleanup_node.__name__
+    cleanup.__qualname__ = cleanup_node.__qualname__
+    cleanup.__doc__ = cleanup_node.__doc__
+    return cleanup

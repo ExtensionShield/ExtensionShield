@@ -1667,6 +1667,90 @@
    "case": "unmapped-one-code-match",
    "deciding_row": "R4",
    "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "version-1-1-langgraph",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "version-1-1-typed",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "version-1-1-typed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
   }
  ]
 }

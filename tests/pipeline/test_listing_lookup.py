@@ -23,7 +23,7 @@ from extension_shield.core import store_page
 from extension_shield.governance import evidence_record
 from extension_shield.governance.store_listing_extractor import FETCH_FAILED
 from extension_shield.pipeline import compare
-from extension_shield.pipeline.compare import ComparePipeline, differences
+from extension_shield.pipeline.compare import ComparePipeline, differences, path_differences
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.pipeline.steps import STEPS
 from extension_shield.workflow import node_types as step
@@ -333,7 +333,7 @@ def test_a_store_scan_reads_the_page_where_it_did_and_both_coordinators_agree(
         assert old["listing_lookup"] == listing
     else:
         assert "listing_lookup" not in old
-    assert differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
+    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
     assert old_attempts == new_attempts == []
 
 

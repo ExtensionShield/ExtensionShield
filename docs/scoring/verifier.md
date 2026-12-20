@@ -49,8 +49,10 @@ gives the same output, byte for byte.
 The steps of [Checking a record](evidence-record-v1.md#checking-a-record), in
 order. The record must name `extensionshield.evidence_record`, its major
 version must be `1`, both hashes must match their RFC 8785 forms, `hashes` must
-hold its four fields and no other, and `subject.id` must be
-`inputs.subject_id` when both are recorded.
+hold its four fields and no other, `subject.id` must be
+`inputs.subject_id` when both are recorded, and from version `1.1`
+`scan.coordinator` must be `langgraph` or `typed` (refused as `coordinator`). A
+`1.0` record is read without that field, as before.
 
 A version-0 record is refused: it does not hold the gate conditions the
 derivation reads. So is any other version.
@@ -244,7 +246,8 @@ changed cases with the change.
 
 ## Versions
 
-Verifier version 1 reads record version 1 and policy versions 0, 1 and 2. A
+Verifier version 1 reads record version 1, refusing a record of version 1.1 or
+later that does not name its coordinator, and policy versions 0, 1 and 2. A
 new policy version is added to the verifier, with its grade case, when it is
 added to the scanner. A change to the derivation is a change to this page and
 to ADR 0006 first.
