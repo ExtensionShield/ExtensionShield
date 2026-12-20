@@ -7,16 +7,17 @@ version are unchanged. This change adds two documents.
 ## Change
 
 - [ADR 0007](../adr/0007-typed-pipeline-and-scan-isolation.md), status
-  Proposed. It extends the scan isolation and narration draft to the typed
-  coordinator, compare mode and the cutover, and marks the parts already
-  merged (#439, #440, #441, #442, #443, #444).
+  Accepted (owner sign-off 2026-12-20). It extends the scan isolation and
+  narration draft to the typed coordinator, compare mode and the cutover, and
+  marks the parts already merged (#439, #440, #441, #442, #443, #444).
 - [The rollout plan](scan-isolation-rollout.md): the order of the milestones
   I1 to I10, the acceptance tests of each remaining one, and where each record
   is.
 
 ## Verification
 
-The parity gate on this change, run on 2026-12-19 against master `d759e69`:
+The parity gate on this change, run against master `d759e69` on 2026-12-19, and
+again on 2026-12-20 on the final commit:
 
 | Check | Result |
 |---|---|

@@ -1,6 +1,6 @@
 # ADR 0007: Typed Scan Pipeline, Scan Isolation and Narration Placement
 
-- **Status:** Proposed (not Accepted). Parts of it are already implemented under the existing ADRs; §0 says which
+- **Status:** Accepted (owner sign-off 2026-12-20; proposed 2026-12-19). §0 says which parts are implemented. A part marked proposed is decided here and not yet built; each is built and approved in its own change
 - **Date:** 2026-12-19 (first drafted 2026-12-16 as "Scan Isolation, Narration Placement and Run Records"; extended to the typed coordinator, compare mode and the cutover)
 - **Area:** Scan orchestration (`workflow/`, new `pipeline/` and `worker/`), package intake (`core/intake.py`, `core/store_download.py`, the upload handler in `api/main.py`), model clients and narration (`llm/`, `core/narration.py`), analyzers (`core/analyzers/`, `core/analyzer_runs.py`), the evidence record (`governance/evidence_record.py`), verification (new `tools/verifier/`)
 - **Related:** [ADR 0001](0001-scoring-governance-decision-authority.md) (one decision authority), [ADR 0003](0003-scoring-calibration-corpus.md) (§7 before and after records), [ADR 0005](0005-scan-evidence-model.md) (§3 report-only trials, §4 evidence and replay contract), [ADR 0006](0006-evidence-graded-decision-table.md) (§3 contracts, §4 basis, §7 verdict rows, §10 required properties, §11 new analyzers)
