@@ -222,7 +222,7 @@ def test_outdated_report_rescan_joins_running_attempt_and_lookup_keeps_it_runnin
         return {**state, **governance_node(state).update}
 
     graph = MagicMock(ainvoke=AsyncMock(side_effect=complete))
-    monkeypatch.setattr(main, "build_graph", lambda: graph)
+    monkeypatch.setattr(main, "build_pipeline", lambda: graph)
     with (
         patch.object(main, "_consume_deep_scan", consume),
         ThreadPoolExecutor(max_workers=1) as pool,
@@ -274,7 +274,7 @@ def test_failed_outdated_rescan_keeps_report_and_records_failed_attempt(
     graph = MagicMock(
         ainvoke=AsyncMock(return_value={"status": "failed", "error": "Test download failed"})
     )
-    monkeypatch.setattr(main, "build_graph", lambda: graph)
+    monkeypatch.setattr(main, "build_pipeline", lambda: graph)
 
     request = {"url": STORE_URL, "refresh_coverage": True}
     triggered = client.post("/api/scan/trigger", json=request)

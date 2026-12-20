@@ -1,7 +1,7 @@
 """The scan workflow's steps.
 
-Each step takes the workflow state and returns a langgraph Command naming the
-next step and the state it changes. The order is:
+Each step takes the workflow state and returns a Step naming the next step
+and the state it changes (workflow/node_types.py). The order is:
 
     route → (store page → package) | chrome-stats package | local package
           → manifest → analyzers → privacy → governance → narration → cleanup
@@ -21,9 +21,6 @@ import logging
 import os
 from datetime import datetime
 from typing import Any, Callable, Dict, Optional
-
-from langgraph.graph import END
-from langgraph.types import Command
 
 # Called through their modules so the bundle harness can answer them from disk.
 from extension_shield.core import analyzer_runs, intake, store_download, store_page
@@ -55,12 +52,14 @@ from extension_shield.utils.extension import (
 from extension_shield.workflow.node_types import (
     CHROMESTATS_DOWNLOADER_NODE,
     CLEANUP_NODE,
+    END,
     EXTENSION_ANALYZER_NODE,
     EXTENSION_DOWNLOADER_NODE,
     EXTENSION_METADATA_NODE,
     GOVERNANCE_NODE,
     MANIFEST_PARSER_NODE,
     PRIVACY_COMPLIANCE_NODE,
+    Step,
 )
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
 
@@ -76,7 +75,7 @@ def _required(state: WorkflowState, key: str, what: str) -> str:
     return value
 
 
-def _fail(exc: Exception, fallback_message: str, **update: Any) -> Command:
+def _fail(exc: Exception, fallback_message: str, **update: Any) -> Step:
     """Send the scan to cleanup as failed."""
     # A package over the extraction limits was downloaded; it is too large to scan.
     message = (
@@ -84,7 +83,7 @@ def _fail(exc: Exception, fallback_message: str, **update: Any) -> Command:
         if isinstance(exc, PackageTooLarge)
         else failure_message(exc, fallback_message)
     )
-    return Command(goto=CLEANUP_NODE, update={**update, "status": FAILED, "error": message})
+    return Step(goto=CLEANUP_NODE, update={**update, "status": FAILED, "error": message})
 
 
 def _artifact_identity(path: Optional[str], received: Optional[dict] = None) -> Optional[dict]:
@@ -120,20 +119,20 @@ def _or_none(step: str, produce: Callable[[], Any]) -> Any:
 # --- input ------------------------------------------------------------------------
 
 
-def extension_path_routing_node(state: WorkflowState) -> Command:
+def extension_path_routing_node(state: WorkflowState) -> Step:
     """An extension id, a store URL or a local .crx/.zip; anything else is refused."""
     path = _required(state, "chrome_extension_path", "Chrome extension path")
     if is_chrome_extension_id(path):
         logger.info("Scanning extension id %s", path)
-        return Command(goto=CHROMESTATS_DOWNLOADER_NODE)
+        return Step(goto=CHROMESTATS_DOWNLOADER_NODE)
     if is_chrome_extension_store_url(path):
-        return Command(goto=EXTENSION_METADATA_NODE)
+        return Step(goto=EXTENSION_METADATA_NODE)
     if is_local_extension_crx_file(path):
-        return Command(goto=EXTENSION_DOWNLOADER_NODE)
-    return Command(goto=END, update={"status": FAILED, "error": INVALID_INPUT_MESSAGE})
+        return Step(goto=EXTENSION_DOWNLOADER_NODE)
+    return Step(goto=END, update={"status": FAILED, "error": INVALID_INPUT_MESSAGE})
 
 
-def extension_metadata_node(state: WorkflowState) -> Command:
+def extension_metadata_node(state: WorkflowState) -> Step:
     """Read the store listing, plus chrome-stats.com's record when there is an id."""
     url = _required(state, "chrome_extension_path", "Chrome extension path")
     metadata = None
@@ -160,10 +159,10 @@ def extension_metadata_node(state: WorkflowState) -> Command:
     except Exception as exc:
         logger.exception("Reading the store listing failed: %s", exc)
 
-    return Command(goto=EXTENSION_DOWNLOADER_NODE, update={"extension_metadata": metadata})
+    return Step(goto=EXTENSION_DOWNLOADER_NODE, update={"extension_metadata": metadata})
 
 
-def chromestats_downloader_node(state: WorkflowState) -> Command:
+def chromestats_downloader_node(state: WorkflowState) -> Step:
     """Scan by bare extension id: the package comes from chrome-stats.com."""
     extension_id = _required(state, "chrome_extension_path", "Chrome extension ID").strip().lower()
     package = extension_dir = metadata = received = None
@@ -187,7 +186,7 @@ def chromestats_downloader_node(state: WorkflowState) -> Command:
             extension_metadata=metadata if metadata else None,
         )
 
-    return Command(
+    return Step(
         goto=MANIFEST_PARSER_NODE,
         update={
             "extension_dir": extension_dir,
@@ -224,7 +223,7 @@ def _with_fallback_metadata(existing: Optional[Dict], fallback: Optional[Dict]) 
     return {**existing, "chrome_stats": fallback}
 
 
-def extension_downloader_node(state: WorkflowState) -> Command:
+def extension_downloader_node(state: WorkflowState) -> Step:
     """Unpack a local package, or download the store package (chrome-stats.com as fallback)."""
     path = _required(state, "chrome_extension_path", "Chrome extension path")
     package = extension_dir = received = None
@@ -270,7 +269,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
             intake=received,
         )
 
-    return Command(
+    return Step(
         goto=MANIFEST_PARSER_NODE,
         update={
             "extension_dir": extension_dir,
@@ -285,7 +284,7 @@ def extension_downloader_node(state: WorkflowState) -> Command:
 # --- analysis ---------------------------------------------------------------------
 
 
-def manifest_parser_node(state: WorkflowState) -> Command:
+def manifest_parser_node(state: WorkflowState) -> Step:
     """Read manifest.json, from the folder that holds it when the package nests one."""
     extension_dir = _required(state, "extension_dir", "extension directory")
     extension_dir = resolve_extension_root(extension_dir) or extension_dir
@@ -296,7 +295,7 @@ def manifest_parser_node(state: WorkflowState) -> Command:
     except Exception as exc:
         logger.exception("Reading the manifest failed")
         return _fail(exc, ARCHIVE_UNREADABLE_MESSAGE)
-    return Command(goto=EXTENSION_ANALYZER_NODE, update={"manifest_data": manifest, "extension_dir": extension_dir})
+    return Step(goto=EXTENSION_ANALYZER_NODE, update={"manifest_data": manifest, "extension_dir": extension_dir})
 
 
 def _is_rate_limit(exc: Exception) -> bool:
@@ -305,7 +304,7 @@ def _is_rate_limit(exc: Exception) -> bool:
     return "429" in text or "rate_limit" in lowered or "rate limit" in lowered
 
 
-def extension_analyzer_node(state: WorkflowState) -> Command:
+def extension_analyzer_node(state: WorkflowState) -> Step:
     """Run the analyzers and keep one record for each analyzer's run.
 
     A provider rate limit leaves empty results instead of failing.
@@ -343,19 +342,19 @@ def extension_analyzer_node(state: WorkflowState) -> Command:
             "webstore_analysis": None,
             "error": RATE_LIMITED_MESSAGE,
         }
-    return Command(
+    return Step(
         goto=PRIVACY_COMPLIANCE_NODE,
         update={"analysis_results": results, "analyzer_runs": runs},
     )
 
 
-def privacy_compliance_node(state: WorkflowState) -> Command:
+def privacy_compliance_node(state: WorkflowState) -> Step:
     """Privacy and compliance snapshot for the report tiles."""
     results = state.get("analysis_results") or {}
     manifest = state.get("manifest_data") or {}
     if not manifest:
         logger.warning("No manifest; skipping privacy")
-        return Command(goto=GOVERNANCE_NODE, update={"analysis_results": results})
+        return Step(goto=GOVERNANCE_NODE, update={"analysis_results": results})
 
     metadata = state.get("extension_metadata") or {}
     privacy = _or_none(
@@ -367,19 +366,19 @@ def privacy_compliance_node(state: WorkflowState) -> Command:
             webstore_metadata=metadata or {},
         ),
     )
-    return Command(
+    return Step(
         goto=GOVERNANCE_NODE,
         update={"analysis_results": {**results, "privacy_compliance": privacy}, "privacy_compliance": privacy},
     )
 
 
-def narration_node(state: WorkflowState) -> Command:
+def narration_node(state: WorkflowState) -> Step:
     """Report text a model writes about the decision, once the decision is made.
 
     Runs after governance and changes nothing it decided: the text is kept
     beside the results, in its own key. An upload gets none.
     """
-    return Command(goto=CLEANUP_NODE, update={"narration": _or_none("Narration", lambda: narrate(state))})
+    return Step(goto=CLEANUP_NODE, update={"narration": _or_none("Narration", lambda: narrate(state))})
 
 
 # --- end --------------------------------------------------------------------------
@@ -402,7 +401,7 @@ def _list_files(extension_dir: str, known):
         return known
 
 
-def cleanup_node(state: WorkflowState) -> Command:
+def cleanup_node(state: WorkflowState) -> Step:
     """Delete a package the scan downloaded and finish the scan.
 
     The unpacked folder is kept so the report's file viewer can open it.
@@ -423,7 +422,7 @@ def cleanup_node(state: WorkflowState) -> Command:
 
     status = state.get("status")
     runs = state.get("analyzer_runs") or analyzer_runs.not_reached()
-    return Command(
+    return Step(
         goto=END,
         update={
             "status": status if status == FAILED else WorkflowStatus.COMPLETED.value,

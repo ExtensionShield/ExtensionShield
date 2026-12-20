@@ -238,6 +238,8 @@ HANDLES_THE_RECORDS = {
     "core/analyzers/sast.py",
     "core/extension_analyzer.py",
     "governance/evidence_record.py",
+    # Compare mode leaves the records' durations out when it compares two scans.
+    "pipeline/compare.py",
     "workflow/nodes.py",
     "workflow/state.py",
 }
