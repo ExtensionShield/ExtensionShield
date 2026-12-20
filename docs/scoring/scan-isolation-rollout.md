@@ -45,15 +45,15 @@ A private upload is never narrated, and no setting changes that (ADR 0007 §8).
 | I5 | Evidence record version 1 | Merged, #443 | [evidence record](2026-12-evidence-record-diff.md), [format](evidence-record-v1.md) |
 | | Stable rule ids and evidence text | Merged, #444 | [stable ids](2026-12-evidence-stable-ids-diff.md) |
 | I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
-| I6 | Independent verifier and conformance cases | Not started | `verifier.md` |
-| I7 | Typed coordinator beside the workflow, compare mode | Not started | `2026-12-typed-pipeline-compare.md` |
+| I6 | Independent verifier and conformance cases | Merged, #448 | [verifier](verifier.md), [record](2026-12-independent-verifier-diff.md) |
+| I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow still serves every scan | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
 | I8 | Cutover to the typed coordinator | Not started | |
 | I9 | Workers in the same container, shadow mode | Not started | |
 | I10 | Workers enforced | Not started | |
 
 I3 waits on a count from production run records, which is a production read
-and needs its own approval. I6 and I7 do not depend on I3 and can proceed
-before it. I8 needs I6 and I7. I9 needs I7, and I10 needs I9.
+and needs its own approval. I6 and I7 did not depend on I3 and merged before
+it. I8 needs I6 and I7. I9 needs I7, and I10 needs I9.
 
 ## I3. Deadlines that stop work
 

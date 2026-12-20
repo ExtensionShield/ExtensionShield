@@ -17,8 +17,8 @@
 | Semgrep started with a fixed environment (§6) | S1 | Implemented, #442 |
 | Evidence record version 1 (§9) | I5 | Implemented, #443 |
 | Stable rule ids and evidence text in the record (§9) | | Implemented, #444 |
-| Independent verifier and public conformance cases (§10) | I6 | Proposed |
-| The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Proposed |
+| Independent verifier and public conformance cases (§10) | I6 | Implemented, #448 |
+| The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow still serves every scan |
 | Cutover to the typed coordinator (§4, §14) | I8 | Proposed |
 | Workers in shadow mode, with the isolation self-test (§12) | I9 | Proposed |
 | Workers enforced (§12) | I10 | Proposed |
@@ -149,22 +149,23 @@ flowchart LR
     record --> verifier
 
     classDef proposed stroke-dasharray: 5 5
-    class workers,w1,w2,lookups,verifier proposed
+    class workers,w1,w2,lookups proposed
 ```
 
-Dashed parts are proposed: the workers (I9, I10), the lookup lane as a stage of
-its own (§7) and the verifier (I6). The coordinator itself is proposed (I7).
-The stages inside it run today as workflow steps.
+Dashed parts are proposed: the workers (I9, I10) and the lookup lane as a
+stage of its own (§7). The verifier is implemented (I6). The coordinator is
+implemented beside the workflow (I7) and serves no scan until the cutover
+(I8). The stages inside it run today as workflow steps.
 
 | Component | Network | Credentials | Package bytes | Produces | State |
 |---|---|---|---|---|---|
-| Coordinator | Database only | Yes | Never opens them | Job state, the evidence record, the verdict through `resolve()` | Proposed (I7). The LangGraph workflow does this today |
+| Coordinator | Database only | Yes | Never opens them | Job state, the evidence record, the verdict through `resolve()` | Implemented beside the workflow (I7). The LangGraph workflow serves every scan until the cutover (I8) |
 | Package intake | Store hosts only | At most the key of the source it downloads from | Receives and hashes, never parses | Staged bytes, SHA-256, size, source | Implemented (I4) |
 | Workers: unpack, then one per analyzer | None | None | Yes | One run record each, with observations | Proposed (I9, I10). Analyzers run in the API process today |
 | Lookups | Their own hosts | Their own key | Never | Runs with method `lookup` | Partly implemented: one lookup writes a run record (§7) |
 | Decision | None | None | Never | Findings, assessments, verdict, deciding row, reasons | Implemented (ADR 0006) |
 | Narration (optional) | Model provider | Model key | Never | Commentary stored beside the report | Implemented (I1) |
-| Verifier | None | None | Never | Agreement or disagreement with a stored decision | Proposed (I6) |
+| Verifier | None | None | Never | Agreement or disagreement with a stored decision | Implemented (I6) |
 
 ### 4. The typed coordinator
 
@@ -302,7 +303,7 @@ and by the decision step when the metadata step has none (§4.8).
 5. The scanner owns the evidence model and the policy. An outside tool, a
    provider or the verifier reads them; none of them changes them.
 
-### 10. Independent verification (proposed, I6)
+### 10. Independent verification (implemented, I6)
 
 ```mermaid
 flowchart LR
@@ -318,9 +319,6 @@ flowchart LR
     end
     v --> out["Machine-readable result<br/>agree, disagree or refused, with every difference"]
     replay["Scanner replay<br/>governance/evidence_record.py"] -.->|"same question, scanner's own code"| out
-
-    classDef proposed stroke-dasharray: 5 5
-    class v,c1,c2,c3,c4,out proposed
 ```
 
 1. Independent derivation is done by a program that shares no code with the
@@ -459,7 +457,7 @@ sequenceDiagram
     Owner->>Prod: remove the workflow code and the langgraph dependency, NOTICE updated in the same change
 ```
 
-Acceptance tests for each remaining milestone are in the
+Acceptance tests for each milestone are in the
 [rollout document](../scoring/scan-isolation-rollout.md). In summary:
 
 - **I3.** An injected timeout in each analyzer ends as a coverage gap and row
@@ -469,12 +467,15 @@ Acceptance tests for each remaining milestone are in the
   frozen sets and on every conformance case, for verdict, deciding row and
   ordered reasons. Changing any single grading cell or row in a copy of the
   policy makes at least one case fail. It runs from a copy that holds only its
-  folder, the cases and the policy files. CI runs the public cases.
+  folder, the cases and the policy files. CI runs the public cases. Met in
+  #448 ([record](../scoring/2026-12-independent-verifier-diff.md)).
 - **I7.** The deterministic comparison shows no difference outside a list of
   volatile fields written before it ran. The live comparison shows equal
   verdicts and deciding rows, and every difference in findings or coverage has
   a recorded analyzer cause that the same path shows against itself at a
-  similar rate.
+  similar rate. Passed on 2026-12-20 with an exception for three items, each
+  tracked separately, in #449
+  ([record](../scoring/2026-12-typed-pipeline-compare.md)).
 - **I8.** Compare mode in production on a sample the owner sizes, with zero
   verdict differences and every evidence difference explained; the verifier
   agrees with every record the typed path wrote; a rollback drill.
