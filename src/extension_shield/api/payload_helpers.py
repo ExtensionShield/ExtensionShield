@@ -28,6 +28,7 @@ from extension_shield.utils.verdict_risk import (
     stored_risk_level,
     verdict_risk_level,
 )
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ def build_report_view_model_safe(
             narration=narration,
         )
     except Exception as exc:
-        logger.warning("Failed to build report_view_model, using empty dict: %s", exc)
+        logger.warning("Failed to build report_view_model, using empty dict: %s", describe(exc))
         return {}
 
 
@@ -581,7 +582,7 @@ def has_incomplete_decision_replay(payload: Dict[str, Any]) -> bool:
 def upgrade_legacy_payload(payload: Optional[Dict[str, Any]], extension_id: str) -> Dict[str, Any]:
     """Project a saved report without writing a migrated score back to storage."""
     if payload is None:
-        logger.warning("No saved report for extension_id=%s", extension_id)
+        logger.warning("No saved report for this extension")
         return {}
     refresh_governance_decision(payload, detail=True)
     payload["publisher_disclosures"] = build_publisher_disclosures(
@@ -655,7 +656,7 @@ def ensure_consumer_insights(payload: Dict[str, Any]) -> Dict[str, Any]:
         rvm["consumer_insights"] = consumer_insights
         logger.info("consumer_insights_attached=true (computed)")
     except Exception as exc:
-        logger.warning("Failed to compute consumer_insights: %s", exc)
+        logger.warning("Failed to compute consumer_insights: %s", describe(exc))
         logger.info("consumer_insights_attached=false")
 
     if rvm.get("consumer_summary") is None:
@@ -668,7 +669,7 @@ def ensure_consumer_insights(payload: Dict[str, Any]) -> Dict[str, Any]:
             )
             logger.info("consumer_summary_attached=true (computed)")
         except Exception as exc:
-            logger.warning("Failed to compute consumer_summary: %s", exc)
+            logger.warning("Failed to compute consumer_summary: %s", describe(exc))
 
     return payload
 

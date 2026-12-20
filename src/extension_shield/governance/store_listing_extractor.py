@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
 from .schemas import StoreListing, ExtractionStatus
+from extension_shield.utils.log_safety import describe
 
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,7 @@ class StoreListingExtractor:
         Returns:
             StoreListing with extraction status
         """
-        logger.info("Extracting store listing from URL: %s", store_url)
+        logger.info("Extracting the store listing")
         
         if not store_url:
             return self._create_skipped_listing("No store URL provided")
@@ -161,7 +162,7 @@ class StoreListingExtractor:
             logger.warning("Store page reader not available, using fallback")
             return self._extract_fallback(store_url)
         except Exception as e:
-            logger.error("Error extracting store listing: %s", e)
+            logger.error("Error extracting the store listing: %s", describe(e))
             return self._create_failed_listing(str(e))
     
     def extract_from_id(self, extension_id: str) -> StoreListing:
@@ -484,7 +485,7 @@ class StoreListingExtractor:
             )
             
         except Exception as e:
-            logger.error("Fallback extraction failed: %s", e)
+            logger.error("Fallback extraction failed: %s", describe(e))
             return self._create_failed_listing(f"Fallback extraction failed: {e}")
     
     def _create_skipped_listing(self, reason: str) -> StoreListing:
@@ -531,7 +532,7 @@ class StoreListingExtractor:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(store_listing.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Store listing saved to %s", output_path)
+        logger.info("Store listing saved")
 
 
 def extract_store_listing(

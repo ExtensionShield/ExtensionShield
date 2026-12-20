@@ -67,6 +67,7 @@ from extension_shield.workflow.node_types import (
     Step,
 )
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
+from extension_shield.utils.log_safety import describe, kind
 
 logger = logging.getLogger(__name__)
 
@@ -104,11 +105,11 @@ def _artifact_identity(path: Optional[str], received: Optional[dict] = None) -> 
 
         identity = identify_artifact(path)
         if identity and received and identity.file_sha256 != received.get("sha256"):
-            logger.warning("Package %s changed after intake; its identity is not recorded", path)
+            logger.warning("The package changed after intake; its identity is not recorded")
             return None
         return identity.to_dict() if identity else None
     except Exception:
-        logger.warning("Artifact identity unavailable for %s", path, exc_info=True)
+        logger.warning("Artifact identity unavailable", exc_info=True)
         return None
 
 
@@ -117,7 +118,7 @@ def _or_none(step: str, produce: Callable[[], Any]) -> Any:
     try:
         return produce()
     except Exception as exc:
-        logger.warning("%s failed; continuing without it: %s", step, exc)
+        logger.warning("%s failed; continuing without it: %s", step, describe(exc))
         return None
 
 
@@ -128,7 +129,7 @@ def extension_path_routing_node(state: WorkflowState) -> Step:
     """An extension id, a store URL or a local .crx/.zip; anything else is refused."""
     path = _required(state, "chrome_extension_path", "Chrome extension path")
     if is_chrome_extension_id(path):
-        logger.info("Scanning extension id %s", path)
+        logger.info("Scanning a store extension id")
         return Step(goto=CHROMESTATS_DOWNLOADER_NODE)
     if is_chrome_extension_store_url(path):
         return Step(goto=EXTENSION_METADATA_NODE)
@@ -142,7 +143,7 @@ def extension_metadata_node(state: WorkflowState) -> Step:
     url = _required(state, "chrome_extension_path", "Chrome extension path")
     metadata = None
     try:
-        logger.info("Reading the store listing for %s", url)
+        logger.info("Reading the store listing")
         metadata = store_page.read_listing(url)
 
         # The store page carries no extension_id; on store scans the workflow id
@@ -158,11 +159,11 @@ def extension_metadata_node(state: WorkflowState) -> Step:
                 if record:
                     metadata["chrome_stats"] = record
                 else:
-                    logger.warning("No chrome-stats.com record for %s", metadata["extension_id"])
+                    logger.warning("No chrome-stats.com record for this extension")
             except Exception as exc:
-                logger.warning("chrome-stats.com lookup failed: %s", exc)
+                logger.warning("chrome-stats.com lookup failed: %s", describe(exc))
     except Exception as exc:
-        logger.exception("Reading the store listing failed: %s", exc)
+        logger.exception("Reading the store listing failed: %s", kind(exc))
 
     return Step(goto=EXTENSION_DOWNLOADER_NODE, update={"extension_metadata": metadata})
 
@@ -212,10 +213,10 @@ def _try_chromestats_fallback(extension_id: str):
             return None, None
         path, metadata = client.download(extension_id, file_format="ZIP")
         if path:
-            logger.info("Fallback download saved %s", path)
+            logger.info("Fallback download saved the package")
         return path, metadata
     except Exception as exc:
-        logger.warning("Fallback download failed: %s", exc)
+        logger.warning("Fallback download failed: %s", describe(exc))
         return None, None
 
 
@@ -235,7 +236,7 @@ def extension_downloader_node(state: WorkflowState) -> Step:
     extra: Dict[str, Any] = {}
     try:
         if is_local_extension_crx_file(path):
-            logger.info("Unpacking local package %s", path)
+            logger.info("Unpacking a local package")
             uploaded = state.get("scan_source") == UPLOAD_SCAN
             received = intake.claim(path, intake.UPLOAD if uploaded else intake.LOCAL_FILE)
             extension_dir = extract_extension_crx(path)
@@ -253,7 +254,7 @@ def extension_downloader_node(state: WorkflowState) -> Step:
                 extension_id = extract_extension_id_by_url(path)
                 if not extension_id:
                     raise RuntimeError("Extension download returned no file.")
-                logger.warning("Store download failed for %s; trying chrome-stats.com", extension_id)
+                logger.warning("Store download failed; trying chrome-stats.com")
                 package, fallback_metadata = _try_chromestats_fallback(extension_id)
                 if not package:
                     raise RuntimeError("Extension download returned no file. All download sources failed.")
@@ -338,7 +339,7 @@ def extension_analyzer_node(state: WorkflowState) -> Step:
             logger.exception("Extension analysis failed")
             runs = analyzer_runs.one_per_analyzer(recorded, step_error="crash")
             return _fail(exc, ANALYSIS_FAILED_MESSAGE, analyzer_runs=runs)
-        logger.warning("Rate limited during analysis; continuing with empty results: %s", exc)
+        logger.warning("Rate limited during analysis; continuing with empty results: %s", describe(exc))
         runs = analyzer_runs.one_per_analyzer(recorded, step_error="limit")
         results = {
             "permissions_analysis": None,
@@ -429,7 +430,7 @@ def _list_files(extension_dir: str, known):
         logger.info("Listed %d unpacked files", len(files))
         return files
     except Exception as exc:
-        logger.warning("Could not list unpacked files: %s", exc)
+        logger.warning("Could not list unpacked files: %s", describe(exc))
         return known
 
 
@@ -471,7 +472,7 @@ def cleanup_node(state: WorkflowState, *, coordinator: str) -> Step:
         try:
             cleanup_downloaded_crx(package)
         except Exception as exc:
-            logger.warning("Could not delete downloaded package %s: %s", package, exc)
+            logger.warning("Could not delete the downloaded package: %s", describe(exc))
 
     status = state.get("status")
     runs = state.get("analyzer_runs") or analyzer_runs.not_reached()

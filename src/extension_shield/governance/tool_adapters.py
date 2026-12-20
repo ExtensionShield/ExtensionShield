@@ -568,9 +568,9 @@ class WebstoreStatsAdapter(BaseToolAdapter):
             signal_pack.add_evidence(evidence)
         
         logger.info(
-            "Webstore stats adapter: installs=%s, rating=%s",
-            installs,
-            rating_avg,
+            "Webstore stats adapter: installs %s, rating %s",
+            "present" if installs is not None else "absent",
+            "present" if rating_avg is not None else "absent",
         )
 
 
@@ -788,9 +788,7 @@ class ChromeStatsAdapter(BaseToolAdapter):
             signal_pack.add_evidence(evidence)
         
         logger.info(
-            "ChromeStats adapter: risk=%s, score=%d, indicators=%d",
-            overall_risk,
-            total_risk_score,
+            "ChromeStats adapter: %d indicators",
             len(risk_indicators),
         )
 
@@ -1052,7 +1050,7 @@ class SignalPackBuilder:
         Returns:
             Complete SignalPack with all signals and evidence
         """
-        logger.info("Building signal pack for scan_id=%s", scan_id)
+        logger.info("Building the signal pack")
         
         # Initialize signal pack
         signal_pack = SignalPack(

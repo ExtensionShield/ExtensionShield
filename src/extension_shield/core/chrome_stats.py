@@ -15,6 +15,7 @@ from extension_shield.core import intake
 from extension_shield.core.config import get_settings
 from extension_shield.core.store_download import max_package_bytes
 from extension_shield.utils import http_safety
+from extension_shield.utils.log_safety import describe
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -97,7 +98,7 @@ class ChromeStatsClient:
             response.raise_for_status()
             return response.json()
         except Exception as exc:
-            logger.error("chrome-stats.com detail request failed for %s: %s", extension_id, exc)
+            logger.error("chrome-stats.com detail request failed: %s", describe(exc))
             return None
 
     def download(
@@ -108,15 +109,15 @@ class ChromeStatsClient:
             logger.error("chrome-stats.com download is off (no API key)")
             return None, None
         if file_format not in FORMATS:
-            logger.error("Unknown package format %s; use ZIP or CRX", file_format)
+            logger.error("Unknown package format; use ZIP or CRX")
             return None, None
         details = self.details(extension_id)
         if not details:
-            logger.error("No chrome-stats.com record for %s", extension_id)
+            logger.error("No chrome-stats.com record for this extension")
             return None, None
         version = version or details.get("version")
         if not version:
-            logger.error("chrome-stats.com record for %s has no version", extension_id)
+            logger.error("The chrome-stats.com record has no version")
             return None, None
 
         limit = max_package_bytes()
@@ -142,12 +143,12 @@ class ChromeStatsClient:
                 response, path, limit, source=intake.MIRROR, host=urlparse(self.base_url).hostname
             )
             size = received["size_bytes"]
-            logger.info("Saved chrome-stats.com package %s (%.2f MB)", path, size / 1024 / 1024)
+            logger.info("Saved the chrome-stats.com package (%.2f MB)", size / 1024 / 1024)
             return path, _download_metadata(extension_id, version, details, file_format, size)
         except Exception as exc:
             if path:
                 _remove(path)
-            logger.error("chrome-stats.com download failed for %s: %s", extension_id, exc)
+            logger.error("chrome-stats.com download failed: %s", describe(exc))
             return None, None
         finally:
             if response is not None:

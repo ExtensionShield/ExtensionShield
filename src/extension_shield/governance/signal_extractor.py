@@ -116,7 +116,7 @@ class SignalExtractor:
         Returns:
             Signals object containing all extracted signals
         """
-        logger.info("Extracting signals for scan_id=%s", facts.scan_id)
+        logger.info("Extracting signals")
         
         self._signal_counter = 0
         signals_list: List[Signal] = []
@@ -168,7 +168,7 @@ class SignalExtractor:
                 description=f"Broad host permissions detected: {', '.join(broad_patterns_found)}",
                 severity="high",
             ))
-            logger.debug("HOST_PERMS_BROAD signal: %s", broad_patterns_found)
+            logger.debug("HOST_PERMS_BROAD signal: %d patterns", len(broad_patterns_found))
         
         return signals
     
@@ -206,7 +206,7 @@ class SignalExtractor:
                 description=f"Sensitive APIs detected: {', '.join(sensitive_found)}",
                 severity=severity,
             ))
-            logger.debug("SENSITIVE_API signal: %s", sensitive_found)
+            logger.debug("SENSITIVE_API signal: %d APIs", len(sensitive_found))
         
         return signals
     
@@ -367,7 +367,7 @@ class SignalExtractor:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(signals.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Signals saved to %s", output_path)
+        logger.info("Signals saved")
     
     # =========================================================================
     # LAYER 0: SIGNAL PACK EXTRACTION METHODS
@@ -386,7 +386,7 @@ class SignalExtractor:
         Returns:
             Signals object with extracted signals and evidence refs
         """
-        logger.info("Extracting signals from SignalPack for scan_id=%s", signal_pack.scan_id)
+        logger.info("Extracting signals from the SignalPack")
         
         self._signal_counter = 0
         signals_list: List[Signal] = []

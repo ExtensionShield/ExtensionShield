@@ -27,6 +27,7 @@ from extension_shield.core.layer_text import (
 )
 from extension_shield.llm.prompts import get_prompts
 from extension_shield.llm.validators import ValidationResult, score_text
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +147,7 @@ class LayerDetailsGenerator:
                 response.content if hasattr(response, "content") else str(response)
             )
         except Exception as exc:
-            logger.warning("Layer details generation failed: %s", exc)
+            logger.warning("Layer details generation failed: %s", describe(exc))
             return None
 
         return self.checked(reply, sections, gates, told)
@@ -168,8 +169,8 @@ class LayerDetailsGenerator:
         validation = self._validate_layer_details(layer_details, sections, gates, manifest)
         if not validation.ok:
             logger.info(
-                "Layer details rejected (%s); using the deterministic text",
-                "; ".join(validation.reasons)[:200],
+                "Layer details rejected (%d reasons); using the deterministic text",
+                len(validation.reasons),
             )
             return None
         return layer_details

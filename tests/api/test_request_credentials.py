@@ -27,14 +27,15 @@ def test_error_telemetry_removes_credential_headers(monkeypatch, headers_as_pair
         "Accept": "application/json",
     }
     original = {
+        "method": "POST",
+        "url": "https://synthetic.invalid/api/scan/trigger",
+        "query_string": "fake=query",
         "headers": list(headers.items()) if headers_as_pairs else headers,
         "data": {"private": "synthetic"},
         "cookies": "fake cookies",
     }
     result = options["before_send"]({"request": original}, {})
-    request = result["request"]
-    assert dict(request["headers"]) == {"Accept": "application/json"}
-    assert "data" not in request and "cookies" not in request
+    assert result["request"] == {"method": "POST"}
     assert options["send_default_pii"] is False
 
 

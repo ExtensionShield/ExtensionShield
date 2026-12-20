@@ -15,6 +15,7 @@ from typing import Set, Optional, Dict, Union, Tuple
 from urllib.parse import urljoin, urlparse
 import requests
 from extension_shield.core.config import get_settings
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ def resolve_host_ips(hostname: str) -> list[str]:
                 ip = sockaddr[0]
                 ips.append(ip)
     except (socket.gaierror, socket.herror, OSError) as e:
-        logger.warning("Failed to resolve hostname %s: %s", hostname, e)
+        logger.warning("Failed to resolve a hostname: %s", describe(e))
     return ips
 
 
@@ -236,7 +237,7 @@ def safe_get(
                 size = int(content_length)
             except (TypeError, ValueError):
                 # Bad Content-Length header: warn and let it through.
-                logger.warning("Invalid Content-Length header: %s", content_length)
+                logger.warning("Invalid Content-Length header")
             else:
                 # Check the size here, not inside the try above, so this error
                 # is not caught by the except and lost.

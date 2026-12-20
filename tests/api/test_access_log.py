@@ -351,6 +351,8 @@ print(json.dumps({
         "effective": logging.getLevelName(each.getEffectiveLevel()),
         "propagate": each.propagate,
         "handlers": handlers(each),
+        "filters": [type(f).__name__ for f in each.filters],
+        "handler_filters": [[type(f).__name__ for f in h.filters] for h in each.handlers],
     }
     for name, each in loggers.items()
 }))
@@ -412,8 +414,24 @@ def test_only_the_safe_line_is_set_up_once_the_service_starts(start, tmp_path):
         "effective": "INFO",
         "propagate": False,
         "handlers": [["_StandardOutput", "<stdout>", "INFO"]],
+        "filters": [],
+        "handler_filters": [[]],
     }
-    # Only these write anywhere: the web server's own lines, and the access line.
+    # This package's warnings and errors go to standard error, as before, with
+    # an exception written as its frames and types.
+    assert state["extension_shield"] == {
+        "level": "NOTSET",
+        "effective": "WARNING",
+        "propagate": True,
+        "handlers": [["_StandardError", "<stderr>", "WARNING"]],
+        "filters": [],
+        "handler_filters": [["ExceptionText"]],
+    }
+    # The web server's error log keeps its level and drops exception text.
+    assert state["uvicorn.error"]["level"] == "INFO"
+    assert state["uvicorn.error"]["filters"] == ["_WebSocketLines", "ExceptionText"]
+    # Only these write anywhere: the web server's own lines, this package's
+    # warnings and errors, and the access line.
     writing = {
         name: entry["handlers"]
         for name, entry in state.items()
@@ -421,6 +439,7 @@ def test_only_the_safe_line_is_set_up_once_the_service_starts(start, tmp_path):
     }
     assert writing == {
         "uvicorn": [["StreamHandler", "<stderr>", "NOTSET"]],
+        "extension_shield": [["_StandardError", "<stderr>", "WARNING"]],
         "extension_shield.access": [["_StandardOutput", "<stdout>", "INFO"]],
     }
     # Nothing writes below warning, apart from the web server's own lines and the access line.
@@ -542,14 +561,25 @@ def test_the_service_answers_each_request_as_before(served):
     }
 
 
-def test_the_service_prints_no_path_query_or_address(served):
+def test_the_service_prints_no_path_query_address_or_error_message(served):
     _, (stdout, stderr) = served
     assert "Uvicorn running on" in stderr
-    for canary in CANARIES:
+    for canary in CANARIES + (MESSAGE_CANARY,):
         assert canary not in stdout
         assert canary not in stderr
     # The web server's own access line is never written.
     assert "HTTP/1.1" not in stdout + stderr
+
+
+def test_the_service_still_writes_where_and_what_failed(served):
+    _, (_, stderr) = served
+    # The global handler's line and the web server's error log, each with the
+    # exception's frames and type.
+    assert "Unhandled exception: RuntimeError" in stderr
+    assert "Exception in ASGI application" in stderr
+    assert stderr.count("Traceback (most recent call last):") >= 2
+    assert "RuntimeError (its message is not written)" not in stderr
+    assert "\nRuntimeError\n" in stderr
 
 
 def test_the_service_writes_one_safe_line_for_each_request(served):

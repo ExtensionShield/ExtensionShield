@@ -45,6 +45,7 @@ from extension_shield.core.analyzers.code_inventory import (
 )
 from extension_shield.core.analyzers.flow_scope import file_size, flow_targets
 from extension_shield.utils.extension import archive_anomalies
+from extension_shield.utils.log_safety import describe
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -230,9 +231,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             with open(SETTINGS_PATH, "r", encoding="utf-8") as handle:
                 return json.load(handle)
         except FileNotFoundError:
-            logger.warning("No SAST settings at %s; using defaults", SETTINGS_PATH)
+            logger.warning("The bundled SAST settings are missing; using defaults")
         except json.JSONDecodeError as exc:
-            logger.error("SAST settings are not valid JSON: %s", exc)
+            logger.error("The SAST settings are not valid JSON: %s", describe(exc))
         return {}
 
 
@@ -259,9 +260,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             ):
                 self.semgrep_config_error = "Bundled Semgrep rules are invalid"
         if self.semgrep_config_error:
-            logger.error("%s: %s", self.semgrep_config_error, path)
+            logger.error("%s", self.semgrep_config_error)
             return None
-        logger.info("Using bundled Semgrep rules: %s", path)
+        logger.info("Using the bundled Semgrep rules")
         return str(path)
 
     @staticmethod
@@ -571,7 +572,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             _semgrep_version = reported[-1].strip()[:64] if reported else None
             return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
-            logger.error("Semgrep at %s does not run: %s", semgrep, exc)
+            logger.error("Semgrep does not run: %s", describe(exc))
             return False
 
     @staticmethod
@@ -596,14 +597,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         """One file on its own (used when batching is off); None when Semgrep cannot run."""
         semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
         if not semgrep:
-            logger.error("No Semgrep executable for %s", file_path)
+            logger.error("No Semgrep executable for a file")
             return None
         try:
             return JavaScriptAnalyzer._invoke_semgrep(semgrep, [file_path], config, 300, as_script)
         except subprocess.TimeoutExpired:
-            logger.error("Semgrep timed out on %s", file_path)
+            logger.error("Semgrep timed out on a file")
         except Exception as exc:
-            logger.error("Semgrep failed on %s: %s", file_path, exc)
+            logger.error("Semgrep failed on a file: %s", describe(exc))
         return None
 
     @staticmethod
@@ -646,7 +647,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     },
                 }
         except Exception as exc:
-            logger.debug("Text check for third-party calls failed on %s: %s", file_path, exc)
+            logger.debug("Text check for third-party calls failed on a file: %s", describe(exc))
         return None
 
     @staticmethod
@@ -670,7 +671,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("Semgrep timed out after %ds on %d files", timeout, len(file_paths))
             return {ERROR_KEY: [{"detail": f"batch scan timed out after {timeout}s"}]}
         except Exception as exc:
-            logger.error("Semgrep batch scan failed: %s", exc)
+            logger.error("Semgrep batch scan failed: %s", describe(exc))
             return {ERROR_KEY: [{"detail": str(exc)}]}
 
         by_file: Dict[str, List] = {
@@ -724,7 +725,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     found = future.result()
                 except Exception as exc:
                     # A lost batch is a failed scan, never a clean one.
-                    logger.error("A batch of %d files failed: %s", len(running[future]), exc)
+                    logger.error("A batch of %d files failed: %s", len(running[future]), describe(exc))
                     merged[ERROR_KEY] = [{"detail": f"parallel batch scan failed: {exc}"}]
                     continue
                 unfinished = found.pop(INCOMPLETE_KEY, [])
@@ -777,7 +778,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         try:
             stats = self._aggregate_findings(all_findings)
         except Exception as exc:
-            logger.error("Could not summarise the SAST findings: %s", exc)
+            logger.error("Could not summarise the SAST findings: %s", describe(exc))
             return None
         if stats["total_findings"] == 0:
             return "[RISK: LOW] No security findings detected in SAST analysis."
@@ -873,7 +874,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 error_detail = error_detail or problem[0].get("detail", "SAST scan failed")
             else:
                 error_detail = error_detail or "SAST scan failed"
-            logger.error("SAST scan error: %s", error_detail)
+            logger.error("SAST scan error; the scan reports it and its coverage says so")
 
         # Files Semgrep did not finish keep their findings but count as not analyzed.
         unfinished = findings.pop(INCOMPLETE_KEY, [])

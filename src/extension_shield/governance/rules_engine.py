@@ -18,6 +18,7 @@ from pathlib import Path
 
 
 from .schemas import RuleResult, RuleResults
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +164,7 @@ class ConditionEvaluator:
             # rather than being swallowed into a silent ALLOW.
             raise
         except Exception as e:
-            logger.error(f"Error evaluating condition '{condition}': {e}")
+            logger.error("Error evaluating a rule condition: %s", describe(e))
             raise RuleConditionError(str(e)) from e
     
     # --- What matched ---------------------------------------------------------
@@ -459,7 +460,7 @@ class ConditionEvaluator:
             left_num = float(left) if left is not None else 0
             right_num = float(right) if right is not None else 0
         except (ValueError, TypeError):
-            logger.warning(f"Cannot compare non-numeric values: {left} {operator} {right}")
+            logger.warning("Cannot compare non-numeric values with %s", operator)
             return False
         
         if operator == ">":
@@ -644,7 +645,7 @@ class RulesEngine:
 
         if not dir_path.exists():
             msg = f"Rulepacks directory not found: {rulepacks_dir}"
-            logger.warning(msg)
+            logger.warning("Rulepacks directory not found")
             return [], [msg]
 
         for yaml_file in sorted(dir_path.glob("*.yaml")):
@@ -653,13 +654,13 @@ class RulesEngine:
                     rulepack = yaml.safe_load(f)
             except Exception as e:
                 msg = f"Failed to parse rulepack {yaml_file.name}: {e}"
-                logger.error(msg)
+                logger.error("Failed to parse rulepack %s: %s", yaml_file.name, describe(e))
                 errors.append(msg)
                 continue
 
             if not rulepack:
                 msg = f"Rulepack {yaml_file.name} is empty"
-                logger.error(msg)
+                logger.error("Rulepack %s is empty", yaml_file.name)
                 errors.append(msg)
                 continue
 
@@ -667,12 +668,12 @@ class RulesEngine:
             if rp_errors:
                 for err in rp_errors:
                     msg = f"Invalid rulepack {yaml_file.name}: {err}"
-                    logger.error(msg)
+                    logger.error("Invalid rulepack %s: %s", yaml_file.name, err)
                     errors.append(msg)
                 continue
 
             rulepacks.append(rulepack)
-            logger.info(f"Loaded rulepack: {rulepack.get('rulepack_id')}")
+            logger.info("Loaded rulepack: %s", rulepack.get("rulepack_id"))
 
         return rulepacks, errors
 
@@ -697,7 +698,7 @@ class RulesEngine:
         Returns:
             RuleResults with verdicts for each rule
         """
-        logger.info(f"Starting rule evaluation for scan_id={scan_id}")
+        logger.info("Starting rule evaluation")
         
         # Build evaluation context
         eval_context = self._build_eval_context(facts, signals, store_listing)
@@ -728,7 +729,7 @@ class RulesEngine:
             )
 
         if not active_rulepacks and not missing and not self.load_errors:
-            logger.warning(f"No active rulepacks selected for context: {rulepack_ids}")
+            logger.warning("No active rulepacks selected for context: %s", rulepack_ids)
 
         # Evaluate rules
         for rulepack in active_rulepacks:
@@ -736,7 +737,7 @@ class RulesEngine:
                 result = self._evaluate_rule(rule, eval_context, rulepack.get("rulepack_id"))
                 rule_results.append(result)
 
-        logger.info(f"Evaluated {len(rule_results)} rule results")
+        logger.info("Evaluated %d rule results", len(rule_results))
 
         return RuleResults(scan_id=scan_id, rule_results=rule_results)
 
@@ -794,7 +795,7 @@ class RulesEngine:
         rule_id = rule.get("rule_id")
         condition = rule.get("condition", "")
         
-        logger.debug(f"Evaluating rule: {rule_id}")
+        logger.debug("Evaluating rule: %s", rule_id)
         
         try:
             # Evaluate condition
@@ -823,7 +824,7 @@ class RulesEngine:
                 explanation = f"Matched: {'; '.join(matched)}. Verdict: {verdict}"
 
         except Exception as e:
-            logger.error(f"Error evaluating rule {rule_id}: {e}")
+            logger.error("Error evaluating rule %s: %s", rule_id, describe(e))
             verdict = "NEEDS_REVIEW"
             explanation = f"Error during evaluation: {str(e)}"
             condition_met = False

@@ -82,7 +82,7 @@ class ReportGenerator:
         Returns:
             GovernanceReport with decision and all audit data
         """
-        logger.info("Generating governance report for scan_id=%s", scan_id)
+        logger.info("Generating the governance report")
         
         # Aggregate decision from rule results
         decision = self._aggregate_decision(rule_results.rule_results)
@@ -243,7 +243,7 @@ class ReportGenerator:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(report.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Report saved to %s", output_path)
+        logger.info("Report saved")
     
 def generate_governance_report(
     scan_id: str,

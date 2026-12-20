@@ -28,6 +28,7 @@ from extension_shield.core.summary_generator import SummaryGenerator, decision_c
 from extension_shield.llm.clients.fallback import LLMFallbackError, invoke_with_fallback
 from extension_shield.llm.clients.permit import permit_model_calls
 from extension_shield.utils.extension import is_chrome_extension_id, is_chrome_extension_store_url
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +172,9 @@ def _attempt(what: str, make: Callable[[], Optional[Dict[str, Any]]]) -> Optiona
     try:
         return make()
     except LLMFallbackError as exc:
-        logger.warning("No model answered for the %s; the report keeps its own text: %s", what, exc)
+        logger.warning("No model answered for the %s; the report keeps its own text: %s", what, describe(exc))
     except Exception as exc:
-        logger.warning("The %s failed; the report keeps its own text: %s", what, exc)
+        logger.warning("The %s failed; the report keeps its own text: %s", what, describe(exc))
     return None
 
 
