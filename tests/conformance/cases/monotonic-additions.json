@@ -1,0 +1,1672 @@
+{
+ "about": "Each addition is applied in turn to each agreeing case without an organisation policy. No addition may lower the case's verdict; each result is what today's table decides.",
+ "additions": [
+  {
+   "adds": {
+    "code_matches": [
+     {
+      "check_id": "example.extra.error",
+      "file_path": "src/example.js",
+      "line_number": 99,
+      "severity": "ERROR"
+     }
+    ]
+   },
+   "name": "error-level code match"
+  },
+  {
+   "adds": {
+    "code_matches": [
+     {
+      "check_id": "example.extra.warning",
+      "file_path": "src/example.js",
+      "line_number": 98,
+      "severity": "WARNING"
+     }
+    ]
+   },
+   "name": "warning-level code match"
+  },
+  {
+   "adds": {
+    "rules": [
+     {
+      "advisory": false,
+      "explanation": null,
+      "finding": "Extra block",
+      "has_evidence": false,
+      "matched": [],
+      "recommended_action": null,
+      "rule_id": "EXAMPLE_PACK::EXTRA_BLOCK",
+      "rulepack": "EXAMPLE_PACK",
+      "verdict": "BLOCK"
+     }
+    ]
+   },
+   "name": "rulepack block"
+  },
+  {
+   "adds": {
+    "rules": [
+     {
+      "advisory": false,
+      "explanation": null,
+      "finding": null,
+      "has_evidence": true,
+      "matched": [],
+      "recommended_action": null,
+      "rule_id": "EXAMPLE_PACK::EXTRA_REVIEW",
+      "rulepack": "EXAMPLE_PACK",
+      "verdict": "NEEDS_REVIEW"
+     }
+    ]
+   },
+   "name": "rulepack review with evidence"
+  },
+  {
+   "adds": {
+    "rules": [
+     {
+      "advisory": true,
+      "explanation": null,
+      "finding": null,
+      "has_evidence": false,
+      "matched": [],
+      "recommended_action": null,
+      "rule_id": "EXAMPLE_PACK::EXTRA_ADVISORY",
+      "rulepack": "EXAMPLE_PACK",
+      "verdict": "NEEDS_REVIEW"
+     }
+    ]
+   },
+   "name": "advisory rule"
+  },
+  {
+   "adds": {
+    "gates": [
+     {
+      "conditions": {
+       "restricted_permission": [
+        "extra-permission"
+       ]
+      },
+      "decision": "ALLOW",
+      "gate_id": "TOS_VIOLATION",
+      "reasons": [],
+      "triggered": false
+     }
+    ]
+   },
+   "name": "declared restricted permission"
+  },
+  {
+   "adds": {
+    "gaps": [
+     "Extra example gap"
+    ]
+   },
+   "name": "coverage gap"
+  }
+ ],
+ "conformance_case": "monotonic-additions",
+ "covers": [
+  "monotonicity"
+ ],
+ "kind": "additions",
+ "results": [
+  {
+   "addition": "error-level code match",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "basis-derived-declared-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "basis-derived-weakest-behavioral",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "basis-static-flow-report-only",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "consumed-code-match",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "consumed-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "coverage-gaps-deduplicated",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "derived-any-of",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "derived-any-of-missing",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "derived-finding",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "derived-rule-not-fired",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "monotonic-1",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "monotonic-1",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "monotonic-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "monotonic-1",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "monotonic-1",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "monotonic-1",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "monotonic-1",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "monotonic-2",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "monotonic-2",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "monotonic-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "monotonic-2",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "monotonic-2",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "monotonic-2",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "monotonic-2",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "monotonic-3",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "monotonic-3",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "monotonic-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "monotonic-3",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "monotonic-3",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "monotonic-3",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "monotonic-3",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "monotonic-4",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "monotonic-4",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "monotonic-5",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-0-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-0-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-1-common-capability",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-1-key-capture",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-2-common-capability",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-2-key-capture",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "registry-every-claim-policy-0",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "registry-every-claim-policy-1",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "repeated-observation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "repeated-observation",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r3-before-coverage",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r3-gate-violation",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r3-rulepack-block",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r4-concern",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r4-concern",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r4-untriggered-gate",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r5-coverage-partial",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r5-nothing-analyzed",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r6-notes-only",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "row-r6-pass",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "row-r6-pass",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "row-r6-pass",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "row-r6-pass",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "row-r6-pass",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "row-r6-pass",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "row-r6-pass",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "subject-not-recorded",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "subject-not-recorded",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "text-outside-ascii",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "text-outside-ascii",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "unmapped-code-matches",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "unmapped-one-code-match",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  }
+ ]
+}

@@ -1,0 +1,1359 @@
+{
+ "about": "Every grading cell of policy 2, the cap on asserted evidence, and every claim's grade at every basis.",
+ "asserted_max": "concern",
+ "cells": [
+  {
+   "basis": "declared",
+   "impact": "critical",
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "impact": "critical",
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "impact": "critical",
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "impact": "critical",
+   "level": "violation"
+  },
+  {
+   "basis": "declared",
+   "impact": "high",
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "impact": "high",
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "impact": "high",
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "impact": "high",
+   "level": "violation"
+  },
+  {
+   "basis": "declared",
+   "impact": "low",
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "impact": "low",
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "impact": "low",
+   "level": "note"
+  },
+  {
+   "basis": "runtime_observed",
+   "impact": "low",
+   "level": "note"
+  },
+  {
+   "basis": "declared",
+   "impact": "moderate",
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "impact": "moderate",
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "impact": "moderate",
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "impact": "moderate",
+   "level": "concern"
+  }
+ ],
+ "conformance_case": "grades-policy-2",
+ "covers": [
+  "grading",
+  "policy:2"
+ ],
+ "grades": [
+  {
+   "basis": "declared",
+   "claim": "capability_exceeds_purpose",
+   "counted": "concern",
+   "grant": true,
+   "level": "concern"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "capability_exceeds_purpose",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "capability_exceeds_purpose",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "capability_exceeds_purpose",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "capability_exceeds_purpose",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "credential_interception_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "credential_interception_pattern",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "credential_interception_pattern",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "credential_interception_pattern",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "credential_interception_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "critical_code_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "critical_code_pattern",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "critical_code_pattern",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "critical_code_pattern",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "critical_code_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "external_code",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "external_code",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "external_code",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "external_code",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "external_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "key_capture",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "key_capture",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "key_capture",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "key_capture",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "key_capture",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "keystrokes_sent_out",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "keystrokes_sent_out",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "keystrokes_sent_out",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "keystrokes_sent_out",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "keystrokes_sent_out",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "keystrokes_with_send",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "keystrokes_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "keystrokes_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "keystrokes_with_send",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "keystrokes_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "malicious_behavior_confirmed",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "malicious_behavior_confirmed",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "malicious_behavior_confirmed",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "malicious_behavior_confirmed",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "malicious_behavior_confirmed",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "malicious_behavior_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "malicious_behavior_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "malicious_behavior_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "malicious_behavior_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "malicious_behavior_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "network_code_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "network_code_pattern",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "network_code_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "network_code_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "network_code_pattern",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "network_permission",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "network_permission",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "network_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "network_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "network_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "network_send",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "network_send",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "network_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "network_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "network_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "no_privacy_policy",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "no_privacy_policy",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "no_privacy_policy",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "no_privacy_policy",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "no_privacy_policy",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "open_external_connect",
+   "counted": "concern",
+   "grant": true,
+   "level": "concern"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "open_external_connect",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "open_external_connect",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "open_external_connect",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "open_external_connect",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "page_data_relayed_out",
+   "counted": "none",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "page_data_relayed_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "page_data_relayed_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "page_data_relayed_out",
+   "counted": "none",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "page_data_relayed_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "page_data_sent_out",
+   "counted": "none",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "page_data_sent_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "page_data_sent_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "page_data_sent_out",
+   "counted": "none",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "page_data_sent_out",
+   "counted": "none",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "privileged_bridge",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "privileged_bridge",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "privileged_bridge",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "privileged_bridge",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "privileged_bridge",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "protected_service_access",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "protected_service_access",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "protected_service_access",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "protected_service_access",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "protected_service_access",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "protected_service_automation",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "protected_service_automation",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "protected_service_automation",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "protected_service_automation",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "protected_service_automation",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "protected_service_capability",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "protected_service_capability",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "protected_service_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "protected_service_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "protected_service_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "protected_service_code",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "protected_service_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "protected_service_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "protected_service_code",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "protected_service_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "restricted_capability_code",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "restricted_capability_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "restricted_capability_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "restricted_capability_code",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "restricted_capability_code",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "restricted_capability_in_use",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "restricted_capability_in_use",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "restricted_capability_in_use",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "restricted_capability_in_use",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "restricted_capability_in_use",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "restricted_permission",
+   "counted": "concern",
+   "grant": true,
+   "level": "concern"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "restricted_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "restricted_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "restricted_permission",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "restricted_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "secret_read",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "secret_read",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "secret_read",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "secret_read",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "secret_read",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "secret_read_with_send",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "secret_read_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "secret_read_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "secret_read_with_send",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "secret_read_with_send",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "secret_sent_out",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "secret_sent_out",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "secret_sent_out",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "secret_sent_out",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "secret_sent_out",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "sensitive_common_capability",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "sensitive_common_capability",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "sensitive_common_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "sensitive_common_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "sensitive_common_capability",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "sensitive_permission",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "sensitive_permission",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "sensitive_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "sensitive_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "asserted",
+   "claim": "sensitive_permission",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "unclassified_code_finding.error",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "unclassified_code_finding.error",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "unclassified_code_finding.error",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "unclassified_code_finding.error",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "unclassified_code_finding.error",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "unclassified_code_finding.warning",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "unclassified_code_finding.warning",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "unclassified_code_finding.warning",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "unclassified_code_finding.warning",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "asserted",
+   "claim": "unclassified_code_finding.warning",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "undisclosed_data_exposure",
+   "counted": "concern",
+   "grant": true,
+   "level": "concern"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "undisclosed_data_exposure",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "undisclosed_data_exposure",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "undisclosed_data_exposure",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "undisclosed_data_exposure",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "unusual_domain",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "unusual_domain",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "unusual_domain",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "unusual_domain",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "unusual_domain",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "rulepack.advisory:EXAMPLE_PACK::R1",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "rulepack.advisory:EXAMPLE_PACK::R1",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "rulepack.advisory:EXAMPLE_PACK::R1",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "rulepack.advisory:EXAMPLE_PACK::R1",
+   "counted": "note",
+   "grant": false,
+   "level": "note"
+  },
+  {
+   "basis": "asserted",
+   "claim": "rulepack.advisory:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "rulepack.block:EXAMPLE_PACK::R1",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "rulepack.block:EXAMPLE_PACK::R1",
+   "counted": "violation",
+   "grant": true,
+   "level": "violation"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "rulepack.block:EXAMPLE_PACK::R1",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "rulepack.block:EXAMPLE_PACK::R1",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "rulepack.block:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "declared",
+   "claim": "rulepack.review:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": true,
+   "level": "concern"
+  },
+  {
+   "basis": "static_indicator",
+   "claim": "rulepack.review:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "static_flow",
+   "claim": "rulepack.review:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  },
+  {
+   "basis": "runtime_observed",
+   "claim": "rulepack.review:EXAMPLE_PACK::R1",
+   "counted": "violation",
+   "grant": false,
+   "level": "violation"
+  },
+  {
+   "basis": "asserted",
+   "claim": "rulepack.review:EXAMPLE_PACK::R1",
+   "counted": "concern",
+   "grant": false,
+   "level": "concern"
+  }
+ ],
+ "kind": "grades",
+ "policy": {
+  "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+  "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+  "version": "2+b51693ecbf4d"
+ }
+}

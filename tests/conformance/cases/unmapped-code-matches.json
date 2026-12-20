@@ -1,0 +1,224 @@
+{
+ "about": "Code matches no gate used are unclassified findings, by severity: error-level ones are a concern, the rest a note. The reason counts the matches.",
+ "conformance_case": "unmapped-code-matches",
+ "covers": [
+  "adr0006:7.4",
+  "row:R4"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [
+      "unclassified_code_finding.error#df86c50c"
+     ],
+     "dimension": "security",
+     "level": "concern",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "governance",
+     "level": "none",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Static analysis matched 3 code patterns that need review"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "static_indicator",
+    "claim": "unclassified_code_finding.error",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": false,
+    "id": "unclassified_code_finding.error#df86c50c",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "50718a9805987e8f",
+     "9637cda4497811fb",
+     "b1fa7cc91db56ac2"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "static_indicator",
+    "claim": "unclassified_code_finding.warning",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "security",
+    "grant": false,
+    "id": "unclassified_code_finding.warning#cdf6dd31",
+    "impact": "low",
+    "level": "note",
+    "observations": [
+     "390374752637cae9",
+     "789a72cce3e89a9e",
+     "820b21dbe26e38f5"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "03c228e671c9ba80c7eb0d9e31b93a369d88f46bd86d4626f5a330aa7cb58754",
+   "record": "869029a6e66fd2f9f214441ac664e0eeff7144711ebd4487b0453b2234d2e272"
+  },
+  "inputs": {
+   "code_matches": [
+    {
+     "check_id": "example.unmapped.five",
+     "file_path": null,
+     "line_number": null,
+     "severity": "INFO"
+    },
+    {
+     "check_id": "example.unmapped.four",
+     "file_path": "src/example.js",
+     "line_number": 5,
+     "severity": null
+    },
+    {
+     "check_id": "example.unmapped.one",
+     "file_path": "src/example.js",
+     "line_number": 1,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.unmapped.one",
+     "file_path": "src/example.js",
+     "line_number": 2,
+     "severity": "ERROR"
+    },
+    {
+     "check_id": "example.unmapped.three",
+     "file_path": "src/example.js",
+     "line_number": 4,
+     "severity": "WARNING"
+    },
+    {
+     "check_id": "example.unmapped.two",
+     "file_path": "src/example.js",
+     "line_number": 3,
+     "severity": "critical"
+    }
+   ],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "390374752637cae9",
+    "item": "example.unmapped.three",
+    "kind": "rule_match",
+    "locator": "src/example.js:4",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "50718a9805987e8f",
+    "item": "example.unmapped.two",
+    "kind": "rule_match",
+    "locator": "src/example.js:3",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "789a72cce3e89a9e",
+    "item": "example.unmapped.five",
+    "kind": "rule_match",
+    "locator": null,
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "820b21dbe26e38f5",
+    "item": "example.unmapped.four",
+    "kind": "rule_match",
+    "locator": "src/example.js:5",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "9637cda4497811fb",
+    "item": "example.unmapped.one",
+    "kind": "rule_match",
+    "locator": "src/example.js:1",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   },
+   {
+    "id": "b1fa7cc91db56ac2",
+    "item": "example.unmapped.one",
+    "kind": "rule_match",
+    "locator": "src/example.js:2",
+    "method": "pattern",
+    "source": "semgrep.bundled"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-unmapped-code-matches"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R4",
+  "result": "agree",
+  "verdict": "NEEDS_REVIEW"
+ }
+}

@@ -1,0 +1,93 @@
+{
+ "about": "A scan stored before version 1, as the reader presents it: the gate conditions were not recorded.",
+ "altered": [],
+ "conformance_case": "refused-version-0",
+ "covers": [
+  "version"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "not supported: the gate conditions are not recorded",
+   "verdict_replay": "needs the scanner to evaluate the gates again from the stored bundle"
+  },
+  "decision": {
+   "assessments": "not recorded",
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": "not recorded",
+   "policy_version": "0+3b9d0bd25b09",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": "not recorded",
+  "hashes": "not recorded",
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": "not recorded",
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": "not recorded",
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": "not recorded",
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "not recorded",
+    "sha256": "not recorded",
+    "version": "0+3b9d0bd25b09"
+   },
+   "rulepacks": "not recorded",
+   "versions": {
+    "decision": "not recorded",
+    "inventory": "not recorded",
+    "inventory_required": "not recorded",
+    "scoring": "not recorded",
+    "semgrep": "not recorded"
+   }
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "not recorded",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-version-0"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "refusal": "version_0",
+  "result": "refused"
+ },
+ "resealed": false
+}

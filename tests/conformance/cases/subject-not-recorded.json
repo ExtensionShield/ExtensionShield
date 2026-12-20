@@ -1,0 +1,144 @@
+{
+ "about": "A decision about no recorded subject: observation ids hash a null subject.",
+ "conformance_case": "subject-not-recorded",
+ "covers": [
+  "row:R4"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "restricted_permission#bd38880c"
+     ],
+     "dimension": "governance",
+     "level": "concern",
+     "missing": []
+    }
+   ],
+   "authority": "table_concern",
+   "deciding_row": "R4",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "NEEDS_REVIEW"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "restricted_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_permission#bd38880c",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "1735d9914ae0df7d"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "879210e81f9b05460c7435dae0ded186b38ffa58ea85642e949c30bc16026a0f",
+   "record": "0255b377e5c7fd02d88f2474d5ba6eb994555ad2e81a53f2c3274db6d9c4c14e"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "restricted_permission": [
+       "example-permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": null
+  },
+  "observations": [
+   {
+    "id": "1735d9914ae0df7d",
+    "item": "example-permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-subject-not-recorded"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "not recorded",
+   "sha256": "not recorded",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R4",
+  "result": "agree",
+  "verdict": "NEEDS_REVIEW"
+ }
+}

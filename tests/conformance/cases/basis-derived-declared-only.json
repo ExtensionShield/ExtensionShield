@@ -1,0 +1,193 @@
+{
+ "about": "A derived finding from declared inputs alone is declared, and its grant applies from declared.",
+ "conformance_case": "basis-derived-declared-only",
+ "covers": [
+  "basis:declared",
+  "derived",
+  "grant",
+  "row:R3"
+ ],
+ "evidence_record": {
+  "checks": {
+   "analyzer_rerun": "needs the package bytes, which are not kept with the record",
+   "independent_derivation": "supported",
+   "verdict_replay": "supported"
+  },
+  "decision": {
+   "assessments": [
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "security",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [],
+     "dimension": "privacy",
+     "level": "none",
+     "missing": []
+    },
+    {
+     "coverage": "complete",
+     "deciding": [
+      "privileged_bridge#704d4199"
+     ],
+     "dimension": "governance",
+     "level": "violation",
+     "missing": []
+    }
+   ],
+   "authority": "table_violation",
+   "deciding_row": "R3",
+   "decision_version": "not recorded",
+   "insufficient_data": false,
+   "policy_version": "2+b51693ecbf4d",
+   "reasons": [
+    "Example gate reason one",
+    "Example gate reason two"
+   ],
+   "verdict": "BLOCK"
+  },
+  "findings": [
+   {
+    "basis": "declared",
+    "claim": "open_external_connect",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "open_external_connect#7b787388",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "04a1accb91f398ad"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "privileged_bridge",
+    "derivation_rule": "TOS_VIOLATION.privileged_bridge",
+    "derived_from": [
+     "open_external_connect#7b787388",
+     "restricted_permission#22b8beb5"
+    ],
+    "dimension": "governance",
+    "grant": true,
+    "id": "privileged_bridge#704d4199",
+    "impact": "critical",
+    "level": "violation",
+    "observations": [
+     "04a1accb91f398ad",
+     "b7f63d9f044c2288"
+    ],
+    "qualifiers": []
+   },
+   {
+    "basis": "declared",
+    "claim": "restricted_permission",
+    "derivation_rule": null,
+    "derived_from": [],
+    "dimension": "governance",
+    "grant": true,
+    "id": "restricted_permission#22b8beb5",
+    "impact": "high",
+    "level": "concern",
+    "observations": [
+     "b7f63d9f044c2288"
+    ],
+    "qualifiers": []
+   }
+  ],
+  "hashes": {
+   "algorithm": "sha256",
+   "canonical_form": "RFC 8785",
+   "content": "35df17a24c46c1841d2a4743d18ddfb2863bfaa74f1814e39ebc8d77a1eb4a73",
+   "record": "a9ddaca32590f4be647d305a68e4e469faf43371c846f864e0caf1e4bf4203c6"
+  },
+  "inputs": {
+   "code_matches": [],
+   "coverage": {
+    "analyzed": true,
+    "basis": "not recorded",
+    "gaps": []
+   },
+   "gates": [
+    {
+     "conditions": {
+      "open_external_connect": [
+       "example-connect"
+      ],
+      "privileged_bridge": [],
+      "restricted_permission": [
+       "example-permission"
+      ]
+     },
+     "decision": "BLOCK",
+     "gate_id": "TOS_VIOLATION",
+     "reasons": [
+      "Example gate reason one",
+      "Example gate reason two",
+      "Example gate reason three"
+     ],
+     "triggered": true
+    }
+   ],
+   "org_policy": null,
+   "rules": [],
+   "subject_id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360"
+  },
+  "observations": [
+   {
+    "id": "04a1accb91f398ad",
+    "item": "example-connect",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   },
+   {
+    "id": "b7f63d9f044c2288",
+    "item": "example-permission",
+    "kind": "manifest_fact",
+    "locator": null,
+    "method": "declaration",
+    "source": "manifest"
+   }
+  ],
+  "pins": {
+   "bundled_rules_sha256": "not recorded",
+   "code": "not recorded",
+   "config": "not recorded",
+   "policy": {
+    "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
+    "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
+    "version": "2+b51693ecbf4d"
+   },
+   "rulepacks": "not recorded",
+   "versions": "not recorded"
+  },
+  "record_kind": "extensionshield.evidence_record",
+  "record_version": "1.0",
+  "runs": "not recorded",
+  "scan": {
+   "as_of": "2026-01-01T00:00:00+00:00",
+   "extension_id": "example-extension",
+   "scan_id": "conformance-basis-derived-declared-only"
+  },
+  "subject": {
+   "acquisition": "not recorded",
+   "container": "not recorded",
+   "id": "sha256:c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "sha256": "c073107b739a3524fb3f38583005df0ea8ceebf01a57ca8aad3cff6a897d8360",
+   "size_bytes": "not recorded"
+  }
+ },
+ "expect": {
+  "deciding_row": "R3",
+  "result": "agree",
+  "verdict": "BLOCK"
+ }
+}

@@ -10,13 +10,15 @@ Checks (all of them when none is named):
     B  frozen evidence bundles: verify, replay, table and serve on every bundle
        set under --bundles (or ES_FROZEN_BUNDLES), for example cohort96 and
        trusted60. Skipped when no folder is given.
+    C  the independent verifier's tests and the public conformance cases
+       (tools/verifier/test). Needs Node, and no package.
     R  routing rules against a live site (--site or ES_PARITY_SITE).
        Skipped when no site is given, so nothing touches the network by default.
 
 Run it from anywhere; paths are relative to the repository. P and B use the
 Python that runs this script, so run it as `uv run python tools/parity.py`.
 V and H expect `npm ci` to have been run in web/. CI calls this script for P,
-V and H. The exit status is 1 when any check fails.
+V and H, and runs C's tests itself. The exit status is 1 when any check fails.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ from typing import Callable, Dict, List, Optional, Sequence
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 HARNESS = ROOT / "scripts" / "scoring" / "evidence_bundles.py"
+VERIFIER_TESTS = ROOT / "tools" / "verifier" / "test"
 BUNDLE_COMMANDS = ("verify", "replay", "table", "serve")
 
 
@@ -85,6 +88,7 @@ def _summary_line(tail: str) -> str:
         r"\d+ passed[^\n]*",  # pytest
         r"Tests\s+\d+ passed[^\n]*",  # vitest
         r"\d+/\d+ (?:rules|checks)[^\n]*",  # check:routes, check:html
+        r"(?:ℹ|#) pass \d+",  # node --test
     ):
         found = re.findall(pattern, tail)
         if found:
@@ -201,6 +205,13 @@ def check_bundles(args: argparse.Namespace) -> Outcome:
     return outcome
 
 
+def check_conformance(_: argparse.Namespace) -> Outcome:
+    tests = [str(p.relative_to(ROOT)) for p in sorted(VERIFIER_TESTS.glob("*.test.js"))]
+    if not tests:
+        return Outcome("C", "fail", f"no tests under {VERIFIER_TESTS.relative_to(ROOT)}")
+    return _steps("C", [("verifier", ["node", "--test", *tests], ROOT)])
+
+
 def check_routes(args: argparse.Namespace) -> Outcome:
     site = args.site or os.environ.get("ES_PARITY_SITE")
     if not site:
@@ -217,6 +228,7 @@ CHECKS: Dict[str, Callable[[argparse.Namespace], Outcome]] = {
     "V": check_web,
     "H": check_html,
     "B": check_bundles,
+    "C": check_conformance,
     "R": check_routes,
 }
 
@@ -224,7 +236,7 @@ CHECKS: Dict[str, Callable[[argparse.Namespace], Outcome]] = {
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "checks", nargs="*", metavar="CHECK", help="any of P V H B R (default: all)"
+        "checks", nargs="*", metavar="CHECK", help="any of P V H B C R (default: all)"
     )
     parser.add_argument("--bundles", help="folder holding frozen bundle sets")
     parser.add_argument(

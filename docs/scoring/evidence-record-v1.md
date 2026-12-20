@@ -156,7 +156,7 @@ does.
 | `analyzer_rerun` | run the analyzers again on the package | needs the package bytes, which are not kept with the record |
 
 Gate conditions are inputs to the first two. Whether a gate should have fired is
-not derived again.
+not derived again. [The independent verifier](verifier.md) is the second.
 
 For a rerun the bytes come from elsewhere. `subject.sha256` says whether they
 are the bytes that were scanned, and the pins say whether the scanner is the
