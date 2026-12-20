@@ -95,8 +95,8 @@ cleanup step with status `failed`, and the scan ends with no verdict.
 
 ```mermaid
 flowchart TD
-    api["API scan runner<br/>api/main.py"] --> graph["LangGraph state graph<br/>workflow/graph.py"]
-    graph --> route["extension_path_routing_node"]
+    api["API scan runner<br/>api/main.py"] --> lg["LangGraph state graph<br/>workflow/graph.py"]
+    lg --> route["extension_path_routing_node"]
     route -->|store page address| meta["extension_metadata_node<br/>store listing"]
     route -->|bare extension id| cs["chromestats_downloader_node"]
     route -->|uploaded or local file| dl["extension_downloader_node"]
