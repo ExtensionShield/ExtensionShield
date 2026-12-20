@@ -8,8 +8,10 @@ from them) and the unpacked folder's random name may differ. The outside
 network is refused, and no scan may try to reach it.
 """
 
+import os
 import subprocess
-from unittest.mock import MagicMock
+import tempfile
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -95,6 +97,46 @@ def test_both_coordinators_give_the_same_scan(case, tmp_path, package_bytes):
     assert old["status"] == status, old.get("error")
     assert differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
     assert old_attempts == new_attempts == []
+
+
+def _unpacked_into(name):
+    """tempfile.mkdtemp, giving each folder a package is unpacked into a fixed name ending in ``name``."""
+    real = tempfile.mkdtemp
+
+    def mkdtemp(*args, **kwargs):
+        if str(kwargs.get("prefix") or "").startswith("extracted_"):
+            folder = os.path.join(kwargs["dir"], kwargs["prefix"] + name)
+            os.mkdir(folder, 0o700)
+            return folder
+        return real(*args, **kwargs)
+
+    return mkdtemp
+
+
+# What the entropy analyzer reports for the sample package, whatever its folder's
+# name: both scripts read, by path inside the package; none skipped; none flagged.
+ENTROPY = (["content.js", "quillmark_worker.js"], 0, 0)
+
+
+def _entropy(state):
+    result = state["analysis_results"]["entropy_analysis"]
+    paths = sorted(item["file_path"] for item in result["file_results"])
+    return paths, result["files_skipped"], result["obfuscated_files"]
+
+
+@pytest.mark.parametrize("word", ["vue", "lib"])
+def test_the_unpacked_folders_name_changes_nothing(word, tmp_path, package_bytes):
+    """The name of the folder a package is unpacked into is not part of the package."""
+    with patch.object(tempfile, "mkdtemp", _unpacked_into(f"0001{word}")):
+        old, _ = _scan(build_graph, tmp_path / "old", "upload", {}, package_bytes)
+    with patch.object(tempfile, "mkdtemp", _unpacked_into("00000001")):
+        new, _ = _scan(TypedPipeline, tmp_path / "new", "upload", {}, package_bytes)
+
+    assert old["status"] == new["status"] == COMPLETED, old.get("error")
+    assert old["extension_dir"].endswith(f"_0001{word}")
+    assert new["extension_dir"].endswith("_00000001")
+    assert _entropy(new) == _entropy(old) == ENTROPY
+    assert differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
 
 
 def test_an_upload_and_a_store_scan_reach_a_decision_and_a_record(tmp_path, package_bytes):
