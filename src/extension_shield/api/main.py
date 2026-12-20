@@ -61,6 +61,7 @@ from extension_shield.utils.mode import (
     require_cloud_dep,
 )
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
+from extension_shield.api.access_log import AccessLog, configure as configure_access_log
 from extension_shield.api.csp_middleware import CSPMiddleware
 from extension_shield.api.deprecation import deprecation_headers
 from extension_shield.api.visitor_address import (
@@ -490,6 +491,10 @@ TRUSTED_PROXIES = [
     "10.0.0.0/8",
 ]
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=TRUSTED_PROXIES)
+# Added last, so it is the outermost: one access line per request, with the route's
+# template and never the request's path (access_log.py). The web server's own line is off.
+app.add_middleware(AccessLog)
+configure_access_log()
 
 # In-memory state lives in shared.py; import references here so existing
 # code in this file (and tests) can continue using module-level names.
@@ -4609,4 +4614,4 @@ async def get_extension_icon(extension_id: str):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8007)
+    uvicorn.run(app, host="0.0.0.0", port=8007, access_log=False)
