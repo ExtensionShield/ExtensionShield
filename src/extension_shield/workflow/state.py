@@ -27,7 +27,10 @@ class WorkflowState(TypedDict):
     (the unpacked folder) for the report's file viewer. ``analysis_results``
     holds every analyzer's output. ``analyzer_runs`` holds one record for each
     analyzer's run (core/analyzer_runs.py): reported and stored with the scan,
-    read by nothing that decides. The governance keys hold the decision.
+    read by nothing that decides. ``listing_lookup`` holds the store listing the
+    lookup step read for a store scan the metadata step left without one
+    (workflow/nodes.py); the decision step reads it, and it is not stored or
+    shown. The governance keys hold the decision.
     ``evidence_record`` holds what the decision rests on, hashed
     (governance/evidence_record.py): written after the decision, sealed by the
     last step and stored with the scan; nothing that decides reads it.
@@ -48,6 +51,7 @@ class WorkflowState(TypedDict):
     analysis_results: Optional[Dict]
     analyzer_runs: Optional[list]
     privacy_compliance: Optional[Dict]
+    listing_lookup: Optional[Dict]
     extracted_files: Optional[list]
     governance_bundle: Optional[Dict]
     governance_verdict: Optional[str]

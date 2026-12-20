@@ -9,9 +9,9 @@ scan from the same initial state, on the same unpacked files, in lockstep:
   it, apart from the fields in ``VOLATILE``;
 * a step that reaches outside the scan's own state is not run again. It reads
   the store, downloads or unpacks a package, asks chrome-stats.com or a model,
-  or deletes a file (``REPLAYED``, and the decision step when it would read the
-  store page itself). The typed run is given the graph's answer instead, so
-  compare mode makes no second request and writes or deletes nothing;
+  or deletes a file (``REPLAYED``). The typed run is given the graph's answer
+  instead, so compare mode makes no second request and writes or deletes
+  nothing;
 * every other step (routing, the manifest, privacy and the decision) runs
   again, and its Step is checked against the graph's.
 
@@ -57,37 +57,26 @@ VOLATILE: Tuple[str, ...] = (
     "governance_bundle.report.rule_results.*.triggered_at",
     "governance_bundle.rule_results.rule_results.*.triggered_at",
     "governance_bundle.store_listing.extraction.extracted_at",
+    "listing_lookup.extraction.extracted_at",
     "governance_report.created_at",
     "governance_report.rule_results.*.triggered_at",
 )
 
 # Steps that reach outside the scan's own state, whatever the scan: the typed
-# run is given the graph's answer. The decision step is added when it would
-# read the store page itself (``replays``).
+# run is given the graph's answer. The decision step reads only the state, so it
+# always runs again.
 REPLAYED = frozenset(
     {
         step.EXTENSION_METADATA_NODE,  # the store page and chrome-stats.com
         step.CHROMESTATS_DOWNLOADER_NODE,  # a download from chrome-stats.com
         step.EXTENSION_DOWNLOADER_NODE,  # a store download, or unpacking a package
         step.EXTENSION_ANALYZER_NODE,  # chrome-stats.com, from one of the analyzers
+        step.LISTING_LOOKUP_NODE,  # the store page, for a store scan that has no listing
         step.NARRATION_NODE,  # a model
         step.CLEANUP_NODE,  # deletes the downloaded package
     }
 )
-STORE_PAGE = "https://chromewebstore"
 MAX_LOGGED = 20
-
-
-def replays(name: str, state: Mapping[str, Any]) -> bool:
-    """Whether compare mode gives the typed run the graph's answer for this step."""
-    if name in REPLAYED:
-        return True
-    if name == step.GOVERNANCE_NODE:
-        # The decision step reads the store page when a store scan has no listing yet
-        # (workflow/governance_nodes.py, stage 5).
-        path = state.get("chrome_extension_path") or ""
-        return path.startswith(STORE_PAGE) and not state.get("extension_metadata")
-    return False
 
 
 # --- comparing two values -------------------------------------------------------
@@ -190,7 +179,7 @@ def _lockstep(
                 raise RuntimeError(f"the graph did not run {name}")
             given, answer = recorder.calls[name]
             comparison.differences.extend(differences(given, state, where=f"{name}.input"))
-            if replays(name, given):
+            if name in REPLAYED:
                 comparison.replayed.append(name)
                 return copy.deepcopy(answer)
             comparison.rerun.append(name)

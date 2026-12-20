@@ -24,6 +24,9 @@ from .schemas import StoreListing, ExtractionStatus
 
 logger = logging.getLogger(__name__)
 
+# The reason a listing gives when the store page could not be read.
+FETCH_FAILED = "Failed to fetch CWS page"
+
 
 # =============================================================================
 # CHROME WEB STORE DATA CATEGORY MAPPINGS
@@ -150,7 +153,7 @@ class StoreListingExtractor:
             metadata = read_listing(store_url)
             
             if not metadata:
-                return self._create_failed_listing("Failed to fetch CWS page")
+                return self._create_failed_listing(FETCH_FAILED)
             
             return self._build_store_listing(metadata, store_url)
             
@@ -209,6 +212,10 @@ class StoreListingExtractor:
             "Extension uploaded locally (not from Chrome Web Store)"
         )
     
+    def create_unread_listing(self) -> StoreListing:
+        """The listing of a store scan whose page could not be read: status failed."""
+        return self._create_failed_listing(FETCH_FAILED)
+
     def _is_valid_cws_url(self, url: str) -> bool:
         """Check if URL is a valid Chrome Web Store URL."""
         return url.startswith("https://chromewebstore.google.com/detail/")

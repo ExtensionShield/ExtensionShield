@@ -18,7 +18,6 @@ from extension_shield.pipeline.compare import (
     VOLATILE,
     ComparePipeline,
     differences,
-    replays,
 )
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.pipeline.steps import STEPS
@@ -96,13 +95,17 @@ def _store_reads(work, data, run):
 
 
 def test_a_store_scan_reads_the_store_and_downloads_no_more_than_the_graph(tmp_path, package_bytes):
+    """The store page cannot be read here, so the lookup reads it a second time."""
     pipeline = ComparePipeline()
     in_compare, attempts = _store_reads(tmp_path / "compare", package_bytes, pipeline)
     alone, _ = _store_reads(tmp_path / "graph", package_bytes, build_graph())
 
     assert pipeline.last.same, compare.summary(pipeline.last)
     assert in_compare == alone
-    assert alone["download_from_store"] == 1 and alone["fetch_listing_page"] >= 1
+    assert alone == {"download_from_store": 1, "fetch_listing_page": 2}
+    # The lookup's answer is the graph's; the decision step runs again on the typed path.
+    assert step.LISTING_LOOKUP_NODE in pipeline.last.replayed
+    assert step.GOVERNANCE_NODE in pipeline.last.rerun
     assert attempts == []
 
 
@@ -206,16 +209,9 @@ def test_the_logged_line_names_places_not_values(tmp_path, package_bytes, caplog
     assert "governance_verdict" in text and "SECRET-VALUE" not in text
 
 
-def test_the_decision_step_is_replayed_when_it_would_read_the_store():
-    store = "https://chromewebstore.google.com/detail/_/x"
-    assert replays(
-        step.GOVERNANCE_NODE, {"chrome_extension_path": store, "extension_metadata": None}
-    )
-    assert not replays(
-        step.GOVERNANCE_NODE, {"chrome_extension_path": store, "extension_metadata": {"a": 1}}
-    )
-    assert not replays(step.GOVERNANCE_NODE, {"chrome_extension_path": "/tmp/x.zip"})
-    assert all(replays(name, {}) for name in REPLAYED)
+def test_the_lookup_is_replayed_and_the_decision_step_never_is():
+    assert step.LISTING_LOOKUP_NODE in REPLAYED
+    assert step.GOVERNANCE_NODE not in REPLAYED
 
 
 # --- the comparison itself ---------------------------------------------------------
