@@ -2,7 +2,8 @@
 
 Two signals per file: Shannon entropy of the bytes (packed or encrypted code is
 close to random, so it scores high) and a set of code shapes that obfuscators
-and packers leave behind. Library and minified files are skipped.
+and packers leave behind. Library and minified files are skipped, judged by
+their path inside the package.
 """
 
 import logging
@@ -44,7 +45,7 @@ CODE_SHAPES: Dict[str, tuple] = {
     "document_write": (r"document\.write\s*\(", "Dynamic document writing", "medium"),
 }
 
-# Paths (lower-cased) that hold bundled libraries or minified builds.
+# Paths inside the package (lower-cased) that hold bundled libraries or minified builds.
 LIBRARY_PATHS = re.compile(r"\.min\.js$|node_modules|vendor|lib/|jquery|react|angular|vue|bootstrap")
 
 _SUMMARY_TEXT = {
@@ -159,12 +160,13 @@ class EntropyAnalyzer(BaseAnalyzer):
         scripts = list(Path(extension_dir).rglob("*.js"))
         logger.info("Entropy analysis: %d JavaScript files", len(scripts))
         for script in scripts:
-            path = str(script)
-            if LIBRARY_PATHS.search(path.lower()):
+            # The script's path inside the package, as the report shows it.
+            relative = script.relative_to(extension_dir).as_posix()
+            if LIBRARY_PATHS.search(relative.lower()):
                 skipped += 1
                 continue
-            result = check_file(path)
-            result["file_path"] = path.replace(extension_dir, "").lstrip("/\\")
+            result = check_file(str(script))
+            result["file_path"] = relative
             files.append(result)
 
             risk = result.get("overall_risk", "normal")
