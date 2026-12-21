@@ -16,6 +16,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from extension_shield.utils.http_safety import safe_get
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def fetch_listing_page(store_url: str) -> Optional[str]:
         response.raise_for_status()
         return response.text
     except (requests.RequestException, ValueError) as exc:
-        logger.error("Could not fetch store page: %s", exc)
+        logger.error("Could not fetch the store page: %s", describe(exc))
         return None
 
 
@@ -84,7 +85,7 @@ def _read(reader: Callable[..., Any], *args: Any, default: Any = None) -> Any:
     try:
         found = reader(*args)
     except Exception as exc:  # one odd page element must not lose the rest
-        logger.debug("%s failed: %s", reader.__name__, exc)
+        logger.debug("%s failed: %s", reader.__name__, describe(exc))
         return default
     return default if found is None else found
 
@@ -270,7 +271,7 @@ def privacy_policy_link(soup: BeautifulSoup) -> Optional[str]:
             ):
                 return href
     except Exception as exc:
-        logger.debug("No privacy policy link: %s", exc)
+        logger.debug("No privacy policy link: %s", describe(exc))
     return None
 
 

@@ -11,6 +11,7 @@ import logging
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -46,19 +47,19 @@ def read_manifest(extension_dir: str) -> Dict[str, Any]:
             f"{MAX_MANIFEST_BYTES} bytes."
         )
 
-    logger.info("Reading manifest: %s", path)
+    logger.info("Reading the manifest")
     try:
         with open(path, "r", encoding="utf-8") as handle:
             raw = json.load(handle)
         summary = _summarise(raw, _locale_messages(root, raw))
     except json.JSONDecodeError as exc:
-        logger.error("manifest.json is not valid JSON: %s", exc)
+        logger.error("manifest.json is not valid JSON: %s", describe(exc))
         raise
     except Exception as exc:
-        logger.error("Could not read manifest.json: %s", exc)
+        logger.error("Could not read manifest.json: %s", describe(exc))
         raise
 
-    logger.info("Manifest read: %s %s", summary["name"], summary["version"])
+    logger.info("Manifest read")
     return summary
 
 
@@ -165,7 +166,7 @@ def _locale_messages(root: Path, raw: Dict[str, Any]) -> Dict[str, str]:
             with open(path, "r", encoding="utf-8") as handle:
                 data = json.load(handle)
         except (json.JSONDecodeError, OSError) as exc:
-            logger.debug("Skipping _locales/%s/messages.json: %s", locale, exc)
+            logger.debug("Skipping a locale's messages.json: %s", describe(exc))
             continue
         if not data:
             return {}

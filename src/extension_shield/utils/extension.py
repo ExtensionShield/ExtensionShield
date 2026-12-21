@@ -10,6 +10,7 @@ import shutil
 from typing import Optional
 
 from extension_shield.core.config import get_settings
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ def extract_extension_id_by_url(url):
     if candidate and CHROME_EXTENSION_ID_PATTERN.match(candidate):
         return candidate
     if candidate:
-        logger.warning("Not a Chrome extension id: %s", candidate[:50])
+        logger.warning("Not a Chrome extension id")
     else:
         logger.warning("No extension id in URL")
     return None
@@ -105,10 +106,10 @@ def _crx_zip_offset(file_path: str) -> Optional[int]:
                 header_len = struct.unpack("<I", f.read(4))[0]
                 f.seek(header_len, 1)
                 return f.tell()
-            logger.warning("Unsupported CRX version: %s", version)
+            logger.warning("Unsupported CRX version")
             return None
     except (OSError, struct.error) as e:
-        logger.warning("Failed to read CRX header: %s", e)
+        logger.warning("Failed to read the CRX header: %s", describe(e))
         return None
 
 
@@ -147,9 +148,8 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
         try:
             top_level = os.listdir(extract_dir)
             logger.warning(
-                "No manifest.json found under %s (extension_storage). Top-level contents: %s",
-                extract_dir,
-                top_level[:20],
+                "No manifest.json found in the unpacked package (%d top-level entries)",
+                len(top_level),
             )
         except OSError:
             pass
@@ -168,15 +168,9 @@ def resolve_extension_root(extract_dir: str) -> Optional[str]:
     candidates.sort(key=lambda p: (depth_from_extract(p), p))
     chosen = candidates[0]
     if len(candidates) > 1:
-        logger.info(
-            "Resolved extension root to shallowest subdirectory with manifest.json: %s",
-            os.path.basename(chosen),
-        )
+        logger.info("Resolved extension root to the shallowest subdirectory with manifest.json")
     else:
-        logger.info(
-            "Resolved extension root to subdirectory (zip had top-level folder): %s",
-            os.path.basename(chosen),
-        )
+        logger.info("Resolved extension root to a subdirectory (zip had a top-level folder)")
     return chosen
 
 
@@ -255,7 +249,7 @@ def extract_extension_crx(file_path: str) -> Optional[str]:
         # Zip-bomb and invalid member rejections propagate to the caller.
         raise
     except (OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError) as exc:
-        logger.error("Could not extract extension archive: %s", exc)
+        logger.error("Could not extract the extension archive: %s", describe(exc))
         return None
     finally:
         if extract_dir is not None and not successful:
@@ -267,17 +261,17 @@ def cleanup_downloaded_crx(crx_file_path: str):
     outside extension storage raises ValueError and is never deleted."""
     try:
         if not os.path.exists(crx_file_path):
-            logger.warning("Package already gone: %s", crx_file_path)
+            logger.warning("The package is already gone")
             return
         target = os.path.realpath(crx_file_path)
         storage = os.path.realpath(get_settings().extension_storage_path)
         if os.path.commonpath((storage, target)) != storage:
-            logger.warning("Not deleting a file outside extension storage: %s", target)
+            logger.warning("Not deleting a file outside extension storage")
             raise ValueError(f"CRX file path outside storage directory: {target}")
         os.remove(crx_file_path)
-        logger.info("Deleted package %s", crx_file_path)
+        logger.info("Deleted the package")
     except Exception as exc:
-        logger.error("Could not delete package %s: %s", crx_file_path, exc)
+        logger.error("Could not delete the package: %s", describe(exc))
         raise
 
 

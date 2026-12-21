@@ -16,6 +16,7 @@ from extension_shield.core import intake
 from extension_shield.core.config import get_settings
 from extension_shield.utils.extension import extract_extension_id_by_url
 from extension_shield.utils.http_safety import safe_get
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -70,17 +71,17 @@ def download_from_store(store_url: str) -> Optional[Dict[str, Any]]:
     try:
         extension_id = extract_extension_id_by_url(store_url)
         if not extension_id:
-            logger.warning("No extension id in %s", store_url[:80])
+            logger.warning("No extension id in the store address")
             return None
         storage = get_settings().extension_storage_path
         saved = save_package(extension_id, update_url(extension_id), storage)
         if not saved:
-            logger.error("Download failed for %s", extension_id)
+            logger.error("Store download failed")
             return None
         saved["download_date"] = datetime.now().strftime("%Y%m%d_%H%M%S")
         return saved
     except Exception as exc:
-        logger.error("Download failed for %s: %s", store_url, exc)
+        logger.error("Store download failed: %s", describe(exc))
         return None
 
 
@@ -92,7 +93,7 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
     path = os.path.join(storage, f"{extension_id}.crx")
     limit = max_package_bytes()
     try:
-        logger.info("Downloading %s from %s", extension_id, url)
+        logger.info("Downloading the package from the store")
         os.makedirs(storage, exist_ok=True)
         response = safe_get(
             url,
@@ -117,22 +118,21 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
                 chunk_size=_CHUNK_BYTES,
             )
         except intake.TooLarge:
-            logger.error("Package for %s is over %s bytes; discarded", extension_id, limit)
+            logger.error("The package is over the size limit; discarded")
             return None
 
         size = received["size_bytes"]
         if size < _MIN_PACKAGE_BYTES:
             logger.error(
-                "Package for %s is only %s bytes, an error page or empty answer; "
+                "The package is only %s bytes, an error page or empty answer; "
                 "check CHROME_VERSION and the User-Agent",
-                extension_id,
                 size,
             )
             _remove(path)
             intake.forget(path)
             return None
 
-        logger.info("Saved %s to %s (%s bytes)", extension_id, path, size)
+        logger.info("Saved the package (%s bytes)", size)
         return {
             "extension_id": extension_id,
             "file_path": path,
@@ -141,7 +141,7 @@ def save_package(extension_id: str, url: str, storage: str) -> Optional[Dict[str
             "file_hash": received["sha256"],
         }
     except Exception as exc:
-        logger.error("Download from %s failed: %s", url, exc)
+        logger.error("Download from the store failed: %s", describe(exc))
         return None
 
 
@@ -151,10 +151,10 @@ def _acceptable_type(header: Optional[str]) -> bool:
     if not media_type:
         return True
     if "text/html" in media_type or media_type.startswith("text/"):
-        logger.warning("Store answered %s, not a package", media_type)
+        logger.warning("The store answered with something other than a package")
         return False
     if not any(known in media_type for known in _PACKAGE_TYPES):
-        logger.warning("Unexpected package type %s", media_type)
+        logger.warning("Unexpected package type")
     return True
 
 

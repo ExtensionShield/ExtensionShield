@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Set
 
 from .schemas import GovernanceContext, Context, Facts
+from extension_shield.utils.log_safety import describe
 
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ class ContextBuilder:
                 with open(config_path, "r") as f:
                     return json.load(f)
             except Exception as e:
-                logger.warning("Failed to load config from %s: %s", config_path, e)
+                logger.warning("Failed to load the governance config: %s", describe(e))
         return {}
     
     def _load_sensitive_domains(self, path: Optional[str]) -> Dict[str, Any]:
@@ -123,7 +124,7 @@ class ContextBuilder:
                 with open(path, "r") as f:
                     return json.load(f)
             except Exception as e:
-                logger.warning("Failed to load sensitive domains from %s: %s", path, e)
+                logger.warning("Failed to load the sensitive domains: %s", describe(e))
         
         # Try default location
         default_path = Path(__file__).parent.parent / "config" / "sensitive_domains.json"
@@ -132,7 +133,7 @@ class ContextBuilder:
                 with open(default_path, "r") as f:
                     return json.load(f)
             except Exception as e:
-                logger.debug("Failed to load default sensitive domains: %s", e)
+                logger.debug("Failed to load the default sensitive domains: %s", describe(e))
         
         return {}
     
@@ -177,8 +178,8 @@ class ContextBuilder:
         )
         
         logger.info(
-            "Context built: regions=%s, rulepacks=%s, categories=%s, cross_border=%s",
-            active_regions, active_rulepacks, detected_categories, cross_border
+            "Context built: %d regions, %d rulepacks, %d categories, cross_border=%s",
+            len(active_regions), len(active_rulepacks), len(detected_categories), bool(cross_border)
         )
         
         return Context(context=governance_context)
@@ -347,7 +348,7 @@ class ContextBuilder:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(context.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Context saved to %s", output_path)
+        logger.info("Context saved")
 
 
 def build_governance_context(

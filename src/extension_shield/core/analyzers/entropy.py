@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Hashable, Iterable, List, Optional
 
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ def check_file(path: str) -> Dict[str, Any]:
             "is_likely_obfuscated": risk in ("medium", "high"),
         }
     except Exception as exc:
-        logger.error("Could not check %s: %s", path, exc)
+        logger.error("Could not check a script: %s", describe(exc))
         return {"file_name": name, "file_path": path, "error": str(exc), "overall_risk": "unknown"}
 
 

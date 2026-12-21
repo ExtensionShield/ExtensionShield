@@ -16,6 +16,7 @@ import struct
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -212,5 +213,5 @@ def identify_artifact(path: str) -> Optional[ArtifactIdentity]:
                 "crx3", file_sha256, payload_sha256, size, key_id_from_bytes(crx_id), state
             )
     except (OSError, struct.error) as exc:
-        logger.warning("Could not identify artifact %s: %s", path, exc)
+        logger.warning("Could not identify the artifact: %s", describe(exc))
         return None

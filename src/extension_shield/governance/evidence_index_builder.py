@@ -61,7 +61,7 @@ class EvidenceIndexBuilder:
         Returns:
             EvidenceIndex containing all evidence items
         """
-        logger.info("Building evidence index for scan_id=%s", facts.scan_id)
+        logger.info("Building the evidence index")
         
         self._evidence_counter = 0
         evidence: Dict[str, EvidenceItem] = {}
@@ -226,7 +226,7 @@ class EvidenceIndexBuilder:
                 created_at=datetime.now(timezone.utc),
             )
             
-            logger.debug("Extracted manifest evidence for broad patterns: %s", broad_patterns)
+            logger.debug("Extracted manifest evidence for %d broad patterns", len(broad_patterns))
     
     def _truncate_snippet(self, snippet: Optional[str], max_length: int = 200) -> Optional[str]:
         """Truncate snippet to max length while preserving meaning."""
@@ -254,7 +254,7 @@ class EvidenceIndexBuilder:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(evidence_index.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Evidence index saved to %s", output_path)
+        logger.info("Evidence index saved")
 
 
 def link_evidence_to_signals(

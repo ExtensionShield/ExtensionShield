@@ -34,6 +34,7 @@ from .schemas import (
     ExtensionMetadata,
 )
 from .signal_pack import sanitize_code_snippet
+from extension_shield.utils.log_safety import describe
 
 
 logger = logging.getLogger(__name__)
@@ -98,7 +99,7 @@ class FactsBuilder:
         Returns:
             Facts: The canonical facts object
         """
-        logger.info("Building facts for scan_id=%s", self.scan_id)
+        logger.info("Building facts")
         
         # Compute artifact hash if path provided
         if not artifact_hash and artifact_path:
@@ -151,7 +152,7 @@ class FactsBuilder:
                         sha256_hash.update(chunk)
                 return f"sha256:{sha256_hash.hexdigest()}"
         except Exception as e:
-            logger.warning("Failed to compute artifact hash: %s", e)
+            logger.warning("Failed to compute the artifact hash: %s", describe(e))
         return None
     
     def _build_manifest_facts(self, manifest_data: Dict[str, Any]) -> ManifestFacts:
@@ -160,10 +161,7 @@ class FactsBuilder:
         # Validate manifest version
         manifest_version = manifest_data.get("manifest_version", 2)
         if manifest_version not in (2, 3):
-            logger.warning(
-                "Unexpected manifest_version=%s for scan_id=%s (expected 2 or 3)",
-                manifest_version, self.scan_id
-            )
+            logger.warning("Unexpected manifest_version (expected 2 or 3)")
         
         # Parse content scripts
         content_scripts = []
@@ -230,7 +228,7 @@ class FactsBuilder:
                     if isinstance(hp, str):
                         patterns.add(hp)
             else:
-                logger.warning("host_permissions is not a list for scan_id=%s", self.scan_id)
+                logger.warning("host_permissions is not a list")
             
             # 2. permissions (MV2) - filter for URL patterns
             perms = manifest_data.get("permissions", [])
@@ -239,7 +237,7 @@ class FactsBuilder:
                     if isinstance(perm, str) and self._is_url_pattern(perm):
                         patterns.add(perm)
             else:
-                logger.warning("permissions is not a list for scan_id=%s", self.scan_id)
+                logger.warning("permissions is not a list")
             
             # 3. content_scripts[].matches
             content_scripts = manifest_data.get("content_scripts", [])
@@ -252,7 +250,7 @@ class FactsBuilder:
                                 if isinstance(match, str):
                                     patterns.add(match)
             else:
-                logger.warning("content_scripts is not a list for scan_id=%s", self.scan_id)
+                logger.warning("content_scripts is not a list")
             
             # 4. externally_connectable.matches
             ext_connectable = manifest_data.get("externally_connectable")
@@ -264,10 +262,7 @@ class FactsBuilder:
                             patterns.add(match)
             
         except Exception as e:
-            logger.error(
-                "Error extracting host access patterns for scan_id=%s: %s",
-                self.scan_id, e
-            )
+            logger.error("Error extracting host access patterns: %s", describe(e))
         
         # Sort for consistent output
         return sorted(patterns)
@@ -438,7 +433,7 @@ class FactsBuilder:
         with open(output, "w", encoding="utf-8") as f:
             json.dump(facts.model_dump(mode="json"), f, indent=2, default=str)
         
-        logger.info("Facts saved to %s", output_path)
+        logger.info("Facts saved")
 
 
 

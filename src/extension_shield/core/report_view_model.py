@@ -1524,8 +1524,8 @@ def build_report_view_model(
             problems.append("no one-line summary")
         if problems:
             logger.warning(
-                "Executive summary text is not shown (%s). The report keeps its own.",
-                "; ".join(problems)[:200],
+                "Executive summary text is not shown (%d problems). The report keeps its own.",
+                len(problems),
             )
         else:
             executive_summary = told

@@ -15,6 +15,7 @@ from langchain_core.output_parsers import JsonOutputParser
 from extension_shield.llm.prompts import get_prompts
 from extension_shield.llm.validators import validate_summary, validate_summary_not_generic
 from extension_shield.utils.verdict_risk import decision_assessments, is_organization_authority
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ class SummaryGenerator:
         try:
             prompt = self._prompt(summary, draft)
         except Exception as exc:
-            logger.warning("Failed to build the summary prompt: %s", exc)
+            logger.warning("Failed to build the summary prompt: %s", describe(exc))
             return None
         if prompt is None:
             logger.warning("Summary prompt template not found")
@@ -166,7 +167,7 @@ class SummaryGenerator:
             )
         except Exception as exc:
             # Avoid noisy stack traces in normal operation; callers can decide how to handle None.
-            logger.warning("Failed to generate executive summary: %s", exc)
+            logger.warning("Failed to generate executive summary: %s", describe(exc))
             return None
 
         # Keep only the three text fields the prompt asks for. The summary is
@@ -200,8 +201,8 @@ class SummaryGenerator:
             validation = validate_summary_not_generic(text)
         if not validation.ok:
             logger.info(
-                "Executive summary rejected (%s); the report keeps its own",
-                "; ".join(validation.reasons)[:200],
+                "Executive summary rejected (%d reasons); the report keeps its own",
+                len(validation.reasons),
             )
             return None
 

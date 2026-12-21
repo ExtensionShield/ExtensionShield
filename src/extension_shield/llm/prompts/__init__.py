@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 import yaml
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -19,5 +20,5 @@ def get_prompts(prompt_file: str) -> Dict[str, Any]:
         with open(path, "r", encoding="utf-8") as handle:
             return yaml.safe_load(handle) or {}
     except (OSError, yaml.YAMLError) as exc:
-        logger.warning("Could not load prompts from %s: %s", path, exc)
+        logger.warning("Could not load the prompts: %s", describe(exc))
         return {}

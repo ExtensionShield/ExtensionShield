@@ -438,5 +438,5 @@ class ReportGenerator:
         if output_path:
             with open(output_path, "wb") as handle:
                 handle.write(pdf)
-            logger.info("PDF report saved to: %s", output_path)
+            logger.info("PDF report saved")
         return pdf

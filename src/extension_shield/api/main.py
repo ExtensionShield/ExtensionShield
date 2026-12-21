@@ -61,14 +61,11 @@ from extension_shield.utils.mode import (
     require_cloud_dep,
 )
 from extension_shield.utils.verdict_risk import coherent_risk_level_for_payload
+from extension_shield.api.access_log import AccessLog, configure as configure_access_log
+from extension_shield.utils.log_safety import configure as configure_log_safety, describe, kind
 from extension_shield.api.csp_middleware import CSPMiddleware
 from extension_shield.api.deprecation import deprecation_headers
-from extension_shield.api.visitor_address import (
-    EDGE_AUTH_HEADER,
-    VISITOR_ADDRESS_HEADER,
-    edge_secret_from_env,
-    visitor_address,
-)
+from extension_shield.api.visitor_address import edge_secret_from_env, visitor_address
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from extension_shield.governance.retired_evidence import strip_retired_provider
 from extension_shield.api.payload_helpers import (
@@ -95,13 +92,13 @@ logger = logging.getLogger(__name__)
 
 
 def _internal_error_detail(exc: Exception, context: str) -> str:
-    """Log the full exception server-side and return a generic client message.
+    """Log the exception's type and frames server-side and return a generic client message.
 
     The client only receives a reference ID that matches the server log entry,
     so exception text (file paths, library internals) never reaches the response.
     """
     error_id = uuid.uuid4().hex[:8]
-    logger.error("[%s] %s: %s", error_id, context, exc, exc_info=True)
+    logger.error("[%s] %s: %s", error_id, context, kind(exc), exc_info=True)
     return f"An internal error occurred (ref {error_id}). Contact support with this reference if it persists."
 
 # Import safe JSON utilities from shared module
@@ -138,44 +135,18 @@ def _init_sentry() -> None:
         from sentry_sdk.integrations.fastapi import FastApiIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
 
-        sensitive_headers = {
-            "authorization",
-            "cookie",
-            "x-admin-key",
-            "x-admin-rescan-token",
-            EDGE_AUTH_HEADER,
-            VISITOR_ADDRESS_HEADER,
-        }
+        from extension_shield.api.error_reports import options as error_report_options
 
-        def _before_send(event: dict, hint: dict) -> dict | None:
-            # Exclude request bodies and credential headers from error telemetry.
-            request = event.get("request") or {}
-            if isinstance(request, dict):
-                request = dict(request)
-                request.pop("data", None)
-                request.pop("cookies", None)
-                headers = request.get("headers")
-                if isinstance(headers, dict):
-                    headers = {
-                        k: v for k, v in headers.items() if k.lower() not in sensitive_headers
-                    }
-                    request["headers"] = headers
-                elif isinstance(headers, (list, tuple)):
-                    request["headers"] = [
-                        (k, v) for k, v in headers if k.lower() not in sensitive_headers
-                    ]
-                event["request"] = request
-            return event
-
+        # Types, frames and route templates; never messages, locals, URLs,
+        # headers or bodies (api/error_reports.py).
         sentry_sdk.init(
             dsn=dsn,
             environment="production",
-            send_default_pii=False,
-            before_send=_before_send,
             integrations=[
                 StarletteIntegration(),
                 FastApiIntegration(),
             ],
+            **error_report_options(),
         )
         logger.info("Sentry initialized (prod, SENTRY_DSN set)")
     except Exception as exc:
@@ -282,7 +253,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     """
     # Never return 503 for /health so Railway healthchecks don't fail the deploy
     if request.url.path == "/health":
-        logger.error("Error during /health: %s", exc)
+        logger.error("Error during /health: %s", describe(exc))
         return JSONResponse(
             status_code=200,
             content={
@@ -312,7 +283,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "unreachable",
         ]
     ):
-        logger.error("Service connection error: %s", exc)
+        logger.error("Service connection error: %s", describe(exc))
         return JSONResponse(
             status_code=503,
             content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
@@ -332,7 +303,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "sk-",
         ]
     ):
-        logger.error("API authentication error: %s", exc)
+        logger.error("API authentication error: %s", describe(exc))
         return JSONResponse(
             status_code=503,
             content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
@@ -349,14 +320,14 @@ async def global_exception_handler(request: Request, exc: Exception):
             "too many requests",
         ]
     ):
-        logger.error("External service error: %s", exc)
+        logger.error("External service error: %s", describe(exc))
         return JSONResponse(
             status_code=503,
             content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "SERVICE_UNAVAILABLE"},
         )
 
     # For all other unhandled exceptions, log and return generic message
-    logger.exception("Unhandled exception: %s", exc)
+    logger.exception("Unhandled exception: %s", kind(exc))
     return JSONResponse(
         status_code=500,
         content={"detail": SERVICE_UNAVAILABLE_MESSAGE, "error_code": "INTERNAL_ERROR"},
@@ -463,7 +434,7 @@ else:
             "http://localhost:3000",
             "http://localhost:8007",
         ]
-print(f"CORS allowed origins: {allowed_origins}")
+print(f"CORS allowed origins: {len(allowed_origins)}")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -490,6 +461,13 @@ TRUSTED_PROXIES = [
     "10.0.0.0/8",
 ]
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=TRUSTED_PROXIES)
+# Added last, so it is the outermost: one access line per request, with the route's
+# template and never the request's path (access_log.py). The web server's own line is off.
+app.add_middleware(AccessLog)
+configure_access_log()
+# This package's warnings and errors, and the web server's error log, write an
+# exception as its frames and types, never its message (utils/log_safety.py).
+configure_log_safety()
 
 # In-memory state lives in shared.py; import references here so existing
 # code in this file (and tests) can continue using module-level names.
@@ -764,10 +742,7 @@ def _get_scan_freshness_cutoff() -> Optional[datetime]:
         return None
     cutoff = _as_utc(_parse_iso_datetime(raw))
     if cutoff is None:
-        logger.warning(
-            "[FRESHNESS] Invalid SCAN_FRESHNESS_CUTOFF=%r; timestamp rescan gate disabled",
-            raw,
-        )
+        logger.warning("[FRESHNESS] SCAN_FRESHNESS_CUTOFF is not a valid time; timestamp rescan gate disabled")
     return cutoff
 
 
@@ -1212,7 +1187,7 @@ def _load_icon_record_from_db(extension_id: str) -> Dict[str, Optional[str]]:
                 record["icon_base64"] = row.get("icon_base64")
                 record["icon_media_type"] = row.get("icon_media_type")
     except Exception as exc:
-        logger.debug("[ICON] Could not load icon record from database: %s", exc)
+        logger.debug("[ICON] Could not load the icon record from the database: %s", describe(exc))
     return record
 
 
@@ -1232,7 +1207,7 @@ def _extract_icon_blob_for_storage(
 
         # Security check: icon must stay inside extracted extension dir.
         if os.path.commonpath([abs_extracted_path, candidate_path]) != abs_extracted_path:
-            logger.warning("[ICON] Refusing out-of-bounds icon path for persistence: %s", icon_path)
+            logger.warning("[ICON] Refusing an out-of-bounds icon path for persistence")
             return None, None
         if not os.path.isfile(candidate_path):
             return None, None
@@ -1243,9 +1218,8 @@ def _extract_icon_blob_for_storage(
             return None, None
         if len(icon_bytes) > _MAX_ICON_BYTES_FOR_DB:
             logger.warning(
-                "[ICON] Skipping icon persistence for oversized icon (%s bytes): %s",
+                "[ICON] Skipping icon persistence for an oversized icon (%s bytes)",
                 len(icon_bytes),
-                candidate_path,
             )
             return None, None
 
@@ -1254,7 +1228,7 @@ def _extract_icon_blob_for_storage(
         media_type = _normalize_image_media_type(guessed_media_type)
         return icon_b64, media_type
     except Exception as exc:
-        logger.warning("[ICON] Failed to persist icon bytes for %s: %s", icon_path, exc)
+        logger.warning("[ICON] Failed to persist icon bytes: %s", describe(exc))
         return None, None
 
 
@@ -1478,8 +1452,7 @@ def _record_scan_history(
         )
         if outcome and outcome.get("pointer") not in (None, "advanced"):
             logger.info(
-                "[SCAN_HISTORY] %s recorded but not made current: %s",
-                result.get("extension_id"),
+                "[SCAN_HISTORY] scan recorded but not made current: %s",
                 outcome.get("pointer"),
             )
     except Exception:
@@ -1524,9 +1497,8 @@ def _persist_scan_failure(
 
     if prior_good or memory_has_report:
         logger.warning(
-            "[SCAN_FAILURE] Rescan failed for %s; preserving previous good result "
-            "(not overwriting with a failed placeholder).",
-            extension_id,
+            "[SCAN_FAILURE] Rescan failed; preserving the previous good result "
+            "(not overwriting with a failed placeholder)."
         )
         if prior_good:
             scan_results.pop(extension_id, None)
@@ -1547,13 +1519,12 @@ def _persist_scan_failure(
     _note_failed_refresh(extension_id)
     try:
         db.save_scan_result(failed_payload)
-        logger.info("[TIMELINE] saved failed scan to database → extension_id=%s", extension_id)
+        logger.info("[TIMELINE] saved failed scan to database")
         _record_scan_history(failed_payload, started_at, scan_id=attempt_id)
     except Exception as save_err:
         logger.warning(
-            "[TIMELINE] failed to save failed scan to database → extension_id=%s, error=%s",
-            extension_id,
-            save_err,
+            "[TIMELINE] failed to save failed scan to database: %s",
+            describe(save_err),
         )
 
 
@@ -1562,19 +1533,19 @@ async def run_analysis_workflow(
 ) -> Optional[Dict[str, Any]]:
     """Run analysis and return the failure payload if the attempt fails."""
     workflow_start = datetime.now(timezone.utc)
-    logger.info("[TIMELINE] scan_started → extension_id=%s, url=%s", extension_id, url)
+    logger.info("[TIMELINE] scan_started")
     final_state: Dict[str, Any] = {}
 
     try:
         # Update status
         scan_status[extension_id] = "running"
-        logger.info("[TIMELINE] status_set_to_running → extension_id=%s", extension_id)
+        logger.info("[TIMELINE] status_set_to_running")
 
         # Build and run workflow
-        logger.info("[TIMELINE] building_workflow_graph → extension_id=%s", extension_id)
+        logger.info("[TIMELINE] building_workflow_graph")
         # LangGraph unless SCAN_PIPELINE says otherwise (pipeline/select.py)
         graph = build_pipeline()
-        logger.info("[TIMELINE] workflow_graph_built → extension_id=%s", extension_id)
+        logger.info("[TIMELINE] workflow_graph_built")
 
         initial_state: WorkflowState = {
             "workflow_id": extension_id,
@@ -1610,11 +1581,10 @@ async def run_analysis_workflow(
         }
 
         # Run workflow
-        logger.info("[TIMELINE] executing_workflow → extension_id=%s", extension_id)
+        logger.info("[TIMELINE] executing_workflow")
         final_state = await graph.ainvoke(initial_state)
         logger.info(
-            "[TIMELINE] workflow_completed → extension_id=%s, status=%s",
-            extension_id,
+            "[TIMELINE] workflow_completed → status=%s",
             final_state.get("status"),
         )
 
@@ -1749,8 +1719,7 @@ async def run_analysis_workflow(
             # Final sanitization pass to ensure JSON-serializability
             completed_report = sanitize_for_json(raw_results)
             logger.info(
-                "[TIMELINE] report_view_model_built → extension_id=%s, has_rvm=%s",
-                extension_id,
+                "[TIMELINE] report_view_model_built → has_rvm=%s",
                 bool(completed_report.get("report_view_model")),
             )
 
@@ -1762,7 +1731,7 @@ async def run_analysis_workflow(
             completed_report["source"] = source or "webstore"
 
             # Save to database *before* marking completed so GET /api/scan/results/:id finds the row
-            logger.info("[TIMELINE] saving_to_database → extension_id=%s", extension_id)
+            logger.info("[TIMELINE] saving_to_database")
             save_success = db.save_scan_result(completed_report)
             if attempt_id and not save_success:
                 raise RuntimeError("Could not persist the completed scan report")
@@ -1770,9 +1739,7 @@ async def run_analysis_workflow(
             scan_user_ids.pop(extension_id, None)
             scan_source.pop(extension_id, None)
             if not save_success:
-                logger.error(
-                    "[TIMELINE] FAILED to save to database → extension_id=%s", extension_id
-                )
+                logger.error("[TIMELINE] FAILED to save to database")
             else:
                 _record_scan_history(
                     completed_report,
@@ -1781,8 +1748,7 @@ async def run_analysis_workflow(
                     scan_id=attempt_id,
                 )
                 logger.info(
-                    "[TIMELINE] saved_to_database → extension_id=%s, success=%s",
-                    extension_id,
+                    "[TIMELINE] saved_to_database → success=%s",
                     save_success,
                 )
 
@@ -1794,28 +1760,19 @@ async def run_analysis_workflow(
                     pass
 
             # Save to file (backup) - use safe JSON encoder to handle circular references
-            logger.info("[TIMELINE] saving_to_file → extension_id=%s", extension_id)
+            logger.info("[TIMELINE] saving_to_file")
             result_file = RESULTS_DIR / f"{extension_id}_results.json"
             try:
                 with open(result_file, "w", encoding="utf-8") as f:
                     success = safe_json_dump(scan_results[extension_id], f, indent=2)
                 if success:
-                    logger.info(
-                        "[TIMELINE] saved_to_file → extension_id=%s, file=%s",
-                        extension_id,
-                        result_file,
-                    )
+                    logger.info("[TIMELINE] saved_to_file")
                 else:
-                    logger.warning(
-                        "[TIMELINE] file_save_partial → extension_id=%s, file=%s",
-                        extension_id,
-                        result_file,
-                    )
+                    logger.warning("[TIMELINE] file_save_partial")
             except Exception as file_error:
                 logger.error(
-                    "[TIMELINE] file_save_failed → extension_id=%s, error=%s",
-                    extension_id,
-                    str(file_error),
+                    "[TIMELINE] file_save_failed: %s",
+                    describe(file_error),
                 )
                 # Don't fail the scan if file save fails - database is the primary storage
 
@@ -1823,18 +1780,15 @@ async def run_analysis_workflow(
             scan_status[extension_id] = "completed"
             workflow_duration = (datetime.now(timezone.utc) - workflow_start).total_seconds()
             logger.info(
-                "[TIMELINE] scan_complete → extension_id=%s, duration=%.2fs",
-                extension_id,
+                "[TIMELINE] scan_complete → duration=%.2fs",
                 workflow_duration,
             )
             return None
         else:
             scan_status[extension_id] = "failed"
             logger.error(
-                "[TIMELINE] scan_failed → extension_id=%s, status=%s, error=%s",
-                extension_id,
+                "[TIMELINE] scan_failed → status=%s",
                 final_state.get("status"),
-                final_state.get("error"),
             )
             # Use store metadata for name when download failed but we have extension_metadata from earlier node
             ext_meta = final_state.get("extension_metadata") or {}
@@ -1874,16 +1828,7 @@ async def run_analysis_workflow(
 
     except Exception as e:
         scan_status[extension_id] = "failed"
-        import traceback
-
-        logger.error(
-            "[TIMELINE] workflow_exception → extension_id=%s, error=%s", extension_id, str(e)
-        )
-        logger.error(
-            "[TIMELINE] workflow_exception_traceback → extension_id=%s\n%s",
-            extension_id,
-            traceback.format_exc(),
-        )
+        logger.error("[TIMELINE] workflow_exception: %s", kind(e), exc_info=True)
 
         # Check for errors and provide user-friendly messages
         # All error messages should be user-friendly and not expose internal API details
@@ -1908,7 +1853,7 @@ async def run_analysis_workflow(
             ]
         ):
             error_code = 503
-            logger.error("[WORKFLOW] API authentication error: %s", error_str)
+            logger.error("[WORKFLOW] API authentication error: %s", kind(e))
         elif any(
             keyword in error_str.lower()
             for keyword in [
@@ -1920,21 +1865,21 @@ async def run_analysis_workflow(
             ]
         ):
             error_code = 503
-            logger.error("[WORKFLOW] Connection error: %s", error_str)
+            logger.error("[WORKFLOW] Connection error: %s", kind(e))
         elif any(
             keyword in error_str.lower()
             for keyword in ["token_quota_reached", "quota", "403", "rate limit"]
         ):
             error_code = 503
-            logger.error("[WORKFLOW] Quota/rate limit error: %s", error_str)
+            logger.error("[WORKFLOW] Quota/rate limit error: %s", kind(e))
         elif any(
             keyword in error_str.lower()
             for keyword in ["chromestats", "chrome-stats"]
         ):
             error_code = 503
-            logger.error("[WORKFLOW] External service error: %s", error_str)
+            logger.error("[WORKFLOW] External service error: %s", kind(e))
         else:
-            logger.error("[WORKFLOW] Unknown error: %s", error_str)
+            logger.error("[WORKFLOW] Unknown error: %s", kind(e))
 
         # Preserve a previously-good report instead of clobbering it with a failed
         # placeholder (matters for staleness rescans of now-unfetchable extensions).
@@ -2045,7 +1990,7 @@ def _attach_store_status(payload: Dict[str, Any]) -> None:
             return
         payload["store_status"] = store_liveness.get_store_status_for_payload(db, ext_id)
     except Exception as exc:  # never let availability metadata break the report
-        logger.debug("attach store_status failed: %s", exc)
+        logger.debug("attach store_status failed: %s", describe(exc))
 
 
 def _extract_risk_and_signals(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -2388,7 +2333,7 @@ async def _keep_scan_attempt_alive(attempt_id: str) -> None:
         try:
             owns_attempt = await run_in_threadpool(db.scan_attempts.renew, attempt_id)
         except Exception:
-            logger.warning("Could not renew scan attempt %s", attempt_id, exc_info=True)
+            logger.warning("Could not renew the scan attempt", exc_info=True)
             continue
         if not owns_attempt:
             return
@@ -2415,7 +2360,7 @@ async def _run_analysis_workflow_bounded(
             try:
                 await run_in_threadpool(db.scan_attempts.finish, attempt_id, failure)
             except Exception:
-                logger.error("Could not save scan attempt %s", attempt_id, exc_info=True)
+                logger.error("Could not save the scan attempt", exc_info=True)
             finally:
                 await asyncio.gather(heartbeat, return_exceptions=True)
                 _running_store_scans.pop(extension_id, None)
@@ -2429,7 +2374,7 @@ def _active_store_scan(extension_id: str) -> Optional[str]:
         return db.scan_attempts.get_running(extension_id)
     except Exception:
         # Older Supabase deployments can still perform ordinary scans.
-        logger.debug("Scan attempt storage unavailable for %s", extension_id, exc_info=True)
+        logger.debug("Scan attempt storage unavailable", exc_info=True)
         return None
 
 
@@ -2520,10 +2465,7 @@ async def trigger_scan(
             (not _settings.is_prod()) or (bool(_admin_token) and _req_token == _admin_token)
         )
         if force_requested and not force_allowed:
-            logger.info(
-                "[FORCE_RESCAN] force ignored for %s (not permitted in this environment)",
-                extension_id,
-            )
+            logger.info("[FORCE_RESCAN] force ignored (not permitted in this environment)")
 
         # A previously FAILED/partial scan (e.g. rows the fresh-seed cutover left
         # behind) must be re-attempted rather than re-served — it is treated as a
@@ -2575,8 +2517,7 @@ async def trigger_scan(
             if scan_status.get(extension_id) != "running":
                 scan_status[extension_id] = "completed"
             logger.info(
-                "[CACHED_PATH] Returning cached results for %s (stale=%s, held=%s, suppressed_by_cooldown=%s)",
-                extension_id,
+                "[CACHED_PATH] Returning cached results (stale=%s, held=%s, suppressed_by_cooldown=%s)",
                 stale,
                 held,
                 suppressed_by_cooldown,
@@ -2592,8 +2533,7 @@ async def trigger_scan(
         # system-initiated, so it is exempt from the daily limit / credit consumption.
         system_refresh = stale and not force_allowed and not scan_request.refresh_coverage
         logger.info(
-            "[CACHED_PATH] Rescan for %s (cutoff_stale=%s, failed_stale=%s, force=%s, system_refresh=%s)",
-            extension_id,
+            "[CACHED_PATH] Rescan (cutoff_stale=%s, failed_stale=%s, force=%s, system_refresh=%s)",
             cutoff_stale,
             failed_stale,
             force_allowed,
@@ -2613,8 +2553,7 @@ async def trigger_scan(
         if _get_scan_freshness_cutoff() is not None:
             system_refresh = True
             logger.info(
-                "[CACHED_PATH] Uninspectable cached results for %s; freshness gate on → system refresh",
-                extension_id,
+                "[CACHED_PATH] Uninspectable cached results; freshness gate on → system refresh"
             )
         else:
             try:
@@ -2686,7 +2625,7 @@ async def trigger_scan(
         claimed_id = db.scan_attempts.claim(extension_id, attempt_id)
     except Exception as exc:
         if scan_request.refresh_coverage or not isinstance(exc, ScanAttemptSchemaMissing):
-            logger.warning("Could not save scan attempt for %s", extension_id, exc_info=True)
+            logger.warning("Could not save the scan attempt", exc_info=True)
             raise HTTPException(status_code=503, detail="Scan storage is temporarily unavailable.")
         attempt_id = None
     else:
@@ -2816,7 +2755,7 @@ async def upload_and_scan(
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=_internal_error_detail(e, f"Saving uploaded file {safe_filename}"),
+            detail=_internal_error_detail(e, "Saving an uploaded file"),
         ) from e
     # The scan claims the saved file and checks it is still the bytes received.
     intake.remember(str(file_path), received.record(intake.UPLOAD))
@@ -2855,7 +2794,7 @@ async def get_scan_status(
         try:
             attempt = await run_in_threadpool(db.scan_attempts.get, extension_id, attempt_id)
         except Exception:
-            logger.warning("Could not read scan attempt %s", attempt_id, exc_info=True)
+            logger.warning("Could not read the scan attempt", exc_info=True)
             raise HTTPException(status_code=503, detail="Scan status is temporarily unavailable.")
         if attempt is None:
             raise HTTPException(status_code=404, detail="Scan attempt is no longer available.")
@@ -2876,7 +2815,7 @@ async def get_scan_status(
     try:
         result = scan_results.get(extension_id, {})
     except Exception as e:
-        logger.warning(f"[get_scan_status] Failed to access scan_results for {extension_id}: {e}")
+        logger.warning("[get_scan_status] Failed to access scan_results: %s", describe(e))
         result = {}
 
     try:
@@ -2890,7 +2829,7 @@ async def get_scan_status(
                 error = _sanitize_error_for_client(str(error_val))
     except Exception as e:
         # If there's any issue accessing error (e.g., circular reference), set to None
-        logger.warning(f"[get_scan_status] Failed to extract error for {extension_id}: {e}")
+        logger.warning("[get_scan_status] Failed to extract error: %s", describe(e))
         error = None
 
     try:
@@ -2907,7 +2846,7 @@ async def get_scan_status(
                     error_code = None
     except Exception as e:
         # If there's any issue accessing error_code, set to None
-        logger.warning(f"[get_scan_status] Failed to extract error_code for {extension_id}: {e}")
+        logger.warning("[get_scan_status] Failed to extract error_code: %s", describe(e))
         error_code = None
 
     return ScanStatusResponse(
@@ -2944,7 +2883,7 @@ async def get_scan_results(identifier: str, http_request: Request):
     Returns:
         Complete scan results
     """
-    logger.debug("[get_scan_results] identifier=%s", identifier)
+    logger.debug("[get_scan_results] request")
 
     # Resolve identifier to extension_id for memory/file lookups.
     # Accept Chrome extension ID (32 a-p) or upload scan ID (e.g. UUID).
@@ -3034,7 +2973,7 @@ async def get_scan_results(identifier: str, http_request: Request):
             payload["error"] = _sanitize_error_for_client(payload["error"])
         return payload
     else:
-        logger.debug("[get_scan_results] Database row does NOT exist for identifier=%s", identifier)
+        logger.debug("[get_scan_results] Database row does NOT exist")
 
     # Try loading from file (fallback; use identifier so upload UUID works)
     if not extension_id:
@@ -3044,7 +2983,7 @@ async def get_scan_results(identifier: str, http_request: Request):
     logger.debug("[get_scan_results] Trying file path")
     result_file = RESULTS_DIR / f"{extension_id}_results.json"
     if result_file.exists():
-        logger.debug("[get_scan_results] File exists: %s", result_file)
+        logger.debug("[get_scan_results] File exists")
         payload = _read_persisted_scan_file(result_file)
         # Private reports: only the owning user may view
         if payload.get("visibility") == "private":
@@ -3074,11 +3013,9 @@ async def get_scan_results(identifier: str, http_request: Request):
             payload["error"] = _sanitize_error_for_client(payload["error"])
         return payload
     else:
-        logger.debug("[get_scan_results] File does NOT exist: %s", result_file)
+        logger.debug("[get_scan_results] File does NOT exist")
 
-    logger.error(
-        "[get_scan_results] No results found in memory, DB, or file for identifier=%s", identifier
-    )
+    logger.error("[get_scan_results] No results found in memory, DB, or file")
     # When client sends X-Prefer-Soft-NotFound, return 200 + body to avoid console 404 noise from batch checks.
     if http_request.headers.get("X-Prefer-Soft-NotFound", "").lower() in ("1", "true", "yes"):
         return JSONResponse(
@@ -3267,11 +3204,7 @@ async def get_enforcement_bundle(extension_id: str, http_request: Request):
         # Governance analysis was not run or failed
         governance_error = results.get("governance_error")
         if governance_error:
-            logger.error(
-                "Governance failed for %s: %s",
-                extension_id,
-                governance_error,
-            )
+            logger.error("Governance failed for a stored scan")
             raise HTTPException(
                 status_code=500, detail="Governance analysis failed. Please try again."
             )
@@ -3499,7 +3432,7 @@ async def get_file_content(
     except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=_internal_error_detail(e, f"Reading file {file_path} for {extension_id}"),
+            detail=_internal_error_detail(e, "Reading a scan file"),
         ) from e
 
 
@@ -3713,9 +3646,13 @@ async def get_recent_scans(limit: int = 10, search: str = None):
     # value is clamped rather than refused, so existing callers keep working.
     limit = max(1, min(limit, RECENT_SCANS_MAX_LIMIT))
     try:
-        logger.info(f"[get_recent_scans] Fetching {limit} recent scans, search={search}")
+        logger.info(
+            "[get_recent_scans] Fetching %d recent scans (search %s)",
+            limit,
+            "given" if search else "none",
+        )
         recent = db.get_recent_scans(limit=limit, search=search)
-        logger.info(f"[get_recent_scans] Retrieved {len(recent)} scans from database")
+        logger.info("[get_recent_scans] Retrieved %d scans from database", len(recent))
 
         if len(recent) == 0:
             logger.warning(
@@ -3732,10 +3669,10 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                         )
                         status_counts = cursor.fetchall()
                         logger.info(
-                            f"[get_recent_scans] Diagnostic - Status counts: {status_counts}"
+                            "[get_recent_scans] Diagnostic - Status counts: %s", status_counts
                         )
             except Exception as diag_error:
-                logger.warning(f"[get_recent_scans] Diagnostic check failed: {diag_error}")
+                logger.warning("[get_recent_scans] Diagnostic check failed: %s", describe(diag_error))
 
         # Ensure extension_name is always populated, even for legacy rows
         for scan in recent:
@@ -3781,9 +3718,7 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                     continue
                 scan["risk_and_signals"] = _extract_risk_and_signals(scan)
             except Exception as e:
-                logger.error(
-                    f"[get_recent_scans] Error processing scan {scan.get('extension_id')}: {e}"
-                )
+                logger.error("[get_recent_scans] Error processing a scan: %s", describe(e))
                 # Keep unverifiable cached content out of a successful feed response.
                 recent[index] = {
                     "extension_id": scan.get("extension_id") if isinstance(scan, dict) else None,
@@ -3809,10 +3744,10 @@ async def get_recent_scans(limit: int = 10, search: str = None):
                 scan.pop("summary", None)
                 scan.pop("icon_base64", None)
 
-        logger.info(f"[get_recent_scans] Returning {len(recent)} enriched scans")
+        logger.info("[get_recent_scans] Returning %d enriched scans", len(recent))
         return {"recent": recent, "db_backend": db_backend}
     except Exception as e:
-        logger.error(f"[get_recent_scans] Error fetching recent scans: {e}", exc_info=True)
+        logger.error("[get_recent_scans] Error fetching recent scans: %s", kind(e), exc_info=True)
         return {"recent": [], "db_backend": db_backend}
 
 
@@ -4358,7 +4293,7 @@ async def get_extension_icon(extension_id: str):
     Returns:
         Icon image response (PNG/JPEG/WEBP/SVG)
     """
-    logger.debug(f"[ICON] Request for extension_id={extension_id}")
+    logger.debug("[ICON] Request")
     # Check if scan is completed first
     results = scan_results.get(extension_id)
     extracted_path = None
@@ -4378,7 +4313,7 @@ async def get_extension_icon(extension_id: str):
         icon_base64 = db_icon_record.get("icon_base64")
         icon_media_type = db_icon_record.get("icon_media_type")
         if icon_path:
-            logger.debug("Loaded icon_path from database: %s", icon_path)
+            logger.debug("[ICON] Loaded the icon path from the database")
 
         # Scan might still be running - try to find extracted extension in storage
         # Check if extension is being scanned
@@ -4410,15 +4345,13 @@ async def get_extension_icon(extension_id: str):
                                             manifest
                                         ):
                                             extracted_path = str(item)
-                                            logger.debug(
-                                                f"Found extracted extension during scan at: {extracted_path}"
-                                            )
+                                            logger.debug("[ICON] Found the extension unpacked during its scan")
                                             break
                                 except Exception:
                                     # Skip if we can't read manifest
                                     continue
                 except Exception as e:
-                    logger.debug(f"Error searching for extracted extension: {e}")
+                    logger.debug("[ICON] Error searching for the unpacked extension: %s", describe(e))
 
     # Best practice: if we have a persisted icon blob, serve it immediately.
     # This avoids relying on filesystem state (ephemeral/persistent) and prevents slow fallbacks.
@@ -4440,7 +4373,7 @@ async def get_extension_icon(extension_id: str):
                     and item.name.startswith("extracted_")
                 ):
                     extracted_path = str(item)
-                    logger.debug(f"[ICON] Found extracted extension by ID: {extracted_path}")
+                    logger.debug("[ICON] Found the unpacked extension by id")
                     break
 
     db_icon_checked = bool(icon_base64)
@@ -4461,10 +4394,10 @@ async def get_extension_icon(extension_id: str):
     if not extracted_path:
         persisted_response = _persisted_icon_response()
         if persisted_response:
-            logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
+            logger.debug("[ICON] Served the persisted icon")
             return persisted_response
         # Return placeholder - expected during early scan stages or when storage is ephemeral (Railway)
-        logger.debug(f"[ICON] No extracted_path for {extension_id}, returning placeholder")
+        logger.debug("[ICON] No unpacked path; returning the placeholder")
         return _extension_icon_placeholder_response()
 
     # Convert to absolute path if it's relative
@@ -4481,7 +4414,7 @@ async def get_extension_icon(extension_id: str):
 
     # Verify the path exists
     if not os.path.exists(extracted_path):
-        logger.warning(f"Extracted path does not exist: {extracted_path}")
+        logger.warning("[ICON] The unpacked path does not exist")
         # Try alternative: search in storage_path for matching directory
         settings = get_settings()
         storage_path = Path(settings.extension_storage_path)
@@ -4491,26 +4424,28 @@ async def get_extension_icon(extension_id: str):
             for item in storage_path.iterdir():
                 if item.is_dir() and (item.name == basename or item.name.startswith(basename)):
                     extracted_path = str(item)
-                    logger.debug(f"Found extracted extension at: {extracted_path}")
+                    logger.debug("[ICON] Found the unpacked extension")
                     break
             else:
                 persisted_response = _persisted_icon_response()
                 if persisted_response:
-                    logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
+                    logger.debug("[ICON] Served the persisted icon")
                     return persisted_response
-                logger.debug(
-                    f"[ICON] Extracted path not found for {extension_id}, returning placeholder"
-                )
+                logger.debug("[ICON] Unpacked path not found; returning the placeholder")
                 return _extension_icon_placeholder_response()
         else:
             persisted_response = _persisted_icon_response()
             if persisted_response:
-                logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
+                logger.debug("[ICON] Served the persisted icon")
                 return persisted_response
-            logger.debug(f"[ICON] Storage path missing for {extension_id}, returning placeholder")
+            logger.debug("[ICON] Storage path missing; returning the placeholder")
             return _extension_icon_placeholder_response()
 
-    logger.debug(f"[ICON] extracted_path={extracted_path}, icon_path={icon_path}")
+    logger.debug(
+        "[ICON] Unpacked path %s, icon path %s",
+        "set" if extracted_path else "unset",
+        "set" if icon_path else "unset",
+    )
 
     # First, try using icon_path from database if available
     if icon_path:
@@ -4519,14 +4454,12 @@ async def get_extension_icon(extension_id: str):
         abs_icon_path = os.path.abspath(full_icon_path)
         abs_extracted_path = os.path.abspath(extracted_path)
 
-        logger.debug(f"[ICON] Trying stored icon_path: {full_icon_path}")
+        logger.debug("[ICON] Trying the stored icon path")
         if abs_icon_path.startswith(abs_extracted_path) and os.path.exists(full_icon_path):
-            logger.info(f"[ICON] Found icon using stored icon_path: {full_icon_path}")
+            logger.info("[ICON] Found the icon at its stored path")
             return _extension_icon_file_response(full_icon_path)
         else:
-            logger.warning(
-                f"[ICON] Stored icon_path {icon_path} not found at {full_icon_path}, falling back to search"
-            )
+            logger.warning("[ICON] The stored icon path was not found; falling back to search")
 
     # Fallback: Try common icon sizes in order of preference
     icon_sizes = ["128", "64", "48", "32", "16", "96", "256"]
@@ -4537,19 +4470,19 @@ async def get_extension_icon(extension_id: str):
         for size in icon_sizes:
             icon_path = os.path.join(icons_dir, f"{size}.png")
             if os.path.exists(icon_path):
-                logger.debug(f"Found icon at: {icon_path}")
+                logger.debug("[ICON] Found the icon")
                 return _extension_icon_file_response(icon_path)
 
     # Try root directory
     for size in icon_sizes:
         test_icon_path = os.path.join(extracted_path, f"icon{size}.png")
         if os.path.exists(test_icon_path):
-            logger.debug(f"Found icon at: {test_icon_path}")
+            logger.debug("[ICON] Found the icon")
             return _extension_icon_file_response(test_icon_path)
 
         test_icon_path = os.path.join(extracted_path, f"{size}.png")
         if os.path.exists(test_icon_path):
-            logger.debug(f"Found icon at: {test_icon_path}")
+            logger.debug("[ICON] Found the icon")
             return _extension_icon_file_response(test_icon_path)
 
     # Try images directory (common for many extensions)
@@ -4567,7 +4500,7 @@ async def get_extension_icon(extension_id: str):
         ]:
             icon_path = os.path.join(images_dir, icon_name)
             if os.path.exists(icon_path):
-                logger.debug(f"Found icon in images dir: {icon_path}")
+                logger.debug("[ICON] Found the icon in the images folder")
                 return _extension_icon_file_response(icon_path)
 
     # Try checking manifest for icon paths
@@ -4591,22 +4524,22 @@ async def get_extension_icon(extension_id: str):
 
                 if abs_icon_path.startswith(abs_extracted_path):
                     if os.path.exists(manifest_icon_path):
-                        logger.debug(f"Found icon from manifest at: {manifest_icon_path}")
+                        logger.debug("[ICON] Found the icon named by the manifest")
                         return _extension_icon_file_response(manifest_icon_path)
         except Exception as e:
-            logger.warning(f"Failed to read manifest for icons: {e}")
+            logger.warning("[ICON] Failed to read the manifest for icons: %s", describe(e))
 
     persisted_response = _persisted_icon_response()
     if persisted_response:
-        logger.debug("[ICON] Served persisted icon blob for %s", extension_id)
+        logger.debug("[ICON] Served the persisted icon")
         return persisted_response
 
     # No icon file found (path exists but no icon, or path from DB is gone - ephemeral storage)
-    logger.debug(f"[ICON] No icon file for {extension_id}, returning placeholder")
+    logger.debug("[ICON] No icon file; returning the placeholder")
     return _extension_icon_placeholder_response()
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8007)
+    uvicorn.run(app, host="0.0.0.0", port=8007, access_log=False)

@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from extension_shield.utils.http_safety import safe_get
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,7 @@ def probe_store_availability(extension_id: str) -> Dict[str, Any]:
         # 200 (consent/HTML), 429, 5xx, etc. are not a definitive removal.
         return {"status": UNKNOWN, "reason": REASON_UNKNOWN, "checked_at": checked_at}
     except Exception as exc:
-        logger.debug("store liveness probe failed for %s: %s", extension_id, exc)
+        logger.debug("store liveness probe failed: %s", describe(exc))
         return {"status": UNKNOWN, "reason": REASON_UNKNOWN, "checked_at": checked_at}
 
 
@@ -246,7 +247,7 @@ def get_store_status_for_payload(db: Any, extension_id: str, *, allow_probe: boo
             db.upsert_store_status(extension_id, **resolved)
             current = db.get_store_status(extension_id) or {**(current or {}), **resolved}
     except Exception as exc:
-        logger.debug("get_store_status_for_payload refresh failed for %s: %s", extension_id, exc)
+        logger.debug("get_store_status_for_payload refresh failed: %s", describe(exc))
 
     return public_status(current)
 

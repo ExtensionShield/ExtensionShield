@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from extension_shield.core.analyzers import chromestats, sast
+from extension_shield.utils import log_safety
 
 logger = logging.getLogger(__name__)
 
@@ -228,7 +229,7 @@ def run(key: str, analyzer: Any, kwargs: Dict[str, Any]) -> Tuple[Optional[Dict]
         result = analyzer.analyze(**kwargs)
     except Exception as exc:
         seconds = time.monotonic() - started
-        logger.warning("Analyzer %s failed: %s", key, exc)
+        logger.warning("Analyzer %s failed: %s", key, log_safety.describe(exc))
         failed = record(
             spec,
             "error",

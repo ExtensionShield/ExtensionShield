@@ -40,7 +40,7 @@ def _parse_fallback_chain() -> List[LLMProviderType]:
             try:
                 providers.append(LLMProviderType(provider_str))
             except ValueError:
-                logger.warning(f"Invalid provider in LLM_FALLBACK_CHAIN: {provider_str}, skipping")
+                logger.warning("LLM_FALLBACK_CHAIN names a provider that is not known; it is skipped")
         if providers:
             return providers
 
@@ -49,7 +49,7 @@ def _parse_fallback_chain() -> List[LLMProviderType]:
         try:
             return [LLMProviderType(primary_provider.lower())]
         except ValueError:
-            logger.warning(f"Invalid LLM_PROVIDER: {primary_provider}, using default")
+            logger.warning("LLM_PROVIDER names no known provider; using the default")
 
     # Default to groq (free tier), then watsonx, then openai
     return [LLMProviderType.GROQ, LLMProviderType.WATSONX, LLMProviderType.OPENAI]
@@ -206,7 +206,7 @@ def invoke_with_fallback(
 
     for provider in fallback_chain:
         provider_name = provider.value
-        logger.info(f"Attempting LLM invocation with provider: {provider_name}, model: {model_name}")
+        logger.info("Attempting LLM invocation with provider %s", provider_name)
 
         for attempt in range(max_retries + 1):
             try:
@@ -225,9 +225,9 @@ def invoke_with_fallback(
                 result = _invoke_with_timeout(llm, messages, timeout_seconds, **filtered_kwargs)
 
                 if attempt > 0:
-                    logger.info(f"LLM invocation succeeded with provider {provider_name} on retry {attempt}")
+                    logger.info("LLM invocation succeeded with provider %s on retry %d", provider_name, attempt)
                 else:
-                    logger.info(f"LLM invocation succeeded with provider: {provider_name}")
+                    logger.info("LLM invocation succeeded with provider %s", provider_name)
 
                 return result
 
@@ -238,14 +238,18 @@ def invoke_with_fallback(
                 # Log the error (without secrets)
                 if _is_retryable_error(e):
                     logger.warning(
-                        f"LLM provider {provider_name} failed (attempt {attempt + 1}/{max_retries + 1}): "
-                        f"{error_type}: {error_msg[:200]}"
+                        "LLM provider %s failed (attempt %d/%d): %s",
+                        provider_name,
+                        attempt + 1,
+                        max_retries + 1,
+                        error_type,
                     )
                 else:
                     # Non-retryable error (e.g., invalid input, model not found)
                     logger.error(
-                        f"LLM provider {provider_name} failed with non-retryable error: "
-                        f"{error_type}: {error_msg[:200]}"
+                        "LLM provider %s failed with a non-retryable error: %s",
+                        provider_name,
+                        error_type,
                     )
                     # Don't retry non-retryable errors
                     break
@@ -255,11 +259,11 @@ def invoke_with_fallback(
 
                 # If this was the last retry for this provider, try next provider
                 if attempt < max_retries:
-                    logger.debug(f"Retrying with provider {provider_name}...")
+                    logger.debug("Retrying with provider %s", provider_name)
                 else:
-                    logger.warning(f"Provider {provider_name} exhausted all retries, trying next provider...")
+                    logger.warning("Provider %s exhausted all retries, trying the next provider", provider_name)
 
     # All providers failed
-    logger.error(f"All LLM providers failed. Attempted: {', '.join([p.value for p in fallback_chain])}")
+    logger.error("All LLM providers failed. Attempted: %s", ", ".join(p.value for p in fallback_chain))
     raise LLMFallbackError(errors)
 

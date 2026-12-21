@@ -28,6 +28,7 @@ from extension_shield.api.scan_history import (
 )
 from extension_shield.utils.json_encoder import safe_json_dumps
 from extension_shield.utils.verdict_risk import is_organization_authority
+from extension_shield.utils.log_safety import describe, kind
 
 logger = logging.getLogger(__name__)
 
@@ -220,11 +221,7 @@ class Database:
                 result, scan_id=scan_id, started_at=started_at, artifact=artifact, shadow=shadow
             )
         except Exception:
-            logger.warning(
-                "[record_scan SQLite] failed for extension_id=%s",
-                result.get("extension_id"),
-                exc_info=True,
-            )
+            logger.warning("[record_scan SQLite] failed", exc_info=True)
             return None
 
     @contextmanager
@@ -480,7 +477,7 @@ class Database:
                 row = cursor.fetchone()
                 return dict(row) if row else None
         except Exception as exc:
-            logger.debug("get_store_status failed for %s: %s", extension_id, exc)
+            logger.debug("get_store_status failed: %s", describe(exc))
             return None
 
     def upsert_store_status(self, extension_id: str, **fields: Any) -> bool:
@@ -521,7 +518,7 @@ class Database:
                 )
             return True
         except Exception as exc:
-            logger.debug("upsert_store_status failed for %s: %s", extension_id, exc)
+            logger.debug("upsert_store_status failed: %s", describe(exc))
             return False
 
     def save_scan_result(self, result: Dict[str, Any]) -> bool:
@@ -619,14 +616,10 @@ class Database:
                 # Update statistics
                 self._update_statistics(conn)
 
-                logger.info(f"[save_scan_result SQLite] Saved scan for extension_id={extension_id}")
+                logger.info("[save_scan_result SQLite] Saved a scan")
                 return True
         except Exception as e:
-            import traceback
-
-            logger.error(
-                f"[save_scan_result SQLite] ERROR for extension_id={result.get('extension_id')}: {e}\n{traceback.format_exc()}"
-            )
+            logger.error("[save_scan_result SQLite] Error saving a scan: %s", kind(e), exc_info=True)
             return False
 
     def increment_page_view(self, day: str, path: str) -> int:
@@ -752,7 +745,7 @@ class Database:
                 )
             return True
         except Exception as e:
-            print(f"Error adding user scan history: {e}")
+            logger.warning("Error adding user scan history: %s", describe(e))
             return False
 
     def save_feedback(
@@ -872,7 +865,7 @@ class Database:
                 rows = cursor.fetchall()
                 return _annotate_needs_rescan([self._row_to_dict(row) for row in rows])
         except Exception as e:
-            print(f"Error getting user scan history: {e}")
+            logger.warning("Error getting user scan history: %s", describe(e))
             return []
 
     def user_has_extension_in_history(self, user_id: str, extension_id: str) -> bool:
@@ -886,7 +879,7 @@ class Database:
                 )
                 return cursor.fetchone() is not None
         except Exception as e:
-            print(f"Error checking user scan history membership: {e}")
+            logger.warning("Error checking user scan history membership: %s", describe(e))
             return False
 
     def get_scan_result(self, identifier: str) -> Optional[Dict[str, Any]]:
@@ -908,7 +901,7 @@ class Database:
                     return None
                 return self._row_to_dict(row)
         except Exception as e:
-            print(f"Error getting scan result: {e}")
+            logger.warning("Error getting scan result: %s", describe(e))
             return None
 
     def get_scan_history(self, limit: int = 50) -> List[Dict[str, Any]]:
@@ -932,7 +925,7 @@ class Database:
                 rows = cursor.fetchall()
                 return [self._row_to_dict(row) for row in rows]
         except Exception as e:
-            print(f"Error getting scan history: {e}")
+            logger.warning("Error getting scan history: %s", describe(e))
             return []
 
     def get_statistics(self) -> dict:
@@ -1031,17 +1024,14 @@ class Database:
 
                         result_rows.append(row_dict)
                     except Exception as row_error:
-                        print(f"Error processing row in get_recent_scans: {row_error}")
+                        logger.warning("Error processing a row in get_recent_scans: %s", describe(row_error))
                         # Continue processing other rows
                         continue
 
                 print(f"[get_recent_scans] Retrieved {len(result_rows)} scans from database")
                 return result_rows
         except Exception as e:
-            import traceback
-
-            print(f"Error getting recent scans: {e}")
-            print(f"Traceback: {traceback.format_exc()}")
+            logger.warning("Error getting recent scans: %s", kind(e), exc_info=True)
             return []
 
     def touch_scan_result(self, extension_id: str) -> bool:
@@ -1057,7 +1047,7 @@ class Database:
                 )
                 return cursor.rowcount > 0
         except Exception as e:
-            print(f"Error touching scan result: {e}")
+            logger.warning("Error touching scan result: %s", describe(e))
             return False
 
     def update_scan_summary(
@@ -1100,7 +1090,7 @@ class Database:
                 )
                 return cursor.rowcount > 0
         except Exception as e:
-            print(f"Error updating scan summary: {e}")
+            logger.warning("Error updating scan summary: %s", describe(e))
             return False
 
     def delete_scan_result(self, extension_id: str) -> bool:
@@ -1118,7 +1108,7 @@ class Database:
                 self._update_statistics(conn)
                 return True
         except Exception as e:
-            print(f"Error deleting scan result: {e}")
+            logger.warning("Error deleting scan result: %s", describe(e))
             return False
 
     def clear_all_results(self) -> bool:
@@ -1148,7 +1138,7 @@ class Database:
                 ],
             )
         except Exception as e:
-            print(f"Error updating statistics: {e}")
+            logger.warning("Error updating statistics: %s", describe(e))
 
     def _row_to_dict(self, row: sqlite3.Row) -> Dict[str, Any]:
         """Convert database row to dictionary with JSON parsing."""
@@ -1214,7 +1204,7 @@ class SupabaseDatabase:
             ).execute()
             self._allow_floor_raised = True
         except Exception as exc:
-            logger.debug("Supabase scan history unavailable (allow floor): %s", exc)
+            logger.debug("Supabase scan history unavailable (allow floor): %s", describe(exc))
 
     def record_scan(
         self,
@@ -1235,9 +1225,7 @@ class SupabaseDatabase:
             data = getattr(resp, "data", None)
             return data if isinstance(data, dict) else None
         except Exception as exc:
-            logger.debug(
-                "Supabase scan history unavailable for %s: %s", result.get("extension_id"), exc
-            )
+            logger.debug("Supabase scan history unavailable: %s", describe(exc))
             return None
 
     # ------------------------------------------------------------------
@@ -1261,7 +1249,7 @@ class SupabaseDatabase:
             data = getattr(resp, "data", None) or []
             return data[0] if data else None
         except Exception as exc:
-            logger.debug("Supabase get_store_status unavailable for %s: %s", extension_id, exc)
+            logger.debug("Supabase get_store_status unavailable: %s", describe(exc))
             return None
 
     def upsert_store_status(self, extension_id: str, **fields: Any) -> bool:
@@ -1281,7 +1269,7 @@ class SupabaseDatabase:
             self.client.table(self.STORE_STATUS_TABLE).upsert(row).execute()
             return True
         except Exception as exc:
-            logger.debug("Supabase upsert_store_status unavailable for %s: %s", extension_id, exc)
+            logger.debug("Supabase upsert_store_status unavailable: %s", describe(exc))
             return False
 
     def save_scan_result(self, result: Dict[str, Any]) -> bool:
@@ -1447,17 +1435,10 @@ class SupabaseDatabase:
                     self.client.table(self.table_scan_results).upsert(row).execute()
                 else:
                     raise
-            print(
-                f"[save_scan_result Supabase] Successfully saved scan for extension_id={extension_id}, status={result.get('status')}"
-            )
+            print("[save_scan_result Supabase] Saved a scan")
             return True
         except Exception as e:
-            import traceback
-
-            print(
-                f"[save_scan_result Supabase] ERROR saving scan result for extension_id={result.get('extension_id')}: {e}"
-            )
-            print(f"[save_scan_result Supabase] Traceback: {traceback.format_exc()}")
+            logger.warning("[save_scan_result Supabase] Error saving a scan: %s", kind(e), exc_info=True)
             return False
 
     def add_user_scan_history(self, user_id: str, extension_id: str) -> bool:
@@ -1496,7 +1477,7 @@ class SupabaseDatabase:
             ).execute()
             return True
         except Exception as e:
-            print(f"Error adding user scan history (Supabase): {e}")
+            logger.warning("Error adding user scan history (Supabase): %s", describe(e))
             return False
 
     def save_feedback(
@@ -1634,7 +1615,7 @@ class SupabaseDatabase:
                 out.append(row)
             return _annotate_needs_rescan(out)
         except Exception as e:
-            print(f"Error getting user scan history (Supabase): {e}")
+            logger.warning("Error getting user scan history (Supabase): %s", describe(e))
             return []
 
     def user_has_extension_in_history(self, user_id: str, extension_id: str) -> bool:
@@ -1650,7 +1631,7 @@ class SupabaseDatabase:
             )
             return bool(getattr(resp, "data", None))
         except Exception as e:
-            print(f"Error checking user scan history membership (Supabase): {e}")
+            logger.warning("Error checking user scan history membership (Supabase): %s", describe(e))
             return False
 
     def get_scan_result(self, identifier: str) -> Optional[Dict[str, Any]]:
@@ -1696,7 +1677,7 @@ class SupabaseDatabase:
 
             return result
         except Exception as e:
-            print(f"Error getting scan result (Supabase): {e}")
+            logger.warning("Error getting scan result (Supabase): %s", describe(e))
             return None
 
     def get_scan_history(self, limit: int = 50) -> List[Dict[str, Any]]:
@@ -1724,7 +1705,7 @@ class SupabaseDatabase:
                 _promote_summary_fields(row)
             return rows
         except Exception as e:
-            print(f"Error getting scan history (Supabase): {e}")
+            logger.warning("Error getting scan history (Supabase): %s", describe(e))
             return []
 
     def _load_ranked_rows(
@@ -1807,13 +1788,11 @@ class SupabaseDatabase:
                     # Promote modern report fields from the summary JSONB
                     _promote_summary_fields(row)
                 except Exception as row_error:
-                    print(f"Error processing row in get_recent_scans (Supabase): {row_error}")
+                    logger.warning("Error processing a row in get_recent_scans (Supabase): %s", describe(row_error))
                     # Continue processing other rows
                     continue
             return rows
         except Exception as e:
-            import traceback
-
             err_str = str(e).lower()
             # Migration 20260221100000 not applied: visibility/source columns missing
             if (
@@ -1856,15 +1835,12 @@ class SupabaseDatabase:
                             row.pop("created_at", None)
                             _promote_summary_fields(row)
                         except Exception as row_error:
-                            print(
-                                f"Error processing row in get_recent_scans (Supabase): {row_error}"
-                            )
+                            logger.warning("Error processing a row in get_recent_scans (Supabase): %s", describe(row_error))
                             continue
                     return rows
                 except Exception as fallback_e:
-                    print(f"Error in get_recent_scans fallback (Supabase): {fallback_e}")
-            print(f"Error getting recent scans (Supabase): {e}")
-            print(f"Traceback: {traceback.format_exc()}")
+                    logger.warning("Error in get_recent_scans fallback (Supabase): %s", describe(fallback_e))
+            logger.warning("Error getting recent scans (Supabase): %s", kind(e), exc_info=True)
             return []
 
     def touch_scan_result(self, extension_id: str) -> bool:
@@ -1879,7 +1855,7 @@ class SupabaseDatabase:
             data = getattr(resp, "data", None) or []
             return len(data) > 0
         except Exception as e:
-            print(f"Error touching scan result (Supabase): {e}")
+            logger.warning("Error touching scan result (Supabase): %s", describe(e))
             return False
 
     def update_scan_summary(
@@ -1922,7 +1898,7 @@ class SupabaseDatabase:
             updated = getattr(resp, "data", None) or []
             return len(updated) > 0
         except Exception as e:
-            print(f"Error updating scan summary (Supabase): {e}")
+            logger.warning("Error updating scan summary (Supabase): %s", describe(e))
             return False
 
     def delete_scan_result(self, extension_id: str) -> bool:
@@ -1932,7 +1908,7 @@ class SupabaseDatabase:
             ).execute()
             return True
         except Exception as e:
-            print(f"Error deleting scan result (Supabase): {e}")
+            logger.warning("Error deleting scan result (Supabase): %s", describe(e))
             return False
 
     def clear_all_results(self) -> bool:
@@ -2316,9 +2292,9 @@ def _create_db():
             return _db
         except Exception as e:
             _logger.warning(
-                "Supabase enabled but failed to initialize. Falling back to SQLite. Error: %s", e
+                "Supabase enabled but failed to initialize. Falling back to SQLite: %s", describe(e)
             )
-            print(f"⚠️  Supabase init failed, falling back to SQLite. Error: {e}")
+            print(f"⚠️  Supabase init failed, falling back to SQLite ({kind(e)})")
             _db = Database()
             _logger.info("DB backend: sqlite (fallback)")
             print(f"✓ DB backend: sqlite (fallback)  |  mode={flags.mode}")

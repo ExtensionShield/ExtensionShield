@@ -35,7 +35,7 @@ def pipeline_mode(value: Optional[str] = None) -> PipelineMode:
     raw = os.environ.get(SETTING, "") if value is None else value
     mode = _named(raw)
     if mode is None:
-        logger.warning("%s=%r is not langgraph, typed or compare; using langgraph", SETTING, raw)
+        logger.warning("%s is not langgraph, typed or compare; using langgraph", SETTING)
         return PipelineMode.LANGGRAPH
     return mode
 

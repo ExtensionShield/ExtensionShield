@@ -7,6 +7,7 @@ Handles circular references and non-serializable objects gracefully.
 import json
 import logging
 from typing import Any
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +49,12 @@ def safe_json_dumps(obj: Any, **kwargs) -> str:
     try:
         return json.dumps(obj, cls=SafeJSONEncoder, **kwargs)
     except (ValueError, TypeError, RecursionError) as e:
-        logger.warning(f"[safe_json_dumps] Failed to serialize object: {e}")
+        logger.warning("[safe_json_dumps] Failed to serialize object: %s", describe(e))
         # Try without indent for simpler serialization
         try:
             return json.dumps(obj, cls=SafeJSONEncoder, default=str)
         except Exception as e2:
-            logger.error(f"[safe_json_dumps] Complete serialization failure: {e2}")
+            logger.error("[safe_json_dumps] Complete serialization failure: %s", describe(e2))
             return json.dumps({"error": "Serialization failed", "type": str(type(obj))})
 
 
@@ -64,7 +65,7 @@ def safe_json_dump(obj: Any, fp, **kwargs) -> bool:
         fp.write(json_str)
         return True
     except Exception as e:
-        logger.error(f"[safe_json_dump] Failed to write JSON to file: {e}")
+        logger.error("[safe_json_dump] Failed to write JSON to file: %s", describe(e))
         return False
 
 
@@ -79,7 +80,7 @@ def sanitize_for_json(obj: Any) -> Any:
         # Parse back to get clean dict
         return json.loads(json_str)
     except Exception as e:
-        logger.warning(f"[sanitize_for_json] Failed to sanitize object: {e}")
+        logger.warning("[sanitize_for_json] Failed to sanitize object: %s", describe(e))
         if isinstance(obj, dict):
             # Try to sanitize individual keys
             return {k: sanitize_for_json(v) for k, v in obj.items() if not callable(v)}

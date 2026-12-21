@@ -37,6 +37,7 @@ from extension_shield.scoring.shadow import evaluate_shadow
 from extension_shield.scoring.stored_block import scoring_block
 from extension_shield.governance.decision_refresh import DECISION_VERSION
 from extension_shield.workflow.node_types import NARRATION_NODE, Step
+from extension_shield.utils.log_safety import kind
 
 
 logger = logging.getLogger(__name__)
@@ -211,7 +212,7 @@ def governance_node(state: dict) -> Step:
         rulepacks_dir = Path(__file__).parent.parent / "governance" / "rulepacks"
         rulepacks, rulepack_load_errors = RulesEngine.load_rulepacks_with_report(str(rulepacks_dir))
         if rulepack_load_errors:
-            logger.warning("Rulepack load errors (failing closed): %s", rulepack_load_errors)
+            logger.warning("Rulepack load errors (failing closed): %d", len(rulepack_load_errors))
         rules_engine = RulesEngine(rulepacks, load_errors=rulepack_load_errors)
 
         rule_results = rules_engine.evaluate(
@@ -352,7 +353,7 @@ def governance_node(state: dict) -> Step:
         )
 
     except Exception as exc:
-        logger.exception("Governance pipeline failed: %s", exc)
+        logger.exception("Governance pipeline failed: %s", kind(exc))
 
         # Return partial results on error
         return Step(

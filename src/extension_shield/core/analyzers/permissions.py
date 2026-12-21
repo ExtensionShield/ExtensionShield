@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.utils.log_safety import describe
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +58,9 @@ def load_sensitive_domains() -> Dict[str, Any]:
         with open(SENSITIVE_DOMAINS_PATH, "r", encoding="utf-8") as handle:
             return json.load(handle).get("categories", {})
     except FileNotFoundError:
-        logger.warning("No sensitive domain list at %s", SENSITIVE_DOMAINS_PATH)
+        logger.warning("The bundled sensitive domain list is missing")
     except json.JSONDecodeError as exc:
-        logger.error("Sensitive domain list is not valid JSON: %s", exc)
+        logger.error("The sensitive domain list is not valid JSON: %s", describe(exc))
     return {}
 
 
