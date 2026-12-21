@@ -3,9 +3,9 @@
 # Runs the worker self-test on the runner and inside the API image, built from
 # the repository Dockerfile and started with Docker's default security options.
 # Each job keeps the attestation as an artifact and writes its summary to the
-# job page. A job fails when a check failed or was inconclusive, or when the
-# self-test could not run; a check that is unsupported on that runtime keeps
-# the attestation invalid and is listed, but does not fail the job.
+# job page. A job fails when a check failed, was inconclusive or was
+# unsupported, or when the self-test could not run. The one unsupported check
+# expected on every runtime, metadata_outside, is listed and does not fail it.
 
 name: Worker self-test
 
@@ -15,6 +15,7 @@ on:
     paths:
       - "src/extension_shield/worker/**"
       - "tests/worker/**"
+      - "tools/worker_attestation.py"
       - "tools/worker_syscalls.py"
       - "Dockerfile"
       - "uv.lock"

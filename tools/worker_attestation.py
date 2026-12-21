@@ -4,9 +4,11 @@
 
 The self-test exits 0 for a valid attestation, 1 for an invalid one and 2 when
 it could not run. The job fails when the self-test could not run, when the
-attestation cannot be read, or when any check failed or was inconclusive. A
-check unsupported on this runtime keeps the attestation invalid; it is listed
-and does not fail the job. Writes a summary to $GITHUB_STEP_SUMMARY when set.
+attestation cannot be read, or when any check failed, was inconclusive or was
+unsupported. One unsupported check is expected and does not fail the job:
+metadata_outside, which no released kernel lets an unprivileged worker refuse.
+Any other means the runtime lacks a mechanism, so isolation was not tested.
+Writes a summary to $GITHUB_STEP_SUMMARY when set.
 """
 
 from __future__ import annotations
@@ -15,12 +17,16 @@ import json
 import os
 import sys
 
+# Unsupported on every runtime until ADR 0007 §12.3 is amended.
+EXPECTED_UNSUPPORTED = frozenset({"metadata_outside"})
+
 
 def summarise(attestation: dict) -> tuple[list[str], bool]:
     """(summary lines, whether the job fails)."""
     checks = attestation.get("checks") or []
     blocking = [entry for entry in checks if entry.get("status") in ("failed", "inconclusive")]
     unsupported = [entry for entry in checks if entry.get("status") == "unsupported"]
+    unexpected = [entry for entry in unsupported if entry.get("id") not in EXPECTED_UNSUPPORTED]
     runtime = attestation.get("runtime") or {}
     lines = [
         f"### Worker attestation: {'valid' if attestation.get('valid') else 'INVALID'}",
@@ -42,7 +48,7 @@ def summarise(attestation: dict) -> tuple[list[str], bool]:
                 f"- `{entry.get('id')}` ({entry.get('property')}): {entry.get('reason', '')}"
                 for entry in entries
             )
-    return lines, bool(blocking) or not checks
+    return lines, bool(blocking or unexpected) or not checks
 
 
 def main(argv: list[str]) -> int:
