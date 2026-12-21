@@ -7,6 +7,7 @@ The profile is the best-effort one with small limits: on Linux it applies
 whatever the kernel offers, elsewhere only process groups and limits.
 """
 
+import importlib.util
 import os
 import shutil
 import signal
@@ -15,10 +16,17 @@ import tempfile
 import time
 import unittest
 import uuid
+from unittest import mock
 
 from extension_shield.worker import _native
 from extension_shield.worker.launcher import ScratchWalk, launch, remove_scratch, scratch_usage
-from extension_shield.worker.profile import Limits, best_effort, python_runtime, trampoline_python
+from extension_shield.worker.profile import (
+    TRAMPOLINE,
+    Limits,
+    best_effort,
+    python_runtime,
+    trampoline_python,
+)
 
 PYTHON = trampoline_python()
 DEADLINE = 3.0
@@ -127,6 +135,28 @@ class Endings(LaunchCase):
         finally:
             os.close(fd)
         self.assertEqual(result.stdout.strip(), b"closed")
+
+
+class ClosingDescriptors(unittest.TestCase):
+    """On Linux the kernel closes the range: a Python without close_range would loop for minutes."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("worker_trampoline", TRAMPOLINE)
+        self.trampoline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.trampoline)
+
+    def test_linux_closes_the_range_with_one_call(self):
+        native = mock.Mock(LINUX=True)
+        with mock.patch.object(self.trampoline.os, "closerange") as closerange:
+            self.trampoline._close_others(native, 7)  # pylint: disable=protected-access
+        closerange.assert_called_once_with(3, 7)
+        native.close_from.assert_called_once_with(8)
+
+    def test_a_failed_close_is_an_error(self):
+        with mock.patch.object(_native, "syscall", return_value=(-1, 38)) as syscall:
+            with self.assertRaises(OSError):
+                _native.close_from(8)
+        syscall.assert_called_once_with(436, 8, 0xFFFFFFFF, 0)
 
 
 class DeadlineAndGroup(LaunchCase):

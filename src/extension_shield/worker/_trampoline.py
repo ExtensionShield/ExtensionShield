@@ -18,9 +18,9 @@ In order, the trampoline:
 7. installs the seccomp filter;
 8. sets the resource limits;
 9. checks, from the kernel's side, that each of them took effect;
-10. writes one JSON line to the setup pipe, closes every other descriptor above
-    stderr, resets every signal, and execs the worker with its own explicit
-    environment. The setup pipe closes on exec.
+10. closes every descriptor above stderr except the setup pipe, writes one JSON
+    line to that pipe, resets every signal, and execs the worker with its own
+    explicit environment. The setup pipe closes on exec.
 
 A mechanism the profile requires that the system lacks, or a check that fails,
 ends here with exit status 126 and nothing is executed. Any other failure ends
@@ -237,6 +237,16 @@ def _reset_signals():
     signal.pthread_sigmask(signal.SIG_SETMASK, set())
 
 
+def _close_others(native, setup_fd):
+    """Close every descriptor above stderr except the setup pipe."""
+    os.closerange(3, setup_fd)
+    if native.LINUX:
+        native.close_from(setup_fd + 1)
+    else:
+        highest = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        os.closerange(setup_fd + 1, max(highest, setup_fd + 1))
+
+
 def _read_config(fd):
     data = b""
     while True:
@@ -260,6 +270,7 @@ def main(argv):
         if config.get("cwd"):
             os.chdir(config["cwd"])
         _restrict(config, report, native, seccomp, tables)
+        _close_others(native, setup_fd)
     except Refused as refused:
         report["refused"] = refused.args[0]
         _write(setup_fd, report)
@@ -270,14 +281,6 @@ def main(argv):
         os._exit(SETUP_ERROR)
     _write(setup_fd, report)
     target = config["argv"]
-    os.closerange(3, setup_fd)
-    # close_range(2) on Linux; elsewhere a loop up to the open-files limit.
-    highest = (
-        2**31 - 1
-        if sys.platform.startswith("linux")
-        else resource.getrlimit(resource.RLIMIT_NOFILE)[0]
-    )
-    os.closerange(setup_fd + 1, max(highest, setup_fd + 1))
     os.set_inheritable(setup_fd, False)
     _reset_signals()
     try:

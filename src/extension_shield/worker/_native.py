@@ -34,6 +34,7 @@ SECCOMP_MODE_FILTER = 2
 
 # Landlock (include/uapi/linux/landlock.h). Numbers are the same on x86_64
 # and aarch64.
+SYS_CLOSE_RANGE = 436
 SYS_LANDLOCK_CREATE_RULESET = 444
 SYS_LANDLOCK_ADD_RULE = 445
 SYS_LANDLOCK_RESTRICT_SELF = 446
@@ -119,6 +120,17 @@ def syscall(number: int, *args) -> tuple:
     ctypes.set_errno(0)
     result = function(ctypes.c_long(number), *[_arg(value) for value in args])
     return result, (ctypes.get_errno() if result == -1 else 0)
+
+
+def close_from(first: int) -> None:
+    """Close every descriptor from ``first`` up, with close_range(2).
+
+    os.closerange does this only in a Python built with close_range. Others,
+    uv's among them, close each number in turn, which takes minutes.
+    """
+    result, error = syscall(SYS_CLOSE_RANGE, first, 0xFFFFFFFF, 0)
+    if result != 0:
+        raise OSError(error, "close_range")
 
 
 def prctl(option: int, arg2: int = 0, arg3: int = 0, arg4: int = 0, arg5: int = 0) -> tuple:
