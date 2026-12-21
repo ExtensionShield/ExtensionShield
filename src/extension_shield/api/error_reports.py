@@ -7,6 +7,8 @@ that made it, and nothing else of the record: not its message, its arguments or
 its extra fields. Exception messages, local variables, the request's URL, query
 string, headers and body, and the text of any other message are not sent.
 Breadcrumbs are this package's log records, each sent as the same fixed text.
+The reporter adds no trace header to any outgoing request, and no setting turns
+on its own debug output.
 """
 
 from __future__ import annotations
@@ -165,11 +167,15 @@ def before_breadcrumb(
 
 
 def options() -> Dict[str, Any]:
-    """The reporter's options that decide what an event holds."""
+    """The reporter's options: what an event holds, and what the reporter adds or writes."""
     return {
         "send_default_pii": False,
         "include_local_variables": False,
         "max_request_body_size": "never",
         "before_send": before_send,
         "before_breadcrumb": before_breadcrumb,
+        # No outgoing request gets a sentry-trace or baggage header.
+        "trace_propagation_targets": [],
+        # Set here, so that SENTRY_DEBUG cannot turn on the reporter's own output.
+        "debug": False,
     }

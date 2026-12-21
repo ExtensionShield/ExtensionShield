@@ -240,6 +240,10 @@ def test_extra_fields_are_not_sent():
     assert "extra" not in before_send({"extra": {"sys.argv": [URL], "path": MARK["storage"]}}, None)
 
 
+def test_the_reporter_module_comes_from_this_checkout():
+    assert Path(reports.__file__).resolve().is_relative_to(ROOT / "src")
+
+
 def test_the_reporter_options():
     assert options() == {
         "send_default_pii": False,
@@ -247,13 +251,15 @@ def test_the_reporter_options():
         "max_request_body_size": "never",
         "before_send": before_send,
         "before_breadcrumb": before_breadcrumb,
+        "trace_propagation_targets": [],
+        "debug": False,
     }
 
 
 # --- the reporter started as production starts it ---------------------------------------
 
 
-def _reporter_run(runner, work):
+def _reporter_run(runner, work, **settings):
     storage = work / "storage"
     storage.mkdir()
     env = {name: os.environ[name] for name in ENVIRONMENT if name in os.environ}
@@ -264,6 +270,7 @@ def _reporter_run(runner, work):
         CORS_ORIGINS="https://extensionshield.com",
         EXTENSION_STORAGE_PATH=str(storage),
         DATABASE_PATH=str(storage / "import.db"),
+        **settings,
     )
     out = work / "sent.json"
     # Outside any git checkout, the reporter finds no release, as no setting here names one.
@@ -280,6 +287,7 @@ def _reporter_run(runner, work):
     sent = json.loads(out.read_text())
     assert sent["package"] == "src/extension_shield/api/main.py"
     assert sent["release"] is None
+    sent["stderr"] = done.stderr
     return sent
 
 
@@ -291,6 +299,13 @@ def sent(tmp_path_factory):
 @pytest.fixture(scope="module")
 def records(tmp_path_factory):
     return _reporter_run("reporter_records_run.py", tmp_path_factory.mktemp("records"))
+
+
+@pytest.fixture(scope="module")
+def calls(tmp_path_factory):
+    return _reporter_run(
+        "reporter_safeguards_run.py", tmp_path_factory.mktemp("calls"), SENTRY_DEBUG="1"
+    )
 
 
 def _events(run):
@@ -460,3 +475,65 @@ def test_a_later_event_carries_this_package_records_as_fixed_text(records):
         assert ("extension_shield.api.main", "reporter_records_run", "_records") in places
         assert ("extension_shield.pipeline.compare", "reporter_records_run", "_records") in places
         assert [place for place in places if not place[0].startswith("extension_shield.")] == []
+
+
+# --- what the reporter adds to outgoing requests, and what it writes itself ---------------
+
+CALLS_ROUTE = "/api/reporter-calls/{item}"
+CLIENTS = ("requests", "httpx-sync", "httpx-async", "urllib")
+PLACES = ("inside", "inside-traced", "outside")
+TRACE_HEADERS = {"sentry-trace", "baggage", "traceparent", "tracestate"}
+
+
+def test_requests_to_the_api_arrive_with_only_the_headers_sent(calls):
+    arrived = {request["place"]: request for request in calls["arrived"]}
+    assert set(arrived) == {"inside", "inside-traced"}
+    assert arrived["inside"]["sentry-trace"] is None
+    assert arrived["inside"]["baggage"] is None
+    assert arrived["inside-traced"]["sentry-trace"] == calls["incoming"]["sentry-trace"]
+    assert arrived["inside-traced"]["baggage"] == calls["incoming"]["baggage"]
+
+
+def test_every_outgoing_request_reached_the_local_server(calls):
+    assert sorted(seen["path"] for seen in calls["seen"]) == sorted(
+        f"/{client}/{place}" for client in CLIENTS for place in PLACES
+    )
+    assert calls["refused"] == []
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_no_outgoing_request_carries_a_trace_header(calls, place):
+    seen = [s for s in calls["seen"] if s["path"].endswith(f"/{place}")]
+    assert len(seen) == len(CLIENTS)
+    for request in seen:
+        assert not TRACE_HEADERS & set(request["headers"]), request["path"]
+
+
+def test_the_debug_setting_turns_on_no_reporter_output(calls):
+    assert calls["debug_setting"] == "1"
+    assert calls["options"] == {"debug": False, "trace_propagation_targets": []}
+    reporter_lines = [line for line in calls["stderr"].splitlines() if "[sentry]" in line]
+    assert reporter_lines == []
+
+
+def test_an_error_is_still_sent_with_its_diagnostics(calls):
+    assert calls["statuses"] == {"inside": 500, "inside-traced": 500}
+    for text in calls["serialized"]:
+        assert [item.type for item in Envelope.deserialize(text.encode("utf-8")).items] == ["event"]
+    events = _events(calls)
+    assert len(events) == 2
+    for event in events:
+        assert event["transaction"] == CALLS_ROUTE
+        assert event["request"] == {"method": "GET"}
+        assert "RuntimeError" in [value["type"] for value in event["exception"]["values"]]
+        for value in event["exception"]["values"]:
+            assert "value" not in value
+            assert value["stacktrace"]["frames"]
+        assert _place(event["logentry"]["message"], event["logger"]) == (
+            "extension_shield.api.main",
+            "main",
+            "global_exception_handler",
+        )
+    sent = "\n".join(calls["serialized"])
+    for value in MARK.values():
+        assert value not in sent
