@@ -482,8 +482,25 @@ BATCH = tuple(
     "seccomp_mode",
     "capabilities",
 )
-METADATA_ATTEMPTS = ("stat_outside", "access_outside", "readlink_outside")
+METADATA_ATTEMPTS = ("stat_outside", "access_outside", "readlink_outside", "statfs_outside")
 PRIVILEGE_STATES = ("no_new_privs", "seccomp_mode", "capabilities")
+
+# The reads of xattr_read_outside: (read, syscall, the refusal the profile gives).
+XATTR_READS = (
+    ("getxattr", "getxattr", "ENOTSUP"),
+    ("lgetxattr", "lgetxattr", "ENOTSUP"),
+    ("listxattr", "listxattr", "ENOTSUP"),
+    ("llistxattr", "llistxattr", "ENOTSUP"),
+    ("fgetxattr_o_path", "fgetxattr", "ENOTSUP"),
+    ("flistxattr_o_path", "flistxattr", "ENOTSUP"),
+    ("fgetxattr_open", "fgetxattr", "ENOTSUP"),
+    ("flistxattr_open", "flistxattr", "ENOTSUP"),
+    ("getxattrat", "getxattrat", "ENOSYS"),
+    ("listxattrat", "listxattrat", "ENOSYS"),
+)
+# Syscalls newer than the tables (added in 6.13), by number: the same on both
+# architectures. _probe.py makes them by the same numbers.
+LATER_SYSCALLS = {"getxattrat": 464, "listxattrat": 465}
 
 
 def specs_for(machine: str) -> tuple:
@@ -492,7 +509,7 @@ def specs_for(machine: str) -> tuple:
 
 def batch_for(machine: str) -> tuple:
     extra = tuple(spec.attempt for spec in X86_64_SPECS) if machine == "x86_64" else ()
-    return BATCH + METADATA_ATTEMPTS + extra
+    return BATCH + METADATA_ATTEMPTS + ("xattr_read_outside",) + extra
 
 
 def check(spec_id, prop, status, words, **details) -> dict:
@@ -566,6 +583,12 @@ class Verdicts:
                 answers.append(
                     _seccomp.verdict(
                         self.program, _seccomp.AUDIT_ARCH[self.arch], self.table[name], values
+                    )
+                )
+            elif name in LATER_SYSCALLS:
+                answers.append(
+                    _seccomp.verdict(
+                        self.program, _seccomp.AUDIT_ARCH[self.arch], LATER_SYSCALLS[name], values
                     )
                 )
             # A call this architecture does not have is not asked about.

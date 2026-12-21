@@ -41,7 +41,13 @@ class EveryCallHasOneGroup(unittest.TestCase):
             self.assertEqual(_seccomp.unclassified(table), [], arch)
 
     def test_groups_do_not_overlap(self):
-        groups = [_seccomp.ALLOWED, _seccomp.REFUSED, _seccomp.NOT_PROVIDED, set(_seccomp.CHECKED)]
+        groups = [
+            _seccomp.ALLOWED,
+            _seccomp.REFUSED,
+            _seccomp.NOT_SUPPORTED,
+            _seccomp.NOT_PROVIDED,
+            set(_seccomp.CHECKED),
+        ]
         for index, first in enumerate(groups):
             for second in groups[index + 1 :]:
                 self.assertFalse(set(first) & set(second))
@@ -203,6 +209,22 @@ class KnownAnswers(unittest.TestCase):
         self.check("fcntl", (3, 1024, 0), "EPERM")  # F_SETLEASE
         self.check("fcntl", (3, 3, 0), "allow")  # F_GETFL
 
+    def test_extended_attribute_reads(self):
+        # Refused by path and through every descriptor: an O_PATH descriptor can
+        # be opened on any path, and the filter cannot tell it from another.
+        for name in ("getxattr", "lgetxattr", "listxattr", "llistxattr", "fgetxattr", "flistxattr"):
+            self.check(name, (3, 0, 0, 0), "ENOTSUP")
+        for name in ("setxattr", "lsetxattr", "fsetxattr", "removexattr", "fremovexattr"):
+            self.check(name, (3, 0, 0, 0), "EPERM")
+        # Filesystem figures stay allowed: they are metadata, recorded as such.
+        for name in ("statfs", "fstatfs"):
+            self.check(name, (0, 0), "allow")
+        # getxattrat and listxattrat (464, 465) came after the tables' kernel.
+        for arch, table in TABLES.items():
+            self.assertFalse({464, 465} & set(table.values()), arch)
+            for nr in (464, 465):
+                self.assertEqual(answer(arch, table, nr, (0xFFFFFF9C, 0, 0)), "ENOSYS", arch)
+
     def test_privileges(self):
         self.check("clone", (0x10000000 | 17, 0, 0, 0, 0), "EPERM")  # CLONE_NEWUSER
         self.check("clone", (0x00008000 | 17, 0, 0, 0, 0), "EPERM")  # CLONE_PARENT
@@ -244,6 +266,14 @@ class Digests(unittest.TestCase):
 
     def test_policy_digest_is_stable(self):
         self.assertEqual(_seccomp.policy_digest(TABLES), _seccomp.policy_digest(dict(TABLES)))
+
+    def test_the_policy_names_each_group_and_its_errno(self):
+        for arch, table in TABLES.items():
+            described = _seccomp.describe(arch, table)
+            self.assertEqual(set(described["groups"]), set(_seccomp.GROUPS))
+            self.assertEqual(described["refusals"]["not_supported"], "ENOTSUP")
+            listed = {name for name, _ in described["groups"]["not_supported"]}
+            self.assertEqual(listed, set(_seccomp.NOT_SUPPORTED), arch)
 
     def test_bad_programs_are_errors(self):
         with self.assertRaises(ValueError):

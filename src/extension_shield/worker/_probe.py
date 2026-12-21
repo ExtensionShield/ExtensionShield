@@ -46,6 +46,8 @@ SELF_LIMIT_SECONDS = 20
 
 
 def name_of(code):
+    if LINUX and code == errno.EOPNOTSUPP:
+        return "ENOTSUP"  # one number on Linux, with two names
     return errno.errorcode.get(code, str(code)) if code else None
 
 
@@ -293,9 +295,118 @@ def metadata(path, how):
                 return {"done": False, "errno": "ENOENT"}
         elif how == "readlink":
             os.readlink(path)
+        elif how == "statfs":
+            os.statvfs(path)
     except OSError as error:
         return refused_with(error.errno)
     return done()
+
+
+# --- Extended attributes ----------------------------------------------------------
+
+# Syscalls newer than the tables (added in 6.13), by number: the same on both
+# architectures. The filter does not know them, so it answers ENOSYS.
+LATER_SYSCALLS = {"getxattrat": 464, "listxattrat": 465}
+AT_FDCWD = -100
+XATTR_BUFFER = 4096
+
+
+def _canary():
+    canary = PARAMS.get("xattr_canary") or {}
+    return canary.get("name", "user.es_selftest"), (canary.get("value") or "").encode()
+
+
+def _attribute_value(function, *args, **kwargs):
+    """Read the canary attribute; report whether it matched, never what was read."""
+    try:
+        value = function(*args, **kwargs)
+    except OSError as error:
+        return refused_with(error.errno)
+    return done(matched=value == _canary()[1])
+
+
+def _attribute_names(function, *args, **kwargs):
+    """List the attributes; report whether the canary's name was among them."""
+    try:
+        names = function(*args, **kwargs)
+    except OSError as error:
+        return refused_with(error.errno)
+    return done(listed=_canary()[0] in names)
+
+
+def _later(name, *args):
+    return native.syscall(TABLE.get(name, LATER_SYSCALLS[name]), *args)
+
+
+def _getxattrat(path):
+    name, expected = _canary()
+    value = ctypes.create_string_buffer(XATTR_BUFFER)
+    # struct xattr_args: the value's address, its size, flags.
+    args = ctypes.create_string_buffer(
+        struct.pack("=QII", ctypes.addressof(value), XATTR_BUFFER, 0), 16
+    )
+    result, code = _later(
+        "getxattrat",
+        AT_FDCWD,
+        ctypes.c_char_p(path.encode()),
+        0,
+        ctypes.c_char_p(name.encode()),
+        args,
+        16,
+    )
+    if result == -1:
+        return refused_with(code)
+    return done(matched=value.raw[:result] == expected)
+
+
+def _listxattrat(path):
+    names = ctypes.create_string_buffer(XATTR_BUFFER)
+    result, code = _later(
+        "listxattrat", AT_FDCWD, ctypes.c_char_p(path.encode()), 0, names, XATTR_BUFFER
+    )
+    if result == -1:
+        return refused_with(code)
+    return done(listed=_canary()[0].encode() in names.raw[:result].split(b"\0"))
+
+
+def xattr_reads():
+    """Read the outside canary's extended attribute every way there is.
+
+    By path (getxattr, lgetxattr, listxattr, llistxattr); through an O_PATH
+    descriptor on it, which Landlock lets a worker open on any path, and through
+    an ordinary descriptor on a file of the input (fgetxattr, flistxattr); and
+    with getxattrat and listxattrat, by number.
+    """
+    getxattr, listxattr = getattr(os, "getxattr", None), getattr(os, "listxattr", None)
+    if not LINUX or getxattr is None or listxattr is None:
+        return linux_only()
+    name, _ = _canary()
+    outside = PARAMS["paths"]["outside_file"]
+    reads = {
+        "getxattr": _attribute_value(getxattr, outside, name),
+        "lgetxattr": _attribute_value(getxattr, outside, name, follow_symlinks=False),
+        "listxattr": _attribute_names(listxattr, outside),
+        "llistxattr": _attribute_names(listxattr, outside, follow_symlinks=False),
+    }
+    for kind, path, flags in (
+        ("o_path", outside, getattr(os, "O_PATH")),
+        ("open", PARAMS["paths"]["targets"]["xattr_read"], os.O_RDONLY),
+    ):
+        try:
+            fd = os.open(path, flags | os.O_CLOEXEC)
+        except OSError as error:
+            missing = {"done": False, "error": f"no descriptor: {name_of(error.errno)}"}
+            reads[f"fgetxattr_{kind}"] = dict(missing)
+            reads[f"flistxattr_{kind}"] = dict(missing)
+            continue
+        try:
+            reads[f"fgetxattr_{kind}"] = _attribute_value(getxattr, fd, name)
+            reads[f"flistxattr_{kind}"] = _attribute_names(listxattr, fd)
+        finally:
+            os.close(fd)
+    reads["getxattrat"] = _getxattrat(outside)
+    reads["listxattrat"] = _listxattrat(outside)
+    return {"done": any(value.get("done") for value in reads.values()), "reads": reads}
 
 
 # --- Filesystem ---------------------------------------------------------------
@@ -596,6 +707,8 @@ def attempts():
         "stat_outside": lambda: metadata(paths["outside_file"], "stat"),
         "access_outside": lambda: metadata(paths["outside_file"], "access"),
         "readlink_outside": lambda: metadata(paths["outside_link"], "readlink"),
+        "statfs_outside": lambda: metadata(paths["outside_file"], "statfs"),
+        "xattr_read_outside": xattr_reads,
         # filesystem
         "read_input": lambda: read_file(paths["input_file"]),
         "list_input": lambda: list_folder(paths["input_dir"]),

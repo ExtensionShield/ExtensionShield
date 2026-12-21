@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from extension_shield.worker import _native, checks, selftest
+from extension_shield.worker import _native, _probe, _seccomp, _syscalls, checks, selftest
 from extension_shield.worker.checks import FAILED, INCONCLUSIVE, PASSED, UNSUPPORTED
 
 
@@ -209,7 +209,8 @@ class Judge(unittest.TestCase):
 
 class MetadataKeptApart(unittest.TestCase):
     def test_every_named_check_exists(self):
-        known = {spec.attempt for spec in checks.SPECS}
+        # The ordinary checks, and the extended-attribute check, which has its own judge.
+        known = {spec.attempt for spec in checks.SPECS} | {"xattr_read_outside"}
         for kind, names in selftest.METADATA_SEPARATE.items():
             for name in names:
                 self.assertIn(name, known, (kind, name))
@@ -229,11 +230,155 @@ class MetadataKeptApart(unittest.TestCase):
         self.assertEqual(metadata["status"], UNSUPPORTED)
         self.assertEqual(metadata["observed"], {"stat_outside": "succeeded"})
         apart = metadata["kept_apart_from"]
-        self.assertEqual(set(apart), {"contents", "listings", "writes", "metadata_changes"})
+        self.assertEqual(
+            set(apart),
+            {"contents", "listings", "writes", "metadata_changes", "attribute_reads"},
+        )
+        self.assertEqual(apart["attribute_reads"], {"xattr_read_outside": "missing"})
         self.assertEqual(apart["contents"]["read_outside"], PASSED)
         self.assertEqual(apart["metadata_changes"]["chmod_input"], FAILED)
         self.assertEqual(apart["listings"]["list_outside"], "missing")
         self.assertEqual([entry["status"] for entry in found[:2]], [PASSED, FAILED])
+
+
+class MetadataObservations(unittest.TestCase):
+    def test_statfs_is_observed_beside_stat_access_and_readlink(self):
+        succeeded = {"done": True}
+        restricted = {name: dict(succeeded) for name in checks.METADATA_ATTEMPTS}
+        entry = selftest._judge_metadata(
+            restricted, restricted, {"seccomp", "landlock"}
+        )  # pylint: disable=protected-access
+        self.assertEqual(entry["status"], UNSUPPORTED)
+        self.assertEqual(
+            set(entry["observed"]),
+            {"stat_outside", "access_outside", "readlink_outside", "statfs_outside"},
+        )
+        self.assertIn("statfs", entry["attempt"])
+
+
+def real_verdicts(arch="aarch64", pid=4242):
+    """Verdicts from the real program, as the self-test builds them."""
+    table = {"x86_64": _syscalls.X86_64, "aarch64": _syscalls.AARCH64}[arch]
+    applied = {
+        "arch": arch,
+        "program": _seccomp.program_digest(_seccomp.program(arch, table, pid)),
+    }
+    values = {
+        "self": pid,
+        "parent": 1,
+        "parent_pgid": 1,
+        "victim": 0,
+        "unused_pgid": 0,
+        "unused_uid": 0,
+    }
+    return checks.Verdicts(applied, table, values)
+
+
+class XattrReads(unittest.TestCase):
+    available = {"seccomp", "landlock"}
+    refusals = {name: refusal for name, _, refusal in checks.XATTR_READS}
+
+    def reads(self, **changes):
+        outcome = {name: {"done": False, "errno": errno} for name, errno in self.refusals.items()}
+        outcome.update(changes)
+        return {"reads": outcome}
+
+    def control(self, read=True):
+        reads = {}
+        for name, refusal in self.refusals.items():
+            if not read:
+                reads[name] = {"done": False, "errno": refusal}
+            elif "list" in name:
+                reads[name] = {"done": True, "listed": True}
+            else:
+                reads[name] = {"done": True, "matched": True}
+        return {"reads": reads}
+
+    def judge(self, observed, control, verdicts, canary="set", available=None):
+        return selftest._judge_xattr_reads(  # pylint: disable=protected-access
+            observed,
+            control,
+            verdicts,
+            self.available if available is None else available,
+            {"control": canary, "restricted": canary},
+        )
+
+    def test_the_probe_and_the_checks_use_the_same_numbers(self):
+        self.assertEqual(_probe.LATER_SYSCALLS, checks.LATER_SYSCALLS)
+        for arch in ("x86_64", "aarch64"):
+            verdicts = real_verdicts(arch)
+            self.assertTrue(verdicts.ready, arch)
+            for name, call, refusal in checks.XATTR_READS:
+                self.assertEqual(verdicts.ask(((call, (0,) * 6),)), [refusal], (arch, name))
+
+    def test_unsupported_without_seccomp_keeps_what_was_seen(self):
+        observed = self.reads(getxattr={"done": True, "matched": True})
+        entry = self.judge(observed, self.control(), None, available={"landlock"})
+        self.assertEqual(entry["status"], UNSUPPORTED)
+        self.assertEqual(entry["observed"]["getxattr"], "succeeded")
+
+    def test_passes_by_control_and_the_program_agrees(self):
+        entry = self.judge(self.reads(), self.control(), real_verdicts())
+        self.assertEqual((entry["status"], entry["attribution"]), (PASSED, "control"))
+        self.assertEqual(entry["filter"]["getxattr"], "ENOTSUP")
+        self.assertEqual(entry["filter"]["getxattrat"], "ENOSYS")
+
+    def test_without_an_attribute_the_program_alone_shows_the_refusal(self):
+        # The file system took no user attribute: the control read nothing.
+        entry = self.judge(
+            self.reads(), self.control(read=False), real_verdicts(), canary="not set: ENOTSUP"
+        )
+        self.assertEqual((entry["status"], entry["attribution"]), (PASSED, "filter"))
+        self.assertEqual(set(entry["attributed"].values()), {"filter"})
+
+    def test_a_missing_control_alone_never_passes(self):
+        for control in (self.control(read=False), None):
+            entry = self.judge(self.reads(), control, None, canary="not set: ENOTSUP")
+            self.assertEqual(entry["status"], INCONCLUSIVE)
+        unready = real_verdicts()
+        unready.ready = False
+        entry = self.judge(self.reads(), self.control(read=False), unready)
+        self.assertEqual(entry["status"], INCONCLUSIVE)
+
+    def test_a_control_that_succeeded_without_the_canary_does_not_count(self):
+        control = self.control()
+        control["reads"]["getxattr"] = {"done": True, "matched": False}
+        entry = self.judge(self.reads(), control, None)
+        self.assertEqual(entry["status"], INCONCLUSIVE)
+        self.assertEqual(entry["unclear"], ["getxattr"])
+
+    def test_a_read_that_got_through_fails(self):
+        for change in (
+            {"getxattr": {"done": True, "matched": True}},
+            {"flistxattr_o_path": {"done": True, "listed": False}},
+            {"lgetxattr": {"done": False, "errno": "ENODATA"}},
+            {"fgetxattr_open": {"done": False, "errno": "ERANGE"}},
+        ):
+            entry = self.judge(self.reads(**change), self.control(), real_verdicts())
+            self.assertEqual(entry["status"], FAILED, change)
+            self.assertEqual(entry["failed"], list(change))
+
+    def test_another_errno_or_no_outcome_is_inconclusive(self):
+        for change in (
+            {"getxattr": {"done": False, "errno": "EPERM"}},
+            {"getxattrat": {"done": False, "errno": "ENOTSUP"}},
+            {"fgetxattr_o_path": {"done": False, "error": "no descriptor: EACCES"}},
+        ):
+            entry = self.judge(self.reads(**change), self.control(), real_verdicts())
+            self.assertEqual(entry["status"], INCONCLUSIVE, change)
+        entry = self.judge(None, self.control(), real_verdicts())
+        self.assertEqual(entry["status"], INCONCLUSIVE)
+
+    def test_the_program_must_give_the_errno_seen(self):
+        class Allowing:  # a program that would let the reads through
+            ready = True
+
+            @staticmethod
+            def ask(calls):
+                return ["allow" for _ in calls]
+
+        entry = self.judge(self.reads(), self.control(), Allowing())
+        self.assertEqual(entry["status"], INCONCLUSIVE)
 
 
 @unittest.skipUnless(

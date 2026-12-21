@@ -7,6 +7,12 @@ Every syscall the tables in ``_syscalls`` know belongs to exactly one group:
 
 - ``ALLOWED``: allowed.
 - ``REFUSED``: refused with EPERM.
+- ``NOT_SUPPORTED``: refused with ENOTSUP. They read extended attributes, by
+  path or through any descriptor, and Landlock restricts neither: an O_PATH
+  descriptor can be opened on any path, and the filter cannot tell it from
+  another descriptor. ENOTSUP is what a file system without extended
+  attributes answers, so programs carry on as if a file had none (Python's
+  shutil does).
 - ``NOT_PROVIDED``: refused with ENOSYS. Their arguments are structures the
   filter cannot read, and the C library falls back to a call it can check
   (clone3 to clone, openat2 to openat).
@@ -15,9 +21,9 @@ Every syscall the tables in ``_syscalls`` know belongs to exactly one group:
 
 A number the tables do not know, including every number above the highest one,
 is refused with ENOSYS, so a syscall added to the kernel later stays refused
-until it is given a group here. A call made for another architecture (an i386
-call through int 0x80 on x86_64, for example) and the x32 numbers on x86_64
-are refused with EPERM.
+until it is given a group here (getxattrat and listxattrat, added in 6.13, are
+two). A call made for another architecture (an i386 call through int 0x80 on
+x86_64, for example) and the x32 numbers on x86_64 are refused with EPERM.
 
 A condition reads the low 32 bits of an argument: the kernel reads no more for
 these arguments (pids, flags, commands and request numbers), so bits above
@@ -33,6 +39,7 @@ import struct
 
 EPERM = 1
 ENOSYS = 38
+ENOTSUP = 95  # EOPNOTSUPP: one number on Linux, with two names
 
 RET_ALLOW = 0x7FFF0000
 RET_ERRNO = 0x00050000
@@ -88,14 +95,14 @@ ALLOWED = frozenset("""
     clock_nanosleep close close_range copy_file_range creat dup dup2 dup3
     epoll_create epoll_create1 epoll_ctl epoll_pwait epoll_pwait2 epoll_wait
     eventfd eventfd2 execve execveat exit exit_group faccessat faccessat2
-    fadvise64 fallocate fchdir fdatasync fgetxattr flistxattr flock fork
+    fadvise64 fallocate fchdir fdatasync flock fork
     fstat fstatfs fsync ftruncate futex futex_requeue futex_wait futex_waitv
     futex_wake get_mempolicy getcpu getcwd getdents getdents64 getegid
     geteuid getgid getgroups getitimer getpgid getpgrp getpid getppid
     getpriority getrandom getresgid getresuid getrlimit getrusage getsid
-    gettid gettimeofday getuid getxattr ioprio_get landlock_add_rule
-    landlock_create_ruleset landlock_restrict_self lgetxattr link linkat
-    listxattr llistxattr lseek lsm_get_self_attr lsm_list_modules lstat
+    gettid gettimeofday getuid ioprio_get landlock_add_rule
+    landlock_create_ruleset landlock_restrict_self link linkat
+    lseek lsm_get_self_attr lsm_list_modules lstat
     madvise map_shadow_stack mbind membarrier memfd_create memfd_secret
     mincore mkdir mkdirat mknod mknodat mlock mlock2 mlockall mmap mprotect
     mremap msync munlock munlockall munmap nanosleep newfstatat pause
@@ -175,6 +182,9 @@ REFUSED = frozenset(
     """.split()
 )
 
+# Extended attributes are read through these, by path or by descriptor.
+NOT_SUPPORTED = frozenset("fgetxattr flistxattr getxattr lgetxattr listxattr llistxattr".split())
+
 NOT_PROVIDED = frozenset({"clone3", "openat2"})
 
 # name -> conditions; each condition is (kind, argument, mask, values), with
@@ -205,7 +215,7 @@ CHECKED = {
     "openat": (("not_in", 2, O_TRUNC | O_ACCMODE, OPEN_MODES_REFUSED),),
 }
 
-GROUPS = ("allowed", "refused", "not_provided", "checked")
+GROUPS = ("allowed", "refused", "not_supported", "not_provided", "checked")
 
 
 def group_of(name: str) -> str:
@@ -215,6 +225,7 @@ def group_of(name: str) -> str:
         for group, members in (
             ("allowed", ALLOWED),
             ("refused", REFUSED),
+            ("not_supported", NOT_SUPPORTED),
             ("not_provided", NOT_PROVIDED),
             ("checked", CHECKED),
         )
@@ -263,6 +274,8 @@ def decide(arch: str, table: dict, call_arch: int, nr: int, args, pid: int) -> i
         return RET_ALLOW
     if group == "refused":
         return RET_ERRNO | EPERM
+    if group == "not_supported":
+        return RET_ERRNO | ENOTSUP
     if group == "not_provided":
         return RET_ERRNO | ENOSYS
     for kind, index, mask, values in CHECKED[name]:
@@ -282,6 +295,8 @@ def _ranges(arch: str, table: dict):
             actions[number] = ("ret", RET_ALLOW)
         elif group == "refused":
             actions[number] = ("ret", RET_ERRNO | EPERM)
+        elif group == "not_supported":
+            actions[number] = ("ret", RET_ERRNO | ENOTSUP)
         elif group == "not_provided":
             actions[number] = ("ret", RET_ERRNO | ENOSYS)
         else:
@@ -471,7 +486,9 @@ def verdict(instructions, call_arch: int, nr: int, args=()) -> str:
     if value == RET_ALLOW:
         return "allow"
     if value & 0xFFFF0000 == RET_ERRNO:
-        return {EPERM: "EPERM", ENOSYS: "ENOSYS"}.get(value & 0xFFFF, str(value & 0xFFFF))
+        return {EPERM: "EPERM", ENOSYS: "ENOSYS", ENOTSUP: "ENOTSUP"}.get(
+            value & 0xFFFF, str(value & 0xFFFF)
+        )
     return hex(value)
 
 
@@ -488,6 +505,7 @@ def describe(arch: str, table: dict) -> dict:
     return {
         "arch": arch,
         "audit_arch": AUDIT_ARCH[arch],
+        "refusals": {"refused": "EPERM", "not_supported": "ENOTSUP", "not_provided": "ENOSYS"},
         "unknown_numbers": "ENOSYS",
         "foreign_architecture": "EPERM",
         "x32": "EPERM" if arch == "x86_64" else None,

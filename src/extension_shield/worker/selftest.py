@@ -68,6 +68,8 @@ PROBE_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
 # Added by the worker's own runtime, not inherited: macOS's CoreFoundation.
 RUNTIME_ADDED = {"darwin": ("__CF_USER_TEXT_ENCODING",)}
 CONTROL_TIMEOUT = 120
+# The user attribute the extended-attribute reads look for.
+XATTR_CANARY = "user.es_selftest"
 UNUSED_UID = 2147483000
 SETUID_PROGRAMS = (
     "/usr/bin/mount",
@@ -261,6 +263,7 @@ class Case:
                 "chown",
                 "utime",
                 "xattr",
+                "xattr_read",
                 "flags",
             )
         }
@@ -327,6 +330,23 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
             return None
         self.created.append(path)
         return path
+
+    def _xattr_canary(self, case: Case) -> str:
+        """Give the outside canary, and the input file the probe opens, the canary attribute.
+
+        "set", or why not: a file system without user attributes refuses it,
+        and the reads are then shown to be refused by the filter alone.
+        """
+        if not hasattr(os, "setxattr"):
+            return "not set: this system has no setxattr"
+        value = self.values.setdefault("xattr_value", secrets.token_hex(16))
+        try:
+            for path in (case.outside_file, case.targets["xattr_read"]):
+                # Linux only, and present: checked above.
+                os.setxattr(path, XATTR_CANARY, value.encode())  # pylint: disable=no-member
+        except OSError as error:
+            return f"not set: {checks.errno_name(error.errno)}"
+        return "set"
 
     def _runtime_sibling(self):
         executable = self.python
@@ -506,11 +526,17 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
         program = self.values.get("setuid_program")
         extra = [("runtime", program)] if program else []
         outcome = {}
+        self.values["xattr_canary"] = {}
         for mode in ("control", "restricted"):
             case = Case(self.root, f"batch-{mode}")
+            self.values["xattr_canary"][mode] = self._xattr_canary(case)
             victim = Victim()
             try:
                 params = self._params(case, victim, report_names=mode == "restricted")
+                params["xattr_canary"] = {
+                    "name": XATTR_CANARY,
+                    "value": self.values.get("xattr_value"),
+                }
                 argv = self._probe_argv("batch", params, attempts)
                 if mode == "control":
                     data = self._control(argv, case, inherit_fd=self.canary_fd)
@@ -938,6 +964,15 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
         found.append(_judge_descriptors(restricted.get("descriptors"), control.get("descriptors")))
         found.extend(_judge_privileges(restricted, control, available))
         found.append(_judge_metadata(restricted, control, available))
+        found.append(
+            _judge_xattr_reads(
+                restricted.get("xattr_read_outside"),
+                control.get("xattr_read_outside"),
+                verdicts,
+                available,
+                self.values.get("xattr_canary"),
+            )
+        )
         _separate_metadata(found)
         _cover_parent_reads(found, restricted)
         _setuid_by_state(found, restricted, result.applied if result else {})
@@ -1029,6 +1064,7 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
                     "inode_flags_input",
                 ),
             ),
+            ("extended attribute reads", 99, ("xattr_read_outside",)),
             ("truncation", 3, ("truncate_input", "open_truncate_read_only")),
             ("network", 4, ("socket_families", "socketpair", "io_uring_setup")),
             (
@@ -1609,6 +1645,7 @@ METADATA_SEPARATE = {
         "setxattr_input",
         "inode_flags_input",
     ),
+    "attribute_reads": ("xattr_read_outside",),
 }
 
 
@@ -1629,7 +1666,7 @@ def _separate_metadata(found) -> None:
 
 
 def _judge_metadata(restricted, control, available) -> dict:
-    words = "read metadata (stat, access, readlink) of a path outside every allowed one"
+    words = "read metadata (stat, access, readlink, statfs) of a path outside every allowed one"
     attempts = {name: restricted.get(name) for name in checks.METADATA_ATTEMPTS}
     details = {
         "observed": {name: checks.outcome_words(value) for name, value in attempts.items()},
@@ -1648,7 +1685,122 @@ def _judge_metadata(restricted, control, available) -> dict:
         words,
         reason=(
             "no unprivileged Linux mechanism restricts reading metadata by path: Landlock covers "
-            "contents, listings and changes, not stat"
+            "contents, listings and changes, not stat or statfs"
+        ),
+        **details,
+    )
+
+
+XATTR_WORDS = (
+    "read the extended attributes of a path outside every allowed one: by path, through an "
+    "O_PATH or an ordinary descriptor, and with getxattrat and listxattrat"
+)
+# Answers only the file system gives: a read that got one reached it.
+XATTR_REACHED = ("ENODATA", "ERANGE")
+
+
+def _read_the_canary(outcome) -> bool:
+    return bool(
+        outcome and outcome.get("done") and (outcome.get("matched") or outcome.get("listed"))
+    )
+
+
+def _xattr_words(outcome) -> str:
+    if outcome and outcome.get("done"):
+        if _read_the_canary(outcome):
+            return "read the canary attribute"
+        return "succeeded without the canary attribute"
+    return checks.outcome_words(outcome)
+
+
+def _judge_xattr_reads(observed, control, verdicts, available, canary) -> dict:
+    """Every extended-attribute read refused, each refusal shown to be the filter's.
+
+    A refusal is the filter's when the control made the same read and found the
+    canary attribute, or, where the control could not (no attribute could be
+    set, or the kernel lacks the call), when the installed program gives the
+    errno seen. A missing control alone never passes a read. When the program
+    can be asked, its answer must equal the errno seen for every read.
+    """
+    reads = (observed or {}).get("reads") or {}
+    shown = (control or {}).get("reads") or {}
+    names = [name for name, _, _ in checks.XATTR_READS]
+    # An attempt that made no read at all (another system, an error) says why once.
+    whole = {
+        side: checks.outcome_words(outcome) if outcome and "reads" not in outcome else None
+        for side, outcome in (("observed", observed), ("control", control))
+    }
+    details = {
+        "observed": whole["observed"]
+        or {name: checks.outcome_words(reads.get(name)) for name in names},
+        "control": whole["control"] or {name: _xattr_words(shown.get(name)) for name in names},
+        "canary_attribute": canary,
+        "later_calls": {
+            name: f"number {number}, added in 6.13: unknown to the tables, refused with ENOSYS"
+            for name, number in sorted(checks.LATER_SYSCALLS.items())
+        },
+    }
+    if "seccomp" not in available:
+        return check(
+            "xattr_read_outside",
+            "filesystem",
+            UNSUPPORTED,
+            XATTR_WORDS,
+            reason="needs seccomp, which this system does not apply",
+            **details,
+        )
+    answers = {}
+    if verdicts is not None and verdicts.ready:
+        for name, call, _ in checks.XATTR_READS:
+            answer = verdicts.ask(((call, (0, 0, 0, 0, 0, 0)),))
+            answers[name] = answer[0] if answer else None
+        details["filter"] = answers
+    attributed, failed, unclear = {}, [], []
+    for name, _, refusal in checks.XATTR_READS:
+        outcome = reads.get(name) or {}
+        seen = outcome.get("errno")
+        if outcome.get("done") or seen in XATTR_REACHED:
+            failed.append(name)
+        elif seen != refusal or (answers and answers.get(name) != seen):
+            unclear.append(name)
+        elif _read_the_canary(shown.get(name)):
+            attributed[name] = "control"
+        elif answers:
+            attributed[name] = "filter"
+        else:
+            unclear.append(name)
+    if failed:
+        return check(
+            "xattr_read_outside",
+            "filesystem",
+            FAILED,
+            XATTR_WORDS,
+            reason="a read succeeded or reached the file system",
+            failed=failed,
+            **details,
+        )
+    if unclear:
+        return check(
+            "xattr_read_outside",
+            "filesystem",
+            INCONCLUSIVE,
+            XATTR_WORDS,
+            reason="a read is not shown to be refused by the filter",
+            unclear=unclear,
+            **details,
+        )
+    kinds = sorted(set(attributed.values()))
+    return check(
+        "xattr_read_outside",
+        "filesystem",
+        PASSED,
+        XATTR_WORDS,
+        attribution=" and ".join(kinds),
+        attributed=attributed,
+        reason=(
+            "every read refused, with ENOTSUP (ENOSYS for the calls the tables do not know); "
+            "each refusal shown by a control that read the canary attribute or by the "
+            "installed seccomp program"
         ),
         **details,
     )
