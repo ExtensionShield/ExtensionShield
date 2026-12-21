@@ -106,19 +106,19 @@ be applied to an existing attestation without running it again.
 - **Syscall numbers.** The filter's 690 numbers agree with the system's
   libseccomp (2.6.0).
 - **Scratch watchdog.** At its cap of 100,000 entries the group ends once the
-  cap is passed. In the container the walks over the full folder took 310 ms
-  of CPU in all, 230 ms at most each, in the supervising process; a walk is
-  done in steps between reads of the pipes, and the next one waits at least 20
-  times the last one's CPU time. The scratch limits are checked at each walk:
-  what a worker writes between two walks counts at the next one, and the
-  file-size limit bounds each file.
+  cap is passed. With this launcher, in the container, the walks over the full
+  folder took 255 and 310 ms of CPU in all, and the longest walk 204 and
+  230 ms, in the supervising process. A walk is done in steps between reads of
+  the pipes, and the next one waits at least 20 times the last one's CPU time.
+  The scratch limits are checked at each walk: what a worker writes between
+  two walks counts at the next one, and the file-size limit bounds each file.
 - **Launcher overhead.** The median of seven starts of a trivial program,
-  against a plain start of the same program (7 to 9 ms). Container: 72, 90,
-  107 and 174 ms in four runs. A plain start that only imports the
-  trampoline's standard-library modules took 68, 84 and 89 ms in the three runs
-  that measured it: the image keeps no bytecode for the standard library, so
-  every Python start compiles those modules again. macOS, where the bytecode is
-  on disk: 27 ms.
+  against a plain start of the same program (7 to 15 ms). Container: 72 and
+  107 ms with this launcher, 90 and 174 ms with an earlier one. A plain start
+  that only imports the trampoline's standard-library modules took 68, 84 and
+  89 ms in the three runs that measured it: the image keeps no bytecode for
+  the standard library, so every Python start compiles those modules again.
+  macOS, where the bytecode is on disk: 27 ms.
 - **Tests.** 71 tests; on macOS 68 pass. The container run came before the six
   tests of the command line, the record words and the environment, and 63 of
   its 65 tests passed. The rest need a C compiler and Linux headers, Linux's
