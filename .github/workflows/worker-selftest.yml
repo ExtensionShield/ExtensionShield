@@ -1,0 +1,102 @@
+# Worker isolation self-test (ADR 0007 §12.4–12.5).
+#
+# Runs the worker self-test on the runner and inside the API image, built from
+# the repository Dockerfile and started with Docker's default security options.
+# Each job keeps the attestation as an artifact and writes its summary to the
+# job page. A job fails when a check failed, was inconclusive or was
+# unsupported, or when the self-test could not run. The one unsupported check
+# expected on every runtime, metadata_outside, is listed and does not fail it.
+
+name: Worker self-test
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "src/extension_shield/worker/**"
+      - "tests/worker/**"
+      - "tools/worker_attestation.py"
+      - "tools/worker_syscalls.py"
+      - "Dockerfile"
+      - "uv.lock"
+      - ".github/workflows/worker-selftest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    name: Self-test on the runner
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: |
+          uv sync --frozen
+          uv run --frozen python scripts/install_semgrep.py
+
+      - name: Worker tests
+        env:
+          PYTHON_DOTENV_DISABLED: "1"
+        run: uv run --frozen python -m unittest discover -s tests/worker -t . -v
+
+      - name: Self-test
+        env:
+          PYTHON_DOTENV_DISABLED: "1"
+        run: |
+          set +e
+          uv run --frozen python -m extension_shield.worker.selftest --output attestation-runner.json
+          echo "status=$?" >> "$GITHUB_ENV"
+
+      - name: Judge the attestation
+        run: python3 tools/worker_attestation.py attestation-runner.json "$status"
+
+      - name: Keep the attestation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-attestation-runner
+          path: attestation-runner.json
+          if-no-files-found: ignore
+
+  image:
+    name: Self-test in the API image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t worker-selftest:ci .
+
+      - name: Self-test with default security options
+        run: |
+          set +e
+          # The attestation is written only to its file: copy it out of the container.
+          docker run --name worker-selftest -e PYTHON_DOTENV_DISABLED=1 worker-selftest:ci \
+            python -m extension_shield.worker.selftest --output /tmp/attestation.json
+          echo "status=$?" >> "$GITHUB_ENV"
+          docker cp worker-selftest:/tmp/attestation.json attestation-image.json
+          docker rm worker-selftest
+
+      - name: Judge the attestation
+        run: python3 tools/worker_attestation.py attestation-image.json "$status"
+
+      - name: Keep the attestation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-attestation-image
+          path: attestation-image.json
+          if-no-files-found: ignore
