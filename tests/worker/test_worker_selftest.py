@@ -6,8 +6,13 @@ when ES_WORKER_SELFTEST=1 is set: it takes about a minute, and outside Linux it
 must report an invalid attestation.
 """
 
+import contextlib
+import io
+import json
 import os
+import tempfile
 import unittest
+from unittest import mock
 
 from extension_shield.worker import _native, checks, selftest
 from extension_shield.worker.checks import FAILED, INCONCLUSIVE, PASSED, UNSUPPORTED
@@ -237,7 +242,10 @@ class MetadataKeptApart(unittest.TestCase):
 )
 class WholeSelfTest(unittest.TestCase):
     def test_attestation(self):
+        canary = os.environ.get(selftest.CANARY_ENV)
         attestation = selftest.run_selftest(include_tools=True)
+        # Run in this process, it leaves the environment as it found it.
+        self.assertEqual(os.environ.get(selftest.CANARY_ENV), canary)
         self.assertEqual(attestation["kind"], selftest.KIND)
         statuses = {entry["status"] for entry in attestation["checks"]}
         self.assertNotIn(FAILED, statuses)
@@ -252,6 +260,77 @@ class WholeSelfTest(unittest.TestCase):
                 linux_only and all(entry["status"] == UNSUPPORTED for entry in linux_only)
             )
         self.assertEqual(attestation["valid"], statuses == {PASSED})
+
+
+class LeavesTheEnvironment(unittest.TestCase):
+    """Made in another process, such as a test run, the self-test gives back what it set."""
+
+    def make(self):
+        # Its guard refuses a process that has loaded the API, as a whole test run has.
+        with mock.patch.object(selftest, "_guard"):
+            return selftest.SelfTest(include_tools=False)
+
+    def test_cleanup_takes_back_the_canary_it_set(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(selftest.CANARY_ENV, None)
+            test = self.make()
+            self.assertIn(selftest.CANARY_ENV, os.environ)
+            test.cleanup()
+            self.assertNotIn(selftest.CANARY_ENV, os.environ)
+            self.assertFalse(os.path.exists(test.root))
+
+    def test_a_canary_given_to_it_stays(self):
+        with mock.patch.dict(os.environ, {selftest.CANARY_ENV: "1" * 32}):
+            self.make().cleanup()
+            self.assertEqual(os.environ.get(selftest.CANARY_ENV), "1" * 32)
+
+
+class CommandLine(unittest.TestCase):
+    """The attestation goes only to its file; the command prints fixed text and counts."""
+
+    def main(self, argv, **patches):
+        out, err = io.StringIO(), io.StringIO()
+        # The command starts again when the canary is missing: never in a test.
+        with (
+            mock.patch.dict(os.environ, {selftest.CANARY_ENV: "0" * 32}),
+            mock.patch.object(selftest.os, "execve", side_effect=AssertionError("started again")),
+            mock.patch.object(selftest, "run_selftest", **patches),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            status = selftest.main(argv)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_the_output_file_is_required(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.main(["--no-tools"], side_effect=AssertionError("ran"))
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_counts_on_stderr_and_the_attestation_in_its_file(self):
+        attestation = {
+            "valid": False,
+            "checks": [{"status": PASSED}, {"status": PASSED}, {"status": UNSUPPORTED}],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "attestation.json")
+            status, out, err = self.main(["--output", path], return_value=attestation)
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle), attestation)
+        self.assertEqual((status, out), (1, ""))
+        self.assertEqual(
+            err, "attestation INVALID: 2 passed, 0 failed, 0 inconclusive, 1 unsupported\n"
+        )
+
+    def test_an_error_is_written_by_its_type_and_place_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "attestation.json")
+            status, out, err = self.main(
+                ["--output", path], side_effect=RuntimeError("a message naming a/path")
+            )
+            self.assertFalse(os.path.exists(path))
+        self.assertEqual((status, out), (2, ""))
+        self.assertTrue(err.startswith("self-test could not run: RuntimeError at "), err)
+        self.assertNotIn("a/path", err)
 
 
 if __name__ == "__main__":

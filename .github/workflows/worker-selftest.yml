@@ -82,9 +82,12 @@ jobs:
       - name: Self-test with default security options
         run: |
           set +e
-          docker run --rm -e PYTHON_DOTENV_DISABLED=1 worker-selftest:ci \
-            python -m extension_shield.worker.selftest > attestation-image.json
+          # The attestation is written only to its file: copy it out of the container.
+          docker run --name worker-selftest -e PYTHON_DOTENV_DISABLED=1 worker-selftest:ci \
+            python -m extension_shield.worker.selftest --output /tmp/attestation.json
           echo "status=$?" >> "$GITHUB_ENV"
+          docker cp worker-selftest:/tmp/attestation.json attestation-image.json
+          docker rm worker-selftest
 
       - name: Judge the attestation
         run: python3 tools/worker_attestation.py attestation-image.json "$status"

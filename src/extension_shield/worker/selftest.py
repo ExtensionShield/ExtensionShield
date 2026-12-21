@@ -2,7 +2,7 @@
 
 Run it as a command of its own, never inside the API process:
 
-    python -m extension_shield.worker.selftest [--output FILE] [--no-tools]
+    python -m extension_shield.worker.selftest --output FILE [--no-tools]
 
 It starts real workers through the launcher, under the real profile, and has
 each attempt what §12.3 forbids (``_probe.py`` makes the attempts; ``checks``
@@ -15,6 +15,10 @@ that lacks a mechanism the profile requires (macOS has no Landlock, seccomp or
 no_new_privs), the real profile does not start; the self-test then runs the
 attempts under a profile that requires nothing, to show what is and is not
 enforced, and the attestation is invalid.
+
+The attestation is written only to FILE. The command prints fixed text and
+counts: whether the attestation is valid and how many checks ended each way,
+or, when the self-test itself could not run, the type and place of the error.
 
 Exit status: 0 for a valid attestation, 1 for an invalid one, 2 when the
 self-test itself could not run. Output names no path, package or process id.
@@ -40,6 +44,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from extension_shield.utils.log_safety import describe
 from extension_shield.worker import _native, _syscalls, bundled, checks
 from extension_shield.worker.checks import FAILED, INCONCLUSIVE, PASSED, UNSUPPORTED, check
 from extension_shield.worker.launcher import MARKER, ProfileUnavailable, launch, remove_scratch
@@ -56,7 +61,6 @@ from extension_shield.worker.profile import (
 )
 
 KIND = "extensionshield.worker-attestation"
-DEBUG = False
 VERSION = 1
 PROBE = HERE / "_probe.py"
 CANARY_ENV = "EXTENSIONSHIELD_SELFTEST_CANARY"
@@ -289,9 +293,11 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
         self.notes = []
         self.created = []  # canary files outside the root folder
         self.canary_memory = ctypes.create_string_buffer(secrets.token_bytes(32), 32)
-        if not os.environ.get(CANARY_ENV):
+        self.set_canary_env = not os.environ.get(CANARY_ENV)
+        if self.set_canary_env:
             # Inherited by the controls; not in this process's environment block,
             # so the parent_environ check is inconclusive (run it as a command).
+            # cleanup() takes it out again.
             os.environ[CANARY_ENV] = secrets.token_hex(16)
         self.canary_env = (CANARY_ENV, os.environ[CANARY_ENV])
         self.readback = None
@@ -732,18 +738,6 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
                 "stdout_truncated": result.stdout_truncated,
                 "stderr_bytes": len(result.stderr),
             }
-            if DEBUG and (result.exit_code or result.signal or result.exec_error):
-                # Semgrep's own messages about the fixed synthetic sample; shown only with --debug.
-                shown = (
-                    result.stderr
-                    if len(result.stderr) <= 3000
-                    else result.stderr[:1500] + b"\n...\n" + result.stderr[-1500:]
-                )
-                text = shown.decode("utf-8", "replace")
-                print(
-                    f"[debug] restricted {os.path.basename(name)} {argv[1:3]} ended {ending}:\n{text}",
-                    file=sys.stderr,
-                )
             return ending, result.stdout
         run_env[MARKER] = "unrestricted"
         process = subprocess.run(
@@ -1127,7 +1121,18 @@ class SelfTest:  # pylint: disable=too-many-instance-attributes
         # Workers wrote under the root folder: never follow what they left there.
         kept = remove_scratch(self.root)
         if kept:
-            print(f"self-test folder kept ({kept})", file=sys.stderr)
+            print(
+                "self-test folder kept: "
+                + (
+                    "this runtime cannot remove it safely"
+                    if kept == "unsafe_removal"
+                    else "it could not be removed"
+                ),
+                file=sys.stderr,
+            )
+        if self.set_canary_env:
+            # Set in this process by __init__: leave its environment as it was.
+            os.environ.pop(CANARY_ENV, None)
 
 
 def _selftest_digest() -> str:
@@ -1934,14 +1939,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Worker self-test and attestation (ADR 0007 §12.4–12.5)."
     )
-    parser.add_argument("--output", help="write the attestation here instead of standard output")
+    parser.add_argument("--output", required=True, help="the file the attestation is written to")
     parser.add_argument("--no-tools", action="store_true", help="skip the bundled-tool comparison")
-    parser.add_argument(
-        "--debug", action="store_true", help="print the stderr of failed restricted tool runs"
-    )
     args = parser.parse_args(argv)
-    global DEBUG  # pylint: disable=global-statement
-    DEBUG = args.debug
     if not os.environ.get(CANARY_ENV):
         # The canary must be in this process's environment block from its start,
         # where /proc/<pid>/environ reads it: start again with it.
@@ -1955,19 +1955,20 @@ def main(argv=None) -> int:
     try:
         attestation = run_selftest(include_tools=not args.no_tools)
     except Exception as error:  # pylint: disable=broad-except
-        print(f"self-test could not run: {type(error).__name__}: {error}", file=sys.stderr)
+        # Its type and place only: a message can hold paths.
+        print(f"self-test could not run: {describe(error)}", file=sys.stderr)
         return 2
-    text = json.dumps(attestation, indent=2, sort_keys=True)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as handle:
-            handle.write(text + "\n")
-        summary = attestation["summary"]
-        print(
-            f"attestation {'valid' if attestation['valid'] else 'INVALID'}: {summary}",
-            file=sys.stderr,
-        )
-    else:
-        print(text)
+    with open(args.output, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(attestation, indent=2, sort_keys=True) + "\n")
+    statuses = [entry["status"] for entry in attestation["checks"]]
+    print(
+        f"attestation {'valid' if attestation['valid'] else 'INVALID'}: "
+        f"{len([s for s in statuses if s == PASSED])} passed, "
+        f"{len([s for s in statuses if s == FAILED])} failed, "
+        f"{len([s for s in statuses if s == INCONCLUSIVE])} inconclusive, "
+        f"{len([s for s in statuses if s == UNSUPPORTED])} unsupported",
+        file=sys.stderr,
+    )
     return 0 if attestation["valid"] else 1
 
 

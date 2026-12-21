@@ -32,12 +32,17 @@ are a library that nothing in a scan calls. This is I9a, the first part of I9
   self-test make through `ctypes`.
 - `worker/selftest.py`, `worker/checks.py`, `worker/_probe.py`,
   `worker/bundled.py`: the self-test of ADR 0007 §12.4 and its attestation
-  (§12.5). It refuses to run inside the API.
+  (§12.5). It refuses to run inside the API. The command writes the
+  attestation only to the file it is given, and prints fixed text and counts.
 - `worker/record.py`: the check of §12.2. A worker's output is checked for size
   before it is parsed, parsed strictly, and checked field by field against the
   analyzer that was launched; anything else becomes an `error` run of class
   `invalid_output`.
 - `tests/worker/`: the tests below.
+- `tests/workflow/test_analyzer_run_records.py`: the launcher and the record
+  check join the list of modules that name the run records. The launcher
+  classes how a worker ended in the records' words; the record check validates
+  a worker's record against them. Neither decides anything.
 - `.github/workflows/worker-selftest.yml`, `tools/worker_attestation.py`: the
   self-test on the runner and in the image built from the Dockerfile.
 
@@ -108,14 +113,16 @@ be applied to an existing attestation without running it again.
   what a worker writes between two walks counts at the next one, and the
   file-size limit bounds each file.
 - **Launcher overhead.** The median of seven starts of a trivial program,
-  against a plain start of the same program (9 ms). Container: 90, 107 and
-  174 ms in three runs. A plain start that only imports the trampoline's
-  standard-library modules took 84 and 89 ms in the two runs that measured it:
-  the image keeps no bytecode for the standard library, so every Python start
-  compiles those modules again. macOS, where the bytecode is on disk: 27 ms.
-- **Tests.** 65 tests. On macOS 63 pass; in the container 63 pass. The rest
-  need a C compiler and Linux headers, Linux's libseccomp, or the whole
-  self-test, and are skipped where those are missing.
+  against a plain start of the same program (7 to 9 ms). Container: 72, 90,
+  107 and 174 ms in four runs. A plain start that only imports the
+  trampoline's standard-library modules took 68, 84 and 89 ms in the three runs
+  that measured it: the image keeps no bytecode for the standard library, so
+  every Python start compiles those modules again. macOS, where the bytecode is
+  on disk: 27 ms.
+- **Tests.** 71 tests; on macOS 68 pass. The container run came before the six
+  tests of the command line, the record words and the environment, and 63 of
+  its 65 tests passed. The rest need a C compiler and Linux headers, Linux's
+  libseccomp, or the whole self-test, and are skipped where those are missing.
 
 ## Not in this change
 
