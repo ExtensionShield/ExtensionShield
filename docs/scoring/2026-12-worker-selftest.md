@@ -138,9 +138,13 @@ running it again.
   bytecode for the standard library, so every Python start compiles those
   modules again. macOS, where the bytecode is on disk: 24 to 38 ms in three
   runs.
-- **Tests.** 83 tests; on macOS 80 pass, in the container 81. The rest need a
-  C compiler and Linux headers, Linux's libseccomp, or the whole self-test,
-  and are skipped where those are missing.
+- **Tests.** 87 tests; on macOS 84 pass. In the container 81 of the first 83
+  passed; the four added since, for the CI judge, have not run there. The rest
+  need a C compiler and Linux headers, Linux's libseccomp, or the whole
+  self-test, and are skipped where those are missing.
+- **After the rebase.** An image built without a cache from the rebased branch
+  gave the same counts: 112 passed, 0 failed, 0 inconclusive, 1 unsupported,
+  and the CI judge accepted its attestation.
 
 ## Not in this change
 
