@@ -106,23 +106,24 @@ be applied to an existing attestation without running it again.
 - **Syscall numbers.** The filter's 690 numbers agree with the system's
   libseccomp (2.6.0).
 - **Scratch watchdog.** At its cap of 100,000 entries the group ends once the
-  cap is passed. With this launcher, in the container, the walks over the full
-  folder took 255 and 310 ms of CPU in all, and the longest walk 204 and
-  230 ms, in the supervising process. A walk is done in steps between reads of
-  the pipes, and the next one waits at least 20 times the last one's CPU time.
+  cap is passed. With this launcher, in three container runs, the walks over
+  the full folder took 255, 310 and 926 ms of CPU in all, and the longest walk
+  0.2, 0.23 and 3.8 s of wall time, in the supervising process. A walk is done
+  in steps between reads of the pipes, and the next one waits at least 20
+  times the last one's CPU time, so between walks the watchdog uses about a
+  twentieth of a core at most; a single walk can take most of a second of CPU.
   The scratch limits are checked at each walk: what a worker writes between
   two walks counts at the next one, and the file-size limit bounds each file.
 - **Launcher overhead.** The median of seven starts of a trivial program,
-  against a plain start of the same program (7 to 15 ms). Container: 72 and
-  107 ms with this launcher, 90 and 174 ms with an earlier one. A plain start
-  that only imports the trampoline's standard-library modules took 68, 84 and
-  89 ms in the three runs that measured it: the image keeps no bytecode for
-  the standard library, so every Python start compiles those modules again.
-  macOS, where the bytecode is on disk: 27 ms.
-- **Tests.** 71 tests; on macOS 68 pass. The container run came before the six
-  tests of the command line, the record words and the environment, and 63 of
-  its 65 tests passed. The rest need a C compiler and Linux headers, Linux's
-  libseccomp, or the whole self-test, and are skipped where those are missing.
+  against a plain start of the same program (7 to 15 ms). Container: 72, 88
+  and 107 ms with this launcher, 90 and 174 ms with an earlier one. A plain
+  start that only imports the trampoline's standard-library modules took 68,
+  84, 89 and 91 ms in the four runs that measured it: the image keeps no
+  bytecode for the standard library, so every Python start compiles those
+  modules again. macOS, where the bytecode is on disk: 27 ms.
+- **Tests.** 71 tests; on macOS 68 pass, in the container 69. The rest need a
+  C compiler and Linux headers, Linux's libseccomp, or the whole self-test,
+  and are skipped where those are missing.
 
 ## Not in this change
 
