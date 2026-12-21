@@ -1190,7 +1190,9 @@ class SupabaseDatabase:
 
     # ------------------------------------------------------------------
     # Append-only scan history (scripts/sql/2026-12-scan-history.sql).
-    # No-op until that file has been applied: the scan itself is unaffected.
+    # A write that fails is lost, and is logged as a warning with a fixed
+    # reason and the exception's type only. Until that file has been applied
+    # every write fails this way. The scan itself is unaffected.
     # ------------------------------------------------------------------
     def _raise_allow_floor(self) -> None:
         """Ask for this build's floor once per process, before its first record."""
@@ -1204,7 +1206,7 @@ class SupabaseDatabase:
             ).execute()
             self._allow_floor_raised = True
         except Exception as exc:
-            logger.debug("Supabase scan history unavailable (allow floor): %s", describe(exc))
+            logger.warning("Scan history write failed (allow_floor_write_failed): %s", kind(exc))
 
     def record_scan(
         self,
@@ -1225,7 +1227,7 @@ class SupabaseDatabase:
             data = getattr(resp, "data", None)
             return data if isinstance(data, dict) else None
         except Exception as exc:
-            logger.debug("Supabase scan history unavailable: %s", describe(exc))
+            logger.warning("Scan history write failed (history_write_failed): %s", kind(exc))
             return None
 
     # ------------------------------------------------------------------

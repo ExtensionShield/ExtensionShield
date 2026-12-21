@@ -455,3 +455,114 @@ def test_supabase_asks_for_this_builds_floor_once():
 def test_supabase_without_the_tables_records_nothing_and_does_not_raise():
     backend = _supabase(missing=True)
     assert backend.record_scan(_result(), scan_id="a", started_at=T0) is None
+
+
+# -- Supabase backend: a lost write is a warning ------------------------------
+
+# Values a failing call could carry in its message. None may reach a log line.
+MARKERS = (
+    "scan-marker-7f3a",
+    "nopabcdefghijklmnopabcdefghijklm",
+    "/srv/storage/marker-upload.zip",
+    "user-marker-91c2",
+)
+
+
+class _FailingClient:
+    """Fails the named calls with a message that holds every marker, and answers the rest."""
+
+    def __init__(self, *failing):
+        self.failing, self.calls = set(failing), []
+
+    def rpc(self, name, params):
+        client = self
+
+        class _Call:
+            def execute(self):
+                client.calls.append(name)
+                if name in client.failing:
+                    raise RuntimeError("write refused for " + " ".join(MARKERS))
+
+                class _Resp:
+                    data = {"scan_id": params.get("p", {}).get("scan_id"), "pointer": "advanced"}
+
+                return _Resp()
+
+        return _Call()
+
+
+def _failing_backend(*failing):
+    from extension_shield.api.database import SupabaseDatabase
+
+    backend = SupabaseDatabase.__new__(SupabaseDatabase)
+    backend.client = _FailingClient(*failing)
+    return backend
+
+
+def _marked_result():
+    result = _result(ext=MARKERS[1], source="upload", user_id=MARKERS[3])
+    result["url"] = MARKERS[2]
+    return result
+
+
+def _warnings(caplog):
+    return [
+        record
+        for record in caplog.records
+        if record.name == "extension_shield.api.database" and record.levelname == "WARNING"
+    ]
+
+
+def _assert_fixed(record, reason):
+    text = record.getMessage()
+    assert text == f"Scan history write failed ({reason}): RuntimeError"
+    assert record.exc_info is None and record.exc_text is None
+    assert not any(marker in text for marker in MARKERS)
+
+
+def test_supabase_a_failed_history_write_is_one_warning_with_its_type_only(caplog):
+    backend = _failing_backend("record_scan")
+    with caplog.at_level("DEBUG", logger="extension_shield.api.database"):
+        outcome = backend.record_scan(_marked_result(), scan_id=MARKERS[0], started_at=T0)
+    assert outcome is None
+    [warning] = _warnings(caplog)
+    _assert_fixed(warning, "history_write_failed")
+    assert not any(marker in record.getMessage() for record in caplog.records for marker in MARKERS)
+    assert backend.client.calls == ["raise_allow_floor", "record_scan"]
+
+
+def test_supabase_a_failed_floor_request_is_a_warning_and_the_scan_is_still_recorded(caplog):
+    backend = _failing_backend("raise_allow_floor")
+    with caplog.at_level("DEBUG", logger="extension_shield.api.database"):
+        outcome = backend.record_scan(_marked_result(), scan_id=MARKERS[0], started_at=T0)
+        backend.record_scan(_marked_result(), scan_id="b", started_at=T0)
+    assert outcome == {"scan_id": MARKERS[0], "pointer": "advanced"}
+    warnings = _warnings(caplog)
+    assert len(warnings) == 2
+    for warning in warnings:
+        _assert_fixed(warning, "allow_floor_write_failed")
+    # The floor is asked for again with the next scan, until it is set.
+    assert backend.client.calls == [
+        "raise_allow_floor",
+        "record_scan",
+        "raise_allow_floor",
+        "record_scan",
+    ]
+
+
+def test_supabase_without_the_tables_each_lost_write_is_a_warning(caplog):
+    backend = _failing_backend("raise_allow_floor", "record_scan")
+    with caplog.at_level("DEBUG", logger="extension_shield.api.database"):
+        assert backend.record_scan(_marked_result(), scan_id=MARKERS[0], started_at=T0) is None
+    reasons = [record.getMessage() for record in _warnings(caplog)]
+    assert reasons == [
+        "Scan history write failed (allow_floor_write_failed): RuntimeError",
+        "Scan history write failed (history_write_failed): RuntimeError",
+    ]
+
+
+def test_supabase_a_written_scan_logs_no_warning(caplog):
+    backend = _failing_backend()
+    with caplog.at_level("DEBUG", logger="extension_shield.api.database"):
+        backend.record_scan(_marked_result(), scan_id=MARKERS[0], started_at=T0)
+    assert _warnings(caplog) == []
