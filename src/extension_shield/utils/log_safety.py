@@ -13,19 +13,48 @@ server's error log and on the one handler that writes this package's warnings
 and errors. That handler writes to standard error as it is when a line is
 written, at warning and above, as the last-resort handler did before it, so
 every line keeps its stream, its level and its text.
+
+The rate limiter (slowapi) logs on its own logger. ``LimiterText`` writes each
+of its records as a fixed message, chosen by which message it is, with none of
+the record's arguments: never the address a request is counted under, the
+request's path or an error's text. An exception is written as its frames and
+types. The record keeps its logger and its level. ``configure()`` puts this
+filter on the limiter's logger and adds no handler there, so the places a line
+is written stay as they were.
 """
 
 import logging
 import sys
 import traceback
 from types import TracebackType
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 PACKAGE = "extension_shield"
 SERVER_ERROR_LOGGER = "uvicorn.error"
+LIMITER_LOGGER = "slowapi"
 # Exception groups are written to this depth, and this many members each.
 MAX_DEPTH = 5
 MAX_MEMBERS = 10
+
+# The rate limiter's messages that hold no values, written as they are.
+_LIMITER_FIXED = (
+    "Rate limit storage unreachable - falling back to in-memory storage",
+    "Rate limit storage recovered",
+    "Failed to update rate limit headers. Swallowing error",
+    "Failed to rate limit. Swallowing error",
+    "Storage has been reset and all limits cleared",
+    "This storage type does not support being reset",
+)
+# Each of the rate limiter's messages, and the fixed text written in its place.
+LIMITER_MESSAGES: Dict[str, str] = {
+    "ratelimit %s (%s) exceeded at endpoint: %s": "Rate limit exceeded",
+    "Skipping limit: %s. Empty value found in parameters.": "Skipping a limit: a value it needs is empty",
+    "failed to load ratelimit for view function %s (%s)": "Failed to load a route's rate limit",
+    "Failed to configure throttling for %s (%s)": "Failed to configure a route's rate limit",
+    **{message: message for message in _LIMITER_FIXED},
+}
+# Written for any other message on the rate limiter's logger.
+LIMITER_OTHER = "Rate limiter message (its text is not written)"
 
 
 def kind(error: BaseException) -> str:
@@ -123,6 +152,24 @@ class ExceptionText(logging.Filter):
 EXCEPTION_TEXT = ExceptionText()
 
 
+class LimiterText(logging.Filter):
+    """Writes a rate limiter record as its fixed message, with no arguments, and its
+    exception as frames and types only. The record keeps its logger and its level."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.msg
+        fixed = LIMITER_MESSAGES.get(message) if isinstance(message, str) else None
+        record.msg = fixed or LIMITER_OTHER
+        record.args = None
+        exc_info = record.exc_info
+        if exc_info and isinstance(exc_info, tuple) and exc_info[1] is not None:
+            record.exc_text = traceback_text(exc_info[1], exc_info[2])
+        return True
+
+
+LIMITER_TEXT = LimiterText()
+
+
 class _StandardError(logging.StreamHandler):
     """Writes to standard error as it is when a line is written, as the last-resort handler does."""
 
@@ -135,10 +182,14 @@ class _StandardError(logging.StreamHandler):
 
 
 def configure() -> None:
-    """Put the filter on the web server's error log, and on the handler for this package's lines."""
+    """Put the filter on the web server's error log, and on the handler for this package's
+    lines; and the rate limiter's filter on its logger."""
     errors = logging.getLogger(SERVER_ERROR_LOGGER)
     if EXCEPTION_TEXT not in errors.filters:
         errors.addFilter(EXCEPTION_TEXT)
+    limiter = logging.getLogger(LIMITER_LOGGER)
+    if LIMITER_TEXT not in limiter.filters:
+        limiter.addFilter(LIMITER_TEXT)
     package = logging.getLogger(PACKAGE)
     if not any(isinstance(handler, _StandardError) for handler in package.handlers):
         handler = _StandardError()
