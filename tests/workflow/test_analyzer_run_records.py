@@ -241,6 +241,10 @@ HANDLES_THE_RECORDS = {
     "governance/evidence_record.py",
     # Compare mode leaves the records' durations out when it compares two scans.
     "pipeline/compare.py",
+    # Says, in a comment, that it classes a worker's end in the records' words; reads no record.
+    "worker/launcher.py",
+    # Checks a worker's run record against the records' words; it decides nothing.
+    "worker/record.py",
     "workflow/nodes.py",
     "workflow/state.py",
 }

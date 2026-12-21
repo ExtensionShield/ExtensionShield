@@ -316,5 +316,24 @@ class ScratchWalkDirectly(unittest.TestCase):
         self.assertEqual(scratch_usage(self.folder, 1000)[1:], (60, None))
 
 
+class RecordWords(unittest.TestCase):
+    """The launcher classes an ending in the words of core/analyzer_runs.py's run records."""
+
+    def test_every_error_class_and_ending_is_a_record_word(self):
+        from extension_shield.core import analyzer_runs  # it imports the analyzers
+        from extension_shield.worker import launcher
+
+        classes = {
+            launcher.TIMEOUT,
+            launcher.CRASH,
+            launcher.TOOL_MISSING,
+            launcher.INVALID_OUTPUT,
+            launcher.LIMIT,
+        }
+        endings = {launcher.RETURNED, launcher.KILLED, launcher.ABANDONED}
+        self.assertLessEqual(classes, set(analyzer_runs.ERROR_CLASSES))
+        self.assertLessEqual(endings, set(analyzer_runs.ENDINGS))
+
+
 if __name__ == "__main__":
     unittest.main()
