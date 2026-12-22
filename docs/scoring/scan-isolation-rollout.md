@@ -279,7 +279,9 @@ through an index condition; `2026-12-history-window-indexes.sql` adds the
 indexes they need. `2026-12-history-reconcile.sql` checks that the scan
 history holds every scan of the window. `2026-12-window-export.sql` exports the
 record each store scan of the window stored, and
-`2026-12-window-export-uploads.sql` each upload's, for the offline rebuild.
+`2026-12-window-export-uploads.sql` those of the uploads named on its UPLOAD
+line only, for the offline rebuild; that line is empty in the repository and
+is filled in only in the copy that is run.
 `2026-12-scan-baseline.sql` counts a window's scans by route, day and hour,
 with their times, and holds no ids.
 
