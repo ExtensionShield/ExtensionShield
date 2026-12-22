@@ -14,12 +14,15 @@ on:
 env:
   # Temporary exceptions: published advisories that no released version fixes yet.
   # orjson (via langsmith and langgraph-sdk; not imported by this project) is
-  # affected through 3.13.0, the latest release. The audits fail again after
+  # affected through 3.13.0, the latest release. pillow (via reportlab) is
+  # affected through 13.0.0, the latest release, in ImageMath division, which
+  # neither this project nor reportlab calls. The audits fail again after
   # AUDIT_EXCEPTIONS_UNTIL, so the exceptions are reviewed, not forgotten.
   AUDIT_EXCEPTIONS: >-
     --ignore-vuln PYSEC-2026-4403
     --ignore-vuln PYSEC-2026-4405
     --ignore-vuln PYSEC-2026-4406
+    --ignore-vuln GHSA-rr9w-vmjp-9cg9
   AUDIT_EXCEPTIONS_UNTIL: "2027-01-10"
 
 jobs:
