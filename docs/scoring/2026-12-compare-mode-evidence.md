@@ -59,6 +59,11 @@ One line for each scan, `[PIPELINE_COMPARE]`, at warning level. It holds only:
 | `differences`, `where` | the number of places that differ, and the first 20, with every name outside a list fixed in the code (the scan state's fields, the step names, the evidence record's field names and the comparison's own words) written as `*` and every list position as `#` |
 | `served_record`, `typed_record`, `typed_as_of` | the record hash of each record, and when the typed record was sealed |
 
+A later change adds `compare_error`: a failure of the comparison's own work, as
+its exception type and the stage it came from (`served`, `typed`, `finish` or
+`line`), or empty. When it is set, `same` is false and the workflow's result is
+served all the same (ADR 0007 §4.6).
+
 It holds no scan id, extension or upload id, file name, path, setting value,
 error message, or value from a record or a package. The three record values let
 the typed record be rebuilt offline from the stored record: when the comparison

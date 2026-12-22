@@ -218,7 +218,11 @@ implemented beside the workflow (I7) and serves no scan until the cutover
      when the typed record was sealed. It holds no scan id, extension or upload
      id, file name, path or setting value. The typed run's own log records are
      kept out of the logs and counted in the line. A failure of the typed path
-     is logged and never changes what is served.
+     is logged and never changes what is served. Neither is a failure of the
+     comparison's own work: it is in the line as its exception type and the
+     stage it came from, the comparison is not the same, and the workflow's
+     result is served. The only exception compare mode raises is the
+     workflow's own.
 7. **One record.** Both paths write the same evidence record. From version
    `1.1` the record names the path that wrote it, `scan.coordinator`:
    `langgraph` or `typed`. The field is outside the content hash, so the two
