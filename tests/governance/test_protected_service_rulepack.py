@@ -24,8 +24,10 @@ from extension_shield.governance.signal_pack import (
     SastFindingNormalized,
     SastSignalPack,
     SignalPack,
+    ToolEvidence,
     WebstoreStatsSignalPack,
 )
+from extension_shield.scoring import decision_table as dt
 
 RULEPACKS_DIR = (
     Path(__file__).parent.parent.parent
@@ -132,3 +134,82 @@ class TestRulepackBlocks:
         ids = {rp.get("rulepack_id") for rp in rulepacks}
         assert "PROTECTED_SERVICE_AUTOMATION" in ids
         assert errors == []
+
+
+def _protected_host_pack(*, api_permissions=("storage",), code_findings=()) -> SignalPack:
+    """Synthetic: a protected service's host comes from the manifest; anything else from
+    the code. Each code finding carries an evidence item, as the SAST adapter adds them."""
+    domain = sorted(PROTECTED_SERVICE_DOMAINS)[0]
+    pack = SignalPack(
+        scan_id="basis",
+        sast=SastSignalPack(deduped_findings=list(code_findings), files_scanned=2, confidence=0.9),
+        permissions=PermissionsSignalPack(
+            api_permissions=list(api_permissions),
+            host_permissions=[f"https://*.{domain}/*"],
+            total_permissions=len(api_permissions) + 1,
+        ),
+    )
+    for f in code_findings:
+        pack.add_evidence(
+            ToolEvidence.create(
+                tool_name="sast", content=f"{f.check_id} {f.file_path}", file_path=f.file_path
+            )
+        )
+    return pack
+
+
+XHR_OVERRIDE = SastFindingNormalized(
+    check_id="xhr-interception", file_path="js/page.js", severity="HIGH",
+    message="overrides the page's request API",
+    code_snippet="XMLHttpRequest.prototype.send = function(){}",
+)
+
+
+class TestCodeBasis:
+    """A protected-service finding found in the code records a code basis; a fact from
+    the manifest alone stays a declaration."""
+
+    def test_a_fact_found_in_the_code_carries_the_code_evidence(self):
+        pack = _protected_host_pack(code_findings=[XHR_OVERRIDE])
+        signals = {s.type: s for s in SignalExtractor().extract_from_signal_pack(pack).signals}
+        assert signals[SignalType.XHR_INTERCEPTION].evidence_refs
+        assert signals[SignalType.PROTECTED_SERVICE_AUTOMATION].evidence_refs
+        # The host is in the manifest only.
+        assert signals[SignalType.PROTECTED_SERVICE_DOMAIN].evidence_refs == []
+
+    def test_facts_from_the_manifest_alone_stay_declarations(self):
+        pack = _protected_host_pack(api_permissions=("scripting",))
+        pack.add_evidence(
+            ToolEvidence.create(tool_name="sast", content="unrelated finding", file_path="js/other.js")
+        )
+        signals = {s.type: s for s in SignalExtractor().extract_from_signal_pack(pack).signals}
+        assert signals[SignalType.PROTECTED_SERVICE_DOMAIN].evidence_refs == []
+        assert signals[SignalType.PROTECTED_SERVICE_AUTOMATION].evidence_refs == []
+
+    def test_a_rule_resting_on_code_records_the_static_indicator_basis(self):
+        rulepacks, errors = RulesEngine.load_rulepacks_with_report(str(RULEPACKS_DIR))
+        assert not errors, f"rulepacks failed validation: {errors}"
+        signals = SignalExtractor().extract_from_signal_pack(
+            _protected_host_pack(code_findings=[XHR_OVERRIDE])
+        )
+        results = RulesEngine(rulepacks).evaluate(
+            scan_id="basis",
+            facts={},
+            signals=[s.model_dump(mode="json") for s in signals.signals],
+            store_listing={},
+            context={"rulepacks": ["PROTECTED_SERVICE_AUTOMATION"]},
+        )
+        fired = [r for r in results.rule_results if r.verdict in ("BLOCK", "NEEDS_REVIEW")]
+        assert [r.rule_id for r in fired] == ["PROTECTED_SERVICE_AUTOMATION::R3"]
+        assert fired[0].evidence_refs
+
+        _, findings, _ = dt.evaluate(
+            extension_id="a" * 32,
+            gate_results=[],
+            rule_results=fired,
+            sast_findings=[],
+            subject_id=None,
+            coverage_gaps=[],
+        )
+        basis = {f.claim_id: f.basis for f in findings}
+        assert basis == {"rulepack.review:PROTECTED_SERVICE_AUTOMATION::R3": "static_indicator"}
