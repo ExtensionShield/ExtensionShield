@@ -616,7 +616,8 @@ def test_the_postgres_query_counts_what_the_sqlite_query_counts(tmp_path):
 
 
 def test_the_postgres_check_refuses_a_plan_that_reads_whole_tables():
-    """On the tables as scripts/sql defines them, nothing indexes the window."""
+    """Without the window indexes (scripts/sql/2026-12-history-window-indexes.sql), nothing
+    indexes the window."""
     psql = _psql()
     attempts, uploads, store_rows, records, _expected = _dataset()
     _run(psql, _postgres_schema() + _postgres_rows(attempts, uploads, store_rows, records))
@@ -632,13 +633,9 @@ def test_the_postgres_check_refuses_a_plan_that_reads_whole_tables():
     assert refused.stdout.strip() in ("", "cleared")
 
 
-# An index on each column the window and the joins read (the history table's
-# primary key serves the store join).
-WINDOW_INDEXES = """
-create index on scan_attempts (lease_expires_at);
-create index on scan_records (extension_id);
-create index on scan_results (scanned_at);
-"""
+# An index on each column the window and the joins read, as production has them
+# (the history table's primary key serves the store join).
+WINDOW_INDEXES = ROOT / "scripts" / "sql" / "2026-12-history-window-indexes.sql"
 
 
 def _json_documents(text):
@@ -660,7 +657,7 @@ def test_with_an_index_for_each_read_the_whole_file_counts_what_sqlite_counts(tm
     _run(
         psql,
         _postgres_schema()
-        + WINDOW_INDEXES
+        + WINDOW_INDEXES.read_text(encoding="utf-8")
         + _postgres_rows(attempts, uploads, store_rows, records)
         + "\nanalyze;",
     )

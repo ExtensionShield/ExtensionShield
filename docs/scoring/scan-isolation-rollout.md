@@ -273,6 +273,16 @@ compare lines, exporting the window's stored records, checking that the scan
 history holds every scan of the window, and the rollback drill. Private uploads
 are included only with their own approval.
 
+The reads are SQL files in `scripts/sql`, each read-only, for a window set on
+one line, and each refuses to run unless every read of the scan tables goes
+through an index condition; `2026-12-history-window-indexes.sql` adds the
+indexes they need. `2026-12-history-reconcile.sql` checks that the scan
+history holds every scan of the window. `2026-12-window-export.sql` exports the
+record each store scan of the window stored, and
+`2026-12-window-export-uploads.sql` each upload's, for the offline rebuild.
+`2026-12-scan-baseline.sql` counts a window's scans by route, day and hour,
+with their times, and holds no ids.
+
 **Rollback.** The setting.
 
 ### Cutover by the setting
