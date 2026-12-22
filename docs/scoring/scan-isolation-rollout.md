@@ -47,8 +47,8 @@ A private upload is never narrated, and no setting changes that (ADR 0007 §8).
 | I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
 | I6 | Independent verifier and conformance cases | Merged, #448 | [verifier](verifier.md), [record](2026-12-independent-verifier-diff.md) |
 | I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow still serves every scan | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
-| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a in this change. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
-| I9 | Workers in the same container, shadow mode | Not started | |
+| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a merged, #452. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
+| I9 | Workers in the same container, shadow mode | I9a merged, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode not started | [worker self-test](2026-12-worker-selftest.md) |
 | I10 | Workers enforced | Not started | |
 
 I3 waits on a count from production run records, which is a production read

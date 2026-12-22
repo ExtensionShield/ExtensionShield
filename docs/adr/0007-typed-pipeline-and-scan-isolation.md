@@ -20,7 +20,7 @@
 | Independent verifier and public conformance cases (§10) | I6 | Implemented, #448 |
 | The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow still serves every scan |
 | Cutover to the typed coordinator (§4, §14), in three steps: I8a, the production windows, the cutover by the setting | I8 | I8a implemented: the typed run seals its own record, the record names its path, and the compare line holds no package content (§4.6, §4.7). The production windows and the cutover are proposed. The workflow still serves every scan |
-| Workers in shadow mode, with the isolation self-test (§12) | I9 | Proposed |
+| Workers in shadow mode, with the isolation self-test (§12) | I9 | I9a implemented, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode is proposed |
 | Workers enforced (§12) | I10 | Proposed |
 
 Policy versions 1 and 2 (#445) are policy-document changes under ADR 0006 and
