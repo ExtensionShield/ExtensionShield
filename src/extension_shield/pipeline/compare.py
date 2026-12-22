@@ -597,23 +597,20 @@ class ComparePipeline:
         """Log the line. Never raises.
 
         A line that cannot be built is logged in its shortest form: the failure
-        alone, with every other field at its default.
+        alone, with every other field at its default. The line is built once to
+        find such a failure, then again where it is logged, so that the logged
+        value is the one the log check lists.
         """
         try:
             comparison.compare_ms = int(round(recorder.own_s * 1000))
-            text = json.dumps(summary(comparison), sort_keys=True)
+            json.dumps(summary(comparison), sort_keys=True)
         except Exception as exc:  # pylint: disable=broad-except
             comparison.compare_error = own_failure(exc, "line")
-            try:
-                text = json.dumps(
-                    summary(Comparison(compare_error=comparison.compare_error)), sort_keys=True
-                )
-            except Exception:  # pylint: disable=broad-except
-                return
+            comparison = Comparison(compare_error=comparison.compare_error)
         try:
-            logger.warning("[PIPELINE_COMPARE] %s", text)
+            logger.warning("[PIPELINE_COMPARE] %s", json.dumps(summary(comparison), sort_keys=True))
         except Exception:  # pylint: disable=broad-except
-            return
+            pass  # No line: a window counts this scan's typed record as missing.
 
     def _typed(self, recorder: _Recorder, comparison: Comparison) -> TypedPipeline:
         return TypedPipeline(steps=_lockstep(recorder, comparison, self.steps))
