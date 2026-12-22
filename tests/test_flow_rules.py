@@ -2,8 +2,9 @@
 
 The rules trace data read from a cookie, the clipboard or the page to a send.
 They run in their own Semgrep run, their findings reach only the
-PURPOSE_MISMATCH gate, and in policy version 2 the two claims they feed are
-report-only: recorded and shown, and counted by no assessment.
+PURPOSE_MISMATCH gate. In policy version 2 the two claims they feed were
+report-only: recorded and shown, and counted by no assessment. From policy
+version 3 they are counted: a traced flow is a concern.
 
 The Semgrep tests run the real scanner on small packages written here; no test
 uses the network.
@@ -120,12 +121,17 @@ def _scan(tmp_path, files, manifest):
     return result, pack.sast, gate
 
 
+# Policy version 2 as stored for the records decided under it: the flow claims
+# are report-only there.
+REPORT_ONLY_POLICY = json.loads(
+    (Path(dt.__file__).parent / "policy" / "policy-2.json").read_text(encoding="utf-8")
+)
+
+
 def _enforcing():
-    """Policy version 2 with the flow claims counted: the enforcing pass."""
-    policy = copy.deepcopy(dt.POLICY)
-    for claim in ("page_data_sent_out", "page_data_relayed_out"):
-        policy["claims"][claim].pop("report_only")
-    return policy
+    """The flow claims counted: the current policy, version 3 or later."""
+    assert int(dt.POLICY["version"]) >= 3
+    return dt.POLICY
 
 
 def _decide(gates, policy=dt.POLICY):
@@ -178,7 +184,7 @@ def test_a_read_with_no_send_of_it_is_not_traced(tmp_path):
 
     assert sast.flow_findings == []
     assert "data_sent" not in (gate.conditions or {})
-    for policy in (dt.POLICY, _enforcing()):
+    for policy in (REPORT_ONLY_POLICY, _enforcing()):
         _, found = _decide([gate], policy)
         assert "page_data_sent_out" not in found
 
@@ -308,8 +314,8 @@ def test_report_only_flow_claims_change_no_verdict_and_are_shown():
     assert (with_flow.decision, with_flow.triggered) == (without.decision, without.triggered)
     assert with_flow.conditions == {"data_sent": ["flow.page_data.sent_to_network"]}
 
-    decided, found = _decide([with_flow])
-    baseline, _ = _decide([without])
+    decided, found = _decide([with_flow], REPORT_ONLY_POLICY)
+    baseline, _ = _decide([without], REPORT_ONLY_POLICY)
     assert "page_data_sent_out" in found
     assert decided.verdict == baseline.verdict == Decision.ALLOW
     assert [(a.dimension, a.level) for a in decided.assessments] == [
@@ -323,8 +329,9 @@ def test_report_only_flow_claims_change_no_verdict_and_are_shown():
         sast_findings=[],
         subject_id=None,
         coverage_gaps=[],
+        policy=REPORT_ONLY_POLICY,
     )
-    rows = dt.summarize(decided, findings, observations)["findings"]
+    rows = dt.summarize(decided, findings, observations, REPORT_ONLY_POLICY)["findings"]
     row = next(r for r in rows if r["claim"] == "page_data_sent_out")
     assert (row["level"], row["report_only"], row["report_only_level"], row["basis"]) == (
         "none",
@@ -332,6 +339,30 @@ def test_report_only_flow_claims_change_no_verdict_and_are_shown():
         "concern",
         "static_flow",
     )
+
+
+def test_policy_3_counts_a_traced_flow_as_a_concern_and_shows_it_counted():
+    assert dt.POLICY_VERSION.startswith("3+")
+    with_flow = _gate([_flow("flow.page_data.sent_to_network")])
+
+    decision, findings, observations = dt.evaluate(
+        extension_id="a" * 32,
+        gate_results=[with_flow],
+        rule_results=[],
+        sast_findings=[],
+        subject_id=None,
+        coverage_gaps=[],
+    )
+    row = next(
+        r
+        for r in dt.summarize(decision, findings, observations)["findings"]
+        if r["claim"] == "page_data_sent_out"
+    )
+
+    assert (decision.verdict, decision.deciding_row) == (Decision.NEEDS_REVIEW, "R4")
+    assert (row["level"], row["basis"]) == ("concern", "static_flow")
+    assert "report_only" not in row and "report_only_level" not in row
+    assert not any(dt.is_report_only(c) for c in dt.POLICY["claims"])
 
 
 def test_enforcing_the_flow_claims_makes_a_traced_flow_a_concern():

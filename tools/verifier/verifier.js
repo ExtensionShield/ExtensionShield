@@ -21,7 +21,7 @@ const VERIFIER = 'extensionshield-verifier';
 const VERIFIER_VERSION = '1';
 const RECORD_KIND = 'extensionshield.evidence_record';
 const NOT_RECORDED = 'not recorded';
-const SUPPORTED_POLICIES = Object.freeze(['0', '1', '2']);
+const SUPPORTED_POLICIES = Object.freeze(['0', '1', '2', '3']);
 const DEFAULT_POLICY_DIR = path.join(__dirname, '..', '..', 'src', 'extension_shield', 'scoring', 'policy');
 
 // ADR 0006 §3 and §4, and the record's own vocabulary (docs/scoring/verifier.md).

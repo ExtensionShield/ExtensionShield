@@ -4,7 +4,7 @@
   {
    "from": "2+b51693ecbf4d",
    "path": "pins.policy.version",
-   "to": "3+000000000000"
+   "to": "4+000000000000"
   }
  ],
  "conformance_case": "refused-unsupported-policy",
@@ -109,8 +109,8 @@
   "hashes": {
    "algorithm": "sha256",
    "canonical_form": "RFC 8785",
-   "content": "4cedb30d30e781133323ff53e0287df4bd5fa6d8b4366847303f3f1a2a095b7b",
-   "record": "835d2b615de4df85193585eeb5ec3b0179c17506df7abc95c1e5797423571a30"
+   "content": "05271e6ff956f8e38f9cbc300cd57105fcfdc71af512f2b0d8b7523504c5d4ef",
+   "record": "c313052abbe6d7d7f44b9ab8b3a8584c86d5fb679b0f280fdcc8f7b0c2ac91f0"
   },
   "inputs": {
    "code_matches": [
@@ -192,7 +192,7 @@
    "policy": {
     "file_sha256": "155b89fde62aaa045ece2e8fcbc2fdd872c63a6fcab03f9a042538649123df9f",
     "sha256": "b51693ecbf4de04f70db9e4511bda8cf09b94835fb53f0c5fee0bdea1b60d19e",
-    "version": "3+000000000000"
+    "version": "4+000000000000"
    },
    "rulepacks": "not recorded",
    "versions": "not recorded"

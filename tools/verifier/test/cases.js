@@ -8,7 +8,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const CASES_DIR = path.join(ROOT, 'tests', 'conformance', 'cases');
 const POLICY_DIR = path.join(ROOT, 'src', 'extension_shield', 'scoring', 'policy');
-const POLICY_VERSIONS = ['0', '1', '2'];
+const POLICY_VERSIONS = ['0', '1', '2', '3'];
 const VERDICT_ORDER = ['ALLOW', 'NEEDS_REVIEW', 'BLOCK'];
 
 function loadCases() {

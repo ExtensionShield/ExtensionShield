@@ -59,7 +59,7 @@ derivation reads. So is any other version.
 
 ### The policy
 
-`pins.policy.version` must be `0`, `1` or `2` followed by `+` and twelve hex
+`pins.policy.version` must be `0`, `1`, `2` or `3` followed by `+` and twelve hex
 characters. Any other policy version is refused. Then:
 
 1. The SHA-256 of the bytes of `policy-<version>.json` must be
@@ -67,7 +67,7 @@ characters. Any other policy version is refused. Then:
 2. The SHA-256 of the document's compact form must be `pins.policy.sha256`, and
    its first twelve characters must follow the `+` in `pins.policy.version`.
    The compact form is Python's `json.dumps` with sorted keys, no spaces and
-   text outside printable ASCII escaped as `\uXXXX`. For these three documents
+   text outside printable ASCII escaped as `\uXXXX`. For these four documents
    it is the same bytes as the RFC 8785 form.
 3. The document must satisfy ADR 0006: no grading row falls from left to right,
    an assertion reaches at most `concern`, every claim names a known dimension
@@ -204,9 +204,9 @@ is open; the conformance cases record what the table does today.
   Neither are the rule results and code matches.
 - Not that an analyzer is accurate. Without the package's bytes no analyzer can
   run again, and the record does not hold them.
-- Under policies 0, 1 and 2 no source has the `runtime` or `lookup` method, so
+- Under policies 0 to 3 no source has the `runtime` or `lookup` method, so
   a record cannot hold `runtime_observed` or `asserted` evidence; the grade
-  cases cover those grades. In policies 1 and 2 every critical claim has a
+  cases cover those grades. In policies 1 to 3 every critical claim has a
   grant that applies at `static_indicator`, so no record shows the
   critical/`static_indicator` cell; the grade case states it.
 
@@ -247,7 +247,7 @@ changed cases with the change.
 ## Versions
 
 Verifier version 1 reads record version 1, refusing a record of version 1.1 or
-later that does not name its coordinator, and policy versions 0, 1 and 2. A
+later that does not name its coordinator, and policy versions 0 to 3. A
 new policy version is added to the verifier, with its grade case, when it is
 added to the scanner. A change to the derivation is a change to this page and
 to ADR 0006 first.
