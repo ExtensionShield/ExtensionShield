@@ -255,8 +255,11 @@ extension named.
 **Change.** None in code. Compare mode in production for one window, a
 coverage pilot. The workflow serves every scan.
 
-**The window.** No mode change, compare or typed, and no restart happens
-before a date the owner sets; until then the workflow serves alone. The
+**The window.** No mode change, compare or typed, happens before a date the
+owner sets; until then the workflow serves alone. Before that date, a merge to
+master may land when no scan is running, up to 24 hours before the date. In
+those last 24 hours nothing merges and nothing restarts. An emergency rollback
+to the workflow (`SCAN_PIPELINE=langgraph`) is always allowed. The
 window's size is chosen only after the baseline query
 (`2026-12-scan-baseline.sql`) has been read. The window must hold each of
 these, or it is inconclusive, never passed:
@@ -326,15 +329,15 @@ when all of these hold:
 
 - the typed path has served the same coverage list as the window;
 - at least 50 clean typed scans, over at least 3 days: each served by the typed
-  path, with a record the verifier agrees with. This floor is for the removal,
-  not for the switch;
+  path, with a record the verifier agrees with, and with no stop condition
+  raised for it. This floor is for the removal, not for the switch;
 - a tagged rollback build, with its Railway deployment recorded.
 
 **Rollback.** The setting, for one release. After a rollback, the reports the
 typed path sealed are listed and scanned again on the workflow. **Owner
-decisions.** The date before which no mode changes. The window's size, after
-the baseline. The date the workflow code is removed, once the removal gate
-holds.
+decisions.** The date before which no mode changes. The stop conditions,
+before compare mode is first set. The window's size, after the baseline. The
+date the workflow code is removed, once the removal gate holds.
 
 ## I9. Workers in the same container, shadow mode
 

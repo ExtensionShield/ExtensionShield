@@ -522,17 +522,21 @@ Acceptance tests for each milestone are in the
   Users' private uploads are never exported, and a window in which one ran is
   run again. The window passes with zero verdict differences and every
   evidence difference explained, the verifier agreeing with every record the
-  typed path sealed, and a rollback drill. No mode change and no restart
-  happen before a date the owner sets. The cutover: the production setting,
-  after the typed path has run live in staging, with LangGraph kept for one
-  release. During the typed period, merges that do not touch the scan path are
-  allowed when no scan is running, and merges that touch it wait. One release
-  is the removal gate: the typed path has served the same coverage list, at
-  least 50 clean typed scans over at least 3 days (each served by the typed
-  path, with a record the verifier agrees with; a floor for the removal, not
-  for the switch), and a tagged rollback build with its Railway deployment
-  recorded. After a rollback, the reports the typed path sealed are listed and
-  scanned again on LangGraph.
+  typed path sealed, and a rollback drill. No mode change happens before a
+  date the owner sets. Before it, a merge to master may land when no scan is
+  running, up to 24 hours before the date; in those last 24 hours nothing
+  merges and nothing restarts. An emergency rollback to LangGraph is always
+  allowed. The stop conditions are the owner's, set before compare mode is
+  first set. The cutover: the production setting, after the typed path has run
+  live in staging, with LangGraph kept for one release. During the typed
+  period, merges that do not touch the scan path are allowed when no scan is
+  running, and merges that touch it wait. One release is the removal gate: the
+  typed path has served the same coverage list, at least 50 clean typed scans
+  over at least 3 days (each served by the typed path, with a record the
+  verifier agrees with and no stop condition raised for it; a floor for the
+  removal, not for the switch), and a tagged rollback build with its Railway
+  deployment recorded. After a rollback, the reports the typed path sealed are
+  listed and scanned again on LangGraph.
 - **I9 and I10.** The self-test's checks pass in CI and on the built image; a
   hostile set ends each case as a typed `error` run inside its deadline; the
   production attestation is approved separately before enforcement.
