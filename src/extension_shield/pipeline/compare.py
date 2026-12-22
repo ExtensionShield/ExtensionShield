@@ -33,9 +33,10 @@ are kept out (``_TypedRunLogs``) and counted in the line by level. The times
 split the scan's wall time: the graph's run and the typed run, each without the
 comparison's own work, and that work (the recorder's copies and every check).
 Nothing is stored, and nothing the scan returns changes: a failure of the typed
-run is in the line and the graph's result is served. The analyzers are not run
-a second time here; that is what the offline comparisons do
-(docs/scoring/2026-12-typed-pipeline-compare.md).
+run, or of the comparison's own work (``compare_error``), is in the line and the
+graph's result is served. The only exception compare mode raises is the graph's
+own. The analyzers are not run a second time here; that is what the offline
+comparisons do (docs/scoring/2026-12-typed-pipeline-compare.md).
 """
 
 import contextvars
@@ -237,6 +238,21 @@ def failure(exc: BaseException, step_name: Any) -> Failure:
     return Failure(name if _TYPE_NAME.fullmatch(name) else "Exception", _step_name(step_name))
 
 
+# The comparison's own stages, which the line names when one of them fails: noting
+# how the graph's run ended, noting how the typed run failed, comparing the two
+# final states, and building the line.
+OWN_STAGES = ("served", "typed", "finish", "line")
+
+
+def own_failure(exc: BaseException, stage: str) -> Failure:
+    """A failure of the comparison's own work: its type's name and the stage, never its message."""
+    name = type(exc).__name__
+    return Failure(
+        name if _TYPE_NAME.fullmatch(name) else "Exception",
+        stage if stage in OWN_STAGES else "other",
+    )
+
+
 def outcome(state: Any) -> str:
     """How a scan ended: decided, no_decision or failed."""
     if not isinstance(state, dict) or state.get("status") == nodes.FAILED:
@@ -267,12 +283,26 @@ def _path(state_outcome: str, record: Any, ms: Any, error: Optional[Failure]) ->
     }
 
 
+def _compare_error(error: Optional[Failure]) -> Optional[Dict[str, str]]:
+    if error is None:
+        return None
+    return {
+        "type": error.type if _TYPE_NAME.fullmatch(str(error.type)) else "Exception",
+        "stage": error.step if error.step in OWN_STAGES else "other",
+    }
+
+
 def summary(comparison: Comparison) -> Dict[str, Any]:
     """The logged line: how each path ended, the steps, counts and masked places, no value.
 
     ``served_record`` is the hash of the record the scan stored; ``typed_record``
     and ``typed_as_of`` are the typed run's record's hash and time, which with
     the stored record are enough to rebuild that record offline.
+    ``compare_error`` is a failure of the comparison's own work, by type and
+    stage (OWN_STAGES). With it set the comparison did not finish: ``same`` is
+    false, and a field that stage or a later one writes may hold its default.
+    When the stage is ``line`` the line could not be built, and every other
+    field holds its default and says nothing of the scan.
     """
     logs = {level: 0 for level in LEVELS}
     for level, count in comparison.typed_logs.items():
@@ -305,6 +335,7 @@ def summary(comparison: Comparison) -> Dict[str, Any]:
         "served_record": _record_hash(comparison.served_record),
         "typed_record": _record_hash(comparison.typed_record),
         "typed_as_of": _as_of(comparison.typed_record),
+        "compare_error": _compare_error(comparison.compare_error),
     }
 
 
@@ -476,7 +507,12 @@ def _lockstep(
 
 
 class ComparePipeline:
-    """Compare mode. ``invoke`` and ``ainvoke`` are called as the graph's and return its state."""
+    """Compare mode. ``invoke`` and ``ainvoke`` are called as the graph's and return its state.
+
+    They raise only the graph's own exception. A failure of the typed run, or of
+    the comparison's own work after the graph has served, is in the line, and the
+    graph's state is returned all the same.
+    """
 
     def __init__(self, steps: Optional[Mapping[str, StepFunction]] = None):
         self.steps: Mapping[str, StepFunction] = STEPS if steps is None else steps
@@ -506,14 +542,27 @@ class ComparePipeline:
         _keep_typed_run_logs_out()
         return True
 
+    @staticmethod
+    def _guarded(comparison: Comparison, stage: str, work: Callable[[], Any]) -> Any:
+        """``work()``, the comparison's own: a failure is kept for the line, never raised.
+
+        The first failure is the one kept. ``None`` stands for the answer of work
+        that failed.
+        """
+        try:
+            return work()
+        except Exception as exc:  # pylint: disable=broad-except
+            if comparison.compare_error is None:
+                comparison.compare_error = own_failure(exc, stage)
+            return None
+
     def _served_failed(
         self, comparison: Comparison, recorder: _Recorder, exc: BaseException, started: float
     ) -> None:
-        """The graph raised: the line says so, and the exception is raised as before."""
+        """The graph raised: noted for the line. The caller raises the graph's exception."""
         comparison.served_ms = _ms(started, recorder.own_s)
         comparison.served_error = failure(exc, recorder.current)
         comparison.old_steps = list(recorder.order)
-        self._log(comparison, recorder)
 
     def _typed_failed(
         self,
@@ -545,49 +594,108 @@ class ComparePipeline:
             recorder.own_s += time.perf_counter() - started
 
     def _log(self, comparison: Comparison, recorder: _Recorder) -> None:
-        comparison.compare_ms = int(round(recorder.own_s * 1000))
-        self.last = comparison
-        logger.warning("[PIPELINE_COMPARE] %s", json.dumps(summary(comparison), sort_keys=True))
+        """Log the line. Never raises.
+
+        A line that cannot be built is logged in its shortest form: the failure
+        alone, with every other field at its default. The line is built once to
+        find such a failure, then again where it is logged, so that the logged
+        value is the one the log check lists.
+        """
+        try:
+            comparison.compare_ms = int(round(recorder.own_s * 1000))
+            json.dumps(summary(comparison), sort_keys=True)
+        except Exception as exc:  # pylint: disable=broad-except
+            comparison.compare_error = own_failure(exc, "line")
+            comparison = Comparison(compare_error=comparison.compare_error)
+        try:
+            logger.warning("[PIPELINE_COMPARE] %s", json.dumps(summary(comparison), sort_keys=True))
+        except Exception:  # pylint: disable=broad-except
+            pass  # No line: a window counts this scan's typed record as missing.
 
     def _typed(self, recorder: _Recorder, comparison: Comparison) -> TypedPipeline:
         return TypedPipeline(steps=_lockstep(recorder, comparison, self.steps))
 
+    def _failed_graph(
+        self, comparison: Comparison, recorder: _Recorder, exc: BaseException, started: float
+    ) -> None:
+        """The graph raised: note it and log the line, neither of which raises.
+
+        The caller's bare ``raise`` then raises the graph's own exception.
+        """
+        self._guarded(
+            comparison, "served", lambda: self._served_failed(comparison, recorder, exc, started)
+        )
+        self._guarded(comparison, "line", lambda: self._log(comparison, recorder))
+
+    def _failed_typed_run(
+        self,
+        comparison: Comparison,
+        recorder: _Recorder,
+        exc: BaseException,
+        checking: Tuple[float, float],
+    ) -> None:
+        # Known before it is noted, so the line says so even if noting it fails.
+        comparison.typed_outcome = "failed"
+        self._guarded(
+            comparison, "typed", lambda: self._typed_failed(comparison, recorder, exc, checking)
+        )
+
     def invoke(self, initial: Mapping[str, Any]) -> Dict[str, Any]:
         """As ``ainvoke``, with every step in this thread."""
         recorder, comparison = _Recorder(), Comparison()
+        self.last = comparison
         started = time.perf_counter()
         try:
             served = self._graph(recorder).invoke(initial)
         except Exception as exc:
-            self._served_failed(comparison, recorder, exc, started)
+            self._failed_graph(comparison, recorder, exc, started)
             raise
-        if self._served(comparison, recorder, served, started):
+        # From here on the graph has served: whatever fails is the comparison's
+        # own, is kept for the line, and the graph's state is returned.
+        if self._guarded(
+            comparison, "served", lambda: self._served(comparison, recorder, served, started)
+        ):
             checking = (time.perf_counter(), recorder.own_s)
             try:
                 typed = self._typed(recorder, comparison).run(initial)
             except Exception as exc:  # pylint: disable=broad-except
-                self._typed_failed(comparison, recorder, exc, checking)
+                self._failed_typed_run(comparison, recorder, exc, checking)
             else:
-                self._finish(comparison, recorder, served, typed, checking)
-        self._log(comparison, recorder)
+                self._guarded(
+                    comparison,
+                    "finish",
+                    lambda: self._finish(comparison, recorder, served, typed, checking),
+                )
+        self._guarded(comparison, "line", lambda: self._log(comparison, recorder))
         return served
 
     async def ainvoke(self, initial: Mapping[str, Any]) -> Dict[str, Any]:
         """Scan through the graph, check the typed coordinator, return the graph's state."""
         recorder, comparison = _Recorder(), Comparison()
+        self.last = comparison
         started = time.perf_counter()
         try:
             served = await self._graph(recorder).ainvoke(initial)
         except Exception as exc:
-            self._served_failed(comparison, recorder, exc, started)
+            self._failed_graph(comparison, recorder, exc, started)
             raise
-        if self._served(comparison, recorder, served, started):
+        # From here on the graph has served: whatever fails is the comparison's
+        # own, is kept for the line, and the graph's state is returned.
+        if self._guarded(
+            comparison, "served", lambda: self._served(comparison, recorder, served, started)
+        ):
             checking = (time.perf_counter(), recorder.own_s)
             try:
                 typed = await self._typed(recorder, comparison).arun(initial)
             except Exception as exc:  # pylint: disable=broad-except
-                self._typed_failed(comparison, recorder, exc, checking)
+                self._failed_typed_run(comparison, recorder, exc, checking)
             else:
-                self._finish(comparison, recorder, served, typed, checking)
-        self._log(comparison, recorder)
+                # The final comparison runs on the event loop: once for each
+                # scan, and only in compare mode.
+                self._guarded(
+                    comparison,
+                    "finish",
+                    lambda: self._finish(comparison, recorder, served, typed, checking),
+                )
+        self._guarded(comparison, "line", lambda: self._log(comparison, recorder))
         return served

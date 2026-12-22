@@ -47,8 +47,8 @@ A private upload is never narrated, and no setting changes that (ADR 0007 §8).
 | I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
 | I6 | Independent verifier and conformance cases | Merged, #448 | [verifier](verifier.md), [record](2026-12-independent-verifier-diff.md) |
 | I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow still serves every scan | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
-| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a in this change. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
-| I9 | Workers in the same container, shadow mode | Not started | |
+| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a merged, #452. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
+| I9 | Workers in the same container, shadow mode | I9a merged, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode not started | [worker self-test](2026-12-worker-selftest.md) |
 | I10 | Workers enforced | Not started | |
 
 I3 waits on a count from production run records, which is a production read
@@ -252,8 +252,26 @@ extension named.
 
 ### Production windows
 
-**Change.** None in code. Compare mode in production for a window the owner
-sizes. The workflow serves every scan.
+**Change.** None in code. Compare mode in production for one window, a
+coverage pilot. The workflow serves every scan.
+
+**The window.** No mode change, compare or typed, happens before a date the
+owner sets; until then the workflow serves alone. Before that date, a merge to
+master may land when no scan is running, up to 24 hours before the date. In
+those last 24 hours nothing merges and nothing restarts. An emergency rollback
+to the workflow (`SCAN_PIPELINE=langgraph`) is always allowed. The
+window's size is chosen only after the baseline query
+(`2026-12-scan-baseline.sql`) has been read. The window must hold each of
+these, or it is inconclusive, never passed:
+
+- a store scan with a live store listing;
+- an upload of the owner's own;
+- two of the owner's scans started together;
+- one input that ends without a decision.
+
+The owner's own scans run as this list needs, within the normal daily limits.
+Users' private uploads are never exported. If a user's upload runs in the
+window, the window is run again.
 
 **Evidence required.**
 
@@ -270,8 +288,19 @@ sizes. The workflow serves every scan.
 
 Each production step is its own approval: setting compare mode, reading the
 compare lines, exporting the window's stored records, checking that the scan
-history holds every scan of the window, and the rollback drill. Private uploads
-are included only with their own approval.
+history holds every scan of the window, and the rollback drill.
+
+The reads are SQL files in `scripts/sql`, each read-only, for a window set on
+one line, and each refuses to run unless every read of the scan tables goes
+through an index condition; `2026-12-history-window-indexes.sql` adds the
+indexes they need. `2026-12-history-reconcile.sql` checks that the scan
+history holds every scan of the window. `2026-12-window-export.sql` exports the
+record each store scan of the window stored, and
+`2026-12-window-export-uploads.sql` those of the uploads named on its UPLOAD
+line only, for the offline rebuild; that line is empty in the repository and
+is filled in only in the copy that is run.
+`2026-12-scan-baseline.sql` counts a window's scans by route, day and hour,
+with their times, and holds no ids.
 
 **Rollback.** The setting.
 
@@ -289,9 +318,26 @@ LangChain packages stay for as long as narration uses them.
 - Both I7 comparisons passed.
 - I8a merged.
 - The production windows passed, as above.
+- The typed path has run live in staging.
 
-**Rollback.** The setting, for one release. **Owner decisions.** The sample
-size and period. The date the workflow code is removed.
+**The typed period.** From the switch until the workflow is removed or the
+setting is set back. Merges that do not touch the scan path are allowed when no
+scan is running. Merges that touch the scan path wait.
+
+**One release.** One release is the removal gate. The workflow is removed only
+when all of these hold:
+
+- the typed path has served the same coverage list as the window;
+- at least 50 clean typed scans, over at least 3 days: each served by the typed
+  path, with a record the verifier agrees with, and with no stop condition
+  raised for it. This floor is for the removal, not for the switch;
+- a tagged rollback build, with its Railway deployment recorded.
+
+**Rollback.** The setting, for one release. After a rollback, the reports the
+typed path sealed are listed and scanned again on the workflow. **Owner
+decisions.** The date before which no mode changes. The stop conditions,
+before compare mode is first set. The window's size, after the baseline. The
+date the workflow code is removed, once the removal gate holds.
 
 ## I9. Workers in the same container, shadow mode
 

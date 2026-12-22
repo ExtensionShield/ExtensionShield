@@ -20,7 +20,7 @@
 | Independent verifier and public conformance cases (§10) | I6 | Implemented, #448 |
 | The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow still serves every scan |
 | Cutover to the typed coordinator (§4, §14), in three steps: I8a, the production windows, the cutover by the setting | I8 | I8a implemented: the typed run seals its own record, the record names its path, and the compare line holds no package content (§4.6, §4.7). The production windows and the cutover are proposed. The workflow still serves every scan |
-| Workers in shadow mode, with the isolation self-test (§12) | I9 | Proposed |
+| Workers in shadow mode, with the isolation self-test (§12) | I9 | I9a implemented, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode is proposed |
 | Workers enforced (§12) | I10 | Proposed |
 
 Policy versions 1 and 2 (#445) are policy-document changes under ADR 0006 and
@@ -218,7 +218,11 @@ implemented beside the workflow (I7) and serves no scan until the cutover
      when the typed record was sealed. It holds no scan id, extension or upload
      id, file name, path or setting value. The typed run's own log records are
      kept out of the logs and counted in the line. A failure of the typed path
-     is logged and never changes what is served.
+     is logged and never changes what is served. Neither is a failure of the
+     comparison's own work: it is in the line as its exception type and the
+     stage it came from, the comparison is not the same, and the workflow's
+     result is served. The only exception compare mode raises is the
+     workflow's own.
 7. **One record.** Both paths write the same evidence record. From version
    `1.1` the record names the path that wrote it, `scan.coordinator`:
    `langgraph` or `typed`. The field is outside the content hash, so the two
@@ -457,7 +461,7 @@ flowchart LR
 | I5 | Evidence record version 1 (§9) | None | Stop writing |
 | I6 | Independent verifier and conformance cases (§10) | None | Remove the tool |
 | I7 | Typed coordinator beside the workflow, compare mode (§4) | None. The workflow serves | `SCAN_PIPELINE=langgraph`, or remove `pipeline/` |
-| I8 | Cutover to the typed coordinator | None, shown by compare mode | The setting, for one release |
+| I8 | Cutover to the typed coordinator | None, shown by compare mode | The setting, for one release: until the removal gate |
 | I9 | Workers in shadow mode, with the self-test (§12) | None. Shadow results are not served | Setting `off` |
 | I10 | Workers enforced (§12) | Open failures and coverage gaps possible. Listed for approval | Setting back to `shadow` |
 
@@ -477,13 +481,14 @@ sequenceDiagram
     Local->>Local: A, deterministic: same bytes, recorded analyzer output, three hash seeds
     Local->>Local: B, live: real analyzers, passes old, new, new, old
     Local->>Owner: results, every difference with its cause
-    Owner->>Prod: approves compare mode on a sample the owner sizes
+    Owner->>Prod: approves compare mode for a coverage pilot, sized after the baseline
     Prod->>Prod: workflow serves, typed path compared in lockstep
     Prod->>V: every record the typed path sealed in the sample, rebuilt from the stored record and the compare line
     V-->>Owner: agreement on each, or the differences
     Owner->>Prod: rollback drill: setting back, next scan served by the workflow
+    Note over Owner: the typed path runs live in staging
     Owner->>Prod: I8: SCAN_PIPELINE=typed
-    Note over Prod: LangGraph stays installed for one release as the rollback
+    Note over Prod: LangGraph stays installed for one release as the rollback: until the removal gate
     Owner->>Prod: remove the workflow code and the langgraph dependency, NOTICE updated in the same change
 ```
 
@@ -509,11 +514,29 @@ Acceptance tests for each milestone are in the
 - **I8.** In three steps. I8a, local: the typed run seals its own record from
   its own state, the record names its path, and the compare line holds no
   package content; a planted difference in the typed record is found.
-  Production windows: compare mode in production on a sample the owner sizes,
-  with zero verdict differences and every evidence difference explained, the
-  verifier agreeing with every record the typed path sealed, and a rollback
-  drill. The cutover: the production setting, with LangGraph kept for one
-  release.
+  Production windows: compare mode in production for one window, a coverage
+  pilot sized after the baseline query. It must hold a store scan with a live
+  listing, an upload of the owner's own, two of the owner's scans started
+  together and one input that ends without a decision, or it is inconclusive,
+  never passed; the owner's own scans run within the normal daily limits.
+  Users' private uploads are never exported, and a window in which one ran is
+  run again. The window passes with zero verdict differences and every
+  evidence difference explained, the verifier agreeing with every record the
+  typed path sealed, and a rollback drill. No mode change happens before a
+  date the owner sets. Before it, a merge to master may land when no scan is
+  running, up to 24 hours before the date; in those last 24 hours nothing
+  merges and nothing restarts. An emergency rollback to LangGraph is always
+  allowed. The stop conditions are the owner's, set before compare mode is
+  first set. The cutover: the production setting, after the typed path has run
+  live in staging, with LangGraph kept for one release. During the typed
+  period, merges that do not touch the scan path are allowed when no scan is
+  running, and merges that touch it wait. One release is the removal gate: the
+  typed path has served the same coverage list, at least 50 clean typed scans
+  over at least 3 days (each served by the typed path, with a record the
+  verifier agrees with and no stop condition raised for it; a floor for the
+  removal, not for the switch), and a tagged rollback build with its Railway
+  deployment recorded. After a rollback, the reports the typed path sealed are
+  listed and scanned again on LangGraph.
 - **I9 and I10.** The self-test's checks pass in CI and on the built image; a
   hostile set ends each case as a typed `error` run inside its deadline; the
   production attestation is approved separately before enforcement.

@@ -80,13 +80,18 @@ class Comparison:
     typed_logs: Dict[str, int] = field(default_factory=dict)
     # The step the typed run is in or last ran.
     typed_step: Optional[str] = None
+    # A failure of the comparison's own work, never of either path: its type's name,
+    # and in place of a step the stage it came from (compare.OWN_STAGES). The scan
+    # is served all the same; only the graph's own exception is ever raised.
+    compare_error: Optional[Failure] = None
 
     @property
     def same(self) -> bool:
-        """True when the runs took the same steps, agreed everywhere and the typed run finished."""
+        """True when the runs took the same steps, agreed everywhere and both checks finished."""
         return (
             self.error is None
             and self.served_error is None
+            and self.compare_error is None
             and self.old_steps == self.new_steps
             and not self.differences
         )

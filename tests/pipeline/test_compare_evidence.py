@@ -6,7 +6,9 @@ records are compared, field by field and by the record rule: each is version
 logs holds how each path ended and where they differ, with every name that is
 not the state's, a step's or the record's written as ``*``. It holds no text of
 the package, no id, no path and no error message, and the typed run's own log
-records stay out of the logs.
+records stay out of the logs. A failure of the comparison's own work is in the
+line by its type and stage, the graph's state is served all the same, and the
+only exception compare mode raises is the graph's own.
 """
 
 import asyncio
@@ -155,6 +157,7 @@ LINE_KEYS = {
     "served_record",
     "typed_record",
     "typed_as_of",
+    "compare_error",
 }
 PATH_KEYS = {"outcome", "sealed", "ms", "error"}
 
@@ -180,6 +183,11 @@ def _holds_only_the_allowed_fields(line):
     for name in ("served_record", "typed_record"):
         assert line[name] is None or compare._RECORD_HASH.fullmatch(line[name])
     assert line["typed_as_of"] is None or compare._AS_OF.fullmatch(line["typed_as_of"])
+    assert line["compare_error"] is None or (
+        set(line["compare_error"]) == {"type", "stage"}
+        and compare._TYPE_NAME.fullmatch(line["compare_error"]["type"])
+        and line["compare_error"]["stage"] in set(compare.OWN_STAGES) | {"other"}
+    )
 
 
 def _by_logger_and_level(seen):
@@ -626,3 +634,191 @@ def test_every_field_name_of_a_record_is_one_the_line_may_hold(tmp_path, package
     assert unknown == set()
     assert er.FIELD_NAMES <= compare.LOGGED_NAMES and set(STEPS) <= compare.LOGGED_NAMES
     assert set(er.COORDINATORS) == {PipelineMode.LANGGRAPH.value, PipelineMode.TYPED.value}
+
+
+# --- the comparison's own failures ----------------------------------------------------
+
+
+def _raises(name):
+    """A stand-in for one of compare mode's own methods: it raises, naming a canary."""
+
+    def raises(*args, **kwargs):
+        raise RuntimeError(f"{CANARY['message']} {name}")
+
+    return raises
+
+
+def _graph_alone(work, data, sync):
+    """The graph alone's scan of ``data``, as text, and every record it emitted."""
+    state, _, seen = _scan(
+        lambda: select.build_pipeline(PipelineMode.LANGGRAPH), work, "upload", data, sync=sync
+    )
+    return as_text(state, work), seen
+
+
+def _served_as_the_graph_alone(served, work, alone):
+    assert differences(as_text(served, work), alone) == []
+    assert er.coordinator_of(served["evidence_record"]) == "langgraph"
+
+
+def _no_canary_message(seen):
+    assert not [record for record in seen if CANARY["message"] in record[2]]
+
+
+@pytest.mark.parametrize("sync", [False, True], ids=["ainvoke", "invoke"])
+@pytest.mark.parametrize("method, stage", [("_served", "served"), ("_finish", "finish")])
+def test_a_failure_of_the_comparison_after_the_graph_served_is_in_the_line_and_the_scan_served(
+    method, stage, sync, tmp_path, monkeypatch
+):
+    data = canary_package()
+    alone, alone_seen = _graph_alone(tmp_path / "graph", data, sync)
+    monkeypatch.setattr(ComparePipeline, method, _raises(method))
+    work = tmp_path / CANARY["storage"]
+    served, pipeline, seen = _scan(ComparePipeline, work, "upload", data, sync=sync)
+
+    _served_as_the_graph_alone(served, work, alone)
+    text, line = _line(seen)
+    _holds_only_the_allowed_fields(line)
+    assert line["compare_error"] == {"type": "RuntimeError", "stage": stage}
+    assert line["same"] is False and not pipeline.last.same
+    assert pipeline.last.compare_error == Failure("RuntimeError", stage)
+    if stage == "served":  # the typed run is not started
+        assert line["typed"]["outcome"] == "not_run" and line["rerun"] == []
+    else:  # the typed run ran, and comparing its final state failed
+        assert line["rerun"] and line["replayed"]
+    _no_canary_message(seen)
+    for forbidden in _forbidden(work):
+        assert forbidden not in text, forbidden
+    added = _by_logger_and_level(seen) - _by_logger_and_level(alone_seen)
+    assert added == Counter({(compare.__name__, "WARNING"): 1})
+
+
+@pytest.mark.parametrize("sync", [False, True], ids=["ainvoke", "invoke"])
+def test_a_failure_noting_a_failed_typed_run_is_in_the_line_and_the_scan_served(
+    sync, tmp_path, monkeypatch
+):
+    real = STEPS[step.MANIFEST_PARSER_NODE]
+    calls = []
+
+    def fails_second_time(state):
+        calls.append(1)
+        if len(calls) == 2:  # the typed run's call
+            raise RuntimeError(CANARY["message"])
+        return real(state)
+
+    data = canary_package()
+    alone, _ = _graph_alone(tmp_path / "graph", data, sync)
+    monkeypatch.setattr(ComparePipeline, "_typed_failed", _raises("_typed_failed"))
+    work = tmp_path / CANARY["storage"]
+    served, _, seen = _scan(
+        lambda: ComparePipeline(steps={**STEPS, step.MANIFEST_PARSER_NODE: fails_second_time}),
+        work,
+        "upload",
+        data,
+        sync=sync,
+    )
+
+    _served_as_the_graph_alone(served, work, alone)
+    _, line = _line(seen)
+    _holds_only_the_allowed_fields(line)
+    assert line["compare_error"] == {"type": "RuntimeError", "stage": "typed"}
+    # That the typed run failed is known before it is noted.
+    assert line["typed"]["outcome"] == "failed" and line["typed"]["error"] is None
+    assert line["same"] is False
+    _no_canary_message(seen)
+
+
+@pytest.mark.parametrize("sync", [False, True], ids=["ainvoke", "invoke"])
+def test_a_line_that_cannot_be_built_is_logged_as_its_failure_alone(sync, tmp_path, monkeypatch):
+    real = compare.summary
+    calls = []
+
+    def fails_first(comparison):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError(CANARY["message"])
+        return real(comparison)
+
+    data = canary_package()
+    alone, _ = _graph_alone(tmp_path / "graph", data, sync)
+    monkeypatch.setattr(compare, "summary", fails_first)
+    work = tmp_path / CANARY["storage"]
+    served, pipeline, seen = _scan(ComparePipeline, work, "upload", data, sync=sync)
+
+    _served_as_the_graph_alone(served, work, alone)
+    _, line = _line(seen)
+    assert line == real(Comparison(compare_error=Failure("ValueError", "line")))
+    _holds_only_the_allowed_fields(line)
+    assert line["same"] is False and pipeline.last.compare_error == Failure("ValueError", "line")
+    _no_canary_message(seen)
+
+
+@pytest.mark.parametrize("sync", [False, True], ids=["ainvoke", "invoke"])
+def test_a_line_that_cannot_be_logged_is_missing_and_the_scan_served(sync, tmp_path, monkeypatch):
+    data = canary_package()
+    alone, alone_seen = _graph_alone(tmp_path / "graph", data, sync)
+    monkeypatch.setattr(ComparePipeline, "_log", _raises("_log"))
+    work = tmp_path / CANARY["storage"]
+    served, pipeline, seen = _scan(ComparePipeline, work, "upload", data, sync=sync)
+
+    _served_as_the_graph_alone(served, work, alone)
+    assert pipeline.last.compare_error == Failure("RuntimeError", "line")
+    assert not pipeline.last.same
+    # No line at all: a window counts this scan's typed record as missing, never as agreeing.
+    assert _by_logger_and_level(seen) - _by_logger_and_level(alone_seen) == Counter()
+    _no_canary_message(seen)
+
+
+@pytest.mark.parametrize("sync", [False, True], ids=["ainvoke", "invoke"])
+@pytest.mark.parametrize("method, stage", [("_served_failed", "served"), ("_log", "line")])
+def test_after_a_graph_that_raises_only_its_own_exception_is_raised(
+    method, stage, sync, tmp_path, package_bytes, monkeypatch
+):
+    def broken(state):
+        raise ValueError("graph broke")
+
+    monkeypatch.setattr(ComparePipeline, method, _raises(method))
+    pipeline = ComparePipeline(steps={**STEPS, step.MANIFEST_PARSER_NODE: broken})
+    initial = initial_state(tmp_path, "upload", package_bytes)
+    with scanning(tmp_path), _every_record() as seen:
+        with pytest.raises(ValueError, match="graph broke"):
+            if sync:
+                pipeline.invoke(initial)
+            else:
+                asyncio.run(pipeline.ainvoke(initial))
+
+    assert pipeline.last.compare_error == Failure("RuntimeError", stage)
+    if method == "_log":
+        assert not [text for _, _, text in seen if text.startswith("[PIPELINE_COMPARE] ")]
+    else:
+        _, line = _line(seen)
+        _holds_only_the_allowed_fields(line)
+        assert line["compare_error"] == {"type": "RuntimeError", "stage": "served"}
+        assert line["typed"]["outcome"] == "not_run" and line["same"] is False
+    _no_canary_message(seen)
+
+
+def test_the_comparisons_own_failure_is_its_type_and_stage_never_its_message():
+    odd = type("Odd name with spaces", (Exception,), {})("cnry message")
+    assert compare.own_failure(odd, "finish") == Failure("Exception", "finish")
+    assert compare.own_failure(KeyError("cnry"), "a stage of a test") == Failure(
+        "KeyError", "other"
+    )
+    line = compare.summary(Comparison(compare_error=Failure("not a name!", "nowhere")))
+    assert line["compare_error"] == {"type": "Exception", "stage": "other"}
+    assert line["same"] is False
+    assert compare.summary(Comparison())["compare_error"] is None
+
+
+def test_the_first_failure_of_the_comparisons_own_work_is_kept_and_cancelling_is_not_caught():
+    comparison = Comparison()
+    assert ComparePipeline._guarded(comparison, "served", lambda: 1) == 1
+    assert ComparePipeline._guarded(comparison, "finish", _raises("finish")) is None
+    assert ComparePipeline._guarded(comparison, "line", _raises("line")) is None
+    assert comparison.compare_error == Failure("RuntimeError", "finish")
+
+    def cancelled():
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        ComparePipeline._guarded(Comparison(), "finish", cancelled)
