@@ -1,4 +1,4 @@
-"""Evidence-graded decision table (ADR 0006), policy version 2.
+"""Evidence-graded decision table (ADR 0006), policy version 3.
 
 Turns what a scan already produced into findings, grades each finding by its
 claim's impact and its evidence basis, folds the grades into one assessment per
@@ -28,6 +28,10 @@ clipboard or the page traced to a network send in the same file
 sends data out (page_data_relayed_out). Both are report-only: they are recorded
 and shown with the level they would have, and no assessment counts them. See
 docs/scoring/2026-12-flow-rules-diff.md.
+
+Version 3 counts the two flow claims: a traced flow is static_flow evidence of a
+high-impact claim, so a concern. See
+docs/scoring/2026-12-code-basis-counted-flows-diff.md.
 
 Gates still decide their own conditions; this module records them as claims, so
 the table and the verdict read the same evidence.
@@ -77,7 +81,7 @@ def _claim(
 
 
 POLICY: Dict[str, Any] = {
-    "version": "2",
+    "version": "3",
     "grading": {
         "critical": {
             "declared": "note",
@@ -176,20 +180,17 @@ POLICY: Dict[str, Any] = {
             "privacy", "moderate", "SENSITIVE_EXFIL network code pattern"
         ),
         "no_privacy_policy": _claim("privacy", "moderate", "SENSITIVE_EXFIL no privacy policy"),
-        # Policy version 2, report-only: recorded and shown, counted by no
-        # assessment. A traced flow (static_flow) of a high-impact claim would be
-        # a concern.
+        # Report-only in policy version 2; graded from version 3. A traced flow
+        # (static_flow) of a high-impact claim is a concern.
         "page_data_sent_out": _claim(
             "governance",
             "high",
             "PURPOSE_MISMATCH data-flow rule: cookie, clipboard or page data to a network send, same file",
-            report_only=True,
         ),
         "page_data_relayed_out": _claim(
             "governance",
             "high",
             "PURPOSE_MISMATCH data-flow rule: content script passes such data to a background script that sends",
-            report_only=True,
         ),
         # Derived claims. `established_by` is the gate condition that checked the
         # join or count; gates are ported to registry rules later.

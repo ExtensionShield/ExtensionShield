@@ -422,13 +422,19 @@ class SignalExtractor:
         manifest = getattr(signal_pack, "manifest", None) or {}
         det = detect(signal_pack, manifest)
         signals: List[Signal] = []
+        # A fact found in the code carries the code's evidence items (as the SAST
+        # signals do), so a rule that rests on it records a code basis; a fact
+        # from the manifest alone carries none and stays a declaration.
+        code_refs = [
+            ev.evidence_id for ev in signal_pack.evidence if ev.tool_name in ("sast", "network")
+        ][:10]
 
-        def _add(stype: str, desc: str, severity: str, confidence: float = 0.85):
+        def _add(stype: str, desc: str, severity: str, confidence: float = 0.85, *, from_code: bool):
             signals.append(Signal(
                 signal_id=self._next_signal_id(),
                 type=stype,
                 confidence=confidence,
-                evidence_refs=[],
+                evidence_refs=list(code_refs) if from_code else [],
                 description=desc,
                 severity=severity,
             ))
@@ -439,6 +445,7 @@ class SignalExtractor:
                 f"Targets protected service domain(s): {', '.join(det.protected_domain_hits)}",
                 "high",
                 0.95,
+                from_code="protected_domain" in det.from_code,
             )
         if det.is_protected_service_automation:
             _add(
@@ -446,13 +453,17 @@ class SignalExtractor:
                 "Automates a protected service whose terms prohibit automated access",
                 "critical",
                 0.9,
+                from_code=det.automation_from_code,
             )
         if det.screenshot_capture:
-            _add(SignalType.SCREENSHOT_CAPTURE, "Screenshot/page capture of rendered content", "high")
+            _add(SignalType.SCREENSHOT_CAPTURE, "Screenshot/page capture of rendered content", "high",
+                 from_code="screenshot_capture" in det.from_code)
         if det.xhr_interception:
-            _add(SignalType.XHR_INTERCEPTION, "Intercepts the page's XHR/fetch API traffic", "high")
+            _add(SignalType.XHR_INTERCEPTION, "Intercepts the page's XHR/fetch API traffic", "high",
+                 from_code="xhr_interception" in det.from_code)
         if det.credential_capture:
-            _add(SignalType.CREDENTIAL_CAPTURE, "Captures or auto-fills credentials/security answers", "critical", 0.9)
+            _add(SignalType.CREDENTIAL_CAPTURE, "Captures or auto-fills credentials/security answers", "critical", 0.9,
+                 from_code="credential_capture" in det.from_code)
         if det.external_exfil:
             _add(
                 SignalType.IDENTITY_DATA_EXFIL,
@@ -460,11 +471,14 @@ class SignalExtractor:
                 + (", ".join(det.ecosystem_hits) or "external host"),
                 "critical",
                 0.9,
+                from_code="external_exfil" in det.from_code,
             )
         if det.identity_keywords:
-            _add(SignalType.SENSITIVE_IDENTITY_KEYWORDS, "Handles sensitive identity data (passport/visa/appointment)", "high")
+            _add(SignalType.SENSITIVE_IDENTITY_KEYWORDS, "Handles sensitive identity data (passport/visa/appointment)", "high",
+                 from_code="identity_keywords" in det.from_code)
         if det.competitor_sabotage:
-            _add(SignalType.COMPETITOR_SABOTAGE, "Indicators of sabotaging competitor extensions", "medium", 0.7)
+            _add(SignalType.COMPETITOR_SABOTAGE, "Indicators of sabotaging competitor extensions", "medium", 0.7,
+                 from_code="competitor_sabotage" in det.from_code)
 
         return signals
 

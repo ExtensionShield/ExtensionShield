@@ -185,6 +185,7 @@ def test_the_policy_hash_is_also_the_hash_of_its_rfc_8785_form():
     [
         ("0", "3b9d0bd25b09"),  # every scan decided under policy version 0
         ("1", "1e33a1d3aa1a"),  # the policy version 1 test captures
+        ("2", "b51693ecbf4d"),  # every scan decided under policy version 2
     ],
 )
 def test_earlier_policy_documents_stay_beside_the_current_one_unchanged(version, recorded):

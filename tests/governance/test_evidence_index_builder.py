@@ -337,3 +337,33 @@ class TestLinkEvidenceToSignals:
         
         assert len(updated["signals"][0]["evidence_refs"]) > 0
 
+    def test_protected_service_signal_found_in_code_keeps_the_code_evidence(self, base_facts):
+        """A protected-service signal found in the code links to the code's evidence, as
+        the SAST signals do; one from the manifest alone keeps none and stays a declaration."""
+        base_facts.security_findings.sast_findings = [
+            SastFinding(
+                file_path="js/page.js",
+                finding_type="xhr",
+                severity="high",
+                description="Overrides the page's request API",
+            )
+        ]
+        evidence_index = EvidenceIndexBuilder().build(base_facts)
+        sast_ids = [
+            ev_id
+            for ev_id, item in evidence_index.evidence.items()
+            if item.provenance.startswith(EvidenceSource.SAST)
+        ]
+        signals_dict = {
+            "scan_id": "test_scan_001",
+            "signals": [
+                {"signal_id": "sig_001", "type": "XHR_INTERCEPTION", "evidence_refs": ["tool:sast:0"]},
+                {"signal_id": "sig_002", "type": "PROTECTED_SERVICE_DOMAIN", "evidence_refs": []},
+            ],
+        }
+
+        updated = link_evidence_to_signals(evidence_index, signals_dict, base_facts)
+
+        from_code, from_manifest = updated["signals"]
+        assert sast_ids and from_code["evidence_refs"] == sast_ids
+        assert from_manifest["evidence_refs"] == []

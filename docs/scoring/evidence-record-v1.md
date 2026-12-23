@@ -119,9 +119,10 @@ What the table derived, under the names of ADR 0006 §3.
 
 A finding's `level` is the level the decision counted. From policy version 2 a
 claim can be report-only: it is recorded with level `none` and counted by no
-assessment. Its observations are of kind `flow_match`, from `semgrep.flow`, and
-the gate conditions it comes from are in `inputs.gates`; the flow matches
-themselves are not inputs.
+assessment. In policy version 2 the two flow claims are report-only, and policy
+version 3 counts them. A flow claim's observations are of kind `flow_match`, from
+`semgrep.flow`, and the gate conditions it comes from are in `inputs.gates`; the
+flow matches themselves are not inputs.
 
 The decision is the one the scan stored. It is stated as it was made when the
 scan ended. Deciding a stored scan again when a report is read does not read or
@@ -273,7 +274,7 @@ read the record.
 decides with. `scripts/scoring/export_policy.py` writes it, and a test fails
 when the file and the document in the code differ. Earlier documents stay beside
 it unchanged (`policy-0.json` since policy version 1, `policy-1.json` since
-policy version 2), so a record pinned to one
+policy version 2, `policy-2.json` since policy version 3), so a record pinned to one
 can be replayed with it.
 
 The document's hash is the SHA-256 of its canonical form. For this document the

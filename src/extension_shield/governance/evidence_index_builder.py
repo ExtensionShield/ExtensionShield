@@ -257,6 +257,21 @@ class EvidenceIndexBuilder:
         logger.info("Evidence index saved")
 
 
+# Protected-service signals (signal_extractor._extract_protected_service_signals).
+# The extractor gives one evidence when its fact was found in the code and none
+# when the fact came from the manifest alone.
+_PROTECTED_SERVICE_SIGNAL_TYPES = frozenset({
+    "PROTECTED_SERVICE_DOMAIN",
+    "PROTECTED_SERVICE_AUTOMATION",
+    "SCREENSHOT_CAPTURE",
+    "XHR_INTERCEPTION",
+    "CREDENTIAL_CAPTURE",
+    "IDENTITY_DATA_EXFIL",
+    "SENSITIVE_IDENTITY_KEYWORDS",
+    "COMPETITOR_SABOTAGE",
+})
+
+
 def link_evidence_to_signals(
     evidence_index: EvidenceIndex,
     signals_dict: Dict[str, Any],
@@ -304,6 +319,10 @@ def link_evidence_to_signals(
             evidence_refs = evidence_by_source[EvidenceSource.SAST]
         elif signal_type == "OBFUSCATION":
             evidence_refs = evidence_by_source[EvidenceSource.ENTROPY]
+        elif signal_type in _PROTECTED_SERVICE_SIGNAL_TYPES and signal.get("evidence_refs"):
+            # Found in the code: link it to the code's evidence, as for the
+            # SAST signals above. Found in the manifest alone: no evidence.
+            evidence_refs = evidence_by_source[EvidenceSource.SAST] or list(signal["evidence_refs"])
         
         # Add evidence refs to signal
         signal["evidence_refs"] = evidence_refs

@@ -200,6 +200,48 @@
   },
   {
    "addition": "error-level code match",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "basis-static-flow-counted",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
    "case": "basis-static-flow-report-only",
    "deciding_row": "R4",
    "verdict": "NEEDS_REVIEW"
@@ -956,6 +998,90 @@
   },
   {
    "addition": "error-level code match",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-3-common-capability",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R6",
+   "verdict": "ALLOW"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R4",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "policy-3-key-capture",
+   "deciding_row": "R5",
+   "verdict": "NEEDS_REVIEW"
+  },
+  {
+   "addition": "error-level code match",
    "case": "registry-every-claim-policy-0",
    "deciding_row": "R3",
    "verdict": "BLOCK"
@@ -1077,6 +1203,48 @@
   {
    "addition": "coverage gap",
    "case": "registry-every-claim-policy-2",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "error-level code match",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "warning-level code match",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack block",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "rulepack review with evidence",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "advisory rule",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "declared restricted permission",
+   "case": "registry-every-claim-policy-3",
+   "deciding_row": "R3",
+   "verdict": "BLOCK"
+  },
+  {
+   "addition": "coverage gap",
+   "case": "registry-every-claim-policy-3",
    "deciding_row": "R3",
    "verdict": "BLOCK"
   },

@@ -69,9 +69,9 @@ def claims(found):
 # --- the policy document -------------------------------------------------------
 
 
-def test_policy_version_2_is_valid_and_hashed():
+def test_policy_version_3_is_valid_and_hashed():
     assert dt.validate_policy() == []
-    assert dt.POLICY_VERSION.startswith("2+") and len(dt.POLICY_SHA256) == 64
+    assert dt.POLICY_VERSION.startswith("3+") and len(dt.POLICY_SHA256) == 64
 
 
 @pytest.mark.parametrize(

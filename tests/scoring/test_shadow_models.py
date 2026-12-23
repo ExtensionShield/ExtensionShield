@@ -161,7 +161,7 @@ def test_a_failing_decision_table_fails_safely(scan, monkeypatch):
 def test_the_table_records_its_row_policy_and_evidence(scan):
     table = scan(_pack(critical=True))["shadow_decisions"]["models"]["decision_table"]
     assert (table["verdict"], table["deciding_row"]) == ("BLOCK", "R3")
-    assert table["policy_version"].startswith("2+")
+    assert table["policy_version"].startswith("3+")
     security = next(a for a in table["assessments"] if a["dimension"] == "security")
     assert security["level"] == "violation" and security["coverage"] == "complete"
     finding = next(f for f in table["findings"] if f["id"] in security["deciding"])

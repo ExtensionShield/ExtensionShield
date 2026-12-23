@@ -30,7 +30,7 @@ from extension_shield.scoring import decision_table
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases"
 POLICY_DIR = Path(decision_table.__file__).resolve().parent / "policy"
-POLICY_VERSIONS = ("0", "1", "2")
+POLICY_VERSIONS = ("0", "1", "2", "3")
 
 EXTENSION = "example-extension"
 OTHER_EXTENSION = "another-example-extension"
@@ -454,6 +454,14 @@ def bases() -> List[Dict[str, Any]]:
             "recorded with level none and counted by no assessment.",
             inputs(gates=[flows]),
             covers=["basis:static_flow", "report_only"],
+        ),
+        agree(
+            "basis-static-flow-counted",
+            "Under policy 3 the same traced flows are counted: a high-impact claim on "
+            "static_flow evidence is a concern, so the scan needs review.",
+            inputs(gates=[flows]),
+            version="3",
+            covers=["basis:static_flow", "policy:3", "row:R4"],
         ),
         agree(
             "basis-derived-weakest-behavioral",
@@ -1009,7 +1017,7 @@ def negatives() -> List[Dict[str, Any]]:
         refused(
             "refused-unsupported-policy",
             "The record pins a policy version this verifier " "does not have.",
-            [("pins.policy.version", "3+000000000000")],
+            [("pins.policy.version", "4+000000000000")],
             "unsupported_policy",
             ["policy"],
         ),
