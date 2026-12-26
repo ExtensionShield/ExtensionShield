@@ -10,7 +10,7 @@
 import type { PageContent } from "./contract";
 import { CREDITS } from "./credits";
 
-export const DECISION_VERSION = "2.6.0";
+export const DECISION_VERSION = "2.7.0";
 
 export type Verdict = "ALLOW" | "NEEDS_REVIEW" | "BLOCK";
 
