@@ -54,8 +54,6 @@ exceptions:
      proposed_change: "The rule gives a note that says it can't tell."}
   - {rule: 'CWS_LIMITED_USE::R6', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note."}
-  - {rule: 'CWS_LIMITED_USE::R7', today: review, allowed: none, review_by: '2027-03-31', no_pair: true,
-     proposed_change: "The rule is removed."}
   - {rule: 'CWS_LIMITED_USE::R8', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note that says it can't tell."}
   - {rule: 'ENTERPRISE_GOV_BASELINE::R2', today: review, allowed: none, review_by: '2027-03-31', no_pair: true,

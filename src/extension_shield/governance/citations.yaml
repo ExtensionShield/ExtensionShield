@@ -105,14 +105,6 @@ citations:
     standard: "Chrome Web Store Program Policies"
     url: "https://developer.chrome.com/docs/webstore/program_policies/"
     
-  CWS_LIMITED_USE::SECTION_7:
-    title: "Chrome Web Store Limited Use Policy - Sensitive Sites"
-    description: |
-      Content scripts and host permissions on banking, payment, and healthcare
-      sites require heightened scrutiny and narrowly defined business purpose.
-    standard: "Chrome Web Store Security Requirements"
-    url: "https://developer.chrome.com/docs/webstore/program_policies/"
-    
   CWS_LIMITED_USE::SECTION_8:
     title: "Chrome Web Store Limited Use Policy - External Endpoints"
     description: |

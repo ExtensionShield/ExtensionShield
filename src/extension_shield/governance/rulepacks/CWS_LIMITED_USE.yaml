@@ -106,27 +106,6 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # CONTENT SCRIPT RULES
-  # ============================================================================
-  
-  - rule_id: "CWS_LIMITED_USE::R7"
-    name: "Content Scripts on Sensitive Sites"
-    finding: "Runs on banking, payment or health sites and uses a sensitive browser API"
-    description: |
-      Content scripts run on sensitive domains (banking, payment, healthcare)
-      but extension purpose does not justify access
-    condition: |
-      (facts.host_access_patterns contains "*.banking.com" OR
-       facts.host_access_patterns contains "*.paypal.com" OR
-       facts.host_access_patterns contains "*.healthcare.gov") AND
-      signals contains type="SENSITIVE_API"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.85
-    recommended_action: "Manual security review required for sensitive domain access"
-    citations: ["CWS_LIMITED_USE::SECTION_7"]
-    evidence_refs: []
-
-  # ============================================================================
   # TRANSPARENCY & DISCLOSURE RULES
   # ============================================================================
   
