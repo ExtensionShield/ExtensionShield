@@ -28,8 +28,7 @@ def test_an_empty_package_matches_nothing():
 
 def test_every_gate_and_rulepack_rule_has_a_pair():
     needed = {rule_id for rule_id, row in ROWS.items() if row["kind"] == "question"}
-    waiting = {e["rule"] for e in code_map.load_exceptions()["exceptions"] if e.get("no_pair")}
-    assert set(CASES) == needed - waiting
+    assert set(CASES) == needed
     for rule_id in CASES:
         assert ROWS[rule_id]["fixtures"] == "tests/rules/gate_cases.py", rule_id
 

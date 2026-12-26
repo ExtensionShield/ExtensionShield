@@ -147,3 +147,15 @@ def test_a_saved_report_loses_the_findings_of_retired_code_rules(rule_id, prefix
     assert _names(report, rule_id)
     refresh_governance_decision(report, detail=True)
     assert not _names(report, rule_id) and _names(report, STAYS)
+
+
+@pytest.mark.parametrize("damage", [
+    {"counts_by_severity": ["ERROR"]}, {"raw_findings": "none"}, {"deduped_findings": [{"check_id": STANDS_IN}]},
+])
+def test_a_damaged_report_with_a_retired_rule_is_never_allowed(monkeypatch, damage):
+    code = analyzer_output([raw_finding(STANDS_IN)])
+    report = _saved(scan(javascript=code), code)
+    report["governance_bundle"]["signal_pack"]["sast"].update(damage)
+    monkeypatch.setattr(retired, "RETIRED_CODE_RULES", frozenset({STANDS_IN}))
+    refresh_governance_decision(report)
+    assert report["governance_bundle"]["decision"]["final_verdict"] == "NEEDS_REVIEW"

@@ -63,9 +63,7 @@ def test_the_pairs_run_in_ci():
 
 
 def test_every_code_rule_has_a_pair():
-    without = {rule_id for rule_id in code_map.code_rules() if "fixtures" not in ROWS[rule_id]}
-    waiting = {e["rule"] for e in code_map.load_exceptions()["exceptions"] if e.get("no_pair")}
-    assert without == waiting & set(code_map.code_rules())
+    assert set(PAIRED) == set(code_map.code_rules())
     assert {p.name for p in PAIRS.iterdir() if p.is_dir()} == set(PAIRED)
     for rule_id in PAIRED:
         assert code_map.ROOT / ROWS[rule_id]["fixtures"] == PAIRS / rule_id

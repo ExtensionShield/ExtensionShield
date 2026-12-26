@@ -4,7 +4,6 @@
 # are proposed, not approved. Each one needs an owner decision and arrives as its
 # own change, and the entry leaves this list when it merges. Nothing is added
 # without an owner decision: tests/rules/test_register.py holds the first list.
-# A rule marked no_pair has no fixtures, because its removal follows.
 
 exceptions:
   - {rule: credential.theft.password_extraction, today: block, allowed: note, review_by: '2027-03-31',
