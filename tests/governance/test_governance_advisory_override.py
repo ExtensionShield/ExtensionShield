@@ -27,10 +27,9 @@ def _load(pack):
 def test_vague_rules_are_marked_advisory():
     ent = _load("ENTERPRISE_GOV_BASELINE")
     cws = _load("CWS_LIMITED_USE")
-    # Task-prohibited signals: broad host, obfuscation/minification, generic
-    # permission, missing-policy -> advisory (must not escalate past V2).
-    for rid in ("ENTERPRISE_GOV_BASELINE::R7", "ENTERPRISE_GOV_BASELINE::R9",
-                "ENTERPRISE_GOV_BASELINE::R10"):
+    # Task-prohibited signals: broad host, obfuscation/minification,
+    # missing-policy -> advisory (must not escalate past V2).
+    for rid in ("ENTERPRISE_GOV_BASELINE::R7", "ENTERPRISE_GOV_BASELINE::R10"):
         assert ent[rid].get("advisory") is True, f"{rid} must be advisory"
     assert cws["CWS_LIMITED_USE::R1"].get("advisory") is True
 

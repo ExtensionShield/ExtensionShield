@@ -4,7 +4,6 @@
 # are proposed, not approved. Each one needs an owner decision and arrives as its
 # own change, and the entry leaves this list when it merges. Nothing is added
 # without an owner decision: tests/rules/test_register.py holds the first list.
-# Only the removals are approved. The next commits make them.
 # A rule marked no_pair has no fixtures, because its removal follows.
 
 exceptions:
@@ -60,8 +59,6 @@ exceptions:
      proposed_change: "The rule gives a note."}
   - {rule: 'ENTERPRISE_GOV_BASELINE::R6', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note that says it can't tell."}
-  - {rule: 'ENTERPRISE_GOV_BASELINE::R9', today: note, allowed: none, review_by: '2027-03-31',
-     proposed_change: "The rule is removed."}
   - {rule: 'PROTECTED_SERVICE_AUTOMATION::R1', today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "Its signal comes only from code that runs on the protected site, and a manifest line alone no longer blocks."}
   - {rule: 'PROTECTED_SERVICE_AUTOMATION::R2', today: block, allowed: note, review_by: '2027-03-31',

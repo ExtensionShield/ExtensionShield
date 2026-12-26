@@ -84,24 +84,9 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # PERMISSION ANALYSIS RULES
+  # STORE LISTING RULES
   # ============================================================================
   
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R9"
-    name: "Dangerous Permissions"
-    finding: "Uses storage or clipboard permissions"
-    description: "Extension requests permissions flagged as dangerous (storage, clipboard, etc.)"
-    condition: |
-      manifest.permissions contains "storage" OR
-      manifest.permissions contains "clipboard" OR
-      manifest.permissions contains "unlimitedStorage"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.8
-    advisory: true  # generic permission (storage/clipboard) warning; not evidence of danger
-    recommended_action: "Verify justification for each dangerous permission"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_6"]
-    evidence_refs: []
-
   - rule_id: "ENTERPRISE_GOV_BASELINE::R10"
     name: "No Privacy Policy Available"
     finding: "The listing has no privacy policy link"

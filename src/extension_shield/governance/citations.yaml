@@ -23,14 +23,6 @@ citations:
     standard: "CWS Developer Program Policies"
     url: "https://developer.chrome.com/docs/webstore/program_policies/"
     
-  ENTERPRISE_GOV_BASELINE::GUIDE_6:
-    title: "Dangerous Permission Analysis"
-    description: |
-      Permissions like storage, clipboard, and unlimitedStorage pose higher privacy/security
-      risks and require explicit justification.
-    standard: "OWASP Mobile Security Testing Guide"
-    url: "https://owasp.org/www-project-mobile-security-testing-guide/"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_7:
     title: "Privacy Policy Disclosure"
     description: |

@@ -171,10 +171,6 @@ RULEPACK_RULES = {
         dict(entropy_analysis=entropy("content.js")),
         dict(entropy_analysis=entropy("lib/library.min.js")),
     ),
-    "ENTERPRISE_GOV_BASELINE::R9": (
-        dict(manifest={"name": "Calculator", "permissions": ["storage"]}),
-        dict(manifest={"name": "Notes", "permissions": ["storage"]}),
-    ),
     "ENTERPRISE_GOV_BASELINE::R10": (
         # Sends page data and links no policy. / A theme that links no policy.
         dict(javascript=code(flows=[FLOW]), listing=NO_POLICY),

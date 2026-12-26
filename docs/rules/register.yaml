@@ -1232,24 +1232,6 @@ rules:
     twin: quiet
     status: live
 
-  - id: ENTERPRISE_GOV_BASELINE::R9
-    kind: question
-    area: governance
-    question: Does it ask for storage or clipboard permissions?
-    sources: []
-    evidence: declared
-    proves: the manifest line
-    needs_network_check: nothing
-    today: note
-    strongest: none
-    claims:
-      governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9': note}
-    readers:
-      tests: [tests/governance/test_governance_advisory_override.py]
-    fixtures: tests/rules/gate_cases.py
-    twin: matches
-    status: live
-
   - id: ENTERPRISE_GOV_BASELINE::R10
     kind: question
     area: governance
