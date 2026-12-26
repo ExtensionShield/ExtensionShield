@@ -68,7 +68,6 @@ FIRST_EXCEPTIONS = {
     "credential.theft.clipboard_hijack",
     "credential.theft.password_extraction",
     "hijacking.dynamic_domain_mapping",
-    "hijacking.url_redirect.webnavigation",
     "suspicious.random_domain_pattern",
     "tracking.persistent_user_id",
 }

@@ -725,25 +725,6 @@ rules:
     twin: matches
     status: live
 
-  - id: hijacking.url_redirect.webnavigation
-    kind: fact
-    area: governance
-    question: Does it send the user's navigation somewhere else?
-    sources: [cws-affiliate, cws-misleading]
-    evidence: pattern
-    proves: a navigation listener and a tab update
-    needs_network_check: where the tab goes
-    today: block
-    strongest: none
-    claims:
-      governance: {sensitive_common_capability: note}
-      security: {critical_code_pattern: block}
-    readers:
-      gate_lists: [common_capability]
-      signals: [ENDPOINT_FOUND]
-      tests: [tests/test_semgrep_message_keywords.py]
-    status: live
-
   - id: tracking.persistent_user_id
     kind: fact
     area: privacy

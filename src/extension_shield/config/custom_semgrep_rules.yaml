@@ -564,21 +564,6 @@ rules:
     - pattern-regex: (const|let|var)\s+[\w$]+\s*=\s*\[[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/
     - pattern-not-regex: https?://[a-p]{32}\.chromiumapp\.org/
 
-  - id: hijacking.url_redirect.webnavigation
-    message: 'A webNavigation listener redirects the user''s navigation: URL hijacking.'
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: url-hijacking
-      mitre: [T1185, T1565.002]
-      cwe: [CWE-601, CWE-346]
-      description: Navigation redirected from a webNavigation listener
-    patterns:
-    - pattern: |
-        chrome.webNavigation.onBeforeNavigate.addListener(...)
-    - pattern-inside: |
-        chrome.tabs.update($TAB, { url: $URL })
-
   - id: tracking.persistent_user_id
     message: 'Creates a random user id with crypto and keeps it: the user can be tracked across sessions.'
     severity: ERROR

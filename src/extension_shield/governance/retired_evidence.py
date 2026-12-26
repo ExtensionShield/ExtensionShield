@@ -11,6 +11,7 @@ _RETIRED_IDS = {
 RETIRED_CODE_RULES = frozenset({
     "banking.fake_overlay.zindex",
     "c2.exfiltration.dns_tunneling",
+    "hijacking.url_redirect.webnavigation",
 })
 _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
