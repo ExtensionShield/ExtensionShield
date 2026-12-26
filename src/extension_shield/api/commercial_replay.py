@@ -16,6 +16,7 @@ from extension_shield.governance.retired_evidence import (
     mentions_retired_provider,
     strip_retired_provider,
 )
+from extension_shield.governance.retired_rules import without_retired_code_findings
 from extension_shield.governance.signal_pack import (
     SAST_COVERAGE_FIELDS,
     SAST_FLOW_FIELDS,
@@ -58,7 +59,7 @@ def _independent_bundle(bundle: dict) -> dict:
                 if isinstance(_dict(rule).get("rule_id"), str)
             ],
         }
-    return strip_retired_provider(safe)
+    return strip_retired_provider(without_retired_code_findings(safe))
 
 
 def _round_trip(pack: SignalPack, saved_pack: dict) -> dict:
