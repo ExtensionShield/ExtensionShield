@@ -126,11 +126,6 @@ RULEPACK_RULES = {
         dict(manifest={"permissions": ["webRequest"]}, javascript=code(found(SEND))),
         dict(manifest={"permissions": ["declarativeNetRequest"]}),
     ),
-    "CWS_LIMITED_USE::R3": (
-        # Sends data to a named partner. / Opens a chat, and names its chat service.
-        dict(javascript=code(found("c2.exfiltration.fetch_credentials_include")), listing=NAMES_PARTNER),
-        dict(javascript=code(found("c2.exfiltration.websocket_connection")), listing=NAMES_PARTNER),
-    ),
     "CWS_LIMITED_USE::R4": (
         # Posts collected data on a timer. / Watches the page to restyle it.
         dict(javascript=code(found("c2.exfiltration.periodic_beacon"))),

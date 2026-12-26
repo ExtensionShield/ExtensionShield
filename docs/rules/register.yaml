@@ -1062,24 +1062,6 @@ rules:
     twin: matches
     status: live
 
-  - id: CWS_LIMITED_USE::R3
-    kind: question
-    area: governance
-    question: Does data go out while the listing names third parties?
-    sources: []
-    evidence: words
-    proves: words in rule names and messages
-    needs_network_check: who receives data
-    today: review
-    strongest: none
-    claims:
-      governance: {'rulepack.review:CWS_LIMITED_USE::R3': review}
-    readers:
-      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-    fixtures: tests/rules/gate_cases.py
-    twin: matches
-    status: live
-
   - id: CWS_LIMITED_USE::R4
     kind: question
     area: governance

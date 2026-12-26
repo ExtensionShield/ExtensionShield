@@ -41,22 +41,6 @@ rules:
     citations: ["CWS_LIMITED_USE::SECTION_2"]
     evidence_refs: []
 
-  - rule_id: "CWS_LIMITED_USE::R3"
-    name: "Data Sale Prohibition"
-    finding: "Sends data out, and the listing declares third parties that receive it"
-    description: |
-      Extension shows patterns consistent with data harvesting/selling behavior.
-      Limited Use policy prohibits selling user data.
-    condition: |
-      signals contains type="DATAFLOW_TRACE" AND
-      signals contains type="ENDPOINT_FOUND" AND
-      declared_third_parties is not empty
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.75
-    recommended_action: "Manual review required to confirm data handling practices"
-    citations: ["CWS_LIMITED_USE::SECTION_3"]
-    evidence_refs: []
-
   - rule_id: "CWS_LIMITED_USE::R4"
     name: "Third-Party Data Sharing Without Consent"
     finding: "Sends data out, and the listing declares no third parties"

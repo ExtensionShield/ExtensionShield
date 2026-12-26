@@ -34,7 +34,6 @@ CEILING = {
 FIRST_EXCEPTIONS = {
     "CRITICAL_SAST.high_blocking_behavior",
     "CWS_LIMITED_USE::R2",
-    "CWS_LIMITED_USE::R3",
     "CWS_LIMITED_USE::R4",
     "CWS_LIMITED_USE::R6",
     "CWS_LIMITED_USE::R8",

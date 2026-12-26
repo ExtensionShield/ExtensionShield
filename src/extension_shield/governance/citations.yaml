@@ -62,14 +62,6 @@ citations:
     standard: "Chrome Web Store Sensitive User Data Policy"
     url: "https://developer.chrome.com/docs/webstore/sensitive_data/"
     
-  CWS_LIMITED_USE::SECTION_3:
-    title: "Chrome Web Store Limited Use Policy - Data Sale Prohibition"
-    description: |
-      Extensions must NOT sell user data. Data monetization is only allowed
-      through ads served within the extension, with explicit transparency.
-    standard: "Chrome Web Store Program Policies"
-    url: "https://developer.chrome.com/docs/webstore/program_policies/"
-    
   CWS_LIMITED_USE::SECTION_4:
     title: "Chrome Web Store Limited Use Policy - Third-Party Data Sharing"
     description: |

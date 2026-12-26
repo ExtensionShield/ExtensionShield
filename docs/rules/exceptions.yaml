@@ -48,8 +48,6 @@ exceptions:
      proposed_change: "Two facts close together no longer block. They give Needs review."}
   - {rule: 'CWS_LIMITED_USE::R2', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note that says it can't tell."}
-  - {rule: 'CWS_LIMITED_USE::R3', today: review, allowed: none, review_by: '2027-03-31',
-     proposed_change: "The rule is removed."}
   - {rule: 'CWS_LIMITED_USE::R4', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note that says it can't tell."}
   - {rule: 'CWS_LIMITED_USE::R6', today: review, allowed: note, review_by: '2027-03-31',
