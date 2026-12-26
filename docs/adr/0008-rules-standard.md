@@ -1,6 +1,6 @@
 # ADR 0008: Rules Standard
 
-- **Status:** Accepted in part (owner sign-off 2026-12-25; §2.17 on 2026-12-26). Proposed, not accepted: a peer-reviewed study as a source (§2.3, §2.8), organization packs (§2.14), the last column of the table in §4, and the line in §5 about blocks that become reviews. Everything else is accepted. This ADR changes no verdict. Each rule change arrives as its own change
+- **Status:** Accepted in part (owner sign-off 2026-12-25; §2.17 and the changes to §2.5, §2.8, §2.9 and §2.11 on 2026-12-26). Proposed, not accepted: a peer-reviewed study as a source (§2.3, §2.8), a store page that clears a flow of ordinary page data (§2.5), organization packs (§2.14), the last column of the table in §4, and the line in §5 about blocks that become reviews. Everything else is accepted. This ADR changes no verdict. Each rule change arrives as its own change
 - **Date:** 2026-12-25
 - **Area:** The bundled rules (`config/custom_semgrep_rules.yaml`, `config/flow_semgrep_rules.yaml`), the rulepacks (`governance/rulepacks/`), the gates (`scoring/gates.py`) and the rule register (`docs/rules/`)
 - **Related:** [ADR 0003](0003-scoring-calibration-corpus.md) (amendment 1, before and after records), [ADR 0005](0005-scan-evidence-model.md) (§2.1, §2.2, §3), [ADR 0006](0006-evidence-graded-decision-table.md) (§9, §10, §11), [ADR 0007](0007-typed-pipeline-and-scan-isolation.md) (§6, §10, §11, §12, §15)
@@ -69,12 +69,15 @@ finding.
 
 | Evidence | Example | Default result | What can raise it | What it can never give |
 |---|---|---|---|---|
-| A declared fact: a manifest line or a store-page field | Holds webRequest. Reaches a site | Note | Needs review, by a recorded grant that names the fact and its source | Block |
+| A declared fact: a manifest line or a store-page field | Holds webRequest. Reaches a site | Note | Needs review, by a recorded grant that names the fact, its source and the code check that will end the grant. Two declared facts together are still a declared fact | Block |
 | One pattern in code | A cookie read. A key listener | Note | Needs review, when the rule has an opened source and its harmless twin does not match. When the twin also matches, it stays a note (§2.6). Block, only for an act the source forbids outright, by a recorded grant (§2.6) | Block from a severity label |
 | Two facts close together in one script, with no trace | A password read near a send | Needs review | Nothing. Nearness is not flow (ADR 0006). Only a traced flow goes higher | Block |
-| A traced flow from a read to a send | A cookie value passed into a request | Needs review | Block, when the data is a password or typed keys and the read store page does not declare that data type. Or by a recorded grant | Nothing barred |
+| A traced flow from a read to a send | A cookie value passed into a request | Needs review. **Proposed, not accepted:** a note, when the data is ordinary page data and the read store page declares it | Block, when the data is a password or typed keys and the read store page does not declare that data type. Or by a recorded grant | Nothing barred |
 | Seen in real traffic (a later network check) | A request that carries the data | By its claim | Block | Nothing barred |
 | Could not be checked | A file too large to scan. A store page that could not be read | A coverage gap | Needs review, through row R5 only | Block, or any finding |
+
+A store page is the developer's own statement. It never clears a flow of
+cookies, the clipboard, request contents or anything a person types.
 
 This sits on top of the grading table of policy 3 (ADR 0006), which does not
 change. The table above is the outer limit for a rule. A rule's claim may be
@@ -143,7 +146,8 @@ report-only first.
   policy change. The register keeps the last date.
 - A protected-service entry also carries the site, the clause, the date and who
   opened the page.
-- We do not copy third-party rule sets. ADR 0005 §3 lists what is cleared.
+- We do not copy third-party rule sets, the rules of Semgrep's registry, or code
+  from a GPL, AGPL or unlicensed project. ADR 0005 §3 lists what is cleared.
 
 ### 2.9 The register
 
@@ -153,6 +157,8 @@ with one row per rule id. Only a test reads it. A row holds:
 - the id, the kind (fact finder or question) and the area;
 - the question it asks;
 - the source link, section and date read;
+- where the rule text comes from: the project and its licence, until our own
+  version replaces it;
 - the kind of evidence, what static analysis proves, and what needs a network
   check;
 - the result it gives today, the strongest result this standard allows, and any
@@ -183,7 +189,7 @@ A test fails when any of these is true:
 The dated exception list is
 [`docs/rules/exceptions.yaml`](../rules/exceptions.yaml). It holds the results
 that are above what §2.5 or §2.8 allows today, each with the change that would
-end it and a review date. Those changes are proposed, not approved. An entry
+end it and a review date. Those changes are proposed, not accepted. An entry
 leaves the list when its change is approved and merges. Nothing is added without
 an owner decision.
 
@@ -213,8 +219,13 @@ A new rule never starts above Note.
 - A repaired rule that did not match before counts as a new rule: new id, trial
   first.
 - A change that can only make results stricter may go first. A change that
-  loosens waits for the Allow-path review that is open at the time, and goes
-  alone.
+  loosens goes alone, as its own commit. While an Allow-path review is open, it
+  may merge only when its report shows that no saved scan and no crafted harmful
+  sample moves to Allow because of it, and when the owner has not named it as
+  waiting for that review.
+- A rewrite and a changed result are two commits. The first writes the rule
+  again from an opened source and keeps its result. The second changes the
+  result.
 - The rule's two tests exist before the change (§2.6). The change updates their
   expected result in the same commit.
 - Each change names the areas it may move, and reports the level of each area
@@ -357,16 +368,16 @@ the owner approves that change.
 
 | Grant today | Evidence behind it | Proposed, not accepted |
 |---|---|---|
-| A critical-severity match blocks | One pattern, picked by a severity label | Only a rule whose row allows Block keeps critical severity. The rest are reviewed one by one |
+| A critical-severity match blocks | One pattern, picked by a severity label | Only a rule whose row allows Block keeps critical severity. The rest are reviewed one by one. A password value read gives Needs review, as a dated exception (§2.9) |
 | `submit_intercept` and `password_input_hooks` block | One pattern | Needs review, as a dated exception (§2.9) |
 | Remote or decoded code blocks | One pattern | Kept for the two rules that show the act |
 | A secret read near a send blocks. Typed keys near a send block | Two matches within a fixed window | Needs review. Two facts close together never block |
-| A clipboard read, a cookie read or a payment word, listed as dangerous by itself, blocks when a second signal agrees | One pattern | Withdrawn |
-| A restricted permission with matching code blocks | A word search over finding text | The word search is replaced by API facts |
+| A clipboard read, a cookie read or a payment word, listed as dangerous by itself, blocks when a second signal agrees | One pattern | Withdrawn. The payment rule gives Needs review, as a dated exception (§2.9) |
+| A restricted permission with matching code blocks | A word search over finding text | Needs review. The word search is replaced by API facts, and an API call alone does not block |
 | A restricted permission with an open external connection blocks | Two manifest lines | Needs review, by grant |
 | Reach on a protected site with any way to act blocks | Manifest lines | Needs review, by grant |
 | A rulepack block rule blocks from a declaration | Manifest lines | A block rule needs a code pattern |
-| Declared facts that get Needs review | Manifest or store-page lines | Kept as recorded grants, each with its source |
+| Declared facts that get Needs review | Manifest or store-page lines | Kept as recorded grants, each with its source and the code check that ends it. When that check counts, the fact is a note |
 
 ## 5. Costs
 
