@@ -20,7 +20,7 @@ GATE_ROWS = {rule_id: row for rule_id, row in ROWS.items() if "conditions" in ro
 OTHER_IDS = {
     "tests/governance/test_cws_limited_use_r2_review.py": {"CWS_LIMITED_USE::R10"},
     "tests/governance/test_governance_advisory_override.py": {"ENTERPRISE_GOV_BASELINE::R8"},
-    "tests/scoring/test_checkvisaslots_block.py": {"credential.theft.password_input_hooks"},
+    "tests/scoring/test_protected_service_block.py": {"credential.theft.password_input_hooks"},
     "tests/test_report_generator_sast.py": {"c2.exfiltration.websocket"},
     "tests/workflow/test_commercial_provider_removal.py": {
         "CWS_LIMITED_USE::R10", "ENTERPRISE_GOV_BASELINE::R8",

@@ -1,13 +1,13 @@
 """
-Golden regression fixture: CheckVisaSlots v4.7.1 must reach BLOCK.
+Regression fixture: automating a protected portal must reach BLOCK.
 
-This pins the BLOCK outcome (and the three driving detections) for a real-world
-malicious pattern: a Chrome extension that automates the U.S. visa-scheduling
-portal and exfiltrates sensitive identity data.
+This pins the BLOCK outcome (and the three driving detections) for one pattern: an
+extension that fills in the sign-in of a protected government portal, takes a
+picture of its pages and sends identity data to another server.
 
 SAFETY / DETERMINISM:
-- The signal pack below is fully SYNTHETIC. It mirrors the *shape* of the public
-  CheckVisaSlots manifest and the *categories* of behavior found by static review.
+- The signal pack below is made up. Its name, id, version and store numbers belong
+  to no real extension. The other server is the first host on the rule's own list.
 - No live portal calls, no real credentials, no real user data, no network access.
 - SAST "findings" are descriptive placeholders, not copied source.
 
@@ -19,6 +19,7 @@ Asserted detections (name-tolerant so this survives the P3 rulepack rename):
 
 import pytest
 
+from extension_shield.governance.protected_services import ECOSYSTEM_DOMAINS
 from extension_shield.governance.signal_pack import (
     NetworkSignalPack,
     PermissionsSignalPack,
@@ -36,16 +37,17 @@ AUTOMATION_GATES = {"TOS_VIOLATION", "PROTECTED_SERVICE_AUTOMATION"}
 PURPOSE_GATES = {"PURPOSE_MISMATCH"}
 EXFIL_GATES = {"SENSITIVE_EXFIL", "SENSITIVE_IDENTITY_EXFIL"}
 
-CHECKVISASLOTS_EXTENSION_ID = "beepaenfejnphdgnkmccjcfiieihhogl"
+EXTENSION_ID = "a" * 32
+PROCESSOR = ECOSYSTEM_DOMAINS[0]
 
 
-def _checkvisaslots_manifest() -> dict:
-    """Public manifest shape (no secrets) for CheckVisaSlots v4.7.1."""
+def _portal_manifest() -> dict:
+    """A made-up manifest that asks for the portal and for script injection."""
     return {
-        "name": "Check US Visa Slots - USVisaScheduling",
-        "description": "Check & share the US visa slots availability.",
+        "name": "Appointment Helper Example",
+        "description": "Checks and shares open visa appointment slots.",
         "manifest_version": 3,
-        "version": "4.7.1",
+        "version": "1.0.0",
         "permissions": ["storage", "activeTab", "scripting"],
         "host_permissions": ["https://*.usvisascheduling.com/*"],
         "content_scripts": [
@@ -57,13 +59,13 @@ def _checkvisaslots_manifest() -> dict:
                 ],
             }
         ],
-        "externally_connectable": {"matches": ["https://*.checkvisaslots.com/*"]},
+        "externally_connectable": {"matches": [f"https://*.{PROCESSOR}/*"]},
     }
 
 
-def _checkvisaslots_signal_pack() -> SignalPack:
-    """Synthetic signal pack mirroring CheckVisaSlots behavior categories."""
-    # Descriptive (non-source) SAST findings for each observed behavior category.
+def _portal_signal_pack() -> SignalPack:
+    """A made-up signal pack with one finding for each behavior."""
+    # Descriptive (non-source) SAST findings, one for each behavior.
     findings = [
         SastFindingNormalized(
             check_id="credential.theft.password_input_hooks",
@@ -103,13 +105,13 @@ def _checkvisaslots_signal_pack() -> SignalPack:
             line_number=5,
             severity="HIGH",
             message="fetch() sends identity/appointment data to an external third-party endpoint",
-            code_snippet="fetch('https://app.checkvisaslots.com/push/v5', {body: form})",
+            code_snippet=f"fetch('https://app.{PROCESSOR}/push/', {{body: form}})",
         ),
     ]
 
     pack = SignalPack(
-        scan_id="checkvisaslots-v4-7-1",
-        extension_id=CHECKVISASLOTS_EXTENSION_ID,
+        scan_id="protected-service-example",
+        extension_id=EXTENSION_ID,
         sast=SastSignalPack(deduped_findings=findings, files_scanned=8, confidence=0.9),
         permissions=PermissionsSignalPack(
             api_permissions=["storage", "activeTab", "scripting"],
@@ -119,13 +121,13 @@ def _checkvisaslots_signal_pack() -> SignalPack:
         ),
         network=NetworkSignalPack(
             enabled=True,
-            domains=["app.checkvisaslots.com"],
+            domains=[f"app.{PROCESSOR}"],
             suspicious_flags={"credential_exfil_pattern": True, "data_harvest_pattern": True},
             confidence=0.8,
         ),
         # No privacy policy is part of why SENSITIVE_EXFIL fires.
         webstore_stats=WebstoreStatsSignalPack(
-            installs=200000, rating_avg=4.5, has_privacy_policy=False
+            installs=1000, rating_avg=4.0, has_privacy_policy=False
         ),
     )
     return pack
@@ -133,18 +135,18 @@ def _checkvisaslots_signal_pack() -> SignalPack:
 
 @pytest.fixture(scope="module")
 def gate_results():
-    pack = _checkvisaslots_signal_pack()
-    return HardGates().evaluate_all(pack, _checkvisaslots_manifest())
+    pack = _portal_signal_pack()
+    return HardGates().evaluate_all(pack, _portal_manifest())
 
 
 def _triggered(gate_results, ids: set) -> bool:
     return any(g.triggered and g.gate_id in ids for g in gate_results)
 
 
-class TestCheckVisaSlotsBlock:
+class TestProtectedServiceBlock:
     def test_overall_verdict_is_block(self):
-        pack = _checkvisaslots_signal_pack()
-        result = decide_pack(pack, _checkvisaslots_manifest())
+        pack = _portal_signal_pack()
+        result = decide_pack(pack, _portal_manifest())
         assert result.decision == Decision.BLOCK
         # Not flagged as insufficient data - we have real coverage here.
         assert result.insufficient_data is False
@@ -161,8 +163,8 @@ class TestCheckVisaSlotsBlock:
         assert _triggered(gate_results, EXFIL_GATES)
 
     def test_all_three_required_detections_present(self):
-        pack = _checkvisaslots_signal_pack()
-        result = decide_pack(pack, _checkvisaslots_manifest())
+        pack = _portal_signal_pack()
+        result = decide_pack(pack, _portal_manifest())
         triggered = set(result.hard_gates_triggered)
         assert triggered & AUTOMATION_GATES, f"missing automation/TOS gate in {triggered}"
         assert triggered & PURPOSE_GATES, f"missing purpose-mismatch gate in {triggered}"

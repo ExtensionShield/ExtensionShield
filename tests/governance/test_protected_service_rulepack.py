@@ -3,8 +3,8 @@ Tests for the declarative PROTECTED_SERVICE_AUTOMATION rulepack (P3).
 
 Verifies that the visa/travel-doc detection migrated from hardcoded
 gates.py/engine.py logic into config/protected_services.yaml +
-governance/protected_services.py + the rulepack still BLOCKs CheckVisaSlots,
-end to end through the SignalExtractor and RulesEngine.
+governance/protected_services.py + the rulepack still BLOCKs an extension that
+automates a protected portal, end to end through the SignalExtractor and RulesEngine.
 """
 
 from pathlib import Path
@@ -35,8 +35,8 @@ RULEPACKS_DIR = (
 )
 
 
-def _checkvisaslots_pack() -> SignalPack:
-    """Synthetic CheckVisaSlots pack (no real data) - mirrors P2 fixture."""
+def _portal_pack() -> SignalPack:
+    """A made-up extension, as in tests/scoring/test_protected_service_block.py."""
     findings = [
         SastFindingNormalized(
             check_id="credential-autofill", file_path="js/content.js", severity="HIGH",
@@ -59,18 +59,18 @@ def _checkvisaslots_pack() -> SignalPack:
         SastFindingNormalized(
             check_id="external-exfil", file_path="js/sw.js", severity="HIGH",
             message="fetch sends appointment/identity data to third party",
-            code_snippet="fetch('https://app.checkvisaslots.com/push/v5')",
+            code_snippet=f"fetch('https://app.{ECOSYSTEM_DOMAINS[0]}/push/')",
         ),
     ]
     return SignalPack(
-        scan_id="cvs", extension_id="beepaenfejnphdgnkmccjcfiieihhogl",
+        scan_id="portal", extension_id="a" * 32,
         sast=SastSignalPack(deduped_findings=findings, files_scanned=8, confidence=0.9),
         permissions=PermissionsSignalPack(
             api_permissions=["storage", "activeTab", "scripting"],
             host_permissions=["https://*.usvisascheduling.com/*"],
             total_permissions=4,
         ),
-        network=NetworkSignalPack(enabled=True, domains=["app.checkvisaslots.com"], confidence=0.8),
+        network=NetworkSignalPack(enabled=True, domains=[f"app.{ECOSYSTEM_DOMAINS[0]}"], confidence=0.8),
         webstore_stats=WebstoreStatsSignalPack(has_privacy_policy=False),
     )
 
@@ -83,12 +83,12 @@ class TestDeclarativeSingleSource:
         assert gates.TRAVEL_DOCS_PROTECTED_DOMAINS == PROTECTED_SERVICE_DOMAINS
         assert gates.VISA_SLOT_ECOSYSTEM_DOMAINS == ECOSYSTEM_DOMAINS
         assert "usvisascheduling.com" in PROTECTED_SERVICE_DOMAINS
-        assert "checkvisaslots.com" in ECOSYSTEM_DOMAINS
+        assert ECOSYSTEM_DOMAINS
 
 
 class TestDetector:
     def test_detects_all_categories(self):
-        det = detect(_checkvisaslots_pack(), manifest={})
+        det = detect(_portal_pack(), manifest={})
         assert det.protected_domain
         assert det.is_protected_service_automation
         assert det.screenshot_capture
@@ -100,7 +100,7 @@ class TestDetector:
 
 class TestSignalEmission:
     def test_emits_protected_service_signals(self):
-        signals = SignalExtractor().extract_from_signal_pack(_checkvisaslots_pack())
+        signals = SignalExtractor().extract_from_signal_pack(_portal_pack())
         types = {s.type for s in signals.signals}
         assert SignalType.PROTECTED_SERVICE_AUTOMATION in types
         assert SignalType.CREDENTIAL_CAPTURE in types
@@ -109,14 +109,14 @@ class TestSignalEmission:
 
 
 class TestRulepackBlocks:
-    def test_rulepack_blocks_checkvisaslots(self):
+    def test_rulepack_blocks_portal_automation(self):
         rulepacks, errors = RulesEngine.load_rulepacks_with_report(str(RULEPACKS_DIR))
         assert not errors, f"rulepacks failed validation: {errors}"
 
-        signals = SignalExtractor().extract_from_signal_pack(_checkvisaslots_pack())
+        signals = SignalExtractor().extract_from_signal_pack(_portal_pack())
         engine = RulesEngine(rulepacks)
         results = engine.evaluate(
-            scan_id="cvs",
+            scan_id="portal",
             facts={},
             signals=[s.model_dump(mode="json") for s in signals.signals],
             store_listing={},
