@@ -3,6 +3,7 @@ version: "1.0.0"
 name: "Chrome Web Store Limited Use Policy"
 description: "Rules enforcing Chrome Web Store Limited Use policies for data handling, permissions, and user privacy"
 
+# citations: ids of the opened sources in docs/rules/register.yaml, as in the rule's row.
 rules:
   # ============================================================================
   # LIMITED USE / DATA HANDLING RULES
@@ -19,7 +20,7 @@ rules:
     advisory: true  # broad host access alone must not escalate past V2
     confidence: 0.9
     recommended_action: "Require developer justification or reduce scope to specific domains"
-    citations: ["CWS_LIMITED_USE::SECTION_1"]
+    citations: ["cws-permissions"]
     evidence_refs: []
 
   - rule_id: "CWS_LIMITED_USE::R2"
@@ -38,7 +39,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.85
     recommended_action: "Review — Limited Use policy requires explicit PII/data-category declaration"
-    citations: ["CWS_LIMITED_USE::SECTION_2"]
+    citations: ["cws-listing"]
     evidence_refs: []
 
   - rule_id: "CWS_LIMITED_USE::R4"
@@ -57,7 +58,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Review — Limited Use requires an explicit third-party data sharing declaration"
-    citations: ["CWS_LIMITED_USE::SECTION_4"]
+    citations: ["cws-privacy-policy"]
     evidence_refs: []
 
   # ============================================================================
@@ -74,7 +75,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.7
     recommended_action: "Verify clipboard access is limited to user-initiated copy/paste operations"
-    citations: ["CWS_LIMITED_USE::SECTION_5"]
+    citations: ["cws-permissions"]
     evidence_refs: []
 
   - rule_id: "CWS_LIMITED_USE::R6"
@@ -86,7 +87,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.7
     recommended_action: "Require justification for unlimited storage use"
-    citations: ["CWS_LIMITED_USE::SECTION_6"]
+    citations: []
     evidence_refs: []
 
   # ============================================================================
@@ -104,7 +105,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Require developer to disclose all external endpoints in store listing"
-    citations: ["CWS_LIMITED_USE::SECTION_8"]
+    citations: ["cws-privacy-policy"]
     evidence_refs: []
 
   - rule_id: "CWS_LIMITED_USE::R9"
@@ -120,7 +121,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Require disclosure of network interception capabilities"
-    citations: ["CWS_LIMITED_USE::SECTION_9"]
+    citations: ["cws-permissions"]
     evidence_refs: []
 
   # ============================================================================

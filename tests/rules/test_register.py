@@ -138,6 +138,11 @@ def test_every_code_rule_names_the_origin_of_its_pattern():
         assert (origin["pattern"] == "ours") == (origin["project"] == "ExtensionShield"), rule_id
 
 
+def test_a_rulepack_rule_cites_the_opened_sources_of_its_row():
+    for rule_id, rule in code_map.rulepack_rules().items():
+        assert rule["citations"] == ROWS[rule_id]["sources"], rule_id
+
+
 def test_the_notice_credits_every_project_a_pattern_comes_from():
     notice = (code_map.ROOT / "docs" / "NOTICE").read_text(encoding="utf-8")
     projects = {row["origin"]["project"] for row in ROWS.values() if "origin" in row}

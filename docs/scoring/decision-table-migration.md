@@ -170,7 +170,7 @@ successful migration).
 
 | Component | Where | Class | Change | Removable when |
 |---|---|---|---|---|
-| Rulepacks and rules engine | `governance/rulepacks/*.yaml`, `rules_engine.py`, `citations.yaml` | Retain | Registry refers to rule ids | Not removed |
+| Rulepacks and rules engine | `governance/rulepacks/*.yaml`, `rules_engine.py` | Retain | Registry refers to rule ids. A rule cites the opened sources of its row in `docs/rules/register.yaml` | Not removed |
 | Legacy points scorecard | `governance/scorecard.py` | Retire | Not a verdict input; bundle keys read by `frontend/src/utils/reportTypes.ts` | That reference and any API reader are gone |
 | Pre-V2 scoring | `api/scoring_legacy.py` | Retire | Serves pre-V2 rows | No served row depends on it, or such rows show "rescan needed" |
 | Resolver | `resolve()` (`decision.py:111-233`) | Reuse | Optional `assessments` input and table rows | Not removed |
