@@ -160,7 +160,7 @@ successful migration).
 | Read and send pairing | `PM_PAIR_WINDOW`, `_pm_connected` (`gates.py:369-393`) | Reuse | Becomes a join yielding `co_located` | With the gate port |
 | Gate penalties | `_apply_gate_penalties` (`engine.py:810-894`) | Retire | The gate already reaches the verdict directly | With the arithmetic |
 | Numeric gate settings | `GateConfig` numeric fields | Retire | Replaced by registry rows | With the gate port |
-| Hardcoded visa branch | `evaluate_tos_violation` (`gates.py:549`) | Retire | ADR 0001 marks it a backstop for the rulepack | Rulepack reproduces it (`tests/scoring/test_checkvisaslots_block.py`) |
+| Hardcoded visa branch | `evaluate_tos_violation` (`gates.py:549`) | Retire | ADR 0001 marks it a backstop for the rulepack | Rulepack reproduces it (`tests/scoring/test_protected_service_block.py`) |
 | Domain constants | `TRAVEL_DOCS_PROTECTED_DOMAINS`, `VISA_SLOT_ECOSYSTEM_DOMAINS`, `domains_in` | Retain | Relocated to protected-services config | Not removed |
 | Coverage caps | `INSUFFICIENT_DATA_SCORE_CAP` (`engine.py:74`), the 80 cap | Retire | Coverage is its own field and row | With the arithmetic |
 | Thresholds | `DecisionPolicy.BLOCK_SCORE`, `REVIEW_SCORE` (`decision.py:47-51`) | Temporary | Authoritative until promotion; kept for rollback | Rollback window closed |
@@ -215,7 +215,7 @@ successful migration).
 | Golden snapshots | `tests/test_golden_snapshots.py`, `generate_snapshots.py`, `tests/fixtures/*_results.json` | Temporary | Pin the arithmetic while live; a parallel set pins table decisions | With the arithmetic |
 | Property tests | `test_scoring_monotonicity.py`, `test_no_double_count.py`, `test_partial_coverage_matrix.py` | Reuse | Rewritten against ADR 0006 §10 | Old versions with the arithmetic |
 | Arithmetic tests | `test_scoring_saturation.py`, `test_scoring_confidence.py`, `test_scoring_correctness.py`, `test_missing_signals.py`, `test_scoring_recompute_consistency.py` | Temporary | Guard the number while live | With the arithmetic |
-| Gate tests | `tests/test_scoring_gates.py`, `test_purpose_mismatch_calibration.py`, `test_sast_rule_precision.py`, `test_checkvisaslots_block.py` | Reuse | Become the registry parity suite | Not removed |
+| Gate tests | `tests/test_scoring_gates.py`, `test_purpose_mismatch_calibration.py`, `test_sast_rule_precision.py`, `test_protected_service_block.py` | Reuse | Become the registry parity suite | Not removed |
 | Practice-model tests | `tests/scoring/test_shadow_models.py` | Reuse | Cover `decision_table` | Not removed |
 | Corpus tooling | `scripts/scoring/compare_scoring_corpus.py`, `extract_signal_pack.py`, `tests/fixtures/scoring_corpus/` | Reuse | Compare policies, not presets | Not removed |
 | Evidence bundles | `scripts/scoring/evidence_bundles.py` (phase 1) | Retain | Capture and replay for every later phase | Not removed |

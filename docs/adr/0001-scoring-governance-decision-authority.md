@@ -119,7 +119,7 @@ now covers the same case. Rationale:
   produces a hard BLOCK; the rulepack path is new and depends on signal
   extraction wiring.
 - **Defense in depth.** Two independent paths (gate + rulepack) both BLOCK the
-  CheckVisaSlots fixture, so a regression in one does not silently drop the BLOCK.
+  protected-portal fixture, so a regression in one does not silently drop the BLOCK.
 - **Retirement criterion.** Retire the gate's travel-docs branch only after the
   rulepack has proven itself across more fixtures (more real protected-service
   extensions, plus benign visa-adjacent extensions to bound false positives).
@@ -139,11 +139,11 @@ now covers the same case. Rationale:
 
 - New tests: `tests/scoring/test_decision_authority.py`,
   `tests/governance/test_rules_engine_failclosed.py`,
-  `tests/scoring/test_checkvisaslots_block.py`,
+  `tests/scoring/test_protected_service_block.py`,
   `tests/governance/test_protected_service_rulepack.py`.
 - Targeted suite (`tests/scoring`, `tests/governance`, `tests/workflow`,
   `tests/test_scoring_gates.py`, `tests/test_golden_snapshots.py`): **235 passed**.
-- The CheckVisaSlots fixture asserts BLOCK via both the gate and the rulepack;
+- The protected-portal fixture asserts BLOCK via both the gate and the rulepack;
   detection is not weakened.
 
 ## Note on unrelated failures

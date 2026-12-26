@@ -3,9 +3,9 @@ Regression tests for verdict-driven consumer copy (Phase 1 follow-up).
 
 The bug: report_view_model summary copy was keyed on the numeric score label,
 so a BLOCKed extension whose score landed in the "medium" band rendered as
-"Review before installing — … needs some attention." (see the Check US Visa
-Slots report). The authoritative governance verdict — not the score — must own
-the headline, TL;DR, recommendation, verdict, and action copy.
+"Review before installing — … needs some attention." The authoritative
+governance verdict — not the score — must own the headline, TL;DR,
+recommendation, verdict, and action copy.
 
 These tests pin the deterministic fallbacks (the LLM-free path) and the label
 reconciliation helpers. They do NOT touch decision.resolve() precedence or any
@@ -83,14 +83,14 @@ class TestVerdictHelpers:
 
 class TestUnifiedFallbackVerdictCopy:
     def _summary(self, verdict, score_label="MEDIUM RISK"):
-        # The Check US Visa Slots shape: BLOCK verdict but a mid-band score label.
+        # A BLOCK verdict beside a mid-band score label.
         del score_label  # the text never reads the score
         return _fallback_unified_consumer_summary(
             host_access={"host_scope_label": "SINGLE_DOMAIN"},
             capability_flags={},
             layer_details={},
             highlights={},
-            extension_name="Check US Visa Slots",
+            extension_name="Appointment Helper Example",
             verdict=verdict,
         )
 

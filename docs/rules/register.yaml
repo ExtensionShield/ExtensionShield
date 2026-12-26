@@ -171,7 +171,7 @@ rules:
       signals: [ENDPOINT_FOUND]
       words: [exposure_network]
       labels: [title, pattern_only]
-      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.net_sniff.override_fetch_xhr
     twin: matches
     status: live
@@ -372,7 +372,7 @@ rules:
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
       words: [protected_credential]
       labels: [title]
-      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_protected_service_block.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.form_serialization
     twin: matches
     status: live
@@ -795,7 +795,7 @@ rules:
       gate_lists: [exfil]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title, pattern_only]
-      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
     twin: matches
     status: live
