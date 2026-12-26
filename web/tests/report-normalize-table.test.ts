@@ -70,7 +70,7 @@ describe('key findings from the decision table', () => {
     const matched = [{ source: 'policy rule', item: 'Sensitive APIs detected: tabCapture' }];
     const findings = tableKeyFindings(tableReport([
       { id: 'r#1', claim: 'rulepack.review:CWS_LIMITED_USE::R9', dimension: 'governance', level: 'concern', title: 'Uses a sensitive browser API', facts: matched },
-      { id: 'r#2', claim: 'rulepack.review:ENTERPRISE_GOV_BASELINE::R5', dimension: 'governance', level: 'concern', title: 'Uses a sensitive browser API', facts: matched },
+      { id: 'r#2', claim: 'rulepack.review:CWS_LIMITED_USE::R2', dimension: 'governance', level: 'concern', title: 'Uses a sensitive browser API', facts: matched },
     ]));
     expect(findings).toHaveLength(1);
     expect(findings[0]!.title).toBe('Uses a sensitive browser API');

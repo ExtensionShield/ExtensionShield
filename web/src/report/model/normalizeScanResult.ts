@@ -147,7 +147,6 @@ const SAST_BEHAVIOR_TITLE: Record<string, string> = {
   periodic_beacon: 'Beacons to external servers',
   image_steganography: 'May hide data in images',
   base64_encoded_data: 'Encoded data pattern detected',
-  dns_tunneling: 'May tunnel data over DNS',
   url_and_userid: 'Sends user id to a URL',
   override_fetch_xhr: 'Intercepts network requests',
   cookie_exfiltration: 'Sends cookies externally',
@@ -254,7 +253,7 @@ export function extractFindingsByLayer(raw: RawScanResult | null | undefined): {
       const suffix = String(f.checkId || '').toLowerCase().split('.').pop() || '';
       const PATTERN_ONLY_EXFIL = new Set([
         'base64_encoded_data', 'periodic_beacon', 'image_steganography',
-        'dns_tunneling', 'override_fetch_xhr', 'url_and_userid',
+        'override_fetch_xhr', 'url_and_userid',
       ]);
       let summary = f.summary.length > 100 ? `${f.summary.substring(0, 97)}...` : f.summary;
       if (PATTERN_ONLY_EXFIL.has(suffix)) {

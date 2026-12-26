@@ -1,12 +1,25 @@
-"""Recognize and filter retired provider data in archived reports."""
+"""Recognize and filter retired rules and provider data in archived reports."""
 
 import re
 
 _RETIRED_IDS = {
     "CWS_LIMITED_USE::R10", "ENTERPRISE_GOV_BASELINE::R8",
+    "ENTERPRISE_GOV_BASELINE::R5",
+    "CWS_LIMITED_USE::R7",
+    "ENTERPRISE_GOV_BASELINE::R2",
+    "ENTERPRISE_GOV_BASELINE::R1",
+    "CWS_LIMITED_USE::R3",
+    "ENTERPRISE_GOV_BASELINE::R9",
     "VT_MALWARE", "VIRUSTOTAL_HIT", "F_VIRUSTOTAL_CONSENSUS",
     "broad_access_with_vt_detection", "ENT_SEC_003", "ENTERPRISE_GOV_BASELINE::GUIDE_5",
 }
+# Ids of removed code rules (ADR 0008, §2.12). An id on this list is never used again.
+RETIRED_CODE_RULES = frozenset({
+    "banking.fake_overlay.zindex",
+    "c2.exfiltration.dns_tunneling",
+    "hijacking.url_redirect.webnavigation",
+    "hijacking.dynamic_domain_mapping",
+})
 _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
     "Malware Scan", "Malware scan (VirusTotal)", "Malware Free",
@@ -38,17 +51,47 @@ def mentions_retired_provider(text):
     )
 
 
+def is_retired_code_rule(check_id):
+    """Whether an id names a removed code rule. Semgrep may put a path before the id."""
+    if not RETIRED_CODE_RULES or not isinstance(check_id, str):
+        return False
+    return any(check_id == rule or check_id.endswith("." + rule) for rule in RETIRED_CODE_RULES)
+
+
+def _claimed_rule(text):
+    """The rule id in a rulepack claim or finding id: `rulepack.<class>:<rule id>[#<hash>]`."""
+    if not text.startswith("rulepack.") or ":" not in text:
+        return text
+    return text.split(":", 1)[1].split("#", 1)[0]
+
+
+def _names_retired_code_rule(value):
+    """Whether a saved code finding, or the evidence saved for one, is of a removed rule."""
+    raw = value.get("raw_data")
+    provenance = value.get("provenance")
+    return (
+        is_retired_code_rule(value.get("check_id"))
+        or is_retired_code_rule(value.get("finding_type"))
+        or (isinstance(raw, dict) and is_retired_code_rule(raw.get("check_id")))
+        # "sast: <rule id> [SEVERITY]", from the evidence index.
+        or (isinstance(provenance, str) and any(map(is_retired_code_rule, provenance.split())))
+    )
+
+
 def is_retired_evidence(value, *, named=False):
     if isinstance(value, str):
-        return value in _RETIRED_IDS or value.startswith(
-            ("vt:detection:", "vt:malicious:", "vt:suspicious:")
+        return (
+            _claimed_rule(value) in _RETIRED_IDS
+            or value.startswith(("vt:detection:", "vt:malicious:", "vt:suspicious:"))
+            or is_retired_code_rule(value)
         )
     if not isinstance(value, dict):
         return False
     return (
         any(is_retired_evidence(value.get(field)) for field in (
-            "gate_id", "type", "rule_id", "factor_id", "citation_id", "evidence_id",
+            "gate_id", "type", "rule_id", "factor_id", "citation_id", "evidence_id", "claim",
         ))
+        or _names_retired_code_rule(value)
         or mentions_retired_provider(value.get("tool_name"))
         or (named and any(value.get(field) in _RETIRED_NAMES for field in ("name", "label")))
         or mentions_retired_provider(value.get("provenance"))

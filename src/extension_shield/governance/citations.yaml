@@ -6,15 +6,6 @@ citations:
   # ENTERPRISE_GOV_BASELINE Citations
   # ============================================================================
   
-  ENTERPRISE_GOV_BASELINE::GUIDE_1:
-    title: "Excessive Host Permissions Guidelines"
-    description: |
-      Wildcard permissions (<all_urls>, *://*/*) grant access to all websites.
-      This should only be allowed with explicit business justification from the extension
-      developer and security review by enterprise IT.
-    standard: "NIST SP 800-53 AC-3"
-    url: "https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_2:
     title: "Data Exfiltration Prevention"
     description: |
@@ -24,14 +15,6 @@ citations:
     standard: "GDPR Article 32, CCPA 1798.100"
     url: "https://gdpr-info.eu/art-32-gdpr/"
     
-  ENTERPRISE_GOV_BASELINE::GUIDE_3:
-    title: "Sensitive Chrome API Usage"
-    description: |
-      APIs like webRequest, proxy, debugger, and enterprise_platformKeys should only
-      be used for documented business purposes. Misuse can enable surveillance or MITM attacks.
-    standard: "NIST SP 800-53 SI-4"
-    url: "https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_4:
     title: "Code Obfuscation and Transparency"
     description: |
@@ -39,14 +22,6 @@ citations:
       provide source transparency or accept additional dynamic analysis requirements.
     standard: "CWS Developer Program Policies"
     url: "https://developer.chrome.com/docs/webstore/program_policies/"
-    
-  ENTERPRISE_GOV_BASELINE::GUIDE_6:
-    title: "Dangerous Permission Analysis"
-    description: |
-      Permissions like storage, clipboard, and unlimitedStorage pose higher privacy/security
-      risks and require explicit justification.
-    standard: "OWASP Mobile Security Testing Guide"
-    url: "https://owasp.org/www-project-mobile-security-testing-guide/"
     
   ENTERPRISE_GOV_BASELINE::GUIDE_7:
     title: "Privacy Policy Disclosure"
@@ -79,14 +54,6 @@ citations:
     standard: "Chrome Web Store Sensitive User Data Policy"
     url: "https://developer.chrome.com/docs/webstore/sensitive_data/"
     
-  CWS_LIMITED_USE::SECTION_3:
-    title: "Chrome Web Store Limited Use Policy - Data Sale Prohibition"
-    description: |
-      Extensions must NOT sell user data. Data monetization is only allowed
-      through ads served within the extension, with explicit transparency.
-    standard: "Chrome Web Store Program Policies"
-    url: "https://developer.chrome.com/docs/webstore/program_policies/"
-    
   CWS_LIMITED_USE::SECTION_4:
     title: "Chrome Web Store Limited Use Policy - Third-Party Data Sharing"
     description: |
@@ -111,14 +78,6 @@ citations:
       unlimitedStorage permission should be used only when justified by
       the extension's core functionality (e.g., offline tools, data sync).
     standard: "Chrome Web Store Program Policies"
-    url: "https://developer.chrome.com/docs/webstore/program_policies/"
-    
-  CWS_LIMITED_USE::SECTION_7:
-    title: "Chrome Web Store Limited Use Policy - Sensitive Sites"
-    description: |
-      Content scripts and host permissions on banking, payment, and healthcare
-      sites require heightened scrutiny and narrowly defined business purpose.
-    standard: "Chrome Web Store Security Requirements"
     url: "https://developer.chrome.com/docs/webstore/program_policies/"
     
   CWS_LIMITED_USE::SECTION_8:

@@ -16,8 +16,8 @@ replaced, but the following still derives from it:
   * The API layer (src/extension_shield/api/main.py and api/database.py),
     locally modified.
   * The matching patterns of the Semgrep rules for credential and cookie
-    theft, control channels, keylogging, clipboard access, URL hijacking and
-    tracking (src/extension_shield/config/custom_semgrep_rules.yaml). Their
+    theft, control channels, keylogging, clipboard access and tracking
+    (src/extension_shield/config/custom_semgrep_rules.yaml). Their
     messages and descriptions were rewritten.
   * The configuration files src/extension_shield/config/sensitive_domains.json
     and src/extension_shield/config/sast_config.json, since cut down to the

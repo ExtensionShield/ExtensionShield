@@ -1,0 +1,72 @@
+# Results above what ADR 0008 §2.5 or §2.8 allows today (§2.9).
+#
+# Each entry has a review date and says what change would end it. These changes
+# are proposed, not approved. Each one needs an owner decision and arrives as its
+# own change, and the entry leaves this list when it merges. Nothing is added
+# without an owner decision: tests/rules/test_register.py holds the first list.
+
+exceptions:
+  - {rule: credential.theft.password_extraction, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "Only a traced flow of the password blocks. A match alone gives a note."}
+  - {rule: banking.cred_sniff.password_input_hooks, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "A match alone gives Needs review first, and a note once a traced flow can decide."}
+  - {rule: banking.form_hijack.submit_intercept, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "A match alone gives Needs review first, and a note once a traced flow can decide."}
+  - {rule: banking.auto_transfer.silent_payment, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "A narrower rule with a new id takes its place and gives a note."}
+  - {rule: c2.exfiltration.url_and_userid, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
+  - {rule: c2.infrastructure.fallback_loop, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
+  - {rule: c2.infrastructure.server_list, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
+  - {rule: credential.theft.clipboard_hijack, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The gate treats it as a common capability, so a match alone gives a note."}
+  - {rule: cookie.theft.cookie_exfiltration, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The gate treats it as a common capability, so a match alone gives a note."}
+  - {rule: banking.obfuscation.eval_newfunc, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gets a claim of its own, which gives a note."}
+  - {rule: banking.csp.disable_or_weaken, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gets a claim of its own, which gives a note."}
+  - {rule: banking.ext.webrequest.redirect, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gets a claim of its own, which gives a note."}
+  - {rule: tracking.persistent_user_id, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gets a claim of its own in Privacy, which gives a note."}
+  - {rule: suspicious.random_domain_pattern, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule is lowered to a note, if the owner decides so."}
+  - {rule: CRITICAL_SAST.high_blocking_behavior, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "A match alone gives Needs review first, and a note once a traced flow can decide."}
+  - {rule: TOS_VIOLATION.open_external_connect, today: block, allowed: review, review_by: '2027-03-31',
+     proposed_change: "A manifest line alone no longer blocks. It gives Needs review."}
+  - {rule: TOS_VIOLATION.protected_service, today: block, allowed: review, review_by: '2027-03-31',
+     proposed_change: "A manifest line alone no longer blocks. It gives Needs review."}
+  - {rule: TOS_VIOLATION.restricted_capability, today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The gate reads the API calls in the code instead of searching for words."}
+  - {rule: PURPOSE_MISMATCH.read_and_send, today: block, allowed: review, review_by: '2027-03-31',
+     proposed_change: "Two facts close together no longer block. They give Needs review."}
+  - {rule: 'CWS_LIMITED_USE::R2', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note that says it can't tell."}
+  - {rule: 'CWS_LIMITED_USE::R4', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note that says it can't tell."}
+  - {rule: 'CWS_LIMITED_USE::R6', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note."}
+  - {rule: 'CWS_LIMITED_USE::R8', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note that says it can't tell."}
+  - {rule: 'ENTERPRISE_GOV_BASELINE::R3', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note."}
+  - {rule: 'ENTERPRISE_GOV_BASELINE::R4', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note."}
+  - {rule: 'ENTERPRISE_GOV_BASELINE::R6', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule gives a note that says it can't tell."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R1', today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "Its signal comes only from code that runs on the protected site, and a manifest line alone no longer blocks."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R2', today: block, allowed: note, review_by: '2027-03-31',
+     proposed_change: "Its signal comes only from code that runs on the protected site, and a manifest line alone no longer blocks."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R3', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "Its signal comes only from code that runs on the protected site."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R4', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "Its signal comes only from code that runs on the protected site."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R5', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule applies only to a protected site."}
+  - {rule: 'PROTECTED_SERVICE_AUTOMATION::R6', today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule applies only to a protected site."}

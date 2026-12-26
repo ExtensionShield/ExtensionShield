@@ -1,0 +1,1382 @@
+# The rule register (ADR 0008, §2.9): one row per bundled rule and gate condition.
+#
+# Only tests read this file (tests/rules/). A row says what a rule matches, where
+# its question comes from, what it gives today and the strongest result the
+# standard allows for its evidence.
+#
+#   kind       fact: finds one thing. question: asked by one area about facts.
+#   evidence   declared: a manifest line or listing field. pattern: one match in
+#              code. joined: two facts in one package. flow: a traced value.
+#              words: a search over rule names and messages. inherits: as the
+#              rule that matched.
+#   today      the strongest result one match gives today: none, note, review, block.
+#   strongest  the strongest result ADR 0008 §2.5 allows. A row whose today is
+#              above it is listed in exceptions.yaml.
+#   claims     the claims it reaches in each area, with the result of each.
+#   readers    what names or matches the rule outside its rule file.
+#   fixtures   the bad example and the harmless twin (§2.6), and whether the rule
+#   twin       matches the twin too: matches or quiet.
+#   changed_in the decision versions that changed the row, from 2.7.0 on.
+#
+# An ATT&CK technique is our own reading of its page, not MITRE's label for the rule.
+# claims and readers are built from the code by tests/rules/code_map.py, and a
+# test compares the two.
+
+sources:
+  attack-T1008: {title: MITRE ATT&CK, section: T1008 Fallback Channels, url: 'https://attack.mitre.org/techniques/T1008/',
+    read: '2026-12-25'}
+  attack-T1041: {title: MITRE ATT&CK, section: T1041 Exfiltration Over C2 Channel, url: 'https://attack.mitre.org/techniques/T1041/',
+    read: '2026-12-25'}
+  attack-T1056: {title: MITRE ATT&CK, section: T1056 Input Capture, url: 'https://attack.mitre.org/techniques/T1056/',
+    read: '2026-12-25'}
+  attack-T1056.001: {title: MITRE ATT&CK, section: T1056.001 Keylogging, url: 'https://attack.mitre.org/techniques/T1056/001/',
+    read: '2026-12-25'}
+  attack-T1071.001: {title: MITRE ATT&CK, section: T1071.001 Web Protocols, url: 'https://attack.mitre.org/techniques/T1071/001/',
+    read: '2026-12-25'}
+  attack-T1113: {title: MITRE ATT&CK, section: T1113 Screen Capture, url: 'https://attack.mitre.org/techniques/T1113/',
+    read: '2026-12-25'}
+  attack-T1115: {title: MITRE ATT&CK, section: T1115 Clipboard Data, url: 'https://attack.mitre.org/techniques/T1115/',
+    read: '2026-12-25'}
+  attack-T1185: {title: MITRE ATT&CK, section: T1185 Browser Session Hijacking, url: 'https://attack.mitre.org/techniques/T1185/',
+    read: '2026-12-25'}
+  attack-T1217: {title: MITRE ATT&CK, section: T1217 Browser Information Discovery, url: 'https://attack.mitre.org/techniques/T1217/',
+    read: '2026-12-25'}
+  attack-T1528: {title: MITRE ATT&CK, section: T1528 Steal Application Access Token, url: 'https://attack.mitre.org/techniques/T1528/',
+    read: '2026-12-25'}
+  attack-T1539: {title: MITRE ATT&CK, section: T1539 Steal Web Session Cookie, url: 'https://attack.mitre.org/techniques/T1539/',
+    read: '2026-12-25'}
+  attack-T1550.004: {title: MITRE ATT&CK, section: T1550.004 Web Session Cookie, url: 'https://attack.mitre.org/techniques/T1550/004/',
+    read: '2026-12-25'}
+  attack-T1557: {title: MITRE ATT&CK, section: T1557 Adversary-in-the-Middle, url: 'https://attack.mitre.org/techniques/T1557/',
+    read: '2026-12-25'}
+  attack-T1568.002: {title: MITRE ATT&CK, section: T1568.002 Domain Generation Algorithms, url: 'https://attack.mitre.org/techniques/T1568/002/',
+    read: '2026-12-25'}
+  attack-T1657: {title: MITRE ATT&CK, section: T1657 Financial Theft, url: 'https://attack.mitre.org/techniques/T1657/',
+    read: '2026-12-25'}
+  cws-permissions: {title: Chrome Web Store Program Policies, section: Use of Permissions, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-limited-use: {title: Chrome Web Store Program Policies, section: Limited Use, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-disclosure: {title: Chrome Web Store Program Policies, section: Disclosure Requirements, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-privacy-policy: {title: Chrome Web Store Program Policies, section: Privacy Policy, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-listing: {title: Chrome Web Store Program Policies, section: Listing Requirements, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-misleading: {title: Chrome Web Store Program Policies, section: Misleading or Unexpected Behavior,
+    url: 'https://developer.chrome.com/docs/webstore/program-policies/policies', read: '2026-12-25'}
+  cws-single-purpose: {title: Chrome Web Store Program Policies, section: Quality Guidelines, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
+    read: '2026-12-25'}
+  cws-mv3: {title: Chrome Web Store Program Policies, section: Additional Requirements for Manifest V3,
+    url: 'https://developer.chrome.com/docs/webstore/program-policies/policies', read: '2026-12-25'}
+  cws-readability: {title: Chrome Web Store Program Policies, section: Code Readability Requirements,
+    url: 'https://developer.chrome.com/docs/webstore/program-policies/policies', read: '2026-12-25'}
+  chrome-permissions: {title: Chrome permissions list, section: 'debugger, nativeMessaging, proxy', url: 'https://developer.chrome.com/docs/extensions/reference/permissions-list',
+    read: '2026-12-25'}
+  chrome-externally-connectable: {title: Chrome manifest reference, section: externally_connectable, url: 'https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable',
+    read: '2026-12-25'}
+  chrome-webrequest: {title: Chrome API reference, section: chrome.webRequest, url: 'https://developer.chrome.com/docs/extensions/reference/api/webRequest',
+    read: '2026-12-25'}
+  ustraveldocs-terms: {title: 'ustraveldocs.com terms, India', section: Prohibited conduct, url: 'https://www.ustraveldocs.com/in/en/terms-and-conditions',
+    read: '2026-12-25'}
+
+rules:
+  - id: banking.form_hijack.submit_intercept
+    kind: fact
+    area: security
+    question: Does a script stop a form's submit and send the fields itself?
+    sources: [attack-T1056, attack-T1185]
+    evidence: pattern
+    proves: a submit listener, a cancelled submit and a send in one function
+    needs_network_check: where the data goes and whether the code runs
+    today: block
+    strongest: note
+    claims:
+      governance: {secret_read: note}
+      security: {credential_interception_pattern: block}
+    readers:
+      gate_lists: [secret_read, high_blocking]
+      signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.form_hijack.submit_intercept
+    twin: matches
+    status: live
+
+  - id: banking.cred_sniff.password_input_hooks
+    kind: fact
+    area: security
+    question: Does a script listen on password fields?
+    sources: [attack-T1056.001]
+    evidence: pattern
+    proves: a listener set on the page's password fields
+    needs_network_check: what the listener does with the value
+    today: block
+    strongest: note
+    claims:
+      governance: {secret_read: note}
+      security: {credential_interception_pattern: block}
+    readers:
+      gate_lists: [secret_read, high_blocking]
+      signals: [CREDENTIAL_CAPTURE]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.cred_sniff.password_input_hooks
+    twin: matches
+    status: live
+
+  - id: banking.ext.webrequest.redirect
+    kind: fact
+    area: security
+    question: Does it redirect requests through webRequest?
+    sources: [attack-T1557, chrome-webrequest]
+    evidence: pattern
+    proves: a request listener that returns a new address
+    needs_network_check: which requests it changes
+    today: review
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.error: review}
+    readers:
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.ext.webrequest.redirect
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: banking.net_sniff.override_fetch_xhr
+    kind: fact
+    area: security
+    question: Does it replace the page's fetch or XMLHttpRequest?
+    sources: [attack-T1557]
+    evidence: pattern
+    proves: the replacement
+    needs_network_check: what the wrapper keeps
+    today: note
+    strongest: note
+    claims:
+      governance: {network_send: note}
+    readers:
+      gate_lists: [exfil]
+      signals: [ENDPOINT_FOUND]
+      words: [exposure_network]
+      labels: [title, pattern_only]
+      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.net_sniff.override_fetch_xhr
+    twin: matches
+    status: live
+
+  - id: banking.auto_transfer.silent_payment
+    kind: fact
+    area: security
+    question: Does it post to a payment address?
+    sources: [attack-T1657]
+    evidence: pattern
+    proves: a POST whose address has a payment word
+    needs_network_check: the request and its body
+    today: block
+    strongest: note
+    claims:
+      governance: {malicious_behavior_confirmed: block, malicious_behavior_pattern: note}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [standalone_dangerous]
+      signals: [DATAFLOW_TRACE]
+      labels: [title]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.auto_transfer.silent_payment
+    twin: matches
+    status: live
+
+  - id: banking.mobserver.dynamic_dom_hook
+    kind: fact
+    area: security
+    question: Does it create a MutationObserver?
+    sources: []
+    evidence: pattern
+    proves: a new MutationObserver
+    needs_network_check: nothing
+    today: note
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.warning: note}
+    readers:
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.mobserver.dynamic_dom_hook
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: banking.exfil.generic_channels
+    kind: fact
+    area: security
+    question: Does it send through sendBeacon or an image address?
+    sources: [attack-T1041]
+    evidence: pattern
+    proves: the call
+    needs_network_check: what is sent and where
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      words: [exposure_network, protected_exfil]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.exfil.generic_channels
+    twin: matches
+    status: live
+
+  - id: banking.csp.disable_or_weaken
+    kind: fact
+    area: security
+    question: Does it change a page's Content Security Policy?
+    sources: []
+    evidence: pattern
+    proves: a header listener or meta tag that touches the policy
+    needs_network_check: the policy the page ends up with
+    today: review
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.error: review}
+    readers:
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.csp.disable_or_weaken
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: banking.obfuscation.eval_newfunc
+    kind: fact
+    area: security
+    question: Does it build code at run time?
+    sources: [cws-mv3]
+    evidence: pattern
+    proves: an eval or new Function call
+    needs_network_check: where the text came from
+    today: review
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.error: review}
+    readers:
+      tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.obfuscation.eval_newfunc
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: banking.third_party.external_api_calls
+    kind: fact
+    area: privacy
+    question: Does the code call an address outside the extension?
+    sources: []
+    evidence: pattern
+    proves: a written-out address inside a request
+    needs_network_check: that the request happens and what it carries
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability, credentialed_send]
+      signals: [ENDPOINT_FOUND]
+      words: [exposure_network]
+      labels: [title]
+      tests: [tests/governance/test_endpoint_sentence_order.py, tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py,
+        tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py, web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/pairs/banking.third_party.external_api_calls
+    twin: quiet
+    status: live
+
+  - id: credential.theft.storage_access
+    kind: fact
+    area: security
+    question: Does a script read a page's stored tokens?
+    sources: [attack-T1528]
+    evidence: pattern
+    proves: a read of page storage by key name, or a loop over it
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [CREDENTIAL_CAPTURE]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.storage_access
+    twin: quiet
+    status: live
+
+  - id: credential.theft.password_extraction
+    kind: fact
+    area: security
+    question: Does a script read a password field?
+    sources: [attack-T1056]
+    evidence: pattern
+    proves: code that finds a password field or reads its value
+    needs_network_check: where the data goes and whether the code runs
+    today: block
+    strongest: note
+    claims:
+      governance: {secret_read: note}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [secret_read]
+      signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py,
+        tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.password_extraction
+    twin: matches
+    status: live
+
+  - id: credential.theft.form_serialization
+    kind: fact
+    area: security
+    question: Does a script collect a form's fields?
+    sources: []
+    evidence: pattern
+    proves: the collection
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {secret_read: note}
+    readers:
+      gate_lists: [secret_read]
+      signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.form_serialization
+    twin: matches
+    status: live
+
+  - id: cookie.theft.document_cookie_access
+    kind: fact
+    area: security
+    question: Does a script read the page's cookies?
+    sources: [attack-T1539]
+    evidence: pattern
+    proves: the read
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.document_cookie_access
+    twin: matches
+    status: live
+
+  - id: cookie.theft.cookie_exfiltration
+    kind: fact
+    area: security
+    question: Does a script read the page's cookies?
+    sources: [attack-T1539]
+    evidence: pattern
+    proves: the read. No send is checked
+    needs_network_check: where the data goes and whether the code runs
+    today: block
+    strongest: note
+    claims:
+      governance: {malicious_behavior_confirmed: block, malicious_behavior_pattern: note}
+    readers:
+      gate_lists: [standalone_dangerous]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.cookie_exfiltration
+    twin: matches
+    status: live
+
+  - id: cookie.theft.chrome_cookies_api
+    kind: fact
+    area: security
+    question: Does the extension read cookies through Chrome's cookies API?
+    sources: [attack-T1539]
+    evidence: pattern
+    proves: the call
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [ENDPOINT_FOUND]
+      labels: [title]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.chrome_cookies_api
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.websocket_connection
+    kind: fact
+    area: security
+    question: Does it open a WebSocket?
+    sources: [attack-T1071.001]
+    evidence: pattern
+    proves: the call
+    needs_network_check: who answers
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability, credentialed_send]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      words: [exposure_network]
+      labels: [title]
+      tests: [tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.websocket_connection
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.periodic_beacon
+    kind: fact
+    area: security
+    question: Does a timer make network calls?
+    sources: [attack-T1071.001]
+    evidence: pattern
+    proves: a send inside a timer callback
+    needs_network_check: how often it runs and what it carries
+    today: note
+    strongest: note
+    claims:
+      governance: {network_send: note}
+    readers:
+      gate_lists: [exfil]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title, pattern_only]
+      tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.periodic_beacon
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.base64_encoded_data
+    kind: fact
+    area: security
+    question: Does it encode or decode Base64?
+    sources: []
+    evidence: pattern
+    proves: a btoa or atob call
+    needs_network_check: nothing
+    today: note
+    strongest: note
+    claims:
+      governance: {network_send: note}
+    readers:
+      gate_lists: [exfil, not_a_send]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title, pattern_only]
+      tests: [tests/core/test_stable_rule_ids.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py,
+        web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/pairs/c2.exfiltration.base64_encoded_data
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.image_steganography
+    kind: fact
+    area: security
+    question: Does it read pixels from a canvas?
+    sources: [attack-T1113]
+    evidence: pattern
+    proves: the read
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {network_send: note}
+    readers:
+      gate_lists: [exfil, not_a_send]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title, pattern_only]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.image_steganography
+    twin: matches
+    status: live
+
+  - id: credential.theft.clipboard_hijack
+    kind: fact
+    area: security
+    question: Does a script read the clipboard?
+    sources: [attack-T1115]
+    evidence: pattern
+    proves: the read
+    needs_network_check: where the data goes and whether the code runs
+    today: block
+    strongest: note
+    claims:
+      governance: {malicious_behavior_confirmed: block, malicious_behavior_pattern: note}
+    readers:
+      gate_lists: [standalone_dangerous]
+      signals: [CREDENTIAL_CAPTURE]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.clipboard_hijack
+    twin: matches
+    status: live
+
+  - id: credential.theft.keylogger
+    kind: fact
+    area: security
+    question: Does a script listen for key presses on the whole document?
+    sources: [attack-T1056.001]
+    evidence: pattern
+    proves: the listener
+    needs_network_check: what happens to the keys
+    today: note
+    strongest: note
+    claims:
+      governance: {key_capture: note}
+    readers:
+      gate_lists: [key_capture]
+      signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.keylogger
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.chrome_runtime_external
+    kind: fact
+    area: security
+    question: Does it message another extension by its id?
+    sources: []
+    evidence: pattern
+    proves: a message call with a written-out id
+    needs_network_check: what is passed on
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.chrome_runtime_external
+    twin: matches
+    status: live
+
+  - id: cookie.theft.indexeddb_storage
+    kind: fact
+    area: security
+    question: Does it write to IndexedDB?
+    sources: []
+    evidence: pattern
+    proves: an IndexedDB open or write
+    needs_network_check: nothing
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      labels: [title]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.indexeddb_storage
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.fetch_credentials_include
+    kind: fact
+    area: security
+    question: Does it send a request with the user's cookies attached?
+    sources: [attack-T1550.004]
+    evidence: pattern
+    proves: the option on the call
+    needs_network_check: the destination
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability, credentialed_send]
+      signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
+      words: [exposure_network, protected_credential, protected_exfil]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.fetch_credentials_include
+    twin: matches
+    status: live
+
+  - id: credential.theft.chrome_identity_api
+    kind: fact
+    area: security
+    question: Does it ask Chrome for the user's profile or sign-in token?
+    sources: [attack-T1528]
+    evidence: pattern
+    proves: the call
+    needs_network_check: where the data goes and whether the code runs
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [CREDENTIAL_CAPTURE, ENDPOINT_FOUND]
+      words: [protected_credential]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.chrome_identity_api
+    twin: matches
+    status: live
+
+  - id: c2.exfiltration.dynamic_script_loading
+    kind: fact
+    area: governance
+    question: Does it load a script from outside its package?
+    sources: [cws-mv3]
+    evidence: pattern
+    proves: a script element whose address is a written-out outside address
+    needs_network_check: what the address returns
+    today: block
+    strongest: block
+    source_forbids_the_act: true
+    claims:
+      governance: {external_code: block}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [remote_code]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.dynamic_script_loading
+    twin: quiet
+    status: live
+
+  - id: c2.exfiltration.decoded_code_execution
+    kind: fact
+    area: governance
+    question: Does it decode text and run it as code?
+    sources: [cws-readability]
+    evidence: pattern
+    proves: a decode call inside a call that runs code
+    needs_network_check: nothing
+    today: block
+    strongest: block
+    source_forbids_the_act: true
+    claims:
+      governance: {external_code: block}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [decoded_code]
+      signals: [DATAFLOW_TRACE]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.decoded_code_execution
+    twin: quiet
+    status: live
+
+  - id: c2.exfiltration.script_src_unresolved
+    kind: fact
+    area: governance
+    question: Does it load a script from an address the code does not show?
+    sources: [cws-mv3]
+    evidence: pattern
+    proves: a script element whose address is set from a value
+    needs_network_check: the address loaded
+    today: note
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.warning: note}
+    readers:
+      signals: [DATAFLOW_TRACE]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.script_src_unresolved
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: c2.infrastructure.server_list
+    kind: fact
+    area: security
+    question: Does it hold a list of servers with long names?
+    sources: [attack-T1008]
+    evidence: pattern
+    proves: the list
+    needs_network_check: whether they are contacted and what answers
+    today: block
+    strongest: note
+    claims:
+      governance: {external_code: block}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [remote_code]
+      labels: [title]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.infrastructure.server_list
+    twin: matches
+    status: live
+
+  - id: tracking.persistent_user_id
+    kind: fact
+    area: privacy
+    question: Does it create a random id and keep it?
+    sources: [cws-disclosure]
+    evidence: pattern
+    proves: an id made at random and stored
+    needs_network_check: whether the id is sent
+    today: review
+    strongest: note
+    claims:
+      security: {unclassified_code_finding.error: review}
+    readers:
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/tracking.persistent_user_id
+    twin: matches
+    leftover_rule_only: true
+    status: live
+
+  - id: c2.exfiltration.url_and_userid
+    kind: fact
+    area: privacy
+    question: Does it send the visited address?
+    sources: [attack-T1217]
+    evidence: pattern
+    proves: a POST whose body has a key named url
+    needs_network_check: what the values are and where they go
+    today: block
+    strongest: note
+    claims:
+      governance: {network_send: note}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [exfil]
+      signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      labels: [title, pattern_only]
+      tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
+    twin: matches
+    status: live
+
+  - id: c2.infrastructure.fallback_loop
+    kind: fact
+    area: security
+    question: Does it try servers in turn until one answers?
+    sources: [attack-T1008]
+    evidence: pattern
+    proves: the loop
+    needs_network_check: the servers contacted
+    today: block
+    strongest: note
+    claims:
+      governance: {external_code: block}
+      security: {critical_code_pattern: block}
+    readers:
+      gate_lists: [remote_code]
+      tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.infrastructure.fallback_loop
+    twin: matches
+    status: live
+
+  - id: suspicious.random_domain_pattern
+    kind: fact
+    area: security
+    question: Does the code hold a random-looking host name?
+    sources: [attack-T1568.002]
+    evidence: pattern
+    proves: the text of an address
+    needs_network_check: whether it is contacted
+    today: review
+    strongest: note
+    claims:
+      governance: {unusual_domain: review}
+    readers:
+      gate_lists: [suspicious_external]
+      labels: [title]
+      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/suspicious.random_domain_pattern
+    twin: matches
+    status: live
+
+  - id: flow.page_data.sent_to_network
+    kind: fact
+    area: governance
+    question: Is data read from a cookie, the clipboard or the page passed into a network request?
+    sources: [attack-T1041, cws-limited-use, cws-disclosure]
+    evidence: flow
+    proves: the read, the send, and the value passed between them in one file
+    needs_network_check: the destination and the real payload
+    today: review
+    strongest: review
+    claims:
+      governance: {page_data_sent_out: review}
+    readers:
+      gate_lists: [flow_to_network]
+      tests: [tests/test_flow_rules.py]
+    fixtures: tests/rules/pairs/flow.page_data.sent_to_network
+    twin: matches
+    status: live
+
+  - id: flow.page_data.sent_to_extension
+    kind: fact
+    area: governance
+    question: Does a content script pass such data to a background script that sends?
+    sources: [attack-T1041, cws-limited-use, cws-disclosure]
+    evidence: flow
+    proves: the value passed into a message. The background send is joined by file role
+    needs_network_check: that the background script sends that value
+    today: review
+    strongest: review
+    claims:
+      governance: {page_data_relayed_out: review}
+    readers:
+      gate_lists: [flow_to_extension]
+      tests: [tests/test_flow_rules.py]
+    fixtures: tests/rules/pairs/flow.page_data.sent_to_extension
+    twin: quiet
+    status: live
+
+  - id: CRITICAL_SAST.critical_match
+    kind: question
+    area: security
+    question: Did a rule with critical severity match?
+    sources: []
+    evidence: inherits
+    proves: the match of that rule
+    needs_network_check: as that rule
+    today: block
+    strongest: block
+    conditions: [CRITICAL_SAST.critical_match]
+    claims:
+      security: {critical_code_pattern: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CRITICAL_SAST.high_blocking_behavior
+    kind: question
+    area: security
+    question: Did one of the named blocking rules match?
+    sources: []
+    evidence: inherits
+    proves: the match of that rule
+    needs_network_check: as that rule
+    today: block
+    strongest: note
+    conditions: [CRITICAL_SAST.high_blocking_behavior]
+    claims:
+      security: {credential_interception_pattern: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: TOS_VIOLATION.restricted_permission
+    kind: question
+    area: governance
+    question: Does the manifest ask for debugger, proxy or nativeMessaging?
+    sources: [cws-permissions, chrome-permissions]
+    evidence: declared
+    proves: the manifest line
+    needs_network_check: how the permission is used
+    today: review
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    conditions: [TOS_VIOLATION.restricted_permission]
+    claims:
+      governance: {restricted_permission: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: TOS_VIOLATION.open_external_connect
+    kind: question
+    area: governance
+    question: Can any website message the extension?
+    sources: [chrome-externally-connectable]
+    evidence: declared
+    proves: the manifest line
+    needs_network_check: who connects
+    today: block
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    conditions: [TOS_VIOLATION.open_external_connect, TOS_VIOLATION.privileged_bridge]
+    claims:
+      governance: {open_external_connect: review, privileged_bridge: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
+    status: live
+
+  - id: TOS_VIOLATION.restricted_capability
+    kind: question
+    area: governance
+    question: Does the code use the restricted permission?
+    sources: [cws-permissions, chrome-permissions]
+    evidence: words
+    proves: a word in the text of a finding
+    needs_network_check: how the permission is used
+    today: block
+    strongest: note
+    conditions: [TOS_VIOLATION.restricted_capability_code, TOS_VIOLATION.restricted_capability_in_use]
+    claims:
+      governance: {restricted_capability_code: review, restricted_capability_in_use: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: TOS_VIOLATION.protected_service
+    kind: question
+    area: governance
+    question: Does it reach a listed site whose terms forbid automation, with a way to act there?
+    sources: [ustraveldocs-terms]
+    evidence: declared
+    proves: the manifest lines
+    needs_network_check: what it does on the site
+    today: block
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    conditions: [TOS_VIOLATION.protected_service_access, TOS_VIOLATION.protected_service_capability, TOS_VIOLATION.protected_service_code,
+      TOS_VIOLATION.protected_service_automation]
+    claims:
+      governance: {protected_service_access: note, protected_service_automation: block, protected_service_capability: note,
+        protected_service_code: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PURPOSE_MISMATCH.purpose_exceeded
+    kind: question
+    area: governance
+    question: Does a simple-sounding extension hold clipboard or capture powers?
+    sources: [cws-single-purpose, cws-misleading]
+    evidence: declared
+    proves: words in the name or description, and the manifest lines
+    needs_network_check: how the powers are used
+    today: review
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    conditions: [PURPOSE_MISMATCH.purpose_exceeded]
+    claims:
+      governance: {capability_exceeds_purpose: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PURPOSE_MISMATCH.read_and_send
+    kind: question
+    area: governance
+    question: Is a secret or a key press read in the same package as a send?
+    sources: [attack-T1056]
+    evidence: joined
+    proves: two matches, and whether they are close together in one file
+    needs_network_check: that the value read is the value sent
+    today: block
+    strongest: review
+    conditions: [PURPOSE_MISMATCH.secret_sent, PURPOSE_MISMATCH.keys_sent, PURPOSE_MISMATCH.secret_with_send,
+      PURPOSE_MISMATCH.keys_with_send, PURPOSE_MISMATCH.malicious_confirmed]
+    claims:
+      governance: {keystrokes_sent_out: block, keystrokes_with_send: review, malicious_behavior_confirmed: block,
+        secret_read_with_send: review, secret_sent_out: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PURPOSE_MISMATCH.data_flow
+    kind: question
+    area: governance
+    question: Did a flow rule trace page data to a send?
+    sources: [attack-T1041, cws-limited-use]
+    evidence: flow
+    proves: as the flow rules
+    needs_network_check: as the flow rules
+    today: review
+    strongest: review
+    conditions: [PURPOSE_MISMATCH.data_sent, PURPOSE_MISMATCH.data_relayed]
+    claims:
+      governance: {page_data_relayed_out: review, page_data_sent_out: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: SENSITIVE_EXFIL.exposure
+    kind: question
+    area: privacy
+    question: Can it reach private data and the network, with no privacy policy?
+    sources: [cws-privacy-policy, cws-disclosure]
+    evidence: declared
+    proves: manifest lines, the listing's policy link, and words in the text of findings
+    needs_network_check: what is sent
+    today: review
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    conditions: [SENSITIVE_EXFIL.sensitive_permission, SENSITIVE_EXFIL.network_permission, SENSITIVE_EXFIL.network_code,
+      SENSITIVE_EXFIL.no_privacy_policy, SENSITIVE_EXFIL.exposure]
+    claims:
+      privacy: {network_code_pattern: note, network_permission: note, no_privacy_policy: note, sensitive_permission: note,
+        undisclosed_data_exposure: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R1
+    kind: question
+    area: governance
+    question: Does it ask for every site?
+    sources: [cws-permissions]
+    evidence: declared
+    proves: the manifest pattern
+    needs_network_check: which sites it uses
+    today: note
+    strongest: note
+    claims:
+      governance: {'rulepack.advisory:CWS_LIMITED_USE::R1': note}
+    readers:
+      tests: [tests/governance/test_governance_advisory_override.py,
+        tests/governance/test_report_generator.py, tests/scoring/test_policy_comparison.py,
+        tests/workflow/test_commercial_provider_removal.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R2
+    kind: question
+    area: governance
+    question: Does it hold a sensitive API while the listing declares no data?
+    sources: [cws-listing]
+    evidence: declared
+    proves: a permission and an empty declaration
+    needs_network_check: whether data is collected
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R2': review}
+    readers:
+      signals: [SENSITIVE_API]
+      tests: [tests/governance/test_cws_limited_use_r2_review.py, web/tests/report-display.test.ts, web/tests/report-finding-evidence.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R4
+    kind: question
+    area: governance
+    question: Does data go out with no third party declared?
+    sources: [cws-privacy-policy]
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: who receives data
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R4': review}
+    readers:
+      signals: [DATAFLOW_TRACE]
+      tests: [tests/governance/test_calibration_five_extensions.py, tests/governance/test_governance_advisory_override.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R5
+    kind: question
+    area: governance
+    question: Does it ask for clipboard permissions?
+    sources: [cws-permissions]
+    evidence: declared
+    proves: the manifest line
+    needs_network_check: what it does with the clipboard
+    today: review
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R5': review}
+    readers:
+      tests: [tests/governance/test_report_generator.py, web/tests/report-display.test.ts,
+        web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R6
+    kind: question
+    area: governance
+    question: Does it ask for unlimited storage?
+    sources: []
+    evidence: declared
+    proves: the manifest line
+    needs_network_check: nothing
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R6': review}
+    readers:
+      tests: [tests/scoring/test_decision_table_facts.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R8
+    kind: question
+    area: governance
+    question: Does it call out with no third party declared?
+    sources: [cws-privacy-policy]
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: who is contacted
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R8': review}
+    readers:
+      signals: [ENDPOINT_FOUND]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: CWS_LIMITED_USE::R9
+    kind: question
+    area: governance
+    question: Does it hold webRequest or another sensitive API?
+    sources: [cws-permissions]
+    evidence: declared
+    proves: the manifest line
+    needs_network_check: how the API is used
+    today: review
+    strongest: review
+    grant: {by: owner, date: '2026-12-08'}
+    claims:
+      governance: {'rulepack.review:CWS_LIMITED_USE::R9': review}
+    readers:
+      signals: [SENSITIVE_API]
+      tests: [web/tests/report-finding-evidence.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R3
+    kind: question
+    area: governance
+    question: Does data go out while the listing declares no data types?
+    sources: [cws-listing]
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: what is sent
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R3': review}
+    readers:
+      signals: [DATAFLOW_TRACE]
+      tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_r3_no_false_block.py,
+        tests/governance/test_report_generator.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R4
+    kind: question
+    area: governance
+    question: Does data go out when the listing could not be read?
+    sources: []
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: what is sent
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R4': review}
+    readers:
+      signals: [DATAFLOW_TRACE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R6
+    kind: question
+    area: governance
+    question: Does it call out with no third party declared?
+    sources: [cws-privacy-policy]
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: who is contacted
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R6': review}
+    readers:
+      signals: [ENDPOINT_FOUND]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R7
+    kind: question
+    area: governance
+    question: Is the code obfuscated?
+    sources: [cws-readability]
+    evidence: pattern
+    proves: high entropy or an obfuscation pattern in a file
+    needs_network_check: nothing
+    today: note
+    strongest: note
+    claims:
+      governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R7': note}
+    readers:
+      signals: [OBFUSCATION]
+      tests: [tests/governance/test_governance_advisory_override.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R10
+    kind: question
+    area: governance
+    question: Does the listing have no privacy policy link?
+    sources: [cws-privacy-policy]
+    evidence: declared
+    proves: the listing
+    needs_network_check: whether user data is handled
+    today: note
+    strongest: note
+    claims:
+      governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10': note}
+    readers:
+      tests: [tests/governance/test_governance_advisory_override.py, tests/scoring/test_policy_comparison.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: ENTERPRISE_GOV_BASELINE::R11
+    kind: question
+    area: governance
+    question: Does an outside reputation service list risk for it?
+    sources: []
+    evidence: declared
+    proves: the label and its date
+    needs_network_check: nothing
+    today: note
+    strongest: note
+    claims:
+      governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11': note}
+    readers:
+      signals: [CHROMESTATS_RISK]
+      tests: [tests/governance/test_reputation_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R1
+    kind: question
+    area: governance
+    question: Does it automate a protected site and capture details there?
+    sources: [ustraveldocs-terms]
+    evidence: words
+    proves: words in rule names and messages, and the manifest lines
+    needs_network_check: what it does on the site
+    today: block
+    strongest: note
+    claims:
+      governance: {'rulepack.block:PROTECTED_SERVICE_AUTOMATION::R1': block}
+    readers:
+      signals: [CREDENTIAL_CAPTURE, IDENTITY_DATA_EXFIL, PROTECTED_SERVICE_AUTOMATION, SCREENSHOT_CAPTURE]
+      tests: [tests/governance/test_protected_service_rulepack.py, tests/governance/test_rules_engine_parser.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R2
+    kind: question
+    area: governance
+    question: Does it capture sign-in details on a protected site?
+    sources: [ustraveldocs-terms]
+    evidence: words
+    proves: words in rule names and messages, and the manifest lines
+    needs_network_check: what it does on the site
+    today: block
+    strongest: note
+    claims:
+      governance: {'rulepack.block:PROTECTED_SERVICE_AUTOMATION::R2': block}
+    readers:
+      signals: [CREDENTIAL_CAPTURE, PROTECTED_SERVICE_DOMAIN]
+      tests: [tests/governance/test_protected_service_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R3
+    kind: question
+    area: governance
+    question: Does it wrap a protected site's requests?
+    sources: [ustraveldocs-terms]
+    evidence: words
+    proves: words in rule names and messages, and the manifest lines
+    needs_network_check: what it does on the site
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R3': review}
+    readers:
+      signals: [PROTECTED_SERVICE_DOMAIN, XHR_INTERCEPTION]
+      tests: [tests/governance/test_protected_service_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R4
+    kind: question
+    area: governance
+    question: Does it capture a protected site's screen?
+    sources: [ustraveldocs-terms]
+    evidence: words
+    proves: words in rule names and messages, and the manifest lines
+    needs_network_check: what it does on the site
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R4': review}
+    readers:
+      signals: [PROTECTED_SERVICE_DOMAIN, SCREENSHOT_CAPTURE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R5
+    kind: question
+    area: governance
+    question: Does it send identity data to a third party?
+    sources: [ustraveldocs-terms, cws-limited-use]
+    evidence: words
+    proves: words in rule names and messages, and network domains
+    needs_network_check: what is sent
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R5': review}
+    readers:
+      signals: [IDENTITY_DATA_EXFIL]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+
+  - id: PROTECTED_SERVICE_AUTOMATION::R6
+    kind: question
+    area: governance
+    question: Does it interfere with other extensions?
+    sources: [cws-misleading]
+    evidence: words
+    proves: words in rule names and messages
+    needs_network_check: what it does to them
+    today: review
+    strongest: note
+    claims:
+      governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R6': review}
+    readers:
+      signals: [COMPETITOR_SABOTAGE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
+    status: live
+

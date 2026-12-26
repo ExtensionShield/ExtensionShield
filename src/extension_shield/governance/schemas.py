@@ -321,7 +321,7 @@ class Context(BaseModel):
 class RuleResult(BaseModel):
     """Individual rule evaluation result."""
     
-    rule_id: str = Field(description="Rule identifier (e.g., 'ENTERPRISE_GOV_BASELINE::R1')")
+    rule_id: str = Field(description="Rule identifier (e.g., 'CWS_LIMITED_USE::R1')")
     rulepack: str = Field(description="Source rulepack")
     verdict: Literal["ALLOW", "BLOCK", "NEEDS_REVIEW"] = Field(description="Rule decision")
     confidence: float = Field(ge=0.0, le=1.0, description="Confidence in the verdict")

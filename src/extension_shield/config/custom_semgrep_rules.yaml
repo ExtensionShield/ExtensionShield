@@ -8,24 +8,6 @@ rules:
 
   # --- Page tampering and credential capture on sensitive sites ---
 
-  - id: banking.fake_overlay.zindex
-    message: 'Injected element or button with a very high z-index: it could sit over the real page as a fake control.'
-    severity: ERROR
-    languages: [javascript, typescript]
-    metadata:
-      category: ui-overlay
-      mitre: [TA0009, T1056]
-      owasp: [A02-Cryptographic Failures, A07-Identification and Authentication]
-    patterns:
-    - pattern-either:
-      - pattern: |
-          $E.innerHTML = $S;
-      - pattern: |
-          $P.insertAdjacentHTML($POS, $S);
-    - metavariable-regex:
-        metavariable: $S
-        regex: <div[^>]*(z-index|position\s*:\s*(fixed|absolute))
-
   - id: banking.form_hijack.submit_intercept
     message: 'Intercepts a form''s submission to redirect or exfiltrate it: a possible credential grab.'
     severity: ERROR
@@ -211,7 +193,7 @@ rules:
     - pattern-regex: |
         navigator\.sendBeacon\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
 
-  # --- Credentials, cookies, control channels, hijacking and tracking ---
+  # --- Credentials, cookies, control channels and tracking ---
   # The matching patterns of the rules below come from the original open-source
   # base; see docs/NOTICE. Messages and descriptions are ExtensionShield's own.
 
@@ -383,21 +365,6 @@ rules:
     - pattern: btoa($DATA)
     - pattern: Buffer.from($DATA).toString('base64')
     - pattern: atob($DATA)
-
-  - id: c2.exfiltration.dns_tunneling
-    message: Requests to hosts built from encoded data, a way to tunnel data out through DNS.
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: c2-communication
-      mitre: [T1071.004, T1048.003]
-      cwe: [CWE-940]
-      description: Encoded data placed in host names
-    patterns:
-    - pattern: fetch($URL, ...)
-    - metavariable-regex:
-        metavariable: $URL
-        regex: https?://[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/(\?|#)?[a-zA-Z0-9+/=]{20,}
 
   - id: c2.exfiltration.image_steganography
     message: 'Reads canvas or image pixel data (getImageData, toDataURL or toBlob). The match is the read only; whether the data is sent over the network is not checked.'
@@ -597,21 +564,6 @@ rules:
     - pattern-regex: (const|let|var)\s+[\w$]+\s*=\s*\[[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/[^\]]*?https?://[a-z0-9]{20,}\.[a-z]{2,20}\.[a-z]{2,10}/
     - pattern-not-regex: https?://[a-p]{32}\.chromiumapp\.org/
 
-  - id: hijacking.url_redirect.webnavigation
-    message: 'A webNavigation listener redirects the user''s navigation: URL hijacking.'
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: url-hijacking
-      mitre: [T1185, T1565.002]
-      cwe: [CWE-601, CWE-346]
-      description: Navigation redirected from a webNavigation listener
-    patterns:
-    - pattern: |
-        chrome.webNavigation.onBeforeNavigate.addListener(...)
-    - pattern-inside: |
-        chrome.tabs.update($TAB, { url: $URL })
-
   - id: tracking.persistent_user_id
     message: 'Creates a random user id with crypto and keeps it: the user can be tracked across sessions.'
     severity: ERROR
@@ -663,23 +615,6 @@ rules:
             ...
           }
         }
-
-  - id: hijacking.dynamic_domain_mapping
-    message: Maps domains to other domains at run time for URL redirection of chosen sites.
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: url-hijacking
-      mitre: [T1185, T1071.001]
-      cwe: [CWE-601]
-      description: Run-time domain maps used to redirect
-    patterns:
-    - pattern: |
-        const $PARSED = new URL($URL);
-    - pattern-inside: |
-        const $TARGET = $DOMAINS[$PARSED.hostname];
-    - pattern-inside: |
-        chrome.tabs.update($TAB, { url: ... })
 
   # Text patterns, not a metavariable regex over every expression, which times
   # out on bundles. The host part stops at a quote, slash or space. <extension

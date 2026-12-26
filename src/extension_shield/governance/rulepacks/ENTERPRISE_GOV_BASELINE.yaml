@@ -5,38 +5,6 @@ description: "High-confidence rules to drive ALLOW/BLOCK/NEEDS_REVIEW decisions 
 
 rules:
   # ============================================================================
-  # HOST PERMISSIONS RULES
-  # ============================================================================
-  
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R1"
-    name: "Excessive Host Permissions — Wildcard Access"
-    finding: "Can access every website"
-    description: "Extension requests broad host permissions that grant access to all websites"
-    condition: |
-      facts.host_access_patterns contains "<all_urls>" OR
-      facts.host_access_patterns contains "*://*/*"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.95
-    advisory: true  # broad host access alone must not escalate past V2
-    recommended_action: "Require explicit business justification from developer before allowing org-wide"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_1", "NIST-SP-800-53::AC-3"]
-    evidence_refs: []
-
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R2"
-    name: "Specific Domain Host Permissions"
-    finding: "Can access banking, government or health sites"
-    description: "Extension requests access to sensitive domains (banking, government, healthcare)"
-    condition: |
-      facts.host_access_patterns contains "*.banking.com" OR
-      facts.host_access_patterns contains "*.gov" OR
-      facts.host_access_patterns contains "*.healthcare.gov"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.85
-    recommended_action: "Verify extension purpose aligns with sensitive domain access"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_1"]
-    evidence_refs: []
-
-  # ============================================================================
   # DATA EXFILTRATION RULES
   # ============================================================================
   
@@ -80,24 +48,6 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # SENSITIVE API RULES
-  # ============================================================================
-  
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R5"
-    name: "Sensitive API Usage Without Justification"
-    finding: "Uses a sensitive browser API"
-    description: |
-      Extension uses sensitive Chrome APIs (webRequest, proxy, debugger) 
-      without clear business purpose
-    condition: |
-      signals contains type="SENSITIVE_API"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.75
-    recommended_action: "Require security review of API usage and network behavior"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_3"]
-    evidence_refs: []
-
-  # ============================================================================
   # EXTERNAL ENDPOINT RULES
   # ============================================================================
   
@@ -134,24 +84,9 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # PERMISSION ANALYSIS RULES
+  # STORE LISTING RULES
   # ============================================================================
   
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R9"
-    name: "Dangerous Permissions"
-    finding: "Uses storage or clipboard permissions"
-    description: "Extension requests permissions flagged as dangerous (storage, clipboard, etc.)"
-    condition: |
-      manifest.permissions contains "storage" OR
-      manifest.permissions contains "clipboard" OR
-      manifest.permissions contains "unlimitedStorage"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.8
-    advisory: true  # generic permission (storage/clipboard) warning; not evidence of danger
-    recommended_action: "Verify justification for each dangerous permission"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_6"]
-    evidence_refs: []
-
   - rule_id: "ENTERPRISE_GOV_BASELINE::R10"
     name: "No Privacy Policy Available"
     finding: "The listing has no privacy policy link"
