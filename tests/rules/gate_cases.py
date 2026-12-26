@@ -170,10 +170,6 @@ RULEPACK_RULES = {
         dict(javascript=code(found("c2.exfiltration.periodic_beacon")), listing=None),
         dict(javascript=code(found("c2.exfiltration.base64_encoded_data")), listing=None),
     ),
-    "ENTERPRISE_GOV_BASELINE::R5": (
-        dict(manifest={"name": "Calculator", "permissions": ["webRequest"]}),
-        dict(manifest={"name": "Privacy tool", "permissions": ["webRequest"]}),
-    ),
     "ENTERPRISE_GOV_BASELINE::R6": (
         # Takes commands from a server. / An uploaded package that calls its own service.
         dict(javascript=code(found("c2.exfiltration.websocket_connection"))),

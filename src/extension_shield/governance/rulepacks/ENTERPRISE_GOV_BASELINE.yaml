@@ -80,24 +80,6 @@ rules:
     evidence_refs: []
 
   # ============================================================================
-  # SENSITIVE API RULES
-  # ============================================================================
-  
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R5"
-    name: "Sensitive API Usage Without Justification"
-    finding: "Uses a sensitive browser API"
-    description: |
-      Extension uses sensitive Chrome APIs (webRequest, proxy, debugger) 
-      without clear business purpose
-    condition: |
-      signals contains type="SENSITIVE_API"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.75
-    recommended_action: "Require security review of API usage and network behavior"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_3"]
-    evidence_refs: []
-
-  # ============================================================================
   # EXTERNAL ENDPOINT RULES
   # ============================================================================
   

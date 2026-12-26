@@ -5,6 +5,7 @@ ADR 0008, §2.12.
 
 import copy
 import json
+import re
 
 import pytest
 
@@ -111,20 +112,38 @@ def test_a_saved_block_from_a_retired_rule_stays_until_the_rescan(monkeypatch):
     assert report["rescan_needed"] is True
 
 
-def test_a_saved_report_loses_the_findings_of_a_retired_rulepack_rule(monkeypatch):
-    """The rule is named in `rule_id`, inside a `claim`, inside a finding `id` and in lists."""
-    rule_id = "CWS_LIMITED_USE::R2"
-    report = json.loads(SAVED_REPORT.read_text(encoding="utf-8"))
+def _claims(report):
     table = report["governance_bundle"]["decision_table"]
-    claims = [f["claim"] for f in table["findings"]]
-    assert f"rulepack.review:{rule_id}" in claims
+    return {finding["claim"].split(":", 1)[-1] for finding in table["findings"]}
 
-    monkeypatch.setattr(retired, "_RETIRED_IDS", retired._RETIRED_IDS | {rule_id})
+
+def test_a_saved_report_loses_the_findings_of_retired_rulepack_rules():
+    """A saved report names a rule in `rule_id`, inside a `claim`, inside a finding `id`
+    with its hash, and in lists of ids."""
+    report = json.loads(SAVED_REPORT.read_text(encoding="utf-8"))
+    gone = {rule_id for rule_id in _claims(report) if retired.is_retired_evidence(rule_id)}
+    assert "ENTERPRISE_GOV_BASELINE::R5" in gone
+
     clean = retired.strip_retired_provider(report)
-    after = clean["governance_bundle"]["decision_table"]
-    assert [f["claim"] for f in after["findings"]] == [
-        c for c in claims if c != f"rulepack.review:{rule_id}"
-    ]
-    # Prose that quotes the rule is rebuilt by the replay, so only ids are looked for here.
-    named = [t for t in _names(clean, rule_id) if t.endswith(rule_id) or "#" in t]
-    assert not named
+    assert _claims(clean) == _claims(report) - gone != set()
+    # Prose that quotes a rule is rebuilt by the replay, so only ids are looked for here.
+    for rule_id in retired._RETIRED_IDS:
+        assert not [t for t in _names(clean, rule_id) if t.endswith(rule_id) or f"{rule_id}#" in t]
+
+
+def test_the_served_copy_of_that_report_names_no_retired_rule():
+    report = json.loads(SAVED_REPORT.read_text(encoding="utf-8"))
+    refresh_governance_decision(report, detail=True)
+    named = {rule_id for rule_id in retired._RETIRED_IDS if "::R" in rule_id}
+    text = json.dumps(report)
+    assert not [rule_id for rule_id in named if re.search(re.escape(rule_id) + r"(?!\d)", text)]
+
+
+@pytest.mark.parametrize("rule_id", sorted(retired.RETIRED_CODE_RULES))
+@pytest.mark.parametrize("prefix", ["", PREFIX])
+def test_a_saved_report_loses_the_findings_of_retired_code_rules(rule_id, prefix):
+    code = analyzer_output([raw_finding(rule_id, prefix=prefix), raw_finding(STAYS, at=400, prefix=prefix)])
+    report = _saved(scan(javascript=code), code)
+    assert _names(report, rule_id)
+    refresh_governance_decision(report, detail=True)
+    assert not _names(report, rule_id) and _names(report, STAYS)

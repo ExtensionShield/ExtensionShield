@@ -1260,24 +1260,6 @@ rules:
     twin: matches
     status: live
 
-  - id: ENTERPRISE_GOV_BASELINE::R5
-    kind: question
-    area: governance
-    question: Does it hold a sensitive API?
-    sources: [cws-permissions]
-    evidence: declared
-    proves: the manifest line
-    needs_network_check: how the API is used
-    today: review
-    strongest: none
-    claims:
-      governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R5': review}
-    readers:
-      signals: [SENSITIVE_API]
-    fixtures: tests/rules/gate_cases.py
-    twin: matches
-    status: live
-
   - id: ENTERPRISE_GOV_BASELINE::R6
     kind: question
     area: governance

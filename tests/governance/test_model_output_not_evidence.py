@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from extension_shield.api.payload_helpers import refresh_governance_decision
+from extension_shield.governance.retired_evidence import is_retired_evidence
 from extension_shield.workflow.governance_nodes import governance_node
 from scripts.scoring import evidence_bundles as eb
 from tests.scoring.test_evidence_bundles import BLOCK_STATE, REVIEW_STATE
@@ -134,8 +135,11 @@ def test_the_stored_report_replays_to_its_decision():
     replayed = eb.replay_record(record)
 
     # Decided under policy version 0; the replay names the policy it ran under.
-    differences = eb.compare(eb.stored_view(record), replayed)
-    assert set(differences) <= {"decision.policy_version", "shadow.models"}
+    stored = eb.stored_view(record)
+    differences = eb.compare(stored, replayed)
+    assert set(differences) <= {"decision.policy_version", "shadow.models", "rules"}
+    # The rules differ only by the ones removed since the report was stored.
+    assert replayed["rules"] == [row for row in stored["rules"] if not is_retired_evidence(row[0])]
     assert replayed["decision"]["final_verdict"] == "BLOCK"
     assert replayed["decision"]["deciding_row"] == "R3"
 

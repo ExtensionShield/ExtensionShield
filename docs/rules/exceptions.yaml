@@ -64,8 +64,6 @@ exceptions:
      proposed_change: "The rule gives a note."}
   - {rule: 'ENTERPRISE_GOV_BASELINE::R4', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note."}
-  - {rule: 'ENTERPRISE_GOV_BASELINE::R5', today: review, allowed: none, review_by: '2027-03-31',
-     proposed_change: "The rule is removed."}
   - {rule: 'ENTERPRISE_GOV_BASELINE::R6', today: review, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule gives a note that says it can't tell."}
   - {rule: 'ENTERPRISE_GOV_BASELINE::R9', today: note, allowed: none, review_by: '2027-03-31',

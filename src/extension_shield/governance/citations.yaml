@@ -24,14 +24,6 @@ citations:
     standard: "GDPR Article 32, CCPA 1798.100"
     url: "https://gdpr-info.eu/art-32-gdpr/"
     
-  ENTERPRISE_GOV_BASELINE::GUIDE_3:
-    title: "Sensitive Chrome API Usage"
-    description: |
-      APIs like webRequest, proxy, debugger, and enterprise_platformKeys should only
-      be used for documented business purposes. Misuse can enable surveillance or MITM attacks.
-    standard: "NIST SP 800-53 SI-4"
-    url: "https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_4:
     title: "Code Obfuscation and Transparency"
     description: |
