@@ -146,6 +146,22 @@ class ExtensionMetadata(BaseModel):
     follows_best_practices: bool = False
 
 
+class SiteReach(BaseModel):
+    """Which manifest keys reach one listed site (governance/host_reach.py).
+
+    Both lists are empty when the manifest does not reach the site.
+    """
+
+    site: str = Field(description="The site: this host and every host under it")
+    named_in: List[str] = Field(
+        default_factory=list, description="Manifest keys with a pattern that names the site"
+    )
+    covered_in: List[str] = Field(
+        default_factory=list,
+        description="Manifest keys with only a wider pattern, such as <all_urls>",
+    )
+
+
 class Facts(BaseModel):
     """
     Stage 2 Output: facts.json
@@ -177,6 +193,12 @@ class Facts(BaseModel):
         description="Consolidated host access patterns from all manifest sources"
     )
     
+    # One answer for each protected site. No rule reads it yet.
+    host_reach: Optional[List[SiteReach]] = Field(
+        default=None,
+        description="Whether the manifest reaches each protected site. None in older facts"
+    )
+
     # File inventory
     file_inventory: List[FileInventoryItem] = Field(
         default_factory=list,

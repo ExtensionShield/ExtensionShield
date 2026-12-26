@@ -32,7 +32,10 @@ from .schemas import (
     SastFinding,
     EntropyFileFinding,
     ExtensionMetadata,
+    SiteReach,
 )
+from .host_reach import site_reach
+from .protected_services import PROTECTED_SERVICE_DOMAINS
 from .signal_pack import sanitize_code_snippet
 from extension_shield.utils.log_safety import describe
 
@@ -127,6 +130,10 @@ class FactsBuilder:
             created_at=datetime.now(timezone.utc),
             manifest=manifest_facts,
             host_access_patterns=host_access_patterns,
+            host_reach=[
+                SiteReach(site=site, **site_reach(manifest_data, site))
+                for site in PROTECTED_SERVICE_DOMAINS
+            ],
             file_inventory=file_inventory,
             security_findings=security_findings,
             metadata=ext_metadata,
