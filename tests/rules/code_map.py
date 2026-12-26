@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from extension_shield.governance import protected_services as ps
+from extension_shield.governance.signal_extractor import NAMED_SIGNAL_RULES
 from extension_shield.governance.signal_pack import (
     PermissionsSignalPack,
     SastFindingNormalized,
@@ -246,6 +247,7 @@ def readers(rule_id):
             "gate_lists": [key for key, names in GATE_LISTS.items() if name in names],
             # A flow finding reaches the purpose gate only.
             "signals": [] if flow else _signals(rule_id),
+            "named_signals": [key for key, rules in NAMED_SIGNAL_RULES.items() if rule_id in rules],
             "words": [] if flow else _words(rule_id),
             "labels": [key for key, names in report_labels().items() if name in names],
             "tests": tests_naming(rule_id),

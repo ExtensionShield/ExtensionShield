@@ -102,6 +102,7 @@ rules:
     readers:
       gate_lists: [secret_read, high_blocking]
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE]
+      named_signals: [SENDS_TO_NETWORK]
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
@@ -193,6 +194,7 @@ rules:
     readers:
       gate_lists: [standalone_dangerous]
       signals: [DATAFLOW_TRACE]
+      named_signals: [SENDS_TO_NETWORK]
       labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.auto_transfer.silent_payment
@@ -236,6 +238,7 @@ rules:
     readers:
       gate_lists: [common_capability]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network, protected_exfil]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.exfil.generic_channels
@@ -298,6 +301,7 @@ rules:
     readers:
       gate_lists: [common_capability, credentialed_send]
       signals: [ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network]
       labels: [title]
       tests: [tests/governance/test_endpoint_sentence_order.py, tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py,
@@ -458,6 +462,7 @@ rules:
     readers:
       gate_lists: [common_capability, credentialed_send]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network]
       labels: [title]
       tests: [tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
@@ -481,6 +486,7 @@ rules:
     readers:
       gate_lists: [exfil]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       labels: [title, pattern_only]
       tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.periodic_beacon
@@ -637,6 +643,7 @@ rules:
     readers:
       gate_lists: [common_capability, credentialed_send]
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network, protected_credential, protected_exfil]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
@@ -794,6 +801,7 @@ rules:
     readers:
       gate_lists: [exfil]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
       labels: [title, pattern_only]
       tests: [tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
@@ -816,6 +824,7 @@ rules:
       security: {critical_code_pattern: block}
     readers:
       gate_lists: [remote_code]
+      named_signals: [SENDS_TO_NETWORK]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.infrastructure.fallback_loop
     twin: matches
@@ -857,6 +866,7 @@ rules:
       governance: {page_data_sent_out: review}
     readers:
       gate_lists: [flow_to_network]
+      named_signals: [TRACED_FLOW]
       tests: [tests/test_flow_rules.py]
     fixtures: tests/rules/pairs/flow.page_data.sent_to_network
     twin: matches
@@ -877,6 +887,7 @@ rules:
       governance: {page_data_relayed_out: review}
     readers:
       gate_lists: [flow_to_extension]
+      named_signals: [TRACED_FLOW]
       tests: [tests/test_flow_rules.py]
     fixtures: tests/rules/pairs/flow.page_data.sent_to_extension
     twin: quiet

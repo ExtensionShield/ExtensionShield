@@ -241,7 +241,8 @@ class SastSignalPack(BaseModel):
         description=(
             "Data-flow rule matches (config/flow_semgrep_rules.yaml): data read from a "
             "cookie, the clipboard or the page passed to a send. Kept apart from "
-            "deduped_findings; only the PURPOSE_MISMATCH gate reads them."
+            "deduped_findings. The PURPOSE_MISMATCH gate reads them, and the "
+            "TRACED_FLOW signal records them."
         ),
     )
     flow_coverage: Optional[Dict[str, Any]] = Field(
