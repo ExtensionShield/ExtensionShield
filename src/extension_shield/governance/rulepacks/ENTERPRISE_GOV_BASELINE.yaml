@@ -22,20 +22,6 @@ rules:
     citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_1", "NIST-SP-800-53::AC-3"]
     evidence_refs: []
 
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R2"
-    name: "Specific Domain Host Permissions"
-    finding: "Can access banking, government or health sites"
-    description: "Extension requests access to sensitive domains (banking, government, healthcare)"
-    condition: |
-      facts.host_access_patterns contains "*.banking.com" OR
-      facts.host_access_patterns contains "*.gov" OR
-      facts.host_access_patterns contains "*.healthcare.gov"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.85
-    recommended_action: "Verify extension purpose aligns with sensitive domain access"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_1"]
-    evidence_refs: []
-
   # ============================================================================
   # DATA EXFILTRATION RULES
   # ============================================================================

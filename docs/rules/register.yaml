@@ -1192,20 +1192,6 @@ rules:
     twin: matches
     status: live
 
-  - id: ENTERPRISE_GOV_BASELINE::R2
-    kind: question
-    area: governance
-    question: Does it run on banking, government or health sites?
-    sources: []
-    evidence: declared
-    proves: the manifest pattern
-    needs_network_check: what it does on the site
-    today: review
-    strongest: none
-    claims:
-      governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R2': review}
-    status: live
-
   - id: ENTERPRISE_GOV_BASELINE::R3
     kind: question
     area: governance
