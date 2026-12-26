@@ -932,6 +932,8 @@ rules:
     conditions: [CRITICAL_SAST.critical_match]
     claims:
       security: {critical_code_pattern: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CRITICAL_SAST.high_blocking_behavior
@@ -947,6 +949,8 @@ rules:
     conditions: [CRITICAL_SAST.high_blocking_behavior]
     claims:
       security: {credential_interception_pattern: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: TOS_VIOLATION.restricted_permission
@@ -963,6 +967,8 @@ rules:
     conditions: [TOS_VIOLATION.restricted_permission]
     claims:
       governance: {restricted_permission: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: TOS_VIOLATION.open_external_connect
@@ -979,6 +985,8 @@ rules:
     conditions: [TOS_VIOLATION.open_external_connect, TOS_VIOLATION.privileged_bridge]
     claims:
       governance: {open_external_connect: review, privileged_bridge: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
     status: live
 
   - id: TOS_VIOLATION.restricted_capability
@@ -994,6 +1002,8 @@ rules:
     conditions: [TOS_VIOLATION.restricted_capability_code, TOS_VIOLATION.restricted_capability_in_use]
     claims:
       governance: {restricted_capability_code: review, restricted_capability_in_use: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: TOS_VIOLATION.protected_service
@@ -1012,6 +1022,8 @@ rules:
     claims:
       governance: {protected_service_access: note, protected_service_automation: block, protected_service_capability: note,
         protected_service_code: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PURPOSE_MISMATCH.purpose_exceeded
@@ -1028,6 +1040,8 @@ rules:
     conditions: [PURPOSE_MISMATCH.purpose_exceeded]
     claims:
       governance: {capability_exceeds_purpose: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PURPOSE_MISMATCH.read_and_send
@@ -1045,6 +1059,8 @@ rules:
     claims:
       governance: {keystrokes_sent_out: block, keystrokes_with_send: review, malicious_behavior_confirmed: block,
         secret_read_with_send: review, secret_sent_out: block}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PURPOSE_MISMATCH.data_flow
@@ -1060,6 +1076,8 @@ rules:
     conditions: [PURPOSE_MISMATCH.data_sent, PURPOSE_MISMATCH.data_relayed]
     claims:
       governance: {page_data_relayed_out: review, page_data_sent_out: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: SENSITIVE_EXFIL.exposure
@@ -1078,6 +1096,8 @@ rules:
     claims:
       privacy: {network_code_pattern: note, network_permission: note, no_privacy_policy: note, sensitive_permission: note,
         undisclosed_data_exposure: review}
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R1
@@ -1095,6 +1115,8 @@ rules:
     readers:
       tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_report_generator.py,
         tests/workflow/test_commercial_provider_removal.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R2
@@ -1112,6 +1134,8 @@ rules:
     readers:
       signals: [SENSITIVE_API]
       tests: [tests/governance/test_cws_limited_use_r2_review.py, web/tests/report-display.test.ts, web/tests/report-finding-evidence.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R3
@@ -1128,6 +1152,8 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R3': review}
     readers:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R4
@@ -1145,6 +1171,8 @@ rules:
     readers:
       signals: [DATAFLOW_TRACE]
       tests: [tests/governance/test_calibration_five_extensions.py, tests/governance/test_governance_advisory_override.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R5
@@ -1162,6 +1190,8 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R5': review}
     readers:
       tests: [web/tests/report-display.test.ts, web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R6
@@ -1178,6 +1208,8 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R6': review}
     readers:
       tests: [tests/scoring/test_decision_table_facts.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R7
@@ -1210,6 +1242,8 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R8': review}
     readers:
       signals: [ENDPOINT_FOUND]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: CWS_LIMITED_USE::R9
@@ -1228,6 +1262,8 @@ rules:
     readers:
       signals: [SENSITIVE_API]
       tests: [web/tests/report-finding-evidence.test.ts]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R1
@@ -1245,6 +1281,8 @@ rules:
     readers:
       tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_report_generator.py,
         tests/scoring/test_policy_comparison.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R2
@@ -1277,6 +1315,8 @@ rules:
       signals: [DATAFLOW_TRACE]
       tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_r3_no_false_block.py,
         tests/governance/test_report_generator.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R4
@@ -1293,6 +1333,8 @@ rules:
       governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R4': review}
     readers:
       signals: [DATAFLOW_TRACE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R5
@@ -1309,6 +1351,8 @@ rules:
       governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R5': review}
     readers:
       signals: [SENSITIVE_API]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R6
@@ -1325,6 +1369,8 @@ rules:
       governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R6': review}
     readers:
       signals: [ENDPOINT_FOUND]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R7
@@ -1342,6 +1388,8 @@ rules:
     readers:
       signals: [OBFUSCATION]
       tests: [tests/governance/test_governance_advisory_override.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R9
@@ -1358,6 +1406,8 @@ rules:
       governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R9': note}
     readers:
       tests: [tests/governance/test_governance_advisory_override.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R10
@@ -1374,6 +1424,8 @@ rules:
       governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R10': note}
     readers:
       tests: [tests/governance/test_governance_advisory_override.py, tests/scoring/test_policy_comparison.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: ENTERPRISE_GOV_BASELINE::R11
@@ -1391,6 +1443,8 @@ rules:
     readers:
       signals: [CHROMESTATS_RISK]
       tests: [tests/governance/test_reputation_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: quiet
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R1
@@ -1408,6 +1462,8 @@ rules:
     readers:
       signals: [CREDENTIAL_CAPTURE, IDENTITY_DATA_EXFIL, PROTECTED_SERVICE_AUTOMATION, SCREENSHOT_CAPTURE]
       tests: [tests/governance/test_protected_service_rulepack.py, tests/governance/test_rules_engine_parser.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R2
@@ -1425,6 +1481,8 @@ rules:
     readers:
       signals: [CREDENTIAL_CAPTURE, PROTECTED_SERVICE_DOMAIN]
       tests: [tests/governance/test_protected_service_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R3
@@ -1442,6 +1500,8 @@ rules:
     readers:
       signals: [PROTECTED_SERVICE_DOMAIN, XHR_INTERCEPTION]
       tests: [tests/governance/test_protected_service_rulepack.py]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R4
@@ -1458,6 +1518,8 @@ rules:
       governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R4': review}
     readers:
       signals: [PROTECTED_SERVICE_DOMAIN, SCREENSHOT_CAPTURE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R5
@@ -1474,6 +1536,8 @@ rules:
       governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R5': review}
     readers:
       signals: [IDENTITY_DATA_EXFIL]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 
   - id: PROTECTED_SERVICE_AUTOMATION::R6
@@ -1490,5 +1554,7 @@ rules:
       governance: {'rulepack.review:PROTECTED_SERVICE_AUTOMATION::R6': review}
     readers:
       signals: [COMPETITOR_SABOTAGE]
+    fixtures: tests/rules/gate_cases.py
+    twin: matches
     status: live
 

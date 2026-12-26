@@ -29,8 +29,8 @@ COVERAGE = {
 }
 
 
-def raw_finding(rule_id, path="content.js", at=100, message=None, prefix=""):
-    """One finding as Semgrep reports it when it is not signed in."""
+def raw_finding(rule_id, path="content.js", at=100, line="requires login", prefix=""):
+    """One finding as Semgrep reports it when it is not signed in, unless given its line."""
     rule = code_map.code_rules().get(rule_id, {})
     return {
         "check_id": prefix + rule_id,
@@ -39,9 +39,9 @@ def raw_finding(rule_id, path="content.js", at=100, message=None, prefix=""):
         "end": {"line": 3, "col": 20, "offset": at + 20},
         "extra": {
             "severity": rule.get("severity", "WARNING"),
-            "message": message or " ".join(rule.get("message", rule_id).split()),
+            "message": " ".join(rule.get("message", rule_id).split()),
             "metadata": rule.get("metadata") or {},
-            "lines": "requires login",
+            "lines": line,
         },
     }
 
