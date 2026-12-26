@@ -18,7 +18,10 @@ FIELDS = {
     "id", "kind", "area", "question", "sources", "evidence", "proves", "needs_network_check",
     "today", "strongest", "claims", "status",
 }
-OPTIONAL = {"grant", "conditions", "readers", "leftover_rule_only", "source_forbids_the_act", "changed_in"}
+OPTIONAL = {
+    "grant", "conditions", "readers", "leftover_rule_only", "source_forbids_the_act", "changed_in",
+    "fixtures", "twin",
+}
 
 # The strongest result each kind of evidence can ever give (ADR 0008, §2.5).
 CEILING = {
@@ -143,7 +146,7 @@ def test_critical_severity_needs_a_row_that_allows_block():
 def test_the_exception_list_is_dated_and_only_gets_shorter():
     assert set(EXCEPTIONS) <= FIRST_EXCEPTIONS
     for rule_id, entry in EXCEPTIONS.items():
-        assert set(entry) == {"rule", "today", "allowed", "proposed_change", "review_by"}
+        assert set(entry) - {"no_pair"} == {"rule", "today", "allowed", "proposed_change", "review_by"}
         assert (entry["today"], entry["allowed"]) == (
             ROWS[rule_id]["today"], ROWS[rule_id]["strongest"],
         )

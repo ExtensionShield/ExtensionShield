@@ -14,6 +14,8 @@
 #              above it is listed in exceptions.yaml.
 #   claims     the claims it reaches in each area, with the result of each.
 #   readers    what names or matches the rule outside its rule file.
+#   fixtures   the bad example and the harmless twin (§2.6), and whether the rule
+#   twin       matches the twin too: matches or quiet.
 #   changed_in the decision versions that changed the row, from 2.7.0 on.
 #
 # An ATT&CK technique is our own reading of its page, not MITRE's label for the rule.
@@ -117,6 +119,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.form_hijack.submit_intercept
+    twin: matches
     status: live
 
   - id: banking.cred_sniff.password_input_hooks
@@ -138,6 +142,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.cred_sniff.password_input_hooks
+    twin: matches
     status: live
 
   - id: banking.ext.webrequest.redirect
@@ -154,6 +160,8 @@ rules:
       security: {unclassified_code_finding.error: review}
     readers:
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.ext.webrequest.redirect
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -175,6 +183,8 @@ rules:
       words: [exposure_network]
       labels: [title, pattern_only]
       tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.net_sniff.override_fetch_xhr
+    twin: matches
     status: live
 
   - id: banking.auto_transfer.silent_payment
@@ -195,6 +205,8 @@ rules:
       signals: [DATAFLOW_TRACE]
       labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.auto_transfer.silent_payment
+    twin: matches
     status: live
 
   - id: banking.mobserver.dynamic_dom_hook
@@ -212,6 +224,8 @@ rules:
     readers:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.mobserver.dynamic_dom_hook
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -232,6 +246,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       words: [exposure_network, protected_exfil]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.exfil.generic_channels
+    twin: matches
     status: live
 
   - id: banking.csp.disable_or_weaken
@@ -248,6 +264,8 @@ rules:
       security: {unclassified_code_finding.error: review}
     readers:
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.csp.disable_or_weaken
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -265,6 +283,8 @@ rules:
       security: {unclassified_code_finding.error: review}
     readers:
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/banking.obfuscation.eval_newfunc
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -287,6 +307,8 @@ rules:
       labels: [title]
       tests: [tests/governance/test_endpoint_sentence_order.py, tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py,
         tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py, web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/pairs/banking.third_party.external_api_calls
+    twin: quiet
     status: live
 
   - id: credential.theft.storage_access
@@ -307,6 +329,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.storage_access
+    twin: quiet
     status: live
 
   - id: credential.theft.password_extraction
@@ -329,6 +353,8 @@ rules:
       labels: [title]
       tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py,
         tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.password_extraction
+    twin: matches
     status: live
 
   - id: credential.theft.form_serialization
@@ -349,6 +375,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.form_serialization
+    twin: matches
     status: live
 
   - id: cookie.theft.document_cookie_access
@@ -367,6 +395,8 @@ rules:
       gate_lists: [common_capability]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.document_cookie_access
+    twin: matches
     status: live
 
   - id: cookie.theft.cookie_exfiltration
@@ -386,6 +416,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.cookie_exfiltration
+    twin: matches
     status: live
 
   - id: cookie.theft.chrome_cookies_api
@@ -405,6 +437,8 @@ rules:
       signals: [ENDPOINT_FOUND]
       labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.chrome_cookies_api
+    twin: matches
     status: live
 
   - id: c2.exfiltration.websocket_connection
@@ -425,6 +459,8 @@ rules:
       words: [exposure_network]
       labels: [title]
       tests: [tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.websocket_connection
+    twin: matches
     status: live
 
   - id: c2.exfiltration.periodic_beacon
@@ -444,6 +480,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title, pattern_only]
       tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.periodic_beacon
+    twin: matches
     status: live
 
   - id: c2.exfiltration.base64_encoded_data
@@ -464,6 +502,8 @@ rules:
       labels: [title, pattern_only]
       tests: [tests/core/test_stable_rule_ids.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py,
         web/tests/report-normalize.test.ts]
+    fixtures: tests/rules/pairs/c2.exfiltration.base64_encoded_data
+    twin: matches
     status: live
 
   - id: c2.exfiltration.dns_tunneling
@@ -503,6 +543,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title, pattern_only]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.image_steganography
+    twin: matches
     status: live
 
   - id: credential.theft.clipboard_hijack
@@ -523,6 +565,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.clipboard_hijack
+    twin: matches
     status: live
 
   - id: credential.theft.keylogger
@@ -543,6 +587,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.keylogger
+    twin: matches
     status: live
 
   - id: c2.exfiltration.chrome_runtime_external
@@ -562,6 +608,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.chrome_runtime_external
+    twin: matches
     status: live
 
   - id: cookie.theft.indexeddb_storage
@@ -580,6 +628,8 @@ rules:
       gate_lists: [common_capability]
       labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/cookie.theft.indexeddb_storage
+    twin: matches
     status: live
 
   - id: c2.exfiltration.fetch_credentials_include
@@ -600,6 +650,8 @@ rules:
       words: [exposure_network, protected_credential, protected_exfil]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.fetch_credentials_include
+    twin: matches
     status: live
 
   - id: credential.theft.chrome_identity_api
@@ -620,6 +672,8 @@ rules:
       words: [protected_credential]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/credential.theft.chrome_identity_api
+    twin: matches
     status: live
 
   - id: c2.exfiltration.dynamic_script_loading
@@ -641,6 +695,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.dynamic_script_loading
+    twin: quiet
     status: live
 
   - id: c2.exfiltration.decoded_code_execution
@@ -661,6 +717,8 @@ rules:
       gate_lists: [decoded_code]
       signals: [DATAFLOW_TRACE]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.decoded_code_execution
+    twin: quiet
     status: live
 
   - id: c2.exfiltration.script_src_unresolved
@@ -678,6 +736,8 @@ rules:
     readers:
       signals: [DATAFLOW_TRACE]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.script_src_unresolved
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -698,6 +758,8 @@ rules:
       gate_lists: [remote_code]
       labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.infrastructure.server_list
+    twin: matches
     status: live
 
   - id: hijacking.url_redirect.webnavigation
@@ -733,6 +795,8 @@ rules:
       security: {unclassified_code_finding.error: review}
     readers:
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/tracking.persistent_user_id
+    twin: matches
     leftover_rule_only: true
     status: live
 
@@ -754,6 +818,8 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title, pattern_only]
       tests: [tests/scoring/test_checkvisaslots_block.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
+    twin: matches
     status: live
 
   - id: c2.infrastructure.fallback_loop
@@ -772,6 +838,8 @@ rules:
     readers:
       gate_lists: [remote_code]
       tests: [tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/c2.infrastructure.fallback_loop
+    twin: matches
     status: live
 
   - id: hijacking.dynamic_domain_mapping
@@ -809,6 +877,8 @@ rules:
       gate_lists: [suspicious_external]
       labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+    fixtures: tests/rules/pairs/suspicious.random_domain_pattern
+    twin: matches
     status: live
 
   - id: flow.page_data.sent_to_network
@@ -826,6 +896,8 @@ rules:
     readers:
       gate_lists: [flow_to_network]
       tests: [tests/test_flow_rules.py]
+    fixtures: tests/rules/pairs/flow.page_data.sent_to_network
+    twin: matches
     status: live
 
   - id: flow.page_data.sent_to_extension
@@ -843,6 +915,8 @@ rules:
     readers:
       gate_lists: [flow_to_extension]
       tests: [tests/test_flow_rules.py]
+    fixtures: tests/rules/pairs/flow.page_data.sent_to_extension
+    twin: quiet
     status: live
 
   - id: CRITICAL_SAST.critical_match
