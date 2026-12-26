@@ -61,7 +61,6 @@ FIRST_EXCEPTIONS = {
     "banking.ext.webrequest.redirect",
     "banking.form_hijack.submit_intercept",
     "banking.obfuscation.eval_newfunc",
-    "c2.exfiltration.dns_tunneling",
     "c2.exfiltration.url_and_userid",
     "c2.infrastructure.fallback_loop",
     "c2.infrastructure.server_list",

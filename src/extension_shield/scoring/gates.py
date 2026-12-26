@@ -270,7 +270,7 @@ _PM_KEY_CAPTURE = frozenset({"keylogger"})
 # Covert / external exfiltration of data.
 _PM_EXFIL = frozenset({
     "periodic_beacon", "image_steganography", "base64_encoded_data",
-    "dns_tunneling", "url_and_userid", "override_fetch_xhr",
+    "url_and_userid", "override_fetch_xhr",
 })
 # Encoders and canvas reads. They prepare data but send nothing, so they
 # cannot be the "send" half of a read-and-send block.

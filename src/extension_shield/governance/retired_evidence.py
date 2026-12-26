@@ -10,6 +10,7 @@ _RETIRED_IDS = {
 # Ids of removed code rules (ADR 0008, §2.12). An id on this list is never used again.
 RETIRED_CODE_RULES = frozenset({
     "banking.fake_overlay.zindex",
+    "c2.exfiltration.dns_tunneling",
 })
 _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",

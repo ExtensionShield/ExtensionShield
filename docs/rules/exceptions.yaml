@@ -22,8 +22,6 @@ exceptions:
      proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
   - {rule: c2.infrastructure.server_list, today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
-  - {rule: c2.exfiltration.dns_tunneling, today: block, allowed: none, review_by: '2027-03-31', no_pair: true,
-     proposed_change: "The rule is removed."}
   - {rule: hijacking.url_redirect.webnavigation, today: block, allowed: none, review_by: '2027-03-31', no_pair: true,
      proposed_change: "The rule is removed."}
   - {rule: hijacking.dynamic_domain_mapping, today: block, allowed: none, review_by: '2027-03-31', no_pair: true,

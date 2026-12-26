@@ -75,7 +75,6 @@ EXPECTED = {
     "c2.exfiltration.base64_encoded_data": ('dataflow', 'endpoint', 'pack_dataflow'),
     "c2.exfiltration.chrome_runtime_external": ('context_external', 'dataflow', 'endpoint', 'pack_dataflow', 'pack_endpoint'),
     "c2.exfiltration.decoded_code_execution": ('dataflow', 'pack_dataflow'),
-    "c2.exfiltration.dns_tunneling": ('dataflow', 'pack_dataflow'),
     "c2.exfiltration.dynamic_script_loading": ('context_external', 'dataflow', 'endpoint', 'pack_dataflow', 'pack_endpoint'),
     "c2.exfiltration.fetch_credentials_include": ('dataflow', 'endpoint', 'gate_network', 'pack_dataflow', 'pack_endpoint', 'protected_credential_5', 'protected_exfil_0'),
     "c2.exfiltration.image_steganography": ('dataflow', 'endpoint', 'pack_dataflow'),

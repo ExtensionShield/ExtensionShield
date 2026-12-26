@@ -366,21 +366,6 @@ rules:
     - pattern: Buffer.from($DATA).toString('base64')
     - pattern: atob($DATA)
 
-  - id: c2.exfiltration.dns_tunneling
-    message: Requests to hosts built from encoded data, a way to tunnel data out through DNS.
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: c2-communication
-      mitre: [T1071.004, T1048.003]
-      cwe: [CWE-940]
-      description: Encoded data placed in host names
-    patterns:
-    - pattern: fetch($URL, ...)
-    - metavariable-regex:
-        metavariable: $URL
-        regex: https?://[a-zA-Z0-9\-]+\.[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/(\?|#)?[a-zA-Z0-9+/=]{20,}
-
   - id: c2.exfiltration.image_steganography
     message: 'Reads canvas or image pixel data (getImageData, toDataURL or toBlob). The match is the read only; whether the data is sent over the network is not checked.'
     severity: WARNING

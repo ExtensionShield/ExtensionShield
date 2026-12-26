@@ -489,26 +489,6 @@ rules:
     twin: matches
     status: live
 
-  - id: c2.exfiltration.dns_tunneling
-    kind: fact
-    area: security
-    question: Does it send data out through DNS?
-    sources: []
-    evidence: pattern
-    proves: a long token in a web address
-    needs_network_check: nothing
-    today: block
-    strongest: none
-    claims:
-      governance: {network_send: note}
-      security: {critical_code_pattern: block}
-    readers:
-      gate_lists: [exfil]
-      signals: [DATAFLOW_TRACE]
-      labels: [title, pattern_only]
-      tests: [tests/test_semgrep_message_keywords.py]
-    status: live
-
   - id: c2.exfiltration.image_steganography
     kind: fact
     area: security
