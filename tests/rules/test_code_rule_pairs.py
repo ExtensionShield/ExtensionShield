@@ -112,3 +112,45 @@ def test_a_password_strength_meter_today(tmp_path):
     assert {i["check_id"] for items in result["sast_findings"].values() for i in items} == {rule_id}
     outcome = scan(javascript=result)
     assert outcome.areas == {"security": "block", "privacy": "none", "governance": "review"}
+
+
+# The word searches that the matched code lines of a pair set off. A signed-in
+# Semgrep would report these lines, and the searches would read them.
+CODE_LINE_WORDS = {
+    "banking.auto_transfer.silent_payment": ["protected_exfil"],
+    "banking.cred_sniff.password_input_hooks": ["protected_credential", "protected_exfil"],
+    "banking.exfil.generic_channels": ["protected_exfil"],
+    "banking.ext.webrequest.redirect": ["protected_credential"],
+    "banking.form_hijack.submit_intercept": ["protected_exfil"],
+    "banking.mobserver.dynamic_dom_hook": ["protected_exfil"],
+    "banking.net_sniff.override_fetch_xhr": ["protected_exfil"],
+    "banking.third_party.external_api_calls": ["protected_exfil"],
+    "c2.exfiltration.fetch_credentials_include": ["protected_credential", "protected_exfil"],
+    "c2.exfiltration.image_steganography": ["protected_exfil"],
+    "c2.exfiltration.periodic_beacon": ["protected_exfil"],
+    "c2.exfiltration.url_and_userid": ["protected_exfil"],
+    "c2.infrastructure.fallback_loop": ["protected_exfil"],
+    "cookie.theft.chrome_cookies_api": ["protected_exfil"],
+    "cookie.theft.cookie_exfiltration": ["protected_exfil"],
+    "credential.theft.chrome_identity_api": ["protected_exfil"],
+    "credential.theft.form_serialization": ["protected_exfil"],
+    "credential.theft.keylogger": ["protected_exfil"],
+    "credential.theft.password_extraction": ["protected_credential"],
+    "flow.page_data.sent_to_network": ["protected_exfil"],
+    "suspicious.random_domain_pattern": ["protected_exfil"],
+    "tracking.persistent_user_id": ["protected_automation"],
+}
+
+
+@requires_semgrep
+def test_the_words_in_each_matched_code_line(matches):
+    found = {}
+    for item in matches[1]:
+        rule_id = item["check_id"]
+        if rule_id not in PAIRED or Path(item["path"]).parent.name != rule_id:
+            continue
+        source = (PAIRS / rule_id / Path(item["path"]).name).read_text(encoding="utf-8")
+        code = "\n".join(source.splitlines()[item["start"]["line"] - 1:item["end"]["line"]])
+        words = code_map.text_words(code, item["extra"]["severity"])
+        found.setdefault(rule_id, set()).update(words)
+    assert {rule_id: sorted(words) for rule_id, words in found.items() if words} == CODE_LINE_WORDS

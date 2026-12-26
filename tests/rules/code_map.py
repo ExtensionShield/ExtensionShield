@@ -167,6 +167,26 @@ def strongest_today(rule_id):
     return max(found or ["none"], key=RESULTS.index)
 
 
+def text_words(text, severity):
+    """The word searches that a finding's text sets off: its id, message or code line."""
+    hits = []
+    for name in ("screenshot", "xhr", "credential", "exfil", "sabotage"):
+        if any(rx.search(text) for rx in getattr(ps, f"_{name.upper()}_RX")):
+            hits.append(f"protected_{name}")
+    if any(word in text.lower() for word in ps.IDENTITY_KEYWORDS):
+        hits.append("protected_identity")
+    if severity in ("CRITICAL", "HIGH", "ERROR"):
+        hits += [
+            f"restricted_{perm}"
+            for perm, patterns in sorted(gates.RESTRICTED_PERM_EVIDENCE_PATTERNS.items())
+            if any(p.search(text) for p in patterns)
+        ]
+    travel = gates.GateConfig().travel_docs_automation_code_patterns
+    if any(re.search(p, text, re.IGNORECASE) for p in travel):
+        hits.append("protected_automation")
+    return hits
+
+
 def _words(rule_id):
     item = finding(rule_id, code=None)
     hits = []
@@ -178,22 +198,7 @@ def _words(rule_id):
     )
     if rule_id in exposure.conditions.get("network_code", []):
         hits.append("exposure_network")
-    text = f"{item.check_id} {item.message}"
-    for name in ("screenshot", "xhr", "credential", "exfil", "sabotage"):
-        if any(rx.search(text) for rx in getattr(ps, f"_{name.upper()}_RX")):
-            hits.append(f"protected_{name}")
-    if any(word in text.lower() for word in ps.IDENTITY_KEYWORDS):
-        hits.append("protected_identity")
-    if item.severity in ("CRITICAL", "HIGH", "ERROR"):
-        hits += [
-            f"restricted_{perm}"
-            for perm, patterns in sorted(gates.RESTRICTED_PERM_EVIDENCE_PATTERNS.items())
-            if any(p.search(text) for p in patterns)
-        ]
-    travel = gates.GateConfig().travel_docs_automation_code_patterns
-    if any(re.search(p, text, re.IGNORECASE) for p in travel):
-        hits.append("protected_automation")
-    return hits
+    return hits + text_words(f"{item.check_id} {item.message}", item.severity)
 
 
 @lru_cache(maxsize=None)
@@ -209,7 +214,7 @@ def report_labels():
 
 
 @lru_cache(maxsize=None)
-def _test_texts():
+def test_texts():
     here = Path(__file__).resolve().parent
     files = [p for p in (ROOT / "tests").rglob("*.py") if here not in p.parents]
     files += sorted((ROOT / "web" / "tests").glob("*.ts"))
@@ -219,7 +224,7 @@ def _test_texts():
 def tests_naming(rule_id):
     """Test files outside tests/rules that name the rule by its full id."""
     named = re.compile(r"(?<![\w:])" + re.escape(rule_id) + r"(?![\w.:])")
-    return [path for path, text in _test_texts().items() if named.search(text)]
+    return [path for path, text in test_texts().items() if named.search(text)]
 
 
 def _signals(rule_id):
