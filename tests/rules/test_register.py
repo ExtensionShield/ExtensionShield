@@ -20,7 +20,7 @@ FIELDS = {
 }
 OPTIONAL = {
     "grant", "conditions", "readers", "leftover_rule_only", "source_forbids_the_act", "changed_in",
-    "fixtures", "twin",
+    "fixtures", "twin", "origin",
 }
 
 # The strongest result each kind of evidence can ever give (ADR 0008, §2.5).
@@ -126,6 +126,22 @@ def test_a_result_above_the_standard_is_on_the_exception_list(rule_id):
     unsourced = _above(row["today"], "note") and not row["sources"] and row["evidence"] != "inherits"
     above = _above(row["today"], row["strongest"])
     assert (above or unsourced) == (rule_id in EXCEPTIONS)
+
+
+def test_every_code_rule_names_the_origin_of_its_pattern():
+    with_origin = {rule_id for rule_id, row in ROWS.items() if "origin" in row}
+    assert with_origin == set(code_map.code_rules())
+    for rule_id in with_origin:
+        origin = ROWS[rule_id]["origin"]
+        assert set(origin) == {"project", "licence", "pattern"} and all(origin.values()), rule_id
+        assert origin["pattern"] in ("theirs", "changed", "ours"), rule_id
+        assert (origin["pattern"] == "ours") == (origin["project"] == "ExtensionShield"), rule_id
+
+
+def test_the_notice_credits_every_project_a_pattern_comes_from():
+    notice = (code_map.ROOT / "docs" / "NOTICE").read_text(encoding="utf-8")
+    projects = {row["origin"]["project"] for row in ROWS.values() if "origin" in row}
+    assert not [project for project in projects if project not in notice]
 
 
 def test_critical_severity_needs_a_row_that_allows_block():

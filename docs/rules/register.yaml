@@ -12,6 +12,10 @@
 #   today      the strongest result one match gives today: none, note, review, block.
 #   strongest  the strongest result ADR 0008 §2.5 allows. A row whose today is
 #              above it is listed in exceptions.yaml.
+#   origin     code rules only: the project the rule's pattern comes from, its
+#              licence, and the pattern today: theirs (still the project's), changed
+#              (edited here) or ours. Worked out from this repository's history.
+#              docs/NOTICE credits the project.
 #   claims     the claims it reaches in each area, with the result of each.
 #   readers    what names or matches the rule outside its rule file.
 #   fixtures   the bad example and the harmless twin (§2.6), and whether the rule
@@ -86,6 +90,7 @@ rules:
     area: security
     question: Does a script stop a form's submit and send the fields itself?
     sources: [attack-T1056, attack-T1185]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a submit listener, a cancelled submit and a send in one function
     needs_network_check: where the data goes and whether the code runs
@@ -109,6 +114,7 @@ rules:
     area: security
     question: Does a script listen on password fields?
     sources: [attack-T1056.001]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a listener set on the page's password fields
     needs_network_check: what the listener does with the value
@@ -132,6 +138,7 @@ rules:
     area: security
     question: Does it redirect requests through webRequest?
     sources: [attack-T1557, chrome-webrequest]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a request listener that returns a new address
     needs_network_check: which requests it changes
@@ -151,6 +158,7 @@ rules:
     area: security
     question: Does it replace the page's fetch or XMLHttpRequest?
     sources: [attack-T1557]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the replacement
     needs_network_check: what the wrapper keeps
@@ -173,6 +181,7 @@ rules:
     area: security
     question: Does it post to a payment address?
     sources: [attack-T1657]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a POST whose address has a payment word
     needs_network_check: the request and its body
@@ -195,6 +204,7 @@ rules:
     area: security
     question: Does it create a MutationObserver?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a new MutationObserver
     needs_network_check: nothing
@@ -215,6 +225,7 @@ rules:
     area: security
     question: Does it send through sendBeacon or an image address?
     sources: [attack-T1041]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the call
     needs_network_check: what is sent and where
@@ -236,6 +247,7 @@ rules:
     area: security
     question: Does it change a page's Content Security Policy?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a header listener or meta tag that touches the policy
     needs_network_check: the policy the page ends up with
@@ -255,6 +267,7 @@ rules:
     area: security
     question: Does it build code at run time?
     sources: [cws-mv3]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: an eval or new Function call
     needs_network_check: where the text came from
@@ -274,6 +287,7 @@ rules:
     area: privacy
     question: Does the code call an address outside the extension?
     sources: []
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: pattern
     proves: a written-out address inside a request
     needs_network_check: that the request happens and what it carries
@@ -297,6 +311,7 @@ rules:
     area: security
     question: Does a script read a page's stored tokens?
     sources: [attack-T1528]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a read of page storage by key name, or a loop over it
     needs_network_check: where the data goes and whether the code runs
@@ -319,6 +334,7 @@ rules:
     area: security
     question: Does a script read a password field?
     sources: [attack-T1056]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: code that finds a password field or reads its value
     needs_network_check: where the data goes and whether the code runs
@@ -343,6 +359,7 @@ rules:
     area: security
     question: Does a script collect a form's fields?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the collection
     needs_network_check: where the data goes and whether the code runs
@@ -365,6 +382,7 @@ rules:
     area: security
     question: Does a script read the page's cookies?
     sources: [attack-T1539]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the read
     needs_network_check: where the data goes and whether the code runs
@@ -385,6 +403,7 @@ rules:
     area: security
     question: Does a script read the page's cookies?
     sources: [attack-T1539]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the read. No send is checked
     needs_network_check: where the data goes and whether the code runs
@@ -406,6 +425,7 @@ rules:
     area: security
     question: Does the extension read cookies through Chrome's cookies API?
     sources: [attack-T1539]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the call
     needs_network_check: where the data goes and whether the code runs
@@ -427,6 +447,7 @@ rules:
     area: security
     question: Does it open a WebSocket?
     sources: [attack-T1071.001]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the call
     needs_network_check: who answers
@@ -449,6 +470,7 @@ rules:
     area: security
     question: Does a timer make network calls?
     sources: [attack-T1071.001]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a send inside a timer callback
     needs_network_check: how often it runs and what it carries
@@ -470,6 +492,7 @@ rules:
     area: security
     question: Does it encode or decode Base64?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a btoa or atob call
     needs_network_check: nothing
@@ -492,6 +515,7 @@ rules:
     area: security
     question: Does it read pixels from a canvas?
     sources: [attack-T1113]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the read
     needs_network_check: where the data goes and whether the code runs
@@ -513,6 +537,7 @@ rules:
     area: security
     question: Does a script read the clipboard?
     sources: [attack-T1115]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the read
     needs_network_check: where the data goes and whether the code runs
@@ -535,6 +560,7 @@ rules:
     area: security
     question: Does a script listen for key presses on the whole document?
     sources: [attack-T1056.001]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the listener
     needs_network_check: what happens to the keys
@@ -557,6 +583,7 @@ rules:
     area: security
     question: Does it message another extension by its id?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a message call with a written-out id
     needs_network_check: what is passed on
@@ -578,6 +605,7 @@ rules:
     area: security
     question: Does it write to IndexedDB?
     sources: []
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: an IndexedDB open or write
     needs_network_check: nothing
@@ -598,6 +626,7 @@ rules:
     area: security
     question: Does it send a request with the user's cookies attached?
     sources: [attack-T1550.004]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: the option on the call
     needs_network_check: the destination
@@ -620,6 +649,7 @@ rules:
     area: security
     question: Does it ask Chrome for the user's profile or sign-in token?
     sources: [attack-T1528]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the call
     needs_network_check: where the data goes and whether the code runs
@@ -642,6 +672,7 @@ rules:
     area: governance
     question: Does it load a script from outside its package?
     sources: [cws-mv3]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a script element whose address is a written-out outside address
     needs_network_check: what the address returns
@@ -665,6 +696,7 @@ rules:
     area: governance
     question: Does it decode text and run it as code?
     sources: [cws-readability]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: pattern
     proves: a decode call inside a call that runs code
     needs_network_check: nothing
@@ -687,6 +719,7 @@ rules:
     area: governance
     question: Does it load a script from an address the code does not show?
     sources: [cws-mv3]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: pattern
     proves: a script element whose address is set from a value
     needs_network_check: the address loaded
@@ -707,6 +740,7 @@ rules:
     area: security
     question: Does it hold a list of servers with long names?
     sources: [attack-T1008]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: the list
     needs_network_check: whether they are contacted and what answers
@@ -728,6 +762,7 @@ rules:
     area: privacy
     question: Does it create a random id and keep it?
     sources: [cws-disclosure]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: an id made at random and stored
     needs_network_check: whether the id is sent
@@ -747,6 +782,7 @@ rules:
     area: privacy
     question: Does it send the visited address?
     sources: [attack-T1217]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: a POST whose body has a key named url
     needs_network_check: what the values are and where they go
@@ -769,6 +805,7 @@ rules:
     area: security
     question: Does it try servers in turn until one answers?
     sources: [attack-T1008]
+    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
     evidence: pattern
     proves: the loop
     needs_network_check: the servers contacted
@@ -789,6 +826,7 @@ rules:
     area: security
     question: Does the code hold a random-looking host name?
     sources: [attack-T1568.002]
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: the text of an address
     needs_network_check: whether it is contacted
@@ -809,6 +847,7 @@ rules:
     area: governance
     question: Is data read from a cookie, the clipboard or the page passed into a network request?
     sources: [attack-T1041, cws-limited-use, cws-disclosure]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: flow
     proves: the read, the send, and the value passed between them in one file
     needs_network_check: the destination and the real payload
@@ -828,6 +867,7 @@ rules:
     area: governance
     question: Does a content script pass such data to a background script that sends?
     sources: [attack-T1041, cws-limited-use, cws-disclosure]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: flow
     proves: the value passed into a message. The background send is joined by file role
     needs_network_check: that the background script sends that value
