@@ -94,7 +94,6 @@ EXPECTED = {
     "credential.theft.keylogger": ('context_external', 'dataflow', 'endpoint', 'pack_dataflow', 'pack_endpoint', 'protected_credential_5'),
     "credential.theft.password_extraction": ('dataflow', 'protected_credential_3', 'protected_credential_5'),
     "credential.theft.storage_access": ('protected_credential_5',),
-    "hijacking.dynamic_domain_mapping": ('endpoint',),
     "suspicious.random_domain_pattern": (),
     "tracking.persistent_user_id": (),
 }

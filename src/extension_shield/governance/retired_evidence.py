@@ -12,6 +12,7 @@ RETIRED_CODE_RULES = frozenset({
     "banking.fake_overlay.zindex",
     "c2.exfiltration.dns_tunneling",
     "hijacking.url_redirect.webnavigation",
+    "hijacking.dynamic_domain_mapping",
 })
 _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",

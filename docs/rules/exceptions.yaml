@@ -22,8 +22,6 @@ exceptions:
      proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
   - {rule: c2.infrastructure.server_list, today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
-  - {rule: hijacking.dynamic_domain_mapping, today: block, allowed: none, review_by: '2027-03-31', no_pair: true,
-     proposed_change: "The rule is removed."}
   - {rule: credential.theft.clipboard_hijack, today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "The gate treats it as a common capability, so a match alone gives a note."}
   - {rule: cookie.theft.cookie_exfiltration, today: block, allowed: note, review_by: '2027-03-31',

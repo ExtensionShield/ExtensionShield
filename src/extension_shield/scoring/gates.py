@@ -257,7 +257,7 @@ _PM_BENIGN_COMPATIBLE = frozenset({
     "chrome_identity_api", "fetch_credentials_include", "chrome_runtime_external",
     "external_api_calls", "document_cookie_access", "chrome_cookies_api",
     "storage_access", "indexeddb_storage", "websocket_connection",
-    "dynamic_domain_mapping", "generic_channels",
+    "generic_channels",
 })
 # Reads secret / credential VALUES from the page. Dangerous only when
 # corroborated by an exfiltration behavior (reads secrets AND sends them out).

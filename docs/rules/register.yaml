@@ -71,8 +71,6 @@ sources:
     url: 'https://developer.chrome.com/docs/webstore/program-policies/policies', read: '2026-12-25'}
   cws-readability: {title: Chrome Web Store Program Policies, section: Code Readability Requirements,
     url: 'https://developer.chrome.com/docs/webstore/program-policies/policies', read: '2026-12-25'}
-  cws-affiliate: {title: Chrome Web Store Program Policies, section: Affiliate Ads, url: 'https://developer.chrome.com/docs/webstore/program-policies/policies',
-    read: '2026-12-25'}
   chrome-permissions: {title: Chrome permissions list, section: 'debugger, nativeMessaging, proxy', url: 'https://developer.chrome.com/docs/extensions/reference/permissions-list',
     read: '2026-12-25'}
   chrome-externally-connectable: {title: Chrome manifest reference, section: externally_connectable, url: 'https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable',
@@ -784,25 +782,6 @@ rules:
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.infrastructure.fallback_loop
     twin: matches
-    status: live
-
-  - id: hijacking.dynamic_domain_mapping
-    kind: fact
-    area: governance
-    question: Does it look up sites in a table to change navigation?
-    sources: [cws-affiliate, cws-misleading]
-    evidence: pattern
-    proves: a parsed address looked up in a table
-    needs_network_check: where the tab goes
-    today: block
-    strongest: none
-    claims:
-      governance: {sensitive_common_capability: note}
-      security: {critical_code_pattern: block}
-    readers:
-      gate_lists: [common_capability]
-      signals: [ENDPOINT_FOUND]
-      tests: [tests/test_semgrep_message_keywords.py]
     status: live
 
   - id: suspicious.random_domain_pattern

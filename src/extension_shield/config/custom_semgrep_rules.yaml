@@ -193,7 +193,7 @@ rules:
     - pattern-regex: |
         navigator\.sendBeacon\s*\(\s*["']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["']
 
-  # --- Credentials, cookies, control channels, hijacking and tracking ---
+  # --- Credentials, cookies, control channels and tracking ---
   # The matching patterns of the rules below come from the original open-source
   # base; see docs/NOTICE. Messages and descriptions are ExtensionShield's own.
 
@@ -615,23 +615,6 @@ rules:
             ...
           }
         }
-
-  - id: hijacking.dynamic_domain_mapping
-    message: Maps domains to other domains at run time for URL redirection of chosen sites.
-    severity: CRITICAL
-    languages: [javascript, typescript]
-    metadata:
-      category: url-hijacking
-      mitre: [T1185, T1071.001]
-      cwe: [CWE-601]
-      description: Run-time domain maps used to redirect
-    patterns:
-    - pattern: |
-        const $PARSED = new URL($URL);
-    - pattern-inside: |
-        const $TARGET = $DOMAINS[$PARSED.hostname];
-    - pattern-inside: |
-        chrome.tabs.update($TAB, { url: ... })
 
   # Text patterns, not a metavariable regex over every expression, which times
   # out on bundles. The host part stops at a quote, slash or space. <extension
