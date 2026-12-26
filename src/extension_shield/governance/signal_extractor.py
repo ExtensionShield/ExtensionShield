@@ -16,6 +16,7 @@ MVP Signal Types:
 - DATAFLOW_TRACE: Potential data exfiltration pattern detected
 - OBFUSCATION: Code obfuscation or packing detected
 - SAST_CRITICAL: Critical SAST findings detected
+- SENDS_TO_NETWORK, TRACED_FLOW: a rule on a named list matched (recorded only)
 
 Output: signals.json
 """
@@ -63,6 +64,32 @@ class SignalType:
     IDENTITY_DATA_EXFIL = "IDENTITY_DATA_EXFIL"
     SENSITIVE_IDENTITY_KEYWORDS = "SENSITIVE_IDENTITY_KEYWORDS"
     COMPETITOR_SABOTAGE = "COMPETITOR_SABOTAGE"
+
+    # Set by the rule that matched (NAMED_SIGNAL_RULES), not by the words of a
+    # finding. Recorded only: no rulepack rule reads them yet.
+    SENDS_TO_NETWORK = "SENDS_TO_NETWORK"
+    TRACED_FLOW = "TRACED_FLOW"
+
+
+# The rules that set each named signal, by rule id. A rule sets SENDS_TO_NETWORK
+# when its own pattern matches a network call. The two flow rules set TRACED_FLOW.
+NAMED_SIGNAL_RULES = {
+    SignalType.SENDS_TO_NETWORK: frozenset({
+        "banking.auto_transfer.silent_payment",
+        "banking.exfil.generic_channels",
+        "banking.form_hijack.submit_intercept",
+        "banking.third_party.external_api_calls",
+        "c2.exfiltration.fetch_credentials_include",
+        "c2.exfiltration.periodic_beacon",
+        "c2.exfiltration.url_and_userid",
+        "c2.exfiltration.websocket_connection",
+        "c2.infrastructure.fallback_loop",
+    }),
+    SignalType.TRACED_FLOW: frozenset({
+        "flow.page_data.sent_to_extension",
+        "flow.page_data.sent_to_network",
+    }),
+}
 
 
 # Sensitive Chrome APIs that warrant review
@@ -398,6 +425,8 @@ class SignalExtractor:
         signals_list.extend(self._extract_webstore_signals(signal_pack))
         signals_list.extend(self._extract_chromestats_signals(signal_pack))
         signals_list.extend(self._extract_protected_service_signals(signal_pack))
+        # Last, so the ids of the signals above stay as they were.
+        signals_list.extend(self._extract_named_signals(signal_pack))
         
         # Link evidence to signals
         signals_list = self._link_evidence_to_signals(signal_pack, signals_list)
@@ -410,6 +439,28 @@ class SignalExtractor:
         
         return Signals(scan_id=signal_pack.scan_id, signals=signals_list)
     
+    def _extract_named_signals(self, signal_pack: "SignalPack") -> List[Signal]:
+        """One signal for each list in NAMED_SIGNAL_RULES that a finding's rule is on."""
+        sast = signal_pack.sast
+        matched = {finding.check_id for finding in [*sast.deduped_findings, *sast.flow_findings]}
+        signals: List[Signal] = []
+        for signal_type, rules in NAMED_SIGNAL_RULES.items():
+            # Semgrep may put a path before the id.
+            named = sorted(
+                rule for rule in rules
+                if any(found == rule or found.endswith("." + rule) for found in matched)
+            )
+            if named:
+                signals.append(Signal(
+                    signal_id=self._next_signal_id(),
+                    type=signal_type,
+                    confidence=0.85,
+                    evidence_refs=[],
+                    description=f"Set by {', '.join(named)}",
+                    severity="low",
+                ))
+        return signals
+
     def _extract_protected_service_signals(self, signal_pack: "SignalPack") -> List[Signal]:
         """Emit protected-service (visa/travel-doc) automation signals.
 
