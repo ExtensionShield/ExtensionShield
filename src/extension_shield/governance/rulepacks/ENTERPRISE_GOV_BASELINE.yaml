@@ -3,6 +3,7 @@ version: "1.0.0"
 name: "Enterprise Governance Baseline"
 description: "High-confidence rules to drive ALLOW/BLOCK/NEEDS_REVIEW decisions for IT admins and security teams"
 
+# citations: ids of the opened sources in docs/rules/register.yaml, as in the rule's row.
 rules:
   # ============================================================================
   # DATA EXFILTRATION RULES
@@ -29,7 +30,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.9
     recommended_action: "Require the developer to declare data categories on the Chrome Web Store listing before approval; a missing declaration alone is not evidence of exfiltration"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_2", "CWS_LIMITED_USE::SECTION_5"]
+    citations: ["cws-listing"]
     evidence_refs: []
 
   - rule_id: "ENTERPRISE_GOV_BASELINE::R4"
@@ -44,7 +45,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Require manual verification of store listing or source code review"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_2"]
+    citations: []
     evidence_refs: []
 
   # ============================================================================
@@ -61,7 +62,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Review external endpoints and require declaration on Chrome Web Store"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_2"]
+    citations: ["cws-privacy-policy"]
     evidence_refs: []
 
   # ============================================================================
@@ -80,7 +81,7 @@ rules:
     confidence: 0.7
     advisory: true  # minification/obfuscation alone must not escalate past V2
     recommended_action: "Require source code transparency or additional dynamic analysis"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_4"]
+    citations: ["cws-readability"]
     evidence_refs: []
 
   # ============================================================================
@@ -98,7 +99,7 @@ rules:
     confidence: 0.7
     advisory: true  # missing/undetected privacy policy is a review note, not an override
     recommended_action: "Require developer to publish privacy policy"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_7"]
+    citations: ["cws-privacy-policy"]
     evidence_refs: []
 
   # ============================================================================

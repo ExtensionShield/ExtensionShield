@@ -9,6 +9,7 @@ description: >
   and scoring/engine.py. Domain/pattern/keyword lists are defined declaratively in
   config/protected_services.yaml and surfaced as signals by the SignalExtractor.
 
+# citations: ids of the opened sources in docs/rules/register.yaml, as in the rule's row.
 rules:
   # ==========================================================================
   # BLOCK: automation of a protected service combined with capture/exfil
@@ -27,7 +28,7 @@ rules:
     verdict: "BLOCK"
     confidence: 0.95
     recommended_action: "Block — automates a protected portal and captures/exfiltrates sensitive data (ToS + privacy violation)"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::TOS", "CWS_LIMITED_USE::SECTION_2"]
+    citations: ["ustraveldocs-terms"]
     evidence_refs: []
 
   # ==========================================================================
@@ -45,7 +46,7 @@ rules:
     verdict: "BLOCK"
     confidence: 0.9
     recommended_action: "Block — captures government-portal credentials/security answers"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::CREDENTIALS"]
+    citations: ["ustraveldocs-terms"]
     evidence_refs: []
 
   # ==========================================================================
@@ -61,7 +62,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Review — intercepts a protected portal's API responses"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::INTERCEPTION"]
+    citations: ["ustraveldocs-terms"]
     evidence_refs: []
 
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R4"
@@ -74,7 +75,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.8
     recommended_action: "Review — captures screenshots of a protected portal (possible passport/identity exposure)"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::CAPTURE"]
+    citations: ["ustraveldocs-terms"]
     evidence_refs: []
 
   # ==========================================================================
@@ -89,7 +90,7 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.75
     recommended_action: "Review — sends data to an external third-party processor"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::EXFIL", "CWS_LIMITED_USE::SECTION_4"]
+    citations: ["ustraveldocs-terms", "cws-limited-use"]
     evidence_refs: []
 
   - rule_id: "PROTECTED_SERVICE_AUTOMATION::R6"
@@ -101,5 +102,5 @@ rules:
     verdict: "NEEDS_REVIEW"
     confidence: 0.7
     recommended_action: "Review — deceptive manipulation of other extensions (CWS deceptive behavior policy)"
-    citations: ["PROTECTED_SERVICE_AUTOMATION::SABOTAGE"]
+    citations: ["cws-misleading"]
     evidence_refs: []
