@@ -412,9 +412,9 @@ class TestReportGeneratorIntegration:
         rule_results = RuleResults(
             scan_id="test_001",
             rule_results=[
-                make_rule_result("ENTERPRISE_GOV_BASELINE::R1", "NEEDS_REVIEW", "Broad permissions"),
+                make_rule_result("CWS_LIMITED_USE::R1", "NEEDS_REVIEW", "Broad permissions"),
                 make_rule_result("ENTERPRISE_GOV_BASELINE::R3", "BLOCK", "Undisclosed data transfer"),
-                make_rule_result("CWS_LIMITED_USE::R1", "ALLOW"),
+                make_rule_result("CWS_LIMITED_USE::R5", "ALLOW"),
             ]
         )
         

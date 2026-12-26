@@ -29,8 +29,8 @@ def test_vague_rules_are_marked_advisory():
     cws = _load("CWS_LIMITED_USE")
     # Task-prohibited signals: broad host, obfuscation/minification, generic
     # permission, missing-policy -> advisory (must not escalate past V2).
-    for rid in ("ENTERPRISE_GOV_BASELINE::R1", "ENTERPRISE_GOV_BASELINE::R7",
-                "ENTERPRISE_GOV_BASELINE::R9", "ENTERPRISE_GOV_BASELINE::R10"):
+    for rid in ("ENTERPRISE_GOV_BASELINE::R7", "ENTERPRISE_GOV_BASELINE::R9",
+                "ENTERPRISE_GOV_BASELINE::R10"):
         assert ent[rid].get("advisory") is True, f"{rid} must be advisory"
     assert cws["CWS_LIMITED_USE::R1"].get("advisory") is True
 
@@ -76,7 +76,7 @@ def _clean_resolve(rule_results):
 def test_advisory_review_does_not_escalate_clean_v2_allow():
     # Sweezy-style: only advisory hygiene rules fired -> stays ALLOW.
     rules = [
-        RuleResult(rule_id="ENTERPRISE_GOV_BASELINE::R1", rulepack="E", verdict="NEEDS_REVIEW",
+        RuleResult(rule_id="CWS_LIMITED_USE::R1", rulepack="C", verdict="NEEDS_REVIEW",
                    confidence=0.9, explanation="broad host", recommended_action="justify", advisory=True),
         RuleResult(rule_id="ENTERPRISE_GOV_BASELINE::R7", rulepack="E", verdict="NEEDS_REVIEW",
                    confidence=0.7, explanation="minified", recommended_action="transparency", advisory=True),

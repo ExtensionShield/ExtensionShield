@@ -136,7 +136,7 @@ def test_claim_sources():
 def test_listing_dependent_claims():
     rules = pc.listing_rules()
     assert "ENTERPRISE_GOV_BASELINE::R10" in rules
-    assert "ENTERPRISE_GOV_BASELINE::R1" not in rules
+    assert "CWS_LIMITED_USE::R1" not in rules
     plain = {"derived_from": []}
     assert pc.rests_on_listing("no_privacy_policy", plain, rules)
     assert pc.rests_on_listing("exposure", {"derived_from": ["no_privacy_policy"]}, rules)

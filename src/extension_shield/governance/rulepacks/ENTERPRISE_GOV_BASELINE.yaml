@@ -5,24 +5,6 @@ description: "High-confidence rules to drive ALLOW/BLOCK/NEEDS_REVIEW decisions 
 
 rules:
   # ============================================================================
-  # HOST PERMISSIONS RULES
-  # ============================================================================
-  
-  - rule_id: "ENTERPRISE_GOV_BASELINE::R1"
-    name: "Excessive Host Permissions — Wildcard Access"
-    finding: "Can access every website"
-    description: "Extension requests broad host permissions that grant access to all websites"
-    condition: |
-      facts.host_access_patterns contains "<all_urls>" OR
-      facts.host_access_patterns contains "*://*/*"
-    verdict: "NEEDS_REVIEW"
-    confidence: 0.95
-    advisory: true  # broad host access alone must not escalate past V2
-    recommended_action: "Require explicit business justification from developer before allowing org-wide"
-    citations: ["ENTERPRISE_GOV_BASELINE::GUIDE_1", "NIST-SP-800-53::AC-3"]
-    evidence_refs: []
-
-  # ============================================================================
   # DATA EXFILTRATION RULES
   # ============================================================================
   

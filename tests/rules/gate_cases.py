@@ -156,10 +156,6 @@ RULEPACK_RULES = {
         dict(manifest={"name": "Calculator", "permissions": ["webRequest"]}),
         dict(manifest={"name": "Privacy tool", "permissions": ["webRequest"]}),
     ),
-    "ENTERPRISE_GOV_BASELINE::R1": (
-        dict(manifest={"name": "One-site helper", "host_permissions": ["<all_urls>"]}),
-        dict(manifest={"name": "Ad blocker", "host_permissions": ["<all_urls>"]}),
-    ),
     "ENTERPRISE_GOV_BASELINE::R3": (
         # Declares no data and sends some. / Declares website content.
         dict(javascript=code(found("c2.exfiltration.periodic_beacon"), flows=[FLOW])),

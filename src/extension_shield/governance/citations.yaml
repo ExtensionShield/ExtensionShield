@@ -6,15 +6,6 @@ citations:
   # ENTERPRISE_GOV_BASELINE Citations
   # ============================================================================
   
-  ENTERPRISE_GOV_BASELINE::GUIDE_1:
-    title: "Excessive Host Permissions Guidelines"
-    description: |
-      Wildcard permissions (<all_urls>, *://*/*) grant access to all websites.
-      This should only be allowed with explicit business justification from the extension
-      developer and security review by enterprise IT.
-    standard: "NIST SP 800-53 AC-3"
-    url: "https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final"
-    
   ENTERPRISE_GOV_BASELINE::GUIDE_2:
     title: "Data Exfiltration Prevention"
     description: |

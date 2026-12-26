@@ -1036,7 +1036,8 @@ rules:
     claims:
       governance: {'rulepack.advisory:CWS_LIMITED_USE::R1': note}
     readers:
-      tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_report_generator.py,
+      tests: [tests/governance/test_governance_advisory_override.py,
+        tests/governance/test_report_generator.py, tests/scoring/test_policy_comparison.py,
         tests/workflow/test_commercial_provider_removal.py]
     fixtures: tests/rules/gate_cases.py
     twin: matches
@@ -1112,7 +1113,8 @@ rules:
     claims:
       governance: {'rulepack.review:CWS_LIMITED_USE::R5': review}
     readers:
-      tests: [web/tests/report-display.test.ts, web/tests/report-normalize.test.ts]
+      tests: [tests/governance/test_report_generator.py, web/tests/report-display.test.ts,
+        web/tests/report-normalize.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1169,25 +1171,6 @@ rules:
     readers:
       signals: [SENSITIVE_API]
       tests: [web/tests/report-finding-evidence.test.ts]
-    fixtures: tests/rules/gate_cases.py
-    twin: matches
-    status: live
-
-  - id: ENTERPRISE_GOV_BASELINE::R1
-    kind: question
-    area: governance
-    question: Does it ask for every site?
-    sources: [cws-permissions]
-    evidence: declared
-    proves: the manifest pattern
-    needs_network_check: which sites it uses
-    today: note
-    strongest: note
-    claims:
-      governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R1': note}
-    readers:
-      tests: [tests/governance/test_governance_advisory_override.py, tests/governance/test_report_generator.py,
-        tests/scoring/test_policy_comparison.py]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
