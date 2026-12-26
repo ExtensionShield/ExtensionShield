@@ -83,23 +83,6 @@ sources:
     read: '2026-12-25'}
 
 rules:
-  - id: banking.fake_overlay.zindex
-    kind: fact
-    area: governance
-    question: Does it put a layer over the page?
-    sources: [cws-misleading]
-    evidence: pattern
-    proves: injected markup that carries a large z-index
-    needs_network_check: what the layer shows
-    today: review
-    strongest: none
-    claims:
-      security: {unclassified_code_finding.error: review}
-    readers:
-      tests: [tests/test_semgrep_message_keywords.py]
-    leftover_rule_only: true
-    status: live
-
   - id: banking.form_hijack.submit_intercept
     kind: fact
     area: security

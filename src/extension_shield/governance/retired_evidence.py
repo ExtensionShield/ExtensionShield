@@ -8,7 +8,9 @@ _RETIRED_IDS = {
     "broad_access_with_vt_detection", "ENT_SEC_003", "ENTERPRISE_GOV_BASELINE::GUIDE_5",
 }
 # Ids of removed code rules (ADR 0008, §2.12). An id on this list is never used again.
-RETIRED_CODE_RULES: frozenset[str] = frozenset()
+RETIRED_CODE_RULES = frozenset({
+    "banking.fake_overlay.zindex",
+})
 _RETIRED_NAMES = (
     "VirusTotal", "Antivirus scan", "Malware / Adware Detection", "Known Malware Detected",
     "Malware Scan", "Malware scan (VirusTotal)", "Malware Free",

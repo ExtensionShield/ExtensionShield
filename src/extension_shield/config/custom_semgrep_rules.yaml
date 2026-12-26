@@ -8,24 +8,6 @@ rules:
 
   # --- Page tampering and credential capture on sensitive sites ---
 
-  - id: banking.fake_overlay.zindex
-    message: 'Injected element or button with a very high z-index: it could sit over the real page as a fake control.'
-    severity: ERROR
-    languages: [javascript, typescript]
-    metadata:
-      category: ui-overlay
-      mitre: [TA0009, T1056]
-      owasp: [A02-Cryptographic Failures, A07-Identification and Authentication]
-    patterns:
-    - pattern-either:
-      - pattern: |
-          $E.innerHTML = $S;
-      - pattern: |
-          $P.insertAdjacentHTML($POS, $S);
-    - metavariable-regex:
-        metavariable: $S
-        regex: <div[^>]*(z-index|position\s*:\s*(fixed|absolute))
-
   - id: banking.form_hijack.submit_intercept
     message: 'Intercepts a form''s submission to redirect or exfiltrate it: a possible credential grab.'
     severity: ERROR

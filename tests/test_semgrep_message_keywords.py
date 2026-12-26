@@ -67,7 +67,6 @@ EXPECTED = {
     "banking.csp.disable_or_weaken": (),
     "banking.exfil.generic_channels": ('dataflow', 'endpoint', 'gate_network', 'pack_dataflow', 'pack_endpoint', 'protected_exfil_1'),
     "banking.ext.webrequest.redirect": (),
-    "banking.fake_overlay.zindex": (),
     "banking.form_hijack.submit_intercept": ('dataflow', 'pack_dataflow', 'protected_credential_5'),
     "banking.mobserver.dynamic_dom_hook": ('dataflow', 'endpoint', 'pack_dataflow'),
     "banking.net_sniff.override_fetch_xhr": ('endpoint', 'gate_network', 'pack_endpoint'),

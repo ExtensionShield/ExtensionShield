@@ -29,7 +29,7 @@ CEILING = {
     "flow": "block", "words": "note", "inherits": "block",
 }
 
-# The exception list on the day this test was added. It may only get shorter:
+# The first exception list, less the rules removed since. It may only get shorter:
 # adding an entry needs an owner decision (ADR 0008, §2.9).
 FIRST_EXCEPTIONS = {
     "CRITICAL_SAST.high_blocking_behavior",
@@ -59,7 +59,6 @@ FIRST_EXCEPTIONS = {
     "banking.cred_sniff.password_input_hooks",
     "banking.csp.disable_or_weaken",
     "banking.ext.webrequest.redirect",
-    "banking.fake_overlay.zindex",
     "banking.form_hijack.submit_intercept",
     "banking.obfuscation.eval_newfunc",
     "c2.exfiltration.dns_tunneling",
