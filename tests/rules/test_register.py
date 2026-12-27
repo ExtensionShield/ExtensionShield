@@ -105,7 +105,15 @@ def test_a_row_is_complete(rule_id):
 @pytest.mark.parametrize("rule_id", sorted(ROWS))
 def test_today_is_the_strongest_of_the_rows_claims(rule_id):
     results = [r for found in ROWS[rule_id]["claims"].values() for r in found.values()]
-    assert ROWS[rule_id]["today"] == max(results, key=code_map.RESULTS.index)
+    # A rule on trial may reach no claim at all.
+    assert results or ROWS[rule_id]["status"] == "trial"
+    assert ROWS[rule_id]["today"] == max(results or ["none"], key=code_map.RESULTS.index)
+
+
+def test_a_rule_on_trial_gives_a_note_at_most():
+    """ADR 0008, §2.10."""
+    for rule_id, row in ROWS.items():
+        assert row["status"] == "live" or not _above(row["today"], "note"), rule_id
 
 
 @pytest.mark.parametrize("rule_id", sorted(ROWS))

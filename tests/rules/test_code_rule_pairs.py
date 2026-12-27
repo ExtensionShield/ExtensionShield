@@ -135,6 +135,7 @@ CODE_LINE_WORDS = {
     "credential.theft.keylogger": ["protected_exfil"],
     "credential.theft.password_extraction": ["protected_credential"],
     "flow.page_data.sent_to_network": ["protected_exfil"],
+    "flow.password_field.typed_value_sent": ["protected_exfil"],
     "suspicious.random_domain_pattern": ["protected_exfil"],
     "tracking.persistent_user_id": ["protected_automation"],
 }
