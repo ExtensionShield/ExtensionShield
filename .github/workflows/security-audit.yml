@@ -13,7 +13,7 @@ on:
 
 env:
   # Temporary exceptions: published advisories that no released version fixes yet.
-  # orjson (via langsmith and langgraph-sdk; not imported by this project) is
+  # orjson (via langsmith; not imported by this project) is
   # affected through 3.13.0, the latest release. pillow (via reportlab) is
   # affected through 13.0.0, the latest release, in ImageMath division, which
   # neither this project nor reportlab calls. The audits fail again after
