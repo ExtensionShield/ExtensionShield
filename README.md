@@ -24,11 +24,11 @@ An extension can be fine on the day you install it and change later. In December
 
 I wanted a simple way to look inside an extension before trusting it, so I started building one.
 
-I build and maintain it myself, with help from the colleges and high schools I work with. They help me refine it, and I help make extension safety easier for them to understand. The hackathons I run teach me a lot too.
+I build and maintain it myself. Students from colleges and high schools help me test it by taking part in controlled hackathons. What they find shows me where the checks fall short, and I use that to improve them.
 
-AI has made it much easier to build an extension, good or bad, so I keep improving the checks. I use AI agents as well, with guardrails: automated tests run on every pull request, and I decide what gets merged.
+AI has made it much easier to build an extension, good or bad, so the checks have to keep improving too. I use AI agents to help me, with guardrails: automated tests run on every pull request, and I decide what gets merged.
 
-Over the last six months, I've made some big [design decisions](docs/adr). Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
+After almost a year of building and research, I chose a [typed design](docs/adr/0007-typed-pipeline-and-scan-isolation.md) for the scanner. In plain words, every step has a clear input and output, so each result can be checked. Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
 
 My goal is a platform that helps keep people safe. That's why it's free and open source under the [MIT license](LICENSE): anyone can see how it decides, question it, and help make it better.
 
