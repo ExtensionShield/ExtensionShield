@@ -858,7 +858,7 @@ rules:
     sources: [attack-T1041, cws-limited-use, cws-disclosure]
     origin: {project: ExtensionShield, licence: MIT, pattern: ours}
     evidence: flow
-    proves: the read, the send, and the value passed between them in one file
+    proves: the read, the send, and the value passed between them in one function
     needs_network_check: the destination and the real payload
     today: review
     strongest: review
