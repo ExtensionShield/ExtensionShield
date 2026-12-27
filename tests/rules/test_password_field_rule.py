@@ -161,12 +161,25 @@ def test_it_uses_the_sends_and_the_exclusion_of_the_page_data_rule():
         assert rules[RULE_ID][part] == rules["flow.page_data.sent_to_network"][part]
 
 
-def test_on_trial_a_match_is_recorded_and_changes_no_result():
-    match, none = (
-        scan(javascript=analyzer_output(flows=flows)) for flows in ([raw_finding(RULE_ID)], [])
-    )
-    recorded = match.bundle["signal_pack"]["sast"]["flow_findings"]
-    assert [item["check_id"] for item in recorded] == [RULE_ID]
-    for field in ("verdict", "row", "areas", "signals", "matched", "conditions", "deciding"):
+def _outcome(rule_id=None, path="content.js"):
+    return scan(javascript=analyzer_output(flows=[raw_finding(rule_id, path)] if rule_id else []))
+
+
+def test_a_match_gives_needs_review_in_governance_only():
+    match, none = _outcome(RULE_ID), _outcome()
+    assert (none.verdict, match.verdict, match.row) == ("ALLOW", "NEEDS_REVIEW", "R4")
+    assert match.areas == {**none.areas, "governance": "review"}
+    assert match.conditions - none.conditions == {"PURPOSE_MISMATCH.data_sent"}
+
+
+def test_the_gate_reads_it_like_the_page_data_rule():
+    ours, page_data = _outcome(RULE_ID), _outcome("flow.page_data.sent_to_network")
+    for field in ("verdict", "row", "areas", "conditions", "matched"):
+        assert getattr(ours, field) == getattr(page_data, field), field
+
+
+def test_a_match_in_the_background_script_changes_nothing():
+    """A service worker has no page, so it has no password field."""
+    match, none = _outcome(RULE_ID, "background.js"), _outcome()
+    for field in ("verdict", "row", "areas", "conditions"):
         assert getattr(match, field) == getattr(none, field), field
-    assert match.verdict == "ALLOW"

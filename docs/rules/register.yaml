@@ -902,12 +902,16 @@ rules:
     evidence: flow
     proves: the listener on the field, the read, the send, and the value passed between them in one function
     needs_network_check: the destination and the real payload
-    today: none
+    today: review
     strongest: review
-    claims: {}
+    claims:
+      governance: {page_data_sent_out: review}
+    readers:
+      gate_lists: [flow_to_network]
     fixtures: tests/rules/pairs/flow.password_field.typed_value_sent
     twin: quiet
-    status: trial
+    status: live
+    changed_in: [2.8.0]
 
   - id: CRITICAL_SAST.critical_match
     kind: question
