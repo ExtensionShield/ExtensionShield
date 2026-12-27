@@ -2,6 +2,7 @@ import type { ReportLead } from "@/report/model/reportLead";
 import { LAYER_TEXT } from "@/report/layerText";
 import { plainReach } from "@/report/reach";
 import type { ReportPageView } from "@/report/view";
+import { NeedsReviewNote } from "./NeedsReviewNote";
 import { Seal } from "./Seal";
 import s from "./ReportSummary.module.css";
 
@@ -86,6 +87,7 @@ export function ReportSummary({ r }: { r: Report }) {
               {lead.notice && (
                 <p className={s.rescan}><strong>Rescan needed.</strong> {lead.notice}</p>
               )}
+              <NeedsReviewNote verdict={lead.verdict} />
             </div>
           </section>
 

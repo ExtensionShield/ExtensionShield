@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { VerdictNotice } from "@/components/scan/VerdictNotice";
 import styles from "@/components/scan/Scan.module.css";
 import { accessToken } from "@/auth/token";
 import { fetchPrivateReport, reportIdFromPath } from "@/report/privateReport";
@@ -58,7 +59,7 @@ export function PrivateReport({ fallback }: { fallback: ReactNode }) {
 
   if (state.kind === "report") {
     const { view } = state;
-    return view.kind === "report" ? <ReportPage r={view} /> : <UnavailableReport r={view} />;
+    return view.kind === "report" ? <><VerdictNotice /><ReportPage r={view} /></> : <UnavailableReport r={view} />;
   }
   if (state.kind === "loading") {
     return (

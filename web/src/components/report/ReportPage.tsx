@@ -5,6 +5,7 @@ import { ExtensionIcon } from "./ExtensionIcon";
 import { Feedback } from "./Feedback";
 import { Icon, LAYER_ICON } from "./Icons";
 import { LayerDetails, LayerTitle } from "./LayerDetails";
+import { NeedsReviewNote } from "./NeedsReviewNote";
 import { Rescan } from "./Rescan";
 import { ReportSummary } from "./ReportSummary";
 import { ReportViewSwitch } from "./ReportViewSwitch";
@@ -119,6 +120,7 @@ function Verdict({ r }: { r: Report }) {
       <p className={s.headline}>{headline}</p>
       {lead.scopeNote && <p className={s.muted}>{lead.scopeNote}</p>}
       {buildNote && <p className={s.muted}>{buildNote}</p>}
+      <NeedsReviewNote verdict={lead.verdict} />
 
       {(decisionBasis || decisionNotes.length > 0) && (
         <details className={s.disclosure}>
