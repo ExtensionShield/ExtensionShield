@@ -1,0 +1,51 @@
+/* A thin, neutral band under the site header. Not a warning, so no verdict colours. */
+.notice {
+  border-bottom: 1px solid var(--es-line);
+  background: var(--es-surface-muted);
+  color: var(--es-ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.notice[hidden] {
+  display: none;
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: min(100% - 2.5rem, 1160px);
+  margin-inline: auto;
+}
+
+.inner p {
+  margin: 0;
+  padding-block: 0.6rem;
+}
+
+.inner a {
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: -0.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--es-ink-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--es-line);
+  color: var(--es-ink);
+}

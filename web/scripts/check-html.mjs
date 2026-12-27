@@ -375,6 +375,8 @@ for (const p of pages.filter((page) => page.path !== "/careers/apply")) {
   check(`${path}: explains the three layers, with no credit card beyond the one Credits paragraph`,
     ["Security", "Privacy", "Governance"].every((layer) => main.includes(`>${layer}<`)) &&
     !/built on open source|open[ -]source credit|view the original project/i.test(decode(main)));
+  check(`${path}: the section the verdict banner and note link to`,
+    /<section id="how-our-verdicts-work"[^>]*><h2>How our verdicts work<\/h2>/.test(main));
   check(`${path}: external links open safely`,
     [...main.matchAll(/<a[^>]*href="https?:[^"]*"[^>]*>/g)].every((m) => m[0].includes('rel="noopener noreferrer"')));
 }

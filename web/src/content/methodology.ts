@@ -9,6 +9,7 @@
  */
 import type { PageContent } from "./contract";
 import { CREDITS } from "./credits";
+import { HOW_VERDICTS_WORK } from "./verdict-notice";
 
 export const DECISION_VERSION = "2.7.0";
 
@@ -52,8 +53,9 @@ export const METHODOLOGY: PageContent = {
     "Findings from three analysis layers are graded by their evidence, and a fixed decision table turns them into a verdict.",
     "Every input is read from the packaged build and its store listing. The extension is never run.",
   ],
-  dateModified: "2026-12-12",
+  dateModified: "2026-12-26",
   sections: [
+    HOW_VERDICTS_WORK,
     {
       id: "worked-example",
       heading: "One verdict, step by step",

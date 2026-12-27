@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ReportPage, UnavailableReport } from "@/components/report/ReportPage";
 import { ScanProgress } from "@/components/scan/ScanProgress";
+import { VerdictNotice } from "@/components/scan/VerdictNotice";
 import styles from "@/components/scan/Scan.module.css";
 import { StatusPage } from "@/components/status/StatusPage";
 import { scanMetadata } from "@/scan/metadata";
@@ -40,7 +41,7 @@ export default async function ScanResultPage({ params }: Props) {
 
   if (result.kind === "report") {
     const { report } = result;
-    return report.kind === "report" ? <ReportPage r={report} /> : <UnavailableReport r={report} />;
+    return report.kind === "report" ? <><VerdictNotice /><ReportPage r={report} /></> : <UnavailableReport r={report} />;
   }
 
   if (result.kind === "error") {
