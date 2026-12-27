@@ -4,10 +4,9 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  /* Solid, so page text never shows through while scrolling. */
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: saturate(1.4) blur(10px);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px);
 }
 
 .header {
