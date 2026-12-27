@@ -13,7 +13,7 @@ CLIENTS = f"{PACKAGE}.llm.clients"
 # The one module outside the client package that may ask a model.
 NARRATION = "core/narration.py"
 # Libraries that talk to a provider. ``langchain_core`` only builds prompts and
-# parses replies; ``langgraph`` runs the workflow.
+# parses replies.
 PROVIDER_LIBRARIES = (
     "anthropic",
     "groq",

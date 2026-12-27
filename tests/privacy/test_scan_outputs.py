@@ -1,20 +1,19 @@
-"""A scan writes no marker anywhere, on any path, and still says what happened.
+"""A scan writes no marker anywhere, and still says what happened.
 
-Scans run through the API on each path (langgraph, typed and compare), from
-the store and from an upload, one at a time and side by side, through the
-workflow alone both synchronously and not, and failing in each way a scan can
-fail. The package, the upload, the store listing, the requests and the
-settings carry the markers of ``tests/privacy/markers.py``. No record of this
-package's at any level, no library's record from the level the service writes
-it at, nothing printed and no warning holds one, and each scan still says what
-happened: the step, the outcome, counts, and an exception's type and place.
+Scans run through the API, from the store and from an upload, one at a time
+and side by side, through the workflow alone both synchronously and not, and
+failing in each way a scan can fail. The package, the upload, the store
+listing, the requests and the settings carry the markers of
+``tests/privacy/markers.py``. No record of this package's at any level, no
+library's record from the level the service writes it at, nothing printed and
+no warning holds one, and each scan still says what happened: the step, the
+outcome, counts, and an exception's type and place.
 """
 
 import asyncio
 import importlib
 import logging
 import shutil
-from collections import Counter
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import Dict, List, Optional
@@ -29,8 +28,7 @@ from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.config import get_settings
 from extension_shield.core.narration import UPLOAD_SCAN
 from extension_shield.governance.rules_engine import RulesEngine
-from extension_shield.pipeline import compare, select
-from extension_shield.pipeline.types import PipelineMode
+from extension_shield.pipeline import select
 from extension_shield.utils.client_errors import (
     ARCHIVE_UNREADABLE_MESSAGE,
     DOWNLOAD_FAILED_MESSAGE,
@@ -64,8 +62,7 @@ main = importlib.import_module("extension_shield.api.main")
 
 OWNER = "upload-owner"
 HEADERS = {"Authorization": "Bearer synthetic", "X-Forwarded-For": ADDRESS}
-MODES = [mode.value for mode in PipelineMode]
-COMPARE_LINE = "[PIPELINE_COMPARE] "
+ROUTES = ("store", "upload")
 
 
 def store_url(extension_id: str) -> str:
@@ -91,8 +88,8 @@ def stub():
 
 
 @contextmanager
-def service(work, mode, stub, package=None):
-    """The API on ``mode`` with its storage, database and results under ``work``.
+def service(work, stub, package=None):
+    """The API with its storage, database and results under ``work``.
 
     The store answers from ``work``; the model is the stub, holding the token
     marker as its key; every other outside connection is refused and listed.
@@ -116,7 +113,7 @@ def service(work, mode, stub, package=None):
             mp.delenv(name, raising=False)
         stub.configure(mp)
         mp.setenv("RITS_API_KEY", MARK["token"])
-        mp.setenv("SCAN_PIPELINE", mode)
+        mp.setenv("SCAN_PIPELINE", MARK["setting"])
         mp.setenv("SCAN_FRESHNESS_CUTOFF", MARK["setting"])
         mp.setenv("EXTENSION_STORAGE_PATH", str(work / MARK["storage"]))
         get_settings.cache_clear()
@@ -191,44 +188,40 @@ def status_of(api, scan_id) -> str:
     return api.get(f"/api/scan/status/{scan_id}", headers=HEADERS).json().get("status")
 
 
-# --- one scan on each path, from the store and from an upload ------------------------
+# --- one scan from the store and one from an upload -----------------------------------
 
 
 @pytest.fixture(scope="module")
-def scans(tmp_path_factory, stub) -> Dict[tuple, Scan]:
+def scans(tmp_path_factory, stub) -> Dict[str, Scan]:
     done = {}
-    for mode in MODES:
-        for route in ("store", "upload"):
-            work = tmp_path_factory.mktemp(f"{mode}-{route}")
-            with service(work, mode, stub) as (api, _, attempts), watching() as seen:
-                if route == "store":
-                    scan_id = STORE_IDS[0]
-                    response = api.post(
-                        "/api/scan/trigger", json={"url": store_url(scan_id)}, headers=HEADERS
-                    )
-                else:
-                    response = upload(api, marked_package())
-                    scan_id = response.json().get("extension_id")
-                assert response.status_code == 200, response.text
-                status = status_of(api, scan_id)
-                read_everything(api, scan_id)
-            done[mode, route] = Scan(seen, forbidden(work, stub, scan_id), status, attempts)
+    for route in ROUTES:
+        work = tmp_path_factory.mktemp(route)
+        with service(work, stub) as (api, _, attempts), watching() as seen:
+            if route == "store":
+                scan_id = STORE_IDS[0]
+                response = api.post(
+                    "/api/scan/trigger", json={"url": store_url(scan_id)}, headers=HEADERS
+                )
+            else:
+                response = upload(api, marked_package())
+                scan_id = response.json().get("extension_id")
+            assert response.status_code == 200, response.text
+            status = status_of(api, scan_id)
+            read_everything(api, scan_id)
+        done[route] = Scan(seen, forbidden(work, stub, scan_id), status, attempts)
     return done
 
 
-CASES = [(mode, route) for mode in MODES for route in ("store", "upload")]
-
-
-@pytest.mark.parametrize("mode, route", CASES)
-def test_no_marker_reaches_a_record_an_output_or_a_warning(scans, mode, route):
-    scan = scans[mode, route]
+@pytest.mark.parametrize("route", ROUTES)
+def test_no_marker_reaches_a_record_an_output_or_a_warning(scans, route):
+    scan = scans[route]
     assert scan.leaks() == []
     assert scan.attempts == []
 
 
-@pytest.mark.parametrize("mode, route", CASES)
-def test_the_scan_still_says_what_happened(scans, mode, route):
-    scan = scans[mode, route]
+@pytest.mark.parametrize("route", ROUTES)
+def test_the_scan_still_says_what_happened(scans, route):
+    scan = scans[route]
     assert scan.status == "completed"
     said = [record.getMessage() for record in scan.seen.records]
     for step in ("scan_started", "executing_workflow", "saving_to_database", "scan_complete"):
@@ -239,19 +232,6 @@ def test_the_scan_still_says_what_happened(scans, mode, route):
     assert any(f"route={start} status=200 outcome=ok" in line for line in access), access
     assert any("route=/api/scan/status/{extension_id} status=200" in line for line in access)
     assert any("route=<unmatched> status=404 outcome=not_found" in line for line in access)
-
-
-@pytest.mark.parametrize("route", ["store", "upload"])
-def test_compare_mode_adds_its_one_line_and_nothing_of_the_typed_run(scans, route):
-    alone, both = scans["langgraph", route], scans["compare", route]
-    lines = [r for r in both.seen.records if r.getMessage().startswith(COMPARE_LINE)]
-    assert len(lines) == 1
-    assert not [r for r in alone.seen.records if r.getMessage().startswith(COMPARE_LINE)]
-
-    def kinds(scan):
-        return Counter((r.name, r.levelname) for r in scan.seen.records)
-
-    assert kinds(both) - kinds(alone) == Counter({(compare.__name__, "WARNING"): 1})
 
 
 # --- scans that fail ----------------------------------------------------------------
@@ -349,7 +329,7 @@ def failures(tmp_path_factory, stub) -> Dict[str, Scan]:
     done = {}
     for name, (route, package, patch, _) in FAILURES.items():
         work = tmp_path_factory.mktemp(name.replace(" ", "-"))
-        with service(work, "langgraph", stub, package) as (api, mp, attempts):
+        with service(work, stub, package) as (api, mp, attempts):
             if patch == "outside":
                 _outside_storage(mp, work)
             elif patch is not None:
@@ -404,7 +384,7 @@ def test_a_storage_failure_is_written_as_its_type(failures):
 
 
 def test_two_scans_side_by_side_write_no_marker(tmp_path, stub):
-    with service(tmp_path, "compare", stub) as (_, _, attempts), watching() as seen:
+    with service(tmp_path, stub) as (_, _, attempts), watching() as seen:
 
         async def both():
             return await asyncio.gather(
@@ -417,17 +397,15 @@ def test_two_scans_side_by_side_write_no_marker(tmp_path, stub):
     assert leaks(seen, forbidden(tmp_path, stub)) == []
     assert attempts == []
     said = [r.getMessage() for r in seen.records]
-    assert sum(line.startswith(COMPARE_LINE) for line in said) == 2
     assert sum("[TIMELINE] scan_complete" in line for line in said) == 2
 
 
-@pytest.mark.parametrize("mode", MODES)
-def test_a_synchronous_workflow_run_writes_no_marker(mode, tmp_path, stub):
+def test_a_synchronous_workflow_run_writes_no_marker(tmp_path, stub):
     package = tmp_path / MARK["storage"] / f"{MARK['upload']}.zip"
     package.parent.mkdir(parents=True)
     package.write_bytes(marked_package())
     initial = eb.initial_state("upload-id-c7d1e2", str(package), UPLOAD_SCAN)
-    with service(tmp_path, mode, stub) as (_, _, attempts), watching() as seen:
+    with service(tmp_path, stub) as (_, _, attempts), watching() as seen:
         state = select.build_pipeline().invoke(initial)
     assert state["status"] in (WorkflowStatus.COMPLETED, "completed")
     assert leaks(seen, forbidden(tmp_path, stub, "upload-id-c7d1e2")) == []
@@ -441,13 +419,11 @@ def test_settings_that_name_nothing_known_are_not_repeated(monkeypatch):
     monkeypatch.setenv("SCAN_PIPELINE", MARK["setting"])
     monkeypatch.setenv("SCAN_FRESHNESS_CUTOFF", MARK["setting"])
     with watching() as seen:
-        assert select.pipeline_mode() is PipelineMode.LANGGRAPH
         line = select.startup_line()
         assert main._get_scan_freshness_cutoff() is None
     assert MARK["setting"] not in line
     assert leaks(seen, [MARK["setting"]]) == []
     said = [r.getMessage() for r in seen.records]
-    assert "SCAN_PIPELINE is not langgraph, typed or compare; using langgraph" in said
     assert any("SCAN_FRESHNESS_CUTOFF is not a valid time" in line for line in said)
 
 

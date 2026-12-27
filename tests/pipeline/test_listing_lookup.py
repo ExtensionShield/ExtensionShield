@@ -6,8 +6,7 @@ step (workflow/nodes.py): the read the decision step made itself before it
 moved there (ADR 0007 §4.8). The decision step reads only the scan state, and
 replay reads no store page. An upload, a local file and a bare extension id are
 never looked up. A read that finds no page, fails or times out gives a listing
-marked failed, as before. Compare mode gives the typed run the graph's lookup
-and runs the decision step on both paths.
+marked failed, as before.
 """
 
 import copy
@@ -22,16 +21,13 @@ import requests
 from extension_shield.core import store_page
 from extension_shield.governance import evidence_record
 from extension_shield.governance.store_listing_extractor import FETCH_FAILED
-from extension_shield.pipeline import compare
-from extension_shield.pipeline.compare import ComparePipeline, differences, path_differences
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.pipeline.steps import STEPS
 from extension_shield.workflow import node_types as step
 from extension_shield.workflow import nodes
 from extension_shield.workflow.governance_nodes import governance_node
-from extension_shield.workflow.graph import build_graph
 from scripts.scoring import evidence_bundles as eb
-from tests.pipeline.helpers import STORE_ID, as_text, initial_state, scanning
+from tests.pipeline.helpers import STORE_ID, initial_state, scanning
 from tests.provider_stub import outside_network_refused
 
 STORE_URL = eb.STORE_URL.format(STORE_ID)
@@ -308,62 +304,34 @@ CONDITIONS = {
 }
 
 
-def _scan(make, work, route, data, pages):
+def _scan(work, route, data, pages):
     initial = initial_state(work, route, data)
     with scanning(work) as attempts, mock.patch.object(store_page, "fetch_listing_page", pages):
-        state = make().invoke(initial)
+        state = TypedPipeline().invoke(initial)
     return state, attempts
 
 
 @pytest.mark.parametrize("condition", list(CONDITIONS))
-def test_a_store_scan_reads_the_page_where_it_did_and_both_coordinators_agree(
-    condition, tmp_path, package_bytes
-):
+def test_a_store_scan_reads_the_page_where_it_did(condition, tmp_path, package_bytes):
     answers, readers, status = CONDITIONS[condition]
-    old_pages, new_pages = Pages(*answers), Pages(*answers)
-    old, old_attempts = _scan(build_graph, tmp_path / "old", "store", package_bytes, old_pages)
-    new, new_attempts = _scan(TypedPipeline, tmp_path / "new", "store", package_bytes, new_pages)
+    pages = Pages(*answers)
+    state, attempts = _scan(tmp_path, "store", package_bytes, pages)
 
-    assert old["status"] == "completed", old.get("error")
-    assert old_pages.readers == new_pages.readers == readers
-    listing = old["governance_bundle"]["store_listing"]
+    assert state["status"] == "completed", state.get("error")
+    assert pages.readers == readers
+    listing = state["governance_bundle"]["store_listing"]
     assert listing["extraction"]["status"] == status
     if "listing_lookup_node" in readers:
         # The decision used exactly what the lookup read.
-        assert old["listing_lookup"] == listing
+        assert state["listing_lookup"] == listing
     else:
-        assert "listing_lookup" not in old
-    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
-    assert old_attempts == new_attempts == []
-
-
-@pytest.mark.parametrize("condition", list(CONDITIONS))
-def test_compare_mode_decides_on_both_paths_and_reads_no_more_than_the_graph(
-    condition, tmp_path, package_bytes
-):
-    answers, readers, status = CONDITIONS[condition]
-    pipeline = ComparePipeline()
-    pages, alone_pages = Pages(*answers), Pages(*answers)
-    served, attempts = _scan(lambda: pipeline, tmp_path / "compare", "store", package_bytes, pages)
-    alone, _ = _scan(build_graph, tmp_path / "graph", "store", package_bytes, alone_pages)
-
-    comparison = pipeline.last
-    assert comparison.same, compare.summary(comparison)
-    # No read the graph alone does not make: the typed run is given the lookup's answer.
-    assert pages.readers == alone_pages.readers == readers
-    assert step.LISTING_LOOKUP_NODE in comparison.replayed
-    assert step.GOVERNANCE_NODE in comparison.rerun
-    assert served["governance_bundle"]["store_listing"]["extraction"]["status"] == status
-    assert (
-        differences(as_text(served, tmp_path / "compare"), as_text(alone, tmp_path / "graph")) == []
-    )
+        assert "listing_lookup" not in state
     assert attempts == []
 
 
-@pytest.mark.parametrize("make", [build_graph, TypedPipeline, ComparePipeline])
-def test_an_upload_is_never_looked_up(make, tmp_path, package_bytes):
+def test_an_upload_is_never_looked_up(tmp_path, package_bytes):
     pages = Pages(PAGE)
-    state, attempts = _scan(make, tmp_path, "upload", package_bytes, pages)
+    state, attempts = _scan(tmp_path, "upload", package_bytes, pages)
 
     assert state["status"] == "completed", state.get("error")
     assert pages.reads == []
@@ -374,7 +342,7 @@ def test_an_upload_is_never_looked_up(make, tmp_path, package_bytes):
 
 def test_replay_reads_no_store_page(tmp_path, package_bytes):
     """A scan decided from a looked-up listing replays from its record and its bundle alone."""
-    state, _ = _scan(build_graph, tmp_path, "store", package_bytes, Pages(None, PAGE))
+    state, _ = _scan(tmp_path, "store", package_bytes, Pages(None, PAGE))
     record = state["evidence_record"]
     bundle = json.loads(
         json.dumps(

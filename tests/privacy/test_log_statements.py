@@ -121,10 +121,6 @@ ALLOWED = {
         "max_retries": COUNT,
         "error_type": "an exception's type name",
     },
-    "extension_shield/pipeline/compare.py": {
-        "json.dumps(summary(comparison), sort_keys=True)": "the comparison line: hashes, counts and fixed fields",
-    },
-    "extension_shield/pipeline/select.py": {"SETTING": "the setting's name, not its value"},
     "extension_shield/workflow/governance_nodes.py": {
         "final_decision.authority": CODE,
         "final_verdict": "one of the fixed verdicts",

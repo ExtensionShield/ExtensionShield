@@ -1066,7 +1066,7 @@ def load_existing_results():
 
 load_existing_results()
 
-# The path scans run through, named from a fixed set (pipeline/select.py).
+# The path scans run through (pipeline/select.py).
 logger.warning("%s", startup_line())
 
 # Directory for storing analysis results
@@ -1543,7 +1543,7 @@ async def run_analysis_workflow(
 
         # Build and run workflow
         logger.info("[TIMELINE] building_workflow_graph")
-        # LangGraph unless SCAN_PIPELINE says otherwise (pipeline/select.py)
+        # The typed coordinator (pipeline/select.py)
         graph = build_pipeline()
         logger.info("[TIMELINE] workflow_graph_built")
 

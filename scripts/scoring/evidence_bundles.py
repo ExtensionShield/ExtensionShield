@@ -344,7 +344,7 @@ def initial_state(workflow_id: str, path: str, source: str) -> Dict[str, Any]:
     }
 
 
-def capture_package(graph, package: Path, listings_dir: Optional[Path]) -> Dict[str, Any]:
+def capture_package(pipeline, package: Path, listings_dir: Optional[Path]) -> Dict[str, Any]:
     extension_id = extension_id_from_package(package)
     listing_html, listing = load_listing(listings_dir, extension_id)
     attempts: List[str] = []
@@ -355,7 +355,7 @@ def capture_package(graph, package: Path, listings_dir: Optional[Path]) -> Dict[
         else:
             mode, path, source = "upload", str(package), "upload"
         with no_network(attempts), recorded_store(package, listing_html, Path(work)):
-            final = graph.invoke(initial_state(extension_id or package.stem, path, source))
+            final = pipeline.invoke(initial_state(extension_id or package.stem, path, source))
     bundle = final.get("governance_bundle")
     return {
         "bundle_format": BUNDLE_FORMAT,
@@ -387,7 +387,7 @@ def capture_package(graph, package: Path, listings_dir: Optional[Path]) -> Dict[
 def capture(listings_dir: Optional[Path], out_dir: Path, packages: List[Path]) -> Dict[str, Any]:
     import logging
 
-    from extension_shield.workflow.graph import build_graph
+    from extension_shield.pipeline.select import build_pipeline
 
     for key, value in {
         "OPENAI_API_KEY": "",
@@ -423,11 +423,11 @@ def capture(listings_dir: Optional[Path], out_dir: Path, packages: List[Path]) -
             "this bundle set was captured from different scanning code; use a new folder"
         )
 
-    graph = build_graph()
+    pipeline = build_pipeline()
     for package in packages:
         name = package.name + ".json.gz"
         try:
-            record = capture_package(graph, package, listings_dir)
+            record = capture_package(pipeline, package, listings_dir)
         except Exception as exc:  # one broken package must not lose the rest
             record = {
                 "bundle_format": BUNDLE_FORMAT,

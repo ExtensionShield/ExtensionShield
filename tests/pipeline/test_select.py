@@ -1,74 +1,34 @@
-"""The SCAN_PIPELINE setting picks the coordinator; anything unknown keeps LangGraph."""
-
-import logging
+"""Every scan runs the typed coordinator, whatever the SCAN_PIPELINE setting says."""
 
 import pytest
 
 from extension_shield.api import main
 from extension_shield.pipeline import select
-from extension_shield.pipeline.compare import ComparePipeline
 from extension_shield.pipeline.coordinator import TypedPipeline
-from extension_shield.pipeline.types import PipelineMode
+
+# Not set, empty, the three values it once had, and a mistyped one.
+SETTINGS = [None, "", "langgraph", "typed", " Compare ", "compare-0c4a1e"]
 
 
-@pytest.mark.parametrize(
-    "value, mode",
-    [
-        (None, PipelineMode.LANGGRAPH),
-        ("", PipelineMode.LANGGRAPH),
-        ("langgraph", PipelineMode.LANGGRAPH),
-        ("typed", PipelineMode.TYPED),
-        (" Typed ", PipelineMode.TYPED),
-        ("compare", PipelineMode.COMPARE),
-    ],
-)
-def test_the_setting_names_the_mode(monkeypatch, value, mode):
-    if value is None:
-        monkeypatch.delenv(select.SETTING, raising=False)
+@pytest.fixture(params=SETTINGS, ids=repr)
+def setting(request, monkeypatch):
+    if request.param is None:
+        monkeypatch.delenv("SCAN_PIPELINE", raising=False)
     else:
-        monkeypatch.setenv(select.SETTING, value)
-    assert select.pipeline_mode() is mode
+        monkeypatch.setenv("SCAN_PIPELINE", request.param)
+    return request.param
 
 
-def test_an_unknown_value_keeps_langgraph_and_says_so(monkeypatch, caplog):
-    monkeypatch.setenv(select.SETTING, "new")
-    with caplog.at_level(logging.WARNING, logger=select.__name__):
-        assert select.pipeline_mode() is PipelineMode.LANGGRAPH
-    assert "not langgraph, typed or compare" in caplog.text
+@pytest.mark.usefixtures("setting")
+def test_every_setting_builds_the_typed_coordinator():
+    assert isinstance(select.build_pipeline(), TypedPipeline)
 
 
-def test_each_mode_builds_its_coordinator():
-    assert type(select.build_pipeline(PipelineMode.LANGGRAPH)).__name__ == "CompiledStateGraph"
-    assert isinstance(select.build_pipeline(PipelineMode.TYPED), TypedPipeline)
-    assert isinstance(select.build_pipeline(PipelineMode.COMPARE), ComparePipeline)
+@pytest.mark.usefixtures("setting")
+def test_the_startup_line_names_the_path_and_never_the_settings_text():
+    assert select.startup_line() == "[SCAN_PIPELINE] path=typed"
 
 
-def test_the_default_is_langgraph(monkeypatch):
-    monkeypatch.delenv(select.SETTING, raising=False)
-    assert type(select.build_pipeline()).__name__ == "CompiledStateGraph"
-
-
-def test_the_api_builds_its_scan_through_the_setting():
+def test_the_api_builds_its_scan_and_logs_its_line_from_here():
     assert main.build_pipeline is select.build_pipeline
-
-
-@pytest.mark.parametrize(
-    "value, line",
-    [
-        (None, "[SCAN_PIPELINE] path=langgraph"),
-        ("typed", "[SCAN_PIPELINE] path=typed"),
-        (" Compare ", "[SCAN_PIPELINE] path=compare"),
-        ("compare-0c4a1e", "[SCAN_PIPELINE] path=langgraph (the setting names no path)"),
-    ],
-)
-def test_the_startup_line_names_the_path_and_never_the_settings_text(monkeypatch, value, line):
-    if value is None:
-        monkeypatch.delenv(select.SETTING, raising=False)
-    else:
-        monkeypatch.setenv(select.SETTING, value)
-    assert select.startup_line() == line
-    assert "0c4a1e" not in select.startup_line()
-
-
-def test_the_api_logs_the_startup_line():
     assert main.startup_line is select.startup_line

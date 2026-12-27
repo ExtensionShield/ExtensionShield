@@ -22,12 +22,12 @@ import pytest
 import extension_shield
 from extension_shield.core import analyzer_runs
 from extension_shield.governance import evidence_record as er
+from extension_shield.pipeline.select import build_pipeline
 from extension_shield.scoring import decision_table
 from extension_shield.core.analyzers import sast
 from extension_shield.scoring.decision import OrgPolicy
 from extension_shield.workflow import governance_nodes, nodes
 from extension_shield.workflow.governance_nodes import governance_node
-from extension_shield.workflow.graph import build_graph
 from scripts.scoring import evidence_bundles as eb
 from tests.provider_stub import outside_network_refused, sample_package
 from tests.scoring.test_evidence_bundles import BLOCK_STATE, REVIEW_STATE
@@ -1316,7 +1316,7 @@ def two_scans(tmp_path_factory):
         patch.delenv("EVIDENCE_RECORD", raising=False)
         for scan_id in ("first-scan", "second-scan"):
             with outside_network_refused() as attempts:
-                final = build_graph().invoke(eb.initial_state(scan_id, str(package), "upload"))
+                final = build_pipeline().invoke(eb.initial_state(scan_id, str(package), "upload"))
             assert attempts == []
             assert final["status"] == "completed" and final["governance_verdict"]
             finals.append(final)
@@ -1385,7 +1385,7 @@ def test_a_capture_holds_the_record_of_its_scan(tmp_path, monkeypatch):
     monkeypatch.delenv("CHROMESTATS_API_KEY", raising=False)
     monkeypatch.delenv("EVIDENCE_RECORD", raising=False)
 
-    bundle = eb.capture_package(build_graph(), package, None)
+    bundle = eb.capture_package(build_pipeline(), package, None)
 
     record = bundle["evidence_record"]
     assert bundle["bundle_format"] == 1 and bundle["network_attempts"] == []
@@ -1403,8 +1403,6 @@ HANDLES_THE_RECORD = {
     "api/main.py",
     "api/retired_score_fields.py",
     "governance/evidence_record.py",
-    # Compare mode seals the typed run's record and compares the two records.
-    "pipeline/compare.py",
     "workflow/governance_nodes.py",
     "workflow/nodes.py",
     "workflow/state.py",

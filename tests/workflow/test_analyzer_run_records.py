@@ -18,10 +18,10 @@ import pytest
 import extension_shield
 from extension_shield.core import analyzer_runs
 from extension_shield.core.manifest_reader import read_manifest
+from extension_shield.pipeline.select import build_pipeline
 from extension_shield.utils.client_errors import ANALYSIS_FAILED_MESSAGE, RATE_LIMITED_MESSAGE
 from extension_shield.workflow import nodes
 from extension_shield.workflow.governance_nodes import governance_node
-from extension_shield.workflow.graph import build_graph
 from scripts.scoring import evidence_bundles as eb
 from tests.provider_stub import outside_network_refused, sample_package
 from tests.scoring.test_evidence_bundles import BLOCK_STATE, REVIEW_STATE
@@ -149,7 +149,7 @@ def test_a_whole_scan_carries_the_records_to_its_end(tmp_path, monkeypatch):
     package.write_bytes(sample_package())
 
     with outside_network_refused() as attempts:
-        final = build_graph().invoke(eb.initial_state("sample", str(package), "upload"))
+        final = build_pipeline().invoke(eb.initial_state("sample", str(package), "upload"))
 
     assert attempts == []
     assert final["status"] == "completed" and final["governance_verdict"]
@@ -164,7 +164,7 @@ def test_a_scan_that_ends_before_its_analyzers_says_so(tmp_path, monkeypatch):
     package.write_bytes(b"this is not an archive")
 
     with outside_network_refused() as attempts:
-        final = build_graph().invoke(eb.initial_state("broken", str(package), "upload"))
+        final = build_pipeline().invoke(eb.initial_state("broken", str(package), "upload"))
 
     assert attempts == []
     assert final["status"] == "failed" and not final.get("analysis_results")
@@ -179,7 +179,7 @@ def test_cleanup_keeps_the_records_the_analyzers_wrote(unpacked):
         "analyzer_runs"
     ]
 
-    ended = nodes.cleanup_node({"analyzer_runs": runs}, coordinator="langgraph")
+    ended = nodes.cleanup_node({"analyzer_runs": runs}, coordinator="typed")
     assert ended.update["analyzer_runs"] == runs
 
 
@@ -239,8 +239,6 @@ HANDLES_THE_RECORDS = {
     "core/analyzers/sast.py",
     "core/extension_analyzer.py",
     "governance/evidence_record.py",
-    # Compare mode leaves the records' durations out when it compares two scans.
-    "pipeline/compare.py",
     # Says, in a comment, that it classes a worker's end in the records' words; reads no record.
     "worker/launcher.py",
     # Checks a worker's run record against the records' words; it decides nothing.
