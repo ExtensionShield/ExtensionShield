@@ -28,7 +28,7 @@ I build and maintain it myself. Students from colleges and high schools help me 
 
 AI has made it much easier to build an extension, good or bad, so the checks have to keep improving too. I use AI agents to help me, with guardrails: automated tests run on every pull request, and I decide what gets merged.
 
-After almost a year of building and research, I chose a [typed design](docs/adr/0007-typed-pipeline-and-scan-isolation.md) for the scanner. In plain words, every step has a clear input and output, so each result can be checked. Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
+After almost a year of building and research, I chose a [typed design](docs/adr/0007-typed-pipeline-and-scan-isolation.md) for the scanner. In plain words, a scan runs in fixed steps, and if a step returns something it shouldn't, the scan stops without a verdict instead of guessing. Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
 
 My goal is a platform that helps keep people safe. That's why it's free and open source under the [MIT license](LICENSE): anyone can see how it decides, question it, and help make it better.
 
