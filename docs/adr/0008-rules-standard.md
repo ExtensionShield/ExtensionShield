@@ -120,7 +120,7 @@ outright.
 | Static analysis can prove | It cannot prove |
 |---|---|
 | A call or pattern exists, and in which file and line | That the code ever runs |
-| A value is passed from a read into a send, inside one file | A flow across files, bundles or messages |
+| A value is passed from a read into a send, inside one function | A flow across functions, files, bundles or messages |
 | What the manifest asks for and where scripts run | Which sites the user visits |
 | What the store page declares, when it was read | That the declaration is true |
 | A written-out address | An address built at run time, or who answers there |

@@ -27,7 +27,8 @@ and disclosure claims.
    image `src`, jQuery and axios requests, or to `runtime.sendMessage` and a
    `runtime.connect` port. Encoding on the way (`btoa`, string building) keeps
    the trace. An address built by `runtime.getURL()` points into the
-   extension's own package and stops it. Taint is followed within one file.
+   extension's own package and stops it. Taint is followed within one
+   function.
 2. **A separate run.** The flow rules run in their own Semgrep run over the
    content and background scripts the manifest declares and the scripts its
    popup and options pages load by script tag. Module imports are not
@@ -88,7 +89,7 @@ policy version 1 code, made in the same session.
   from 440 to 507 seconds (15 percent more).
 - **Coverage.** The flow run's coverage, including files over the size cap and
   files it does not finish, is recorded in `flow_coverage` and is not counted
-  toward the scan's coverage. Taint is followed within one file; the
+  toward the scan's coverage. Taint is followed within one function; the
   cross-file condition is a join of two facts, not a trace.
 - No catch rate is claimed. The packages with a traced flow are crafted test
   packages, which are not independent labels.

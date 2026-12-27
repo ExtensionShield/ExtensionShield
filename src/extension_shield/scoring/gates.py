@@ -319,7 +319,7 @@ _PM_ANY_SEND = (
     (_PM_EXFIL - _PM_NOT_A_SEND) | _PM_CREDENTIALED_SEND | frozenset({"generic_channels"})
 )
 # Data-flow rule matches (config/flow_semgrep_rules.yaml), by their last segment.
-_FLOW_TO_NETWORK = "sent_to_network"
+_FLOW_TO_NETWORK = frozenset({"sent_to_network", "typed_value_sent"})
 _FLOW_TO_EXTENSION = "sent_to_extension"
 
 
@@ -398,10 +398,11 @@ def _pm_flow_conditions(
 ) -> Dict[str, List[str]]:
     """Read-then-send flows the data-flow rules traced, as gate conditions.
 
-    ``data_sent``: data read from a cookie, the clipboard or the page passed to a
-    network request in the same file, outside the background script (a service
-    worker has no page). ``data_relayed``: a content script passes such data in a
-    message to the extension, and a background script makes a network send.
+    ``data_sent``: data read from a cookie, the clipboard or the page, or typed
+    into a password field, passed to a network request in one function, outside
+    the background script (a service worker has no page). ``data_relayed``: a
+    content script passes data read from the page in a message to the extension,
+    and a background script makes a network send.
     Recorded for the decision table only; this gate's decision and reasons are
     unchanged by them.
     """
@@ -413,7 +414,7 @@ def _pm_flow_conditions(
         {
             f.check_id
             for f in flows
-            if _pm_behavior_suffix(f.check_id) == _FLOW_TO_NETWORK
+            if _pm_behavior_suffix(f.check_id) in _FLOW_TO_NETWORK
             and _pm_path(_pm_finding_file(f)) not in background
         }
     )
@@ -423,7 +424,7 @@ def _pm_flow_conditions(
         if _pm_path(_pm_finding_file(f)) in background
         and (
             _pm_behavior_suffix(f.check_id) in _PM_ANY_SEND
-            or _pm_behavior_suffix(f.check_id) == _FLOW_TO_NETWORK
+            or _pm_behavior_suffix(f.check_id) in _FLOW_TO_NETWORK
         )
     ]
     relayed = (
