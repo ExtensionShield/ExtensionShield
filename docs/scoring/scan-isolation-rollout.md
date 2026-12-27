@@ -29,7 +29,7 @@ where its record is. The ADR holds the decision and the boundaries.
 
 | Setting | Values | Default | Introduced in |
 |---|---|---|---|
-| `SCAN_PIPELINE` | `langgraph`, `typed`, `compare` | `langgraph` until the workflow is removed; production sets `typed` at the cutover (I8) | I7 |
+| `SCAN_PIPELINE` | None. Nothing reads it since the workflow was removed | None. Production keeps `typed`, because the build before the removal reads it | I7 |
 | `WORKER_MODE` | `off`, `shadow`, `enforce` | `off`, then `shadow` in I9 and `enforce` in I10 | I9 |
 
 A private upload is never narrated, and no setting changes that (ADR 0007 §8).
@@ -46,8 +46,8 @@ A private upload is never narrated, and no setting changes that (ADR 0007 §8).
 | | Stable rule ids and evidence text | Merged, #444 | [stable ids](2026-12-evidence-stable-ids-diff.md) |
 | I3 | Deadlines that stop work, and incomplete runs become coverage gaps | Not started | one record per part |
 | I6 | Independent verifier and conformance cases | Merged, #448 | [verifier](verifier.md), [record](2026-12-independent-verifier-diff.md) |
-| I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow still serves every scan | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
-| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting | I8a merged, #452. The production windows and the cutover not started. The workflow still serves every scan | [compare mode evidence](2026-12-compare-mode-evidence.md) |
+| I7 | Typed coordinator beside the workflow, compare mode | Merged, #449. The workflow and compare mode were removed after the cutover | [typed pipeline comparison](2026-12-typed-pipeline-compare.md) |
+| I8 | Cutover to the typed coordinator, in three steps: I8a, the production windows, the cutover by the setting. Then the removal of the workflow | I8a merged, #452. The window and the cutover were on 2026-12-22. LangGraph is removed. The dates are under I8 | [compare mode evidence](2026-12-compare-mode-evidence.md) |
 | I9 | Workers in the same container, shadow mode | I9a merged, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode not started | [worker self-test](2026-12-worker-selftest.md) |
 | I10 | Workers enforced | Not started | |
 
@@ -135,6 +135,9 @@ folder, the cases and the CI step.
 
 ## I7. Typed coordinator beside the workflow
 
+This section describes the change as it merged. The workflow, the setting and
+compare mode were removed after the cutover (I8).
+
 **Change.** `pipeline/`: the typed coordinator, the step list, the
 `SCAN_PIPELINE` setting and compare mode (ADR 0007 §4). The workflow stays the
 default. The step functions are shared: they return a plain `Step`, and the
@@ -203,7 +206,9 @@ before it (ADR 0007 §4.8, ADR 0005 §4.5;
 ## I8. Cutover
 
 Three steps, each with its own approval: I8a, the production windows, and the
-cutover by the setting.
+cutover by the setting. The removal of the workflow followed. All are done. The
+first two parts below describe the plan. The dates, and what differed from the
+plan, are at the end.
 
 ### I8a. Compare mode produces the evidence
 
@@ -306,12 +311,10 @@ with their times, and holds no ids.
 
 ### Cutover by the setting
 
-**Change.** Production sets `SCAN_PIPELINE=typed`. The code default stays
-`langgraph` until the change that removes the workflow. Records name the path
-that wrote them, so mixed history stays readable. LangGraph stays installed for
-one release as the rollback. A later change removes the workflow code and the
-`langgraph` dependency and updates `docs/NOTICE` in the same change. The
-LangChain packages stay for as long as narration uses them.
+**Change.** Production set `SCAN_PIPELINE=typed` on 2026-12-22. The code default
+stayed `langgraph` until the change that removed the workflow. Records name the
+path that wrote them, so mixed history stays readable. LangGraph stayed
+installed as the rollback until the removal.
 
 **Evidence required to authorize it.**
 
@@ -320,24 +323,59 @@ LangChain packages stay for as long as narration uses them.
 - The production windows passed, as above.
 - The typed path has run live in staging.
 
-**The typed period.** From the switch until the workflow is removed or the
-setting is set back. Merges that do not touch the scan path are allowed when no
-scan is running. Merges that touch the scan path wait.
+**Rollback.** Until the removal, the setting. Since then, see below.
 
-**One release.** One release is the removal gate. The workflow is removed only
-when all of these hold:
+### Removal of the workflow
 
-- the typed path has served the same coverage list as the window;
-- at least 50 clean typed scans, over at least 3 days: each served by the typed
-  path, with a record the verifier agrees with, and with no stop condition
-  raised for it. This floor is for the removal, not for the switch;
-- a tagged rollback build, with its Railway deployment recorded.
+**Change.** The workflow graph, compare mode and the `langgraph` dependency are
+gone, with the four packages only it needed. Nothing reads `SCAN_PIPELINE`. The
+steps, the rules, the decision policy and the format of the record do not
+change. `docs/NOTICE` is updated in the same change. The LangChain packages stay
+for as long as narration uses them.
 
-**Rollback.** The setting, for one release. After a rollback, the reports the
-typed path sealed are listed and scanned again on the workflow. **Owner
-decisions.** The date before which no mode changes. The stop conditions,
-before compare mode is first set. The window's size, after the baseline. The
-date the workflow code is removed, once the removal gate holds.
+**The removal gate.** It first asked for three things: the typed path has served
+the same coverage list as the window; at least 50 clean typed scans over at
+least 3 days; and a tagged rollback build with its Railway deployment recorded.
+The owner decided:
+
+- The floor of 50 scans is dropped. Both paths had been compared on the frozen
+  packages and in the window. Test scans right after the removal take its place,
+  among them two started together and one input that ends without a decision.
+- The upload of the coverage list is left out, because the website sends no
+  upload to the API. Uploads ran on the typed path in staging.
+- The rollback build is the tag `last-with-langgraph`. The deployment that is
+  live before the removal is noted before the merge.
+
+**Acceptance tests.** Every test, with LangGraph not installed. The API starts
+without it. Saved scans replayed on the typed path, equal to the results from
+before the removal in status, verdict, deciding row, coverage and findings, with
+the verifier agreeing on every decided record. CI builds the server image
+without LangGraph and starts it.
+
+**Verdict effect.** None. **Rollback.** The noted deployment, or a build of the
+tag. Production keeps `SCAN_PIPELINE=typed`, because that build reads it and
+runs the workflow when it is not set.
+
+### Dates and what differed from the plan
+
+Times are UTC.
+
+| Date and time | What happened |
+|---|---|
+| 2026-12-22 07:39 | Staging in compare mode. One store scan compared, the same on both paths |
+| 2026-12-22 08:20 | Staging on the typed path. Store scans and uploads ran on it |
+| 2026-12-22 08:42 | Production in compare mode for the window. Four scans compared by 09:22, the same on both paths |
+| 2026-12-22 09:50 | Rollback drill: production back on the workflow, which served the scan at 10:03 alone |
+| 2026-12-22 10:15 | Cutover: production on the typed path. It has served every scan since |
+| 2026-12-27 03:40 | The owner dropped the floor of 50 scans |
+
+- **The coverage list.** The window held a store scan with a live listing, two of
+  the owner's scans started together and one input that ended without a decision.
+  It held no upload of the owner's own. By the rule above, a window without it is
+  inconclusive. The owner authorized the cutover without it.
+- **The baseline.** The owner sized the window as one sitting for the coverage
+  list. The baseline query was not run before it, and time and memory were not
+  compared.
 
 ## I9. Workers in the same container, shadow mode
 

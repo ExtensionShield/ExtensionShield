@@ -18,8 +18,8 @@
 | Evidence record version 1 (§9) | I5 | Implemented, #443 |
 | Stable rule ids and evidence text in the record (§9) | | Implemented, #444 |
 | Independent verifier and public conformance cases (§10) | I6 | Implemented, #448 |
-| The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow still serves every scan |
-| Cutover to the typed coordinator (§4, §14), in three steps: I8a, the production windows, the cutover by the setting | I8 | I8a implemented: the typed run seals its own record, the record names its path, and the compare line holds no package content (§4.6, §4.7). The production windows and the cutover are proposed. The workflow still serves every scan |
+| The typed coordinator beside the LangGraph workflow, with compare mode (§4) | I7 | Implemented, #449. The workflow and compare mode were removed after the cutover |
+| Cutover to the typed coordinator (§4, §14), in three steps: I8a, the production windows, the cutover by the setting. Then the removal of the workflow (§14) | I8 | Implemented. I8a merged, #452. The production window, the rollback drill and the cutover were on 2026-12-22, and the typed coordinator has served every scan since 10:15 UTC that day. The workflow graph, compare mode and the `langgraph` dependency are removed |
 | Workers in shadow mode, with the isolation self-test (§12) | I9 | I9a implemented, #456: the launcher, the profile and the self-test, which no scan uses. Shadow mode is proposed |
 | Workers enforced (§12) | I10 | Proposed |
 
@@ -42,14 +42,14 @@ ADR 0005 decides what a scan records. Neither says what runs the steps of a
 scan, where each step runs, what it may reach, where model-written text may
 appear, or how a reader later confirms any of it. This ADR does.
 
-The steps of a scan are connected today by a LangGraph state graph, which the
+Until I8 the steps of a scan were connected by a LangGraph state graph, which the
 project inherited from ThreatXtension with the step names and the state fields
-(`docs/NOTICE`). The graph's part is small: it calls one step after another,
-merges what each step returns into one shared state, and drops keys the state
+(`docs/NOTICE`). The graph's part was small: it called one step after another,
+merged what each step returned into one shared state, and dropped keys the state
 does not declare. ExtensionShield already owns everything a verdict rests on:
 the evidence model, the decision policy and the record. The order of the steps
-and the state passed between them are the remaining part of the security
-boundary that a framework defines. The coordinator that the worker boundary
+and the state passed between them were the remaining part of the security
+boundary that a framework defined. The coordinator that the worker boundary
 (§12) depends on should be code the project owns, can test as plain functions,
 and can explain without a framework's semantics.
 
@@ -88,15 +88,15 @@ state of each part.
 
 ### 2. Current architecture (implemented)
 
-The API's scan runner builds the workflow for each scan and runs it with the
-scan's initial state. Eleven steps run in a fixed order; a step names the next
+The API's scan runner builds the typed coordinator for each scan and runs it with
+the scan's initial state. Eleven steps run in a fixed order; a step names the next
 step and the state keys it changes. A step that fails sends the scan to the
 cleanup step with status `failed`, and the scan ends with no verdict.
 
 ```mermaid
 flowchart TD
-    api["API scan runner<br/>api/main.py"] --> lg["LangGraph state graph<br/>workflow/graph.py"]
-    lg --> route["extension_path_routing_node"]
+    api["API scan runner<br/>api/main.py"] --> tc["Typed coordinator<br/>pipeline/coordinator.py"]
+    tc --> route["extension_path_routing_node"]
     route -->|store page address| meta["extension_metadata_node<br/>store listing"]
     route -->|bare extension id| cs["chromestats_downloader_node"]
     route -->|uploaded or local file| dl["extension_downloader_node"]
@@ -157,12 +157,12 @@ flowchart LR
 
 Dashed parts are proposed: the workers (I9, I10) and the lookup lane as a
 stage of its own (§7). The verifier is implemented (I6). The coordinator is
-implemented beside the workflow (I7) and serves no scan until the cutover
-(I8). The stages inside it run today as workflow steps.
+implemented (I7) and serves every scan (I8). The stages inside it run today as
+the steps of §2.
 
 | Component | Network | Credentials | Package bytes | Produces | State |
 |---|---|---|---|---|---|
-| Coordinator | Database only | Yes | Never opens them | Job state, the evidence record, the verdict through `resolve()` | Implemented beside the workflow (I7). The LangGraph workflow serves every scan until the cutover (I8) |
+| Coordinator | Database only | Yes | Never opens them | Job state, the evidence record, the verdict through `resolve()` | Implemented (I7). Serves every scan (I8) |
 | Package intake | Store hosts only | At most the key of the source it downloads from | Receives and hashes, never parses | Staged bytes, SHA-256, size, source | Implemented (I4) |
 | Workers: unpack, then one per analyzer | None | None | Yes | One run record each, with observations | Proposed (I9, I10). Analyzers run in the API process today |
 | Lookups | Their own hosts | Their own key | Never | Runs with method `lookup` | Partly implemented: the listing lookup runs as its own step before the decision (§4.8), and one lookup writes a run record (§7) |
@@ -174,10 +174,10 @@ implemented beside the workflow (I7) and serves no scan until the cutover
 
 1. **Steps are plain functions.** A step takes the scan state and returns a
    `Step`: the name of the next step and the state keys it changes. The list of
-   steps and the first step are data (`pipeline/steps.py`). The workflow and the
-   coordinator run the same step functions; neither has a copy of the other's.
-2. **Same state rules.** The coordinator applies the rules the graph applies
-   today, so a step cannot tell which one runs it: a key the state does not
+   steps and the first step are data (`pipeline/steps.py`). Until the workflow was
+   removed, both ran the same step functions; neither had a copy of the other's.
+2. **Same state rules.** The coordinator applies the rules the graph applied,
+   so a step could not tell which one ran it: a key the state does not
    declare is dropped, a step's changes replace the keys it names, a step sees
    its own copy of the top level of the state, and an exception in a step
    propagates to the scan runner.
@@ -185,14 +185,14 @@ implemented beside the workflow (I7) and serves no scan until the cutover
    would run a second time in one scan, and a return value that is not a
    `Step`. Each ends the scan as a failure with no verdict.
 4. **No framework.** The coordinator and the step functions import nothing
-   from LangGraph or LangChain. Only `workflow/graph.py` imports LangGraph, until
-   it is removed (§14).
-5. **One setting selects the path:** `SCAN_PIPELINE` = `langgraph` (the
-   default), `typed` or `compare`. An unknown value selects `langgraph` and logs
-   a warning. Changing it needs no code change and no migration. The service
-   logs the path it runs when it starts, named from the three, never the
-   setting's own text.
-6. **Compare mode.** The workflow runs the scan and its result is served. The
+   from LangGraph or LangChain. No module of the package imports LangGraph, and
+   it is no longer a dependency (§14).
+5. **One path.** Every scan runs the coordinator, and no setting changes that.
+   Until the workflow was removed, `SCAN_PIPELINE` chose `langgraph`, `typed` or
+   `compare`; nothing reads it now. The service still logs the path it runs when
+   it starts, always `path=typed`.
+6. **Compare mode.** Removed with the workflow. This is how it worked. The
+   workflow runs the scan and its result is served. The
    coordinator then runs the same scan in lockstep, step by step, from the
    inputs the workflow's steps were given:
    - A step that reaches outside the process or writes outside the scan (the
@@ -223,14 +223,14 @@ implemented beside the workflow (I7) and serves no scan until the cutover
      stage it came from, the comparison is not the same, and the workflow's
      result is served. The only exception compare mode raises is the
      workflow's own.
-7. **One record.** Both paths write the same evidence record. From version
+7. **One record.** Both paths wrote the same evidence record. From version
    `1.1` the record names the path that wrote it, `scan.coordinator`:
-   `langgraph` or `typed`. The field is outside the content hash, so the two
-   paths' records of the same evidence have the same content hash. It came
-   with I8a, the first step of I8, so that compare mode checks each path's
-   record on its own and history written by either path stays readable after
-   the cutover. The verifier refuses a `1.1` record that does not name one of
-   the two paths, and reads `1.0` records as before.
+   `langgraph` or `typed`. New records say `typed`. The field is outside the
+   content hash, so the two paths' records of the same evidence have the same
+   content hash. It came with I8a, the first step of I8, so that compare mode
+   checked each path's record on its own and history written by either path
+   stays readable. The verifier refuses a `1.1` record that does not name one
+   of the two paths, and reads `1.0` records as before.
 8. **The listing fetch.** The decision step used to fetch the store listing
    itself when the metadata step had none. That read now runs in its own step,
    `listing_lookup_node`, just before the decision step and in the same cases:
@@ -386,11 +386,11 @@ flowchart LR
    class `timeout`, which ADR 0006 §7.3 turns into a coverage gap. Each part of
    I3 is its own verdict change, with its own before and after record.
 3. A step that fails ends the scan as a failure with no verdict, and the
-   previous report stays in place (ADR 0005 §4.5). Both coordinators end the
-   same failures the same way, with the same message.
+   previous report stays in place (ADR 0005 §4.5). The coordinator ends each
+   failure as the workflow did, with the same message.
 4. A package refused at intake or while it is unpacked ends the scan as a
-   failure with no verdict, before any analyzer runs. Both coordinators end it
-   at the same step with the same message.
+   failure with no verdict, before any analyzer runs. The coordinator ends it at
+   the step the workflow did, with the same message.
 
 ### 12. Workers and proof of isolation (proposed, I9 and I10)
 
@@ -445,10 +445,9 @@ flowchart LR
    readers of records written before this ADR, including version 0, keep
    working.
 3. The typed coordinator keeps the step names and state fields of the
-   workflow, so logs, stored reports and the timeline of a scan read the same
-   under either path.
-4. Settings keep their names and defaults. `SCAN_PIPELINE` defaults to
-   `langgraph` until the cutover changes it.
+   workflow, so logs, stored reports and the timeline of a scan read as before.
+4. Settings keep their names and defaults, except `SCAN_PIPELINE`: nothing reads
+   it since the workflow was removed.
 
 ### 14. Migration sequence and rollback
 
@@ -460,8 +459,8 @@ flowchart LR
 | I4 | SHA-256 at intake, before parsing (§5) | None | Revert |
 | I5 | Evidence record version 1 (§9) | None | Stop writing |
 | I6 | Independent verifier and conformance cases (§10) | None | Remove the tool |
-| I7 | Typed coordinator beside the workflow, compare mode (§4) | None. The workflow serves | `SCAN_PIPELINE=langgraph`, or remove `pipeline/` |
-| I8 | Cutover to the typed coordinator | None, shown by compare mode | The setting, for one release: until the removal gate |
+| I7 | Typed coordinator beside the workflow, compare mode (§4) | None. The workflow served | `SCAN_PIPELINE=langgraph`, until I8 |
+| I8 | Cutover to the typed coordinator, then the removal of the workflow | None, shown by compare mode, and for the removal by a replay of saved scans | The setting, until the removal. Since then the deployment before it, or a build of the tag `last-with-langgraph` |
 | I9 | Workers in shadow mode, with the self-test (§12) | None. Shadow results are not served | Setting `off` |
 | I10 | Workers enforced (§12) | Open failures and coverage gaps possible. Listed for approval | Setting back to `shadow` |
 
@@ -488,8 +487,9 @@ sequenceDiagram
     Owner->>Prod: rollback drill: setting back, next scan served by the workflow
     Note over Owner: the typed path runs live in staging
     Owner->>Prod: I8: SCAN_PIPELINE=typed
-    Note over Prod: LangGraph stays installed for one release as the rollback: until the removal gate
+    Note over Prod: LangGraph stays installed as the rollback until the removal
     Owner->>Prod: remove the workflow code and the langgraph dependency, NOTICE updated in the same change
+    Note over Prod: from here the rollback is the deployment before the removal
 ```
 
 Acceptance tests for each milestone are in the
@@ -528,15 +528,14 @@ Acceptance tests for each milestone are in the
   merges and nothing restarts. An emergency rollback to LangGraph is always
   allowed. The stop conditions are the owner's, set before compare mode is
   first set. The cutover: the production setting, after the typed path has run
-  live in staging, with LangGraph kept for one release. During the typed
-  period, merges that do not touch the scan path are allowed when no scan is
-  running, and merges that touch it wait. One release is the removal gate: the
-  typed path has served the same coverage list, at least 50 clean typed scans
-  over at least 3 days (each served by the typed path, with a record the
-  verifier agrees with and no stop condition raised for it; a floor for the
-  removal, not for the switch), and a tagged rollback build with its Railway
-  deployment recorded. After a rollback, the reports the typed path sealed are
-  listed and scanned again on LangGraph.
+  live in staging, with LangGraph kept as the rollback until the removal gate.
+  That gate first asked for the same coverage list, at least 50 clean typed
+  scans over at least 3 days, and a tagged rollback build with its Railway
+  deployment recorded. On 2026-12-27 (UTC) the owner dropped the floor of 50
+  scans: both paths had been compared on the frozen packages and in the window,
+  and test scans right after the removal take its place. The dates, and what
+  the window did not hold, are in the
+  [rollout document](../scoring/scan-isolation-rollout.md).
 - **I9 and I10.** The self-test's checks pass in CI and on the built image; a
   hostile set ends each case as a typed `error` run inside its deadline; the
   production attestation is approved separately before enforcement.
@@ -587,8 +586,9 @@ than Semgrep is planned by this ADR.
 
 ### 16. ThreatXtension attribution
 
-`docs/NOTICE` lists the workflow's step names, state fields and graph as
-inherited from ThreatXtension, with the other inherited parts.
+`docs/NOTICE` lists the workflow's step names and state fields as inherited from
+ThreatXtension, with the other inherited parts. It listed the graph that
+connected them until the graph was removed.
 
 1. The change that adds the typed coordinator keeps the inherited step names
    and state fields, and says so in `docs/NOTICE` in the same change.
@@ -599,10 +599,8 @@ inherited from ThreatXtension, with the other inherited parts.
 
 ## Consequences
 
-- One more path exists until the cutover, and the setting chooses it. The
-  workflow stays the default and the rollback until a release after I8.
-- Compare mode costs the local steps a second time, not the analyzers, the
-  lookups or a model call.
+- One path runs every scan. The way back to the workflow is an earlier
+  deployment, not a setting.
 - A scan starts more processes once workers arrive. Its time and memory are
   measured before enforcement.
 - Some scans that complete today will end as an open failure or a review once
@@ -631,7 +629,6 @@ inherited from ThreatXtension, with the other inherited parts.
 The production runtime. Whether package bytes are kept, for store packages and
 for private uploads. Whether the store's signed package becomes the first
 source. Deadline values and the required runs per dimension, which belong to
-the policy document. The size and period of the production compare sample, and
-the date the workflow code is removed. When narration stops using the LangChain
-packages. Any runtime analyzer, and lifting ADR 0004's deferral. Whether an
-organization exception may accept a violation (ADR 0006, decision D4).
+the policy document. When narration stops using the LangChain packages. Any
+runtime analyzer, and lifting ADR 0004's deferral. Whether an organization
+exception may accept a violation (ADR 0006, decision D4).
