@@ -5,6 +5,7 @@ import { buildReportLead } from "@/report/model/reportLead";
 import { COVERAGE_LABEL, LEVEL_LABEL, type Coverage, type Dimension, type Level, type Verdict } from "@/report/model/decisionTable";
 import { isReportIdentifier } from "@/report/privateReport";
 import { buildReportView, type ReportPageView } from "@/report/view";
+import { listVersion, noteReport } from "./recent-version";
 
 /**
  * Server-side reads from the scan API (FastAPI). SCAN_API_ORIGIN is its
@@ -58,6 +59,7 @@ export const getReport = cache(async (identifier: string): Promise<ReportResult>
     }
     if (status !== 200) return { kind: "error" };
     const report = buildReportView(body, identifier);
+    if (report?.kind === "report" && isExtensionId(identifier)) noteReport(report.facts.scannedAt);
     return report ? { kind: "report", report } : { kind: "missing", rescan: false, running: false };
   } catch (error) {
     console.error("Scan API read failed", error instanceof Error ? error.message : error);
@@ -129,9 +131,15 @@ function scanRow(row: unknown, validId: (id: string) => boolean = isExtensionId)
  * cached. The parsed rows are small and are cached for five minutes instead,
  * one entry per limit. A failed read, or one with no reports, throws inside
  * the cache, so it is not kept, and is retried on the next visit.
+ *
+ * A scan that finishes opens its report, which changes the list's version
+ * (recent-version.ts). The version is part of the cache key, so the next visit
+ * reads a list that has the new scan.
  */
 const readRecentScans = unstable_cache(
-  async (limit: number): Promise<RecentScan[]> => {
+  // The version is only here to be part of the cache key.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  async (limit: number, version: string): Promise<RecentScan[]> => {
     const res = await fetch(`${origin()}/api/recent?limit=${limit}`, {
       headers: { accept: "application/json" },
       cache: "no-store",
@@ -146,16 +154,21 @@ const readRecentScans = unstable_cache(
     if (parsed.length === 0) throw new Error("GET /api/recent returned no reports");
     return parsed;
   },
-  ["recent-scans", "v1"],
+  ["recent-scans", "v2"],
   { revalidate: 300 },
 );
 
+/** The last list read for each limit, shown when the read for a new version fails. */
+const lastRead = new Map<number, RecentScan[]>();
+
 export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
   try {
-    return await readRecentScans(limit);
+    const rows = await readRecentScans(limit, listVersion());
+    lastRead.set(limit, rows);
+    return rows;
   } catch (error) {
     console.error("Recent scans read failed", error instanceof Error ? error.message : error);
-    return [];
+    return lastRead.get(limit) ?? [];
   }
 });
 
