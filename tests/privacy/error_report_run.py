@@ -85,7 +85,7 @@ def main() -> None:
             # Production counts each user's scans per day in memory; each run starts at zero.
             suite.main.deep_scan_usage.clear()
             suite.main._last_deep_scan_at.clear()
-            with suite.service(work, "langgraph", stub) as (api, mp, refused), watching():
+            with suite.service(work, stub) as (api, mp, refused), watching():
                 if patch is not None:
                     patch(mp)
                 if route == "store":

@@ -1,13 +1,10 @@
-"""Both coordinators scan the sample package the same way, by every route.
+"""The sample package, scanned from start to end by every route.
 
-The sample package is scanned by the LangGraph graph and by the typed
-coordinator: as an upload, as a store listing, and down the routes that end a
-scan early or with gaps. The two final states are compared field by field.
-Only the fields in ``compare.VOLATILE`` (clock readings and what is worked out
-from them) and the unpacked folder's random name may differ, and the evidence
-record's ``scan.coordinator``, which names the path that wrote the record and
-is checked by its own rule (``compare.record_differences``). The outside
-network is refused, and no scan may try to reach it.
+The package is scanned as an upload, as a store listing, and down the routes
+that end a scan early or with gaps. Each ends as it should, and only a scan
+with a verdict seals an evidence record. The name of the folder a package is
+unpacked into changes nothing. The outside network is refused, and no scan may
+try to reach it.
 """
 
 import os
@@ -20,13 +17,16 @@ import pytest
 from extension_shield.core import store_download
 from extension_shield.core.analyzers.entropy import EntropyAnalyzer
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
-from extension_shield.pipeline.compare import path_differences
+from extension_shield.governance import evidence_record
 from extension_shield.pipeline.coordinator import TypedPipeline
 from extension_shield.workflow import nodes
-from extension_shield.workflow.graph import build_graph
 from tests.pipeline.helpers import as_text, initial_state, scanning
 
-FAILED, COMPLETED = "failed", "completed"
+# How a scan ends: its status, and whether it has a verdict and an evidence record.
+FAILED = ("failed", False)
+UNDECIDED = ("completed", False)
+DECIDED = ("completed", True)
+VERDICTS = {"ALLOW", "NEEDS_REVIEW", "BLOCK"}
 
 
 def _raising_runner(message):
@@ -50,8 +50,8 @@ def _download_fails(store_url):
 
 # Route → (how the scan is asked for, what is changed for it, how it ends)
 CASES = {
-    "upload": ("upload", {}, COMPLETED),
-    "store listing": ("store", {}, COMPLETED),
+    "upload": ("upload", {}, DECIDED),
+    "store listing": ("store", {}, DECIDED),
     "not a package": ("nonsense", {}, FAILED),
     "too many files": ("upload", {"env": {"ZIP_EXTRACT_MAX_FILES": "2"}}, FAILED),
     "download fails": (
@@ -62,17 +62,17 @@ CASES = {
     "one analyzer fails": (
         "upload",
         {"attr": (EntropyAnalyzer, "analyze", _entropy_fails)},
-        COMPLETED,
+        DECIDED,
     ),
     "semgrep times out": (
         "upload",
         {"attr": (JavaScriptAnalyzer, "_invoke_semgrep", staticmethod(_semgrep_times_out))},
-        COMPLETED,
+        DECIDED,
     ),
     "rate limited": (
         "upload",
         {"attr": (nodes, "ExtensionAnalyzer", _raising_runner("429 rate limit exceeded"))},
-        COMPLETED,
+        UNDECIDED,
     ),
     "analysis step fails": (
         "upload",
@@ -82,23 +82,23 @@ CASES = {
 }
 
 
-def _scan(make, work, route, change, data):
-    """One scan of the package ``data`` down ``route`` by the coordinator ``make`` builds."""
+def _scan(work, route, change, data):
+    """One scan of the package ``data`` down ``route``."""
     initial = initial_state(work, route, data)
     with scanning(work, change) as attempts:
-        state = make().invoke(initial)
+        state = TypedPipeline().invoke(initial)
     return state, attempts
 
 
 @pytest.mark.parametrize("case", list(CASES))
-def test_both_coordinators_give_the_same_scan(case, tmp_path, package_bytes):
-    route, change, status = CASES[case]
-    old, old_attempts = _scan(build_graph, tmp_path / "old", route, change, package_bytes)
-    new, new_attempts = _scan(TypedPipeline, tmp_path / "new", route, change, package_bytes)
+def test_each_route_ends_as_it_should(case, tmp_path, package_bytes):
+    route, change, (status, decided) = CASES[case]
+    state, attempts = _scan(tmp_path, route, change, package_bytes)
 
-    assert old["status"] == status, old.get("error")
-    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
-    assert old_attempts == new_attempts == []
+    assert state["status"] == status, state.get("error")
+    assert (state.get("governance_verdict") in VERDICTS) is decided
+    assert bool(state.get("evidence_record")) is decided
+    assert attempts == []
 
 
 def _unpacked_into(name):
@@ -119,6 +119,26 @@ def _unpacked_into(name):
 # name: both scripts read, by path inside the package; none skipped; none flagged.
 ENTROPY = (["content.js", "quillmark_worker.js"], 0, 0)
 
+# Clock readings, and what is worked out from them.
+CLOCK = {
+    "start_time", "end_time", "duration_ms", "late", "as_of", "created_at", "triggered_at", "timestamp", "extracted_at",
+}  # fmt: skip
+
+
+def _without_clock(value):
+    if isinstance(value, dict):
+        return {key: _without_clock(child) for key, child in value.items() if key not in CLOCK}
+    if isinstance(value, list):
+        return [_without_clock(child) for child in value]
+    return value
+
+
+def _comparable(state, work):
+    """``state`` without its clock readings and the record hash, which covers the scan's time."""
+    text = _without_clock(as_text(state, work))
+    del text["evidence_record"]["hashes"]["record"]
+    return text
+
 
 def _entropy(state):
     result = state["analysis_results"]["entropy_analysis"]
@@ -130,24 +150,26 @@ def _entropy(state):
 def test_the_unpacked_folders_name_changes_nothing(word, tmp_path, package_bytes):
     """The name of the folder a package is unpacked into is not part of the package."""
     with patch.object(tempfile, "mkdtemp", _unpacked_into(f"0001{word}")):
-        old, _ = _scan(build_graph, tmp_path / "old", "upload", {}, package_bytes)
+        named, _ = _scan(tmp_path / "named", "upload", {}, package_bytes)
     with patch.object(tempfile, "mkdtemp", _unpacked_into("00000001")):
-        new, _ = _scan(TypedPipeline, tmp_path / "new", "upload", {}, package_bytes)
+        plain, _ = _scan(tmp_path / "plain", "upload", {}, package_bytes)
 
-    assert old["status"] == new["status"] == COMPLETED, old.get("error")
-    assert old["extension_dir"].endswith(f"_0001{word}")
-    assert new["extension_dir"].endswith("_00000001")
-    assert _entropy(new) == _entropy(old) == ENTROPY
-    assert path_differences(as_text(old, tmp_path / "old"), as_text(new, tmp_path / "new")) == []
+    assert named["status"] == plain["status"] == "completed", named.get("error")
+    assert named["extension_dir"].endswith(f"_0001{word}")
+    assert plain["extension_dir"].endswith("_00000001")
+    assert _entropy(named) == _entropy(plain) == ENTROPY
+    assert _comparable(named, tmp_path / "named") == _comparable(plain, tmp_path / "plain")
 
 
 def test_an_upload_and_a_store_scan_reach_a_decision_and_a_record(tmp_path, package_bytes):
-    """The cases above compare whole scans; this one checks they are real scans."""
+    """The cases above check how a scan ends; this one checks they are real scans."""
     for route in ("upload", "store"):
-        state, _ = _scan(TypedPipeline, tmp_path / route, route, {}, package_bytes)
-        assert state["governance_verdict"] in {"ALLOW", "NEEDS_REVIEW", "BLOCK"}
-        assert state["evidence_record"]["record_kind"] == "extensionshield.evidence_record"
-        # Semgrep ran and matched: the comparison above is of a real static analysis.
+        state, _ = _scan(tmp_path / route, route, {}, package_bytes)
+        assert state["governance_verdict"] in VERDICTS
+        record = state["evidence_record"]
+        assert evidence_record.problems(record) == []
+        assert evidence_record.coordinator_of(record) == "typed"
+        # Semgrep ran and matched: the scans above hold a real static analysis.
         assert state["analyzer_runs"][1]["outcome"] == "match"
         assert [run["analyzer_id"] for run in state["analyzer_runs"]] == [
             "manifest.permissions",

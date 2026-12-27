@@ -1,32 +1,29 @@
-"""The typed scan coordinator: the workflow's steps, run by plain Python.
+"""The typed scan coordinator: the scan's steps, run by plain Python.
 
-It runs the same step functions the LangGraph graph runs (pipeline/steps.py),
-starting at the same step, and follows the step each one names next until one
-names ``END``. Its cleanup step names the typed coordinator in the evidence
-record. It keeps the scan's state the way that graph keeps it:
+It runs the step functions of pipeline/steps.py, starting at ``ENTRY``, and
+follows the step each one names next until one names ``END``. It keeps the
+scan's state by these rules:
 
 * a key that is not a field of ``WorkflowState`` is dropped, from the input
   and from every step's update;
 * each step gets its own copy of the state's top level, so a key a step
   assigns without returning it is not kept. A change made inside a value is
-  kept, as there;
+  kept;
 * the result holds the keys that were given or written, and no others; a
   value of None counts as written;
 * an exception from a step ends the scan and is raised to the caller.
 
-``run`` runs every step in the caller's thread, as the graph's ``invoke``
-does. ``arun`` runs each step in the event loop's default thread pool with a
-copy of the caller's context, as the graph's ``ainvoke`` does.
+``run`` runs every step in the caller's thread. ``arun`` runs each step in the
+event loop's default thread pool with a copy of the caller's context.
 
-Two things the graph tolerates are refused here, because no step does them: a
-step named next that does not exist (the graph logs a warning and stops), and
-a step that would run a second time (the graph stops after 10,007 steps).
+Two things no step does are refused: a step named next that does not exist, and
+a step that would run a second time.
 """
 
 import asyncio
 from typing import Any, Dict, List, Mapping, Optional, Tuple, get_type_hints
 
-from extension_shield.pipeline.steps import ENTRY, TYPED_STEPS, StepFunction
+from extension_shield.pipeline.steps import ENTRY, STEPS, StepFunction
 from extension_shield.pipeline.types import ScanRun, StepCall
 from extension_shield.workflow.node_types import END, Step
 from extension_shield.workflow.state import WorkflowState
@@ -54,10 +51,10 @@ def apply(state: Dict[str, Any], result: Step) -> Tuple[str, ...]:
 
 
 class TypedPipeline:
-    """The typed coordinator. ``invoke`` and ``ainvoke`` are called as the compiled graph's are."""
+    """The typed coordinator. ``invoke`` and ``ainvoke`` give a scan's final state."""
 
     def __init__(self, steps: Optional[Mapping[str, StepFunction]] = None, entry: str = ENTRY):
-        self.steps: Mapping[str, StepFunction] = TYPED_STEPS if steps is None else steps
+        self.steps: Mapping[str, StepFunction] = STEPS if steps is None else steps
         self.entry = entry
 
     def _next(self, name: str, ran: List[StepCall]) -> StepFunction:
@@ -96,9 +93,9 @@ class TypedPipeline:
         return scan
 
     def invoke(self, initial: Mapping[str, Any]) -> Dict[str, Any]:
-        """The final state, as the compiled graph's ``invoke`` returns it."""
+        """The final state of a scan run in this thread."""
         return self.run(initial).state
 
     async def ainvoke(self, initial: Mapping[str, Any]) -> Dict[str, Any]:
-        """The final state, as the compiled graph's ``ainvoke`` returns it."""
+        """The final state of a scan whose steps run in the event loop's default thread pool."""
         return (await self.arun(initial)).state

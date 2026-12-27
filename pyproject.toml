@@ -12,7 +12,6 @@ dependencies = [
     "langchain-ibm>=0.3.18",
     "langchain-openai>=1.1.14,<2",
     "langchain-ollama>=1.0.0",
-    "langgraph>=1.2.14,<2",
     "PyJWT[crypto]>=2.15.1,<3",
     "cryptography>=50.0.2,<51",
     "python-dateutil>=2.9.0",
@@ -40,10 +39,10 @@ dev = [
 
 [tool.uv]
 # Newer releases switch to packages that have not been reviewed here:
-# langsmith 0.12.0+ and openai 3.0.0+ move to httpx2, langsmith 0.16.11+
-# replaces orjson with meteorjson, and langgraph-sdk 0.4.16+ does the same. Hold them below those versions until a
+# langsmith 0.12.0+ and openai 3.0.0+ move to httpx2, and langsmith 0.16.11+
+# replaces orjson with meteorjson. Hold them below those versions until a
 # deliberate review moves the caps.
-constraint-dependencies = ["langsmith<0.12.0", "langgraph-sdk<0.4.16", "openai<3"]
+constraint-dependencies = ["langsmith<0.12.0", "openai<3"]
 
 [tool.black]
 line-length = 100

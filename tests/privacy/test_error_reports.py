@@ -418,7 +418,7 @@ def test_the_records_were_made_where_production_makes_them(records):
     assert records["levels"] == {
         "extension_shield.api.main": "WARNING",
         "httpx": "WARNING",
-        "extension_shield.pipeline.compare": "WARNING",
+        "extension_shield.workflow.nodes": "WARNING",
     }
     assert records["refused"] == []
 
@@ -473,7 +473,7 @@ def test_a_later_event_carries_this_package_records_as_fixed_text(records):
         assert ("extension_shield.api.main", "main", "health_check") in places
         assert places.count(("extension_shield.api.main", "reporter_records_run", "_four")) == 4
         assert ("extension_shield.api.main", "reporter_records_run", "_records") in places
-        assert ("extension_shield.pipeline.compare", "reporter_records_run", "_records") in places
+        assert ("extension_shield.workflow.nodes", "reporter_records_run", "_records") in places
         assert [place for place in places if not place[0].startswith("extension_shield.")] == []
 
 

@@ -1,10 +1,4 @@
-"""The typed coordinator keeps a scan's state as the LangGraph graph keeps it.
-
-Each behavior is checked on both coordinators with the same made-up steps, so a
-difference between them fails here before any real scan is compared. Two
-programming errors no step makes are refused by the typed coordinator and
-tolerated by the graph; those are checked on their own.
-"""
+"""How the typed coordinator runs steps and keeps a scan's state, with made-up steps."""
 
 import asyncio
 import contextvars
@@ -14,22 +8,10 @@ import pytest
 
 from extension_shield.pipeline.coordinator import STATE_KEYS, StepError, TypedPipeline
 from extension_shield.pipeline.steps import ENTRY
-from extension_shield.workflow.graph import build_graph
 from extension_shield.workflow.node_types import END, Step
 
 SECOND = "manifest_parser_node"
 MARK = contextvars.ContextVar("mark", default="unset")
-
-
-def _graph(steps):
-    return build_graph(steps=steps)
-
-
-def _typed(steps):
-    return TypedPipeline(steps=steps)
-
-
-BOTH = pytest.mark.parametrize("make", [_graph, _typed], ids=["langgraph", "typed"])
 
 
 def _steps(seen):
@@ -47,68 +29,64 @@ def _steps(seen):
     return {ENTRY: first, SECOND: second}
 
 
-@BOTH
-def test_input_fields_outside_the_state_are_dropped(make):
+def test_input_fields_outside_the_state_are_dropped():
     seen = []
-    out = make(_steps(seen)).invoke({"workflow_id": "w", "extension_id": "not a field"})
+    out = TypedPipeline(steps=_steps(seen)).invoke(
+        {"workflow_id": "w", "extension_id": "not a field"}
+    )
     assert "extension_id" not in seen[0][1]
     assert "extension_id" not in out
 
 
-@BOTH
-def test_update_fields_outside_the_state_are_dropped(make):
+def test_update_fields_outside_the_state_are_dropped():
     seen = []
-    out = make(_steps(seen)).invoke({"workflow_id": "w"})
+    out = TypedPipeline(steps=_steps(seen)).invoke({"workflow_id": "w"})
     assert "not_a_state_field" not in seen[1][1]
     assert "not_a_state_field" not in out
 
 
-@BOTH
-def test_a_top_level_assignment_is_not_kept_and_a_change_inside_a_value_is(make):
+def test_a_top_level_assignment_is_not_kept_and_a_change_inside_a_value_is():
     seen = []
-    out = make(_steps(seen)).invoke({"workflow_id": "w", "status": "pending", "manifest_data": {}})
+    out = TypedPipeline(steps=_steps(seen)).invoke(
+        {"workflow_id": "w", "status": "pending", "manifest_data": {}}
+    )
     assert out["status"] == "pending"
     assert out["manifest_data"] == {"changed": "inside a value"}
 
 
-@BOTH
-def test_the_result_holds_the_fields_given_or_written_and_none_counts(make):
+def test_the_result_holds_the_fields_given_or_written_and_none_counts():
     seen = []
-    out = make(_steps(seen)).invoke({"workflow_id": "w", "narration": None})
+    out = TypedPipeline(steps=_steps(seen)).invoke({"workflow_id": "w", "narration": None})
     assert out == {"workflow_id": "w", "narration": None, "error": None, "end_time": "then"}
 
 
-@BOTH
-def test_an_exception_from_a_step_reaches_the_caller(make):
+def test_an_exception_from_a_step_reaches_the_caller():
     def broken(state):
         raise ValueError("boom")
 
     with pytest.raises(ValueError, match="boom"):
-        make({ENTRY: broken}).invoke({"workflow_id": "w"})
+        TypedPipeline(steps={ENTRY: broken}).invoke({"workflow_id": "w"})
 
 
-@BOTH
-def test_an_update_of_none_writes_nothing(make):
+def test_an_update_of_none_writes_nothing():
     def only(state):
         return Step(goto=END)
 
-    assert make({ENTRY: only}).invoke({"workflow_id": "w"}) == {"workflow_id": "w"}
+    assert TypedPipeline(steps={ENTRY: only}).invoke({"workflow_id": "w"}) == {"workflow_id": "w"}
 
 
-@BOTH
-def test_sync_runs_steps_in_the_callers_thread(make):
+def test_sync_runs_steps_in_the_callers_thread():
     threads = []
 
     def only(state):
         threads.append(threading.current_thread())
         return Step(goto=END)
 
-    make({ENTRY: only}).invoke({"workflow_id": "w"})
+    TypedPipeline(steps={ENTRY: only}).invoke({"workflow_id": "w"})
     assert threads == [threading.current_thread()]
 
 
-@BOTH
-def test_async_runs_steps_in_another_thread_with_a_copy_of_the_callers_context(make):
+def test_async_runs_steps_in_another_thread_with_a_copy_of_the_callers_context():
     seen = []
 
     def first(state):
@@ -122,7 +100,9 @@ def test_async_runs_steps_in_another_thread_with_a_copy_of_the_callers_context(m
 
     async def scan():
         MARK.set("set by the caller")
-        out = await make({ENTRY: first, SECOND: second}).ainvoke({"workflow_id": "w"})
+        out = await TypedPipeline(steps={ENTRY: first, SECOND: second}).ainvoke(
+            {"workflow_id": "w"}
+        )
         return out, MARK.get()
 
     out, after = asyncio.run(scan())

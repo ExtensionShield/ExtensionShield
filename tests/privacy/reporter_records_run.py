@@ -60,7 +60,7 @@ from tests.provider_stub import outside_network_refused  # noqa: E402
 
 OURS = logging.getLogger("extension_shield.api.main")
 LIBRARY = logging.getLogger("httpx")
-COMPARE = logging.getLogger("extension_shield.pipeline.compare")
+STEPS = logging.getLogger("extension_shield.workflow.nodes")
 ROUTE = "/api/reporter-check/{item}"
 
 
@@ -78,7 +78,7 @@ def _four(logger, where):
 def _records(where):
     """Records only a breadcrumb keeps, then the four markers from each logger."""
     OURS.warning("Retrying: %s", f"{MARK['upload']} {where}")
-    COMPARE.warning("[PIPELINE_COMPARE] %s", json.dumps({"scan": STORE_IDS[0], "where": where}))
+    STEPS.warning("Step ended: %s", json.dumps({"scan": STORE_IDS[0], "where": where}))
     _four(OURS, where)
     _four(LIBRARY, where)
 
@@ -125,7 +125,7 @@ def main() -> None:
                 "release": client.options.get("release"),
                 "levels": {
                     name: logging.getLevelName(logging.getLogger(name).getEffectiveLevel())
-                    for name in (OURS.name, LIBRARY.name, COMPARE.name)
+                    for name in (OURS.name, LIBRARY.name, STEPS.name)
                 },
                 "items": [
                     {"type": item.type, "payload": item.payload.json}

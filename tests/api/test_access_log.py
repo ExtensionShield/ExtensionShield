@@ -331,8 +331,8 @@ else:
     # As the module's own run block: the app first, then the web server.
     from extension_shield.api.main import app
     config = uvicorn.Config(app, host="127.0.0.1", port=8007, access_log=False)
-for name in ("extension_shield.workflow.graph", "extension_shield.pipeline.compare",
-             "extension_shield.core.analyzers.sast", "extension_shield.llm.clients.fallback"):
+for name in ("extension_shield.pipeline.coordinator", "extension_shield.core.analyzers.sast",
+             "extension_shield.llm.clients.fallback"):
     importlib.import_module(name)
 
 def handlers(logger):

@@ -129,7 +129,7 @@ ExtensionShield/
 │   ├── scoring/            # Decision table and coverage
 │   ├── governance/         # Policy rules, evidence, scorecards
 │   ├── llm/                # LLM clients
-│   └── workflow/           # LangGraph analysis workflow
+│   └── workflow/           # The steps of a scan
 ├── web/                    # Website (Next.js): pages, scanner, reports, edge router
 ├── tests/                  # Python tests (pytest)
 ├── scripts/                # Utility and deployment scripts

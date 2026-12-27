@@ -2,14 +2,14 @@
 Tests for Governance Workflow Nodes
 
 Verifies that the governance_node correctly integrates all governance
-pipeline stages (2-8) into the LangGraph workflow.
+pipeline stages (2-8) into the scan workflow.
 """
 
 import pytest
 from unittest.mock import patch, MagicMock
-from langgraph.graph import END
 
 from extension_shield.workflow.governance_nodes import governance_node, _extract_extension_id
+from extension_shield.workflow.node_types import Step
 
 
 class TestExtractExtensionId:
@@ -87,13 +87,11 @@ class TestGovernanceNode:
             "extension_dir": None,
         }
     
-    def test_governance_node_returns_command(self, minimal_state):
-        """Test that governance_node returns a LangGraph Command."""
+    def test_governance_node_returns_step(self, minimal_state):
+        """Test that governance_node returns a Step."""
         result = governance_node(minimal_state)
         
-        # Should return a Command object
-        assert hasattr(result, "goto")
-        assert hasattr(result, "update")
+        assert isinstance(result, Step)
     
     def test_governance_node_routes_to_narration(self, minimal_state):
         """The verdict goes to narration, which may only describe it."""

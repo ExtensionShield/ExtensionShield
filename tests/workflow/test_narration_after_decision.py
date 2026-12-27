@@ -18,8 +18,8 @@ from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_view_model import build_report_view_model
 from extension_shield.core.summary_generator import decision_context
 from extension_shield.governance import decision_refresh, evidence_record
+from extension_shield.pipeline.select import build_pipeline
 from extension_shield.scoring import decision
-from extension_shield.workflow.graph import build_graph
 from scripts.scoring import evidence_bundles as eb
 from tests.provider_stub import (
     ACCEPTED_SECTIONS as SECTIONS,
@@ -132,7 +132,7 @@ def _scan(work, package, answer):
                 outside_network_refused() as attempts,
                 eb.recorded_store(listing, None, work / "download"),
             ):
-                state = build_graph().invoke(
+                state = build_pipeline().invoke(
                     eb.initial_state(STORE_ID, eb.STORE_URL.format(STORE_ID), STORE_SCAN)
                 )
     finally:
