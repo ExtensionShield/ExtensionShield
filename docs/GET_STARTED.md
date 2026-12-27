@@ -78,11 +78,12 @@ cp web/.env.example web/.env.local
 <summary><strong>3. Start servers (two terminals)</strong></summary>
 
 ```bash
-make api      # Terminal 1: API at http://localhost:8007
-make web      # Terminal 2: public site at http://localhost:3000
+make api                          # Terminal 1: API at http://localhost:8007
+CONTENT_SOURCE=fixture make web   # Terminal 2: public site at http://localhost:3000
 ```
 
-`web/.env.local` points the site at the local API. Open it at
+`CONTENT_SOURCE=fixture` uses the page content saved in this repository, so no
+content server is needed. `web/.env.local` points the site at the local API. Open it at
 **http://localhost:3000**.
 </details>
 
@@ -129,7 +130,7 @@ Replace the URL with any Chrome Web Store extension detail page, and `abcdef` wi
 | Feature                         | OSS | Cloud |
 |---------------------------------|-----|-------|
 | Scan Chrome Web Store extensions| ✅  | ✅    |
-| Upload & scan CRX/ZIP files     | ✅  | ✅    |
+| Upload & scan CRX/ZIP files (API only) | — | ✅ |
 | Verdicts + risk analysis        | ✅  | ✅    |
 | SAST, permissions, entropy      | ✅  | ✅    |
 | AI-powered summaries            | ✅  | ✅    |

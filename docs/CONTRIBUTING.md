@@ -86,7 +86,7 @@ The pinned native Semgrep installer supports x86-64 and ARM64 on macOS and on Li
 cd web
 npm ci
 cp .env.example .env.local
-npm run dev   # http://localhost:3000
+CONTENT_SOURCE=fixture npm run dev   # http://localhost:3000
 ```
 </details>
 

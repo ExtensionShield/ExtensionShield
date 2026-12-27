@@ -1,127 +1,109 @@
 <div align="center">
 
-  <img src="web/public/extension-shield-logo.svg" alt="ExtensionShield" width="98" height="98" />
+<img src="web/public/extension-shield-logo.svg" alt="" width="88" height="88" />
 
-  # ExtensionShield
+# ExtensionShield
 
-  **Chrome Extension Security Scanner & Governance Platform**
+**One place to check an extension before you trust it.**
 
-  [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) · <a href="docs/SECURITY.md" style="color:#2ea043;">Security</a> · <a href="docs/GET_STARTED.md" style="color:#2ea043;">Get Started</a> · <a href="docs/CONTRIBUTING.md" style="color:#2ea043;">Contribute</a>
+Open, evidence-based checks for Chrome extensions.
+
+[![Add the Chrome extension](https://img.shields.io/badge/Add%20the-Chrome%20extension-15803d?style=for-the-badge)](https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd)
+[![Scan on the website](https://img.shields.io/badge/Scan%20on%20the-website-25302b?style=for-the-badge)](https://extensionshield.com)
 
 </div>
 
+> [!IMPORTANT]
+> **I'm actively building this.** Rules are still being tested and added, so expect some false alarms, and some things it can't catch yet. Use a verdict as a starting point, not as proof that an extension is safe or harmful.
+
+## The story
+
+An extension can be fine on the day you install it and change later. In December 2024, a trusted one was hijacked and [updated with code that could steal passwords and session tokens](https://techcrunch.com/2024/12/27/cyberhaven-says-it-was-hacked-to-publish-a-malicious-update-to-its-chrome-extension), as TechCrunch reported. Browsers set to update it automatically installed it on their own.
+
+<p align="center"><img src="docs/assets/why.svg" width="880" alt="Animated illustration in four moments. You install an extension and it does its job. Later it updates itself, with new code behind the same icon. The new code reads the page you have open: session cookie, email and password. It sends them to someone else's server and you see nothing." /></p>
+
+I wanted a simple way to look inside an extension before trusting it, so I started building one.
+
+I build and maintain it myself. Students from colleges and high schools help me test it by taking part in controlled hackathons. What they find shows me where the checks fall short, and I use that to improve them.
+
+AI has made it much easier to build an extension, good or bad, so the checks have to keep improving too. I use AI agents to help me, with guardrails: automated tests run on every pull request, and I decide what gets merged.
+
+After almost a year of building and research, I chose a [typed design](docs/adr/0007-typed-pipeline-and-scan-isolation.md) for the scanner. In plain words, a scan runs in fixed steps, and if a step returns something it shouldn't, the scan stops without a verdict instead of guessing. Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
+
+My goal is a platform that helps keep people safe. That's why it's free and open source under the [MIT license](LICENSE): anyone can see how it decides, question it, and help make it better.
+
+## What it does
+
+Paste a Chrome Web Store link, and it checks three things: what the code could do, what it can access, and whether that matches what the developer says.
+
+<p align="center"><img src="docs/assets/verdict-flow.svg" width="880" alt="Animated illustration, not a real scan: four made-up extensions take turns going from a store link, through the Security, Privacy and Governance checks, to a verdict of Allowed, Needs review or Blocked." /></p>
+
+You get one of three answers, with the evidence behind it:
+
+| Verdict | What it means |
+|---|---|
+| <img src="docs/assets/verdict-allowed.svg" width="132" height="28" alt="Allowed" /> | These checks found nothing that needs review. |
+| <img src="docs/assets/verdict-review.svg" width="132" height="28" alt="Needs review" /> | Something is worth a look, or a file couldn't be read. |
+| <img src="docs/assets/verdict-blocked.svg" width="132" height="28" alt="Blocked" /> | A strong warning sign. Read the evidence before you install. |
+
+Want to check everything you already have? The [Chrome extension](https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd) can do that. If you allow it, it sends the IDs of your installed extensions to extensionshield.com.
+
+## How it works
+
+It reads the code and never runs it. Stronger evidence counts for more, and a fixed [decision table](docs/adr/0006-evidence-graded-decision-table.md) gives the verdict. AI never decides. It can only help write the summary afterwards.
+
+<p align="center"><a href="docs/adr/0007-typed-pipeline-and-scan-isolation.md"><img src="docs/assets/architecture.svg" width="880" alt="Current architecture. A store link from the website, installed extension IDs from the browser extension, or an uploaded CRX or ZIP start a scan. The package is hashed with SHA-256, then unpacked, and its code, manifest, permissions and store listing are read. Static analysis runs three checks: Security, Privacy and Governance. Findings are graded, a fixed decision table gives Allowed, Needs review or Blocked, and an evidence record is written. The results are a report, an optional AI summary written after the verdict, and an independent verifier. Planned: sandboxed workers, runtime and network checks, and reputation lookups." /></a></p>
+
+It can't see what an extension does while it runs. That's the next layer I want to build.
+
+**Details:** [How evidence is graded](docs/adr/0006-evidence-graded-decision-table.md#4-evidence-basis) · [Pipeline](docs/adr/0007-typed-pipeline-and-scan-isolation.md) · [Evidence record](docs/scoring/evidence-record-v1.md) · [Verifier](docs/scoring/verifier.md)
+
+## Where the rules come from
+
+The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns came from [ThreatXtension](https://github.com/barvhaim/ThreatXtension). I'm testing each one and adding rules of my own.
+
+Nearly all the Governance rules, and the way evidence becomes a verdict, were built here.
+
+<p align="center"><a href="docs/rules/register.yaml"><img src="docs/assets/check-parts.svg" width="880" alt="What goes into each check. Three equal rows: Security, Privacy and Governance. The first patterns for Security, and the tracking ID patterns for Privacy, started from open-source patterns. The other blocks were built by ExtensionShield: the privacy policy check, nearly all the Governance rules, tests for every rule, evidence grading, the decision table and the evidence record. Dashed blocks are coming next: runtime checks, network checks and more rules. Each block is a part of the check, not a count of rules." /></a></p>
+
+**Details:** [The full rule list](docs/rules/register.yaml) · [How rules are tested](docs/adr/0008-rules-standard.md)
+
+## Help out
+
+You don't need to write code to help.
+
+- **No code:** scan an extension you know well and [tell me if the verdict looks wrong](https://github.com/ExtensionShield/ExtensionShield/issues), suggest something it should check, or share the project with someone who installs a lot of extensions.
+- **Code:** pick an [issue](https://github.com/ExtensionShield/ExtensionShield/issues), add a test or improve a rule. [Contributing](docs/CONTRIBUTING.md) shows you how.
+- **Security problem:** please report it [privately](docs/SECURITY.md).
+
+<details>
+<summary><b>Run it on your own computer</b></summary>
+
 <br />
 
-## **Manage and audit Chrome extensions with evidence**
+You need Python 3.11+, Node.js 22, Make and [uv](https://docs.astral.sh/uv/), on macOS or Linux. There's also a [Docker setup](docs/GET_STARTED.md#docker).
 
-ExtensionShield is a Chrome extension security scanner and governance workflow.
-The public repo runs locally in **OSS mode** with SQLite by default, and the scanner,
-local API, and report UI do not require Supabase or a cloud account.
+```bash
+git clone https://github.com/ExtensionShield/ExtensionShield.git
+cd ExtensionShield
+make install && (cd web && npm ci)
+cp .env.example .env && cp web/.env.example web/.env.local
 
-It can scan extensions from the **Chrome Web Store** or from local **CRX/ZIP files**.
-Each scan can include manifest/permission review, Semgrep SAST findings,
-entropy and obfuscation checks, and a scored report across
-Security, Privacy, and Governance.
+# terminal 1
+uv run uvicorn extension_shield.api.main:app --port 8007
 
+# terminal 2, then open http://localhost:3000
+CONTENT_SOURCE=fixture make web
+```
 
-<table>
-<tr>
-<td width="56%" valign="middle">
-<h2><strong>Get the Chrome extension</strong></h2>
-  
-Install the **ExtensionShield Chrome extension** to review installed extensions and
-open ExtensionShield scan reports from the browser.
+Then paste a Chrome Web Store link to scan it. Scanning your own CRX or ZIP file from the page isn't ready yet. More in [Get Started](docs/GET_STARTED.md).
 
-- Manifest source: [`packages/extension/src/manifest.json`](packages/extension/src/manifest.json)
-- The popup shows each extension's verdict. See [`packages/extension/src/popup.js`](packages/extension/src/popup.js)
-- The extension requests `storage` and optional `management` permission
-- The website, including the scanner and reports, lives in [`web/`](web/)
+</details>
 
-<p>
-  <a href="https://www.linkedin.com/company/extensionshield/posts/?feedView=all">
-    <img src="https://img.shields.io/badge/Follow%20on-LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white"
-         alt="Follow ExtensionShield on LinkedIn" />
-  </a>
-</p>
+## Thanks and license
 
-<p>
-  <a href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd">
-    <img src="https://img.shields.io/badge/Get%20it%20on-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white"
-         alt="Get it on Chrome Web Store" />
-  </a>
-</p>
+Thanks to everyone whose open-source work this project builds on, and to everyone who has helped since. The [NOTICE](docs/NOTICE) lists whose work it is and what comes from it.
 
-</td>
-<td width="44%" align="center" valign="middle">
+The code in this repository is [MIT licensed](LICENSE), so use it, learn from it and build on it.
 
-<img width="438" height="530" alt="ExtensionShield Chrome extension - My Extensions security audit view" src="https://github.com/user-attachments/assets/2ef32c2c-7930-4dfe-b787-45039d789043" />
-
-
-
-<br />
-
-</td>
-</tr>
-</table>
-
----
-
-## **Overview**
-
-ExtensionShield scans browser extensions and produces evidence-linked reports for
-security, privacy, and governance review.
-
-The local OSS flow is SQLite-first. Optional hosted features such as auth, user
-history, telemetry dashboards, and community review queue are part of
-<a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>.
-
----
-
-## **What ExtensionShield does**
-
-| Area | What is implemented | Repo evidence |
-|------|---------------------|---------------|
-| **Local run** | `make api` (SQLite by default, `ExtensionShield.db`) and `make web` for the website | [`Makefile`](Makefile) |
-| **Inputs** | Chrome Web Store URL scans and local CRX/ZIP uploads | [`src/extension_shield/api/main.py`](src/extension_shield/api/main.py), [`src/extension_shield/utils/extension.py`](src/extension_shield/utils/extension.py) |
-| **Analysis** | Permissions, SAST, entropy/obfuscation, web store metadata, and available network and privacy signals | [`src/extension_shield/governance/signal_pack.py`](src/extension_shield/governance/signal_pack.py), [`src/extension_shield/config/custom_semgrep_rules.yaml`](src/extension_shield/config/custom_semgrep_rules.yaml) |
-| **Verdicts** | A decision table turns graded evidence into Allow, Needs review or Block, with a reason for each; hard gates cover high-confidence threats | [`src/extension_shield/scoring/decision_table.py`](src/extension_shield/scoring/decision_table.py), [`src/extension_shield/scoring/gates.py`](src/extension_shield/scoring/gates.py) |
-| **Reports** | Report pages for scan results, evidence, summaries, and layer details | [`web/src/components/report/ReportPage.tsx`](web/src/components/report/ReportPage.tsx), [`web/src/report/`](web/src/report/) |
-| **Open-core boundary** | OSS mode runs scanner, local API, SQLite, and report UI without cloud calls; cloud-only routes are gated | [`docs/OPEN_CORE_BOUNDARIES.md`](docs/OPEN_CORE_BOUNDARIES.md) |
-
-In **OSS mode**, you get the scanner, local API, local SQLite storage, and report UI.
-In **Cloud mode**, hosted ExtensionShield adds auth, user history, telemetry/admin
-features, and community/enterprise workflows.
-
----
-
-## **Documentation**
-
-| Document | Description |
-|----------|-------------|
-| <a href="docs/GET_STARTED.md" style="color:#2ea043;">GET_STARTED.md</a> | Setup, config, Docker, local scans, OSS vs Cloud, and Make commands |
-| <a href="scripts/README.md" style="color:#2ea043;">scripts/README.md</a> | What each script does and when to run it |
-| <a href="docs/OPEN_CORE_BOUNDARIES.md" style="color:#2ea043;">OPEN_CORE_BOUNDARIES.md</a> | OSS vs Cloud, enforcement, and configuration |
-| <a href="docs/CONTRIBUTING.md" style="color:#2ea043;">CONTRIBUTING.md</a> | How to contribute |
-| <a href="docs/SECURITY.md" style="color:#2ea043;">SECURITY.md</a> | Reporting vulnerabilities and secrets policy |
-| <a href="docs/COMMERCIAL.md" style="color:#2ea043;">COMMERCIAL.md</a> | Commercial use guidance |
-| <a href="docs/TRADEMARK.md" style="color:#2ea043;">TRADEMARK.md</a> | Brand usage guidelines |
-| <a href="docs/CODE_OF_CONDUCT.md" style="color:#2ea043;">CODE_OF_CONDUCT.md</a> | Community standards |
-| <a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a> | Third-party attributions |
-
----
-
-## **License**
-
-- **Core** (scanner, local API, local analysis): **MIT** — see <a href="LICENSE" style="color:#2ea043;">LICENSE</a>.
-- **Cloud** (auth, Supabase, telemetry admin, community queue, enterprise forms): **proprietary**, available via <a href="https://extensionshield.com" style="color:#2ea043;">ExtensionShield Cloud</a>  
-
-Third-party notices, including the original open-source base, are listed in
-<a href="docs/NOTICE" style="color:#2ea043;">NOTICE</a>.
-
----
-
-## **Community**
-
-We build ExtensionShield in the open so security tools stay transparent and easy to inspect.
-
-Feedback, issue reports, docs fixes, tests, and rule improvements are welcome. If ExtensionShield helps you, consider opening a PR, sharing your use case, or supporting the project.
+<sub>Chrome is a trademark of Google LLC. ExtensionShield is an independent project and is not affiliated with Google.</sub>
