@@ -24,7 +24,11 @@ An extension can be fine on the day you install it and change later. In December
 
 I wanted a simple way to look inside an extension before trusting it, so I started building one.
 
-Today it's mostly me, some AI agents, and what I learn from the hackathons I run. AI has made it much easier to build an extension, good or bad. It has also made it possible for one person to build a tool like this.
+I build and maintain it myself, with help from the colleges and high schools I work with. They help me refine it, and I help make extension safety easier for them to understand. The hackathons I run teach me a lot too.
+
+AI has made it much easier to build an extension, good or bad, so I keep improving the checks. I use AI agents as well, with guardrails: automated tests run on every pull request, and I decide what gets merged.
+
+Over the last six months, I've made some big [design decisions](docs/adr). Verdicts now come from graded evidence instead of a score, every rule has its own tests, and AI has no say in the verdict.
 
 My goal is a platform that helps keep people safe. That's why it's free and open source under the [MIT license](LICENSE): anyone can see how it decides, question it, and help make it better.
 
@@ -71,8 +75,6 @@ You don't need to write code to help.
 - **No code:** scan an extension you know well and [tell me if the verdict looks wrong](https://github.com/ExtensionShield/ExtensionShield/issues), suggest something it should check, or share the project with someone who installs a lot of extensions.
 - **Code:** pick an [issue](https://github.com/ExtensionShield/ExtensionShield/issues), add a test or improve a rule. [Contributing](docs/CONTRIBUTING.md) shows you how.
 - **Security problem:** please report it [privately](docs/SECURITY.md).
-
-AI agents help me write and test the code. I decide what gets merged.
 
 <details>
 <summary><b>Run it on your own computer</b></summary>
