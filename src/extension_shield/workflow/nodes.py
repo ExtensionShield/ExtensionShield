@@ -31,6 +31,7 @@ from extension_shield.core.chrome_stats import ChromeStatsClient
 from extension_shield.core.extension_analyzer import ExtensionAnalyzer
 from extension_shield.core.manifest_reader import read_manifest
 from extension_shield.core.narration import UPLOAD_SCAN, narrate
+from extension_shield.core.package_notes import package_notes
 from extension_shield.core.privacy_compliance_analyzer import PrivacyComplianceAnalyzer
 from extension_shield.governance import evidence_record
 from extension_shield.governance.store_listing_extractor import StoreListingExtractor
@@ -291,7 +292,10 @@ def extension_downloader_node(state: WorkflowState) -> Step:
 
 
 def manifest_parser_node(state: WorkflowState) -> Step:
-    """Read manifest.json, from the folder that holds it when the package nests one."""
+    """Read manifest.json, from the folder that holds it when the package nests one.
+
+    The notes about the package are taken here too. They never fail a scan.
+    """
     extension_dir = _required(state, "extension_dir", "extension directory")
     extension_dir = resolve_extension_root(extension_dir) or extension_dir
     try:
@@ -301,7 +305,11 @@ def manifest_parser_node(state: WorkflowState) -> Step:
     except Exception as exc:
         logger.exception("Reading the manifest failed")
         return _fail(exc, ARCHIVE_UNREADABLE_MESSAGE)
-    return Step(goto=EXTENSION_ANALYZER_NODE, update={"manifest_data": manifest, "extension_dir": extension_dir})
+    notes = _or_none("Package notes", lambda: package_notes(extension_dir, manifest))
+    return Step(
+        goto=EXTENSION_ANALYZER_NODE,
+        update={"manifest_data": manifest, "extension_dir": extension_dir, "package_notes": notes},
+    )
 
 
 def _is_rate_limit(exc: Exception) -> bool:

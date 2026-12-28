@@ -128,6 +128,7 @@ def governance_node(state: dict) -> Step:
             # record falls back to the hash read with the package's identity.
             artifact_hash=(state.get("intake") or {}).get("subject_id")
             or (state.get("artifact_identity") or {}).get("artifact_id"),
+            package_notes=state.get("package_notes"),
         )
         facts_dict = facts.model_dump(mode="json")
 

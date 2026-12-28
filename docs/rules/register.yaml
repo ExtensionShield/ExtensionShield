@@ -1,4 +1,5 @@
-# The rule register (ADR 0008, §2.9): one row per bundled rule and gate condition.
+# The rule register (ADR 0008, §2.9): one row per bundled rule, gate condition and
+# recorded note.
 #
 # Only tests read this file (tests/rules/). A row says what a rule matches, where
 # its question comes from, what it gives today and the strongest result the
@@ -21,6 +22,7 @@
 #   fixtures   the bad example and the harmless twin (§2.6), and whether the rule
 #   twin       matches the twin too: matches or quiet.
 #   changed_in the decision versions that changed the row, from 2.7.0 on.
+#   status     live, or trial: recorded only, and no verdict reads it (§2.10).
 #
 # An ATT&CK technique is our own reading of its page, not MITRE's label for the rule.
 # claims and readers are built from the code by tests/rules/code_map.py, and a
@@ -81,6 +83,10 @@ sources:
     read: '2026-12-25'}
   chrome-webrequest: {title: Chrome API reference, section: chrome.webRequest, url: 'https://developer.chrome.com/docs/extensions/reference/api/webRequest',
     read: '2026-12-25'}
+  chrome-request-rules: {title: Chrome API reference, section: 'chrome.declarativeNetRequest: Static rulesets, Redirects, Header modification',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest', read: '2026-12-28'}
+  google-security-headers: {title: web.dev, section: Security headers quick reference, url: 'https://web.dev/articles/security-headers',
+    read: '2026-12-28'}
   ustraveldocs-terms: {title: 'ustraveldocs.com terms, India', section: Prohibited conduct, url: 'https://www.ustraveldocs.com/in/en/terms-and-conditions',
     read: '2026-12-25'}
 
@@ -1451,3 +1457,62 @@ rules:
     twin: matches
     status: live
 
+  - id: request_rules.redirect_to_address
+    kind: fact
+    area: security
+    question: Does a request rule in the package send a request to another address?
+    sources: [chrome-request-rules]
+    evidence: declared
+    proves: the rule and the address it names
+    needs_network_check: which requests it changes and where they end
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: request_rules.redirect_to_own_file
+    kind: fact
+    area: security
+    question: Does a request rule in the package answer a request with a file of the extension?
+    sources: [chrome-request-rules]
+    evidence: declared
+    proves: the rule and the file it names
+    needs_network_check: which requests it changes
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: matches
+    status: trial
+
+  - id: request_rules.security_header_removed
+    kind: fact
+    area: security
+    question: Does a request rule in the package remove a security header from a site's response?
+    sources: [chrome-request-rules, google-security-headers]
+    evidence: declared
+    proves: the rule and the headers it removes
+    needs_network_check: which sites send the header
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: request_rules.not_read
+    kind: fact
+    area: security
+    question: Is there a request-rule file named in the manifest that could not be read?
+    sources: [chrome-request-rules]
+    evidence: declared
+    proves: the file's name and why it was not read
+    needs_network_check: nothing
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial

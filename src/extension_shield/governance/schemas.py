@@ -162,6 +162,16 @@ class SiteReach(BaseModel):
     )
 
 
+class PackageNote(BaseModel):
+    """What a rule on trial found in the package (core/package_notes.py)."""
+
+    rule_id: str = Field(description="The rule's row in docs/rules/register.yaml")
+    count: int = Field(description="How often it matched")
+    examples: List[Dict[str, Any]] = Field(
+        default_factory=list, description="The first matches, at most 20"
+    )
+
+
 class Facts(BaseModel):
     """
     Stage 2 Output: facts.json
@@ -197,6 +207,11 @@ class Facts(BaseModel):
     host_reach: Optional[List[SiteReach]] = Field(
         default=None,
         description="Whether the manifest reaches each protected site. None in older facts"
+    )
+
+    # Recorded only. No rule, gate or verdict reads them.
+    package_notes: Optional[List[PackageNote]] = Field(
+        default=None, description="What the rules on trial noted. None in older facts"
     )
 
     # File inventory
