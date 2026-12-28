@@ -1,0 +1,109 @@
+/* The signed-in user's picture in the header, and the menu under it. */
+.root {
+  position: relative;
+}
+
+.avatar {
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand-emerald);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+
+.avatar:hover,
+.avatar[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--brand-emerald);
+}
+
+/* The site-wide focus style squares the corners. */
+.avatar:focus-visible {
+  border-radius: 50%;
+}
+
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.initial {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--brand-on-emerald);
+  font: var(--weight-semibold) 1rem/1 var(--font-sans);
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: 15rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: 0 16px 40px -16px rgba(28, 26, 23, 0.25);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.panel ul {
+  margin: 0;
+  padding: 0.4rem 0;
+  border-block: 1px solid var(--line);
+  list-style: none;
+}
+
+.panel form {
+  padding-top: 0.4rem;
+}
+
+.who {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.5rem 0.7rem 0.7rem;
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.who strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.who span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.item {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: var(--weight-medium) var(--font-size-small)/var(--leading-ui) var(--font-sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover,
+.item[aria-current="page"] {
+  background: var(--bg-subtle);
+  color: var(--text);
+}

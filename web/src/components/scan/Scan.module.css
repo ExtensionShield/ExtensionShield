@@ -9,6 +9,19 @@
   padding-block: clamp(1.75rem, 5vw, 4rem);
 }
 
+/* The scan field, and a scan it started, centered above the recent scans. */
+.scanner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding-block: clamp(1rem, 5vw, 3.5rem) clamp(1rem, 3vw, 2rem);
+}
+
+.scanner > section {
+  width: 100%;
+  max-width: 42rem;
+}
+
 .intro {
   max-width: 46rem;
   margin-bottom: 1.6rem;

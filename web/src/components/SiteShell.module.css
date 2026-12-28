@@ -173,6 +173,16 @@
   justify-self: end;
 }
 
+/* The account menu shares the last column with the actions, at its end. */
+.account {
+  grid-area: 1 / 3;
+  justify-self: end;
+}
+
+.navPanel[data-signed-in] .actions {
+  margin-inline-end: 2.85rem;
+}
+
 .github {
   display: inline-flex;
   align-items: center;
@@ -568,7 +578,7 @@
     padding: 0 0 0 0.6rem;
   }
 
-  .actions {
+  .navPanel[data-open] .actions {
     margin: 0;
     justify-content: space-between;
   }
