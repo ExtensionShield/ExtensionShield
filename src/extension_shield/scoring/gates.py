@@ -257,7 +257,7 @@ _PM_BENIGN_COMPATIBLE = frozenset({
     "chrome_identity_api", "fetch_credentials_include", "chrome_runtime_external",
     "external_api_calls", "document_cookie_access", "chrome_cookies_api",
     "storage_access", "indexeddb_storage", "websocket_connection",
-    "generic_channels",
+    "generic_channels", "external_address",
 })
 # Reads secret / credential VALUES from the page. Dangerous only when
 # corroborated by an exfiltration behavior (reads secrets AND sends them out).
@@ -314,9 +314,12 @@ _PM_CREDENTIALED_SEND = frozenset({
 _PM_SUSPICIOUS_EXTERNAL = frozenset({"random_domain_pattern"})
 # Any network send a background script makes, for a flow that crosses from a
 # content script: an exfiltration send (not an encoder or a canvas read), a
-# credentialed or generic API call, a WebSocket, or a beacon channel.
+# credentialed or generic API call, a WebSocket, a beacon channel, or a call to
+# an address on another host.
 _PM_ANY_SEND = (
-    (_PM_EXFIL - _PM_NOT_A_SEND) | _PM_CREDENTIALED_SEND | frozenset({"generic_channels"})
+    (_PM_EXFIL - _PM_NOT_A_SEND)
+    | _PM_CREDENTIALED_SEND
+    | frozenset({"generic_channels", "external_address"})
 )
 # Data-flow rule matches (config/flow_semgrep_rules.yaml), by their last segment.
 _FLOW_TO_NETWORK = frozenset({"sent_to_network", "typed_value_sent"})

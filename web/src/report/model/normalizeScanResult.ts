@@ -132,6 +132,7 @@ const SAST_BEHAVIOR_TITLE: Record<string, string> = {
   fetch_credentials_include: 'Sends authenticated network requests',
   chrome_runtime_external: 'Messages other extensions',
   external_api_calls: 'Calls external APIs',
+  external_address: 'Calls an address on another host',
   document_cookie_access: 'Reads cookies',
   chrome_cookies_api: 'Reads cookies',
   storage_access: 'Uses local storage',

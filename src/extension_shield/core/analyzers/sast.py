@@ -38,7 +38,7 @@ from typing import Dict, List, Optional, Sequence
 import yaml
 from dotenv import load_dotenv
 
-from extension_shield.core.analyzers import BaseAnalyzer, rule_timeouts
+from extension_shield.core.analyzers import BaseAnalyzer, outside_calls, rule_timeouts
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     SCRIPT_SUFFIXES,
@@ -921,6 +921,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
+        _add_outside_call(findings, files, extension_dir)
         # The data-flow rules run only over the scripts the manifest declares, and
         # the scripts its popup and options pages load: the purpose-mismatch gate
         # joins flows in those files and no others.
@@ -1004,3 +1005,17 @@ def _add_third_party_from_text(findings_by_file: Dict[str, List], file_paths: Li
                 rel = JavaScriptAnalyzer._get_relative_path(path, extension_dir)
                 findings_by_file.setdefault(rel, []).append(finding)
                 return
+
+
+def _add_outside_call(
+    findings_by_file: Dict[str, List], file_paths: List[str], extension_dir: str
+) -> None:
+    """Add the text check's finding for a call to an address on another host."""
+    if _has_third_party(findings_by_file):
+        return
+    for path in file_paths:
+        rel = JavaScriptAnalyzer._get_relative_path(path, extension_dir)
+        finding = outside_calls.finding(path, rel)
+        if finding:
+            findings_by_file.setdefault(rel, []).append(finding)
+            return

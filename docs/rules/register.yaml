@@ -320,6 +320,29 @@ rules:
     twin: quiet
     status: live
 
+  - id: banking.third_party.external_address
+    kind: fact
+    area: privacy
+    question: Does the code call an address outside the extension?
+    sources: []
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
+    evidence: pattern
+    proves: a written-out address that a request goes to
+    needs_network_check: that the request happens and what it carries
+    today: note
+    strongest: note
+    claims:
+      governance: {sensitive_common_capability: note}
+    readers:
+      gate_lists: [common_capability]
+      signals: [ENDPOINT_FOUND]
+      named_signals: [SENDS_TO_NETWORK]
+      words: [exposure_network]
+      labels: [title]
+    fixtures: tests/rules/pairs/banking.third_party.external_address
+    twin: quiet
+    status: live
+
   - id: credential.theft.storage_access
     kind: fact
     area: security
