@@ -138,11 +138,19 @@ _ERROR_CLASSES = (
 )
 
 THIRD_PARTY_RULE = "banking.third_party.external_api_calls"
-# Hosts that are not a third party: a third-party finding naming one is dropped.
-LOCAL_HOSTS = ("chrome://", "chrome-extension://", "localhost", "127.0.0.1", "0.0.0.0")
+# A fetch() whose address is written out, with a dotted name as its host.
 _FETCH_TO_HOST = re.compile(
     r'fetch\s*\(\s*["\']https?://[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}[^\s"\'`)]*["\']', re.IGNORECASE
 )
+# Such a call to the computer itself. The host ends in .localhost, and the code after
+# the address can only add to its path: names, plain calls and quoted text.
+_FETCH_TO_SELF = re.compile(
+    r"""fetch\s*\(\s*(["'])https?://(?:[a-z0-9-]+\.)+localhost\.?(?::[0-9]*)?"""
+    r"""(?:\1|[/?#][^\s"'`)\\]*\1(?:\s*\+\s*(?:[\w$.]+(?:\([\w$.]*\))?|"[^"\\\n]*"|'[^'\\\n]*'))*)\s*[,)]""",
+    re.IGNORECASE | re.ASCII,
+)
+# A call to another host with one of these in its address is taken when there is no other.
+LOCAL_NAMES = ("chrome://", "chrome-extension://", "localhost", "127.0.0.1")
 
 
 def error_class(detail: Optional[str]) -> tuple[str, str]:
@@ -632,18 +640,24 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return file_path.split("/")[-1]
 
     @staticmethod
-    def _scan_file_for_third_party_api(file_path: str, extension_dir: str) -> Optional[Dict]:
+    def _scan_file_for_third_party_api(
+        file_path: str, extension_dir: str, local_name: bool = False
+    ) -> Optional[Dict]:
         """A third-party finding for the first fetch() to a remote host in the file, read as text.
 
         Semgrep's text patterns can miss such calls in minified code, so this
-        stands in when the scan found none.
+        stands in when the scan found none. The address of the call says where it
+        goes. ``local_name`` asks for a call whose address has one of ``LOCAL_NAMES``
+        in it, else for one without.
         """
         try:
             with open(file_path, "r", encoding="utf-8", errors="ignore") as handle:
                 text = handle.read()
             for match in _FETCH_TO_HOST.finditer(text):
                 call = match.group(0)
-                if any(host in call for host in LOCAL_HOSTS[:4]):
+                if any(name in call for name in LOCAL_NAMES) is not local_name:
+                    continue
+                if _FETCH_TO_SELF.match(text, match.start()):
                     continue
                 line = text.count("\n", 0, match.start()) + 1
                 source_lines = text.split("\n")
@@ -778,14 +792,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
     @staticmethod
     def _aggregate_findings(all_findings: Dict[str, List]) -> Dict:
-        """Counts by severity. Drops, in place, third-party findings that name a local host."""
+        """Counts by severity."""
         counts = {"CRITICAL": 0, "ERROR": 0, "WARNING": 0, "INFO": 0}
         total = 0
         files = set()
         for rel, findings in all_findings.items():
-            if findings:
-                findings = [finding for finding in findings if not _names_local_host(finding)]
-                all_findings[rel] = findings
             if findings:
                 files.add(rel)
                 for finding in findings:
@@ -795,11 +806,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         return {"total_findings": total, "by_severity": counts, "files_with_findings": len(files)}
 
     def _summarize_sast_findings(self, all_findings: Dict[str, List]) -> Optional[str]:
-        """A fixed line when the scan found nothing, else None.
-
-        Counting the findings also drops, in place, third-party findings that
-        name a local host.
-        """
+        """A fixed line when the scan found nothing, else None."""
         try:
             stats = self._aggregate_findings(all_findings)
         except Exception as exc:
@@ -979,21 +986,14 @@ def _flow_error(error) -> Optional[str]:
     return "data-flow scan failed" if error else None
 
 
-def _names_local_host(finding: Dict) -> bool:
-    """A third-party finding whose message or source line names a local host."""
-    if not _is_third_party(finding):
-        return False
-    extra = finding.get("extra", {})
-    message, line = extra.get("message", ""), extra.get("lines", "")
-    return any(host in message.lower() or host in line.lower() for host in LOCAL_HOSTS)
-
-
 def _add_third_party_from_text(findings_by_file: Dict[str, List], file_paths: List[str], extension_dir: str, read) -> None:
     """When the scan reported no third-party call, add at most one that ``read`` finds in the text."""
     if _has_third_party(findings_by_file):
         return
-    for path in file_paths:
-        finding = read(path, extension_dir)
-        if finding:
-            findings_by_file.setdefault(JavaScriptAnalyzer._get_relative_path(path, extension_dir), []).append(finding)
-            return
+    for local_name in (False, True):
+        for path in file_paths:
+            finding = read(path, extension_dir, local_name)
+            if finding:
+                rel = JavaScriptAnalyzer._get_relative_path(path, extension_dir)
+                findings_by_file.setdefault(rel, []).append(finding)
+                return
