@@ -222,6 +222,23 @@ def test_bundled_rules_are_the_only_config():
 
 
 @pytest.mark.parametrize(
+    "helper, files",
+    [
+        ("_run_semgrep_scan", ("worker.js",)),
+        ("_run_semgrep_batch_scan", (["worker.js"], "package")),
+        ("_run_parallel_batch_scans", (["worker.js"], "package")),
+    ],
+)
+def test_a_semgrep_helper_needs_a_rule_file(monkeypatch, helper, files):
+    """A call that names no rule file is an error, and starts nothing."""
+    monkeypatch.setattr(
+        JavaScriptAnalyzer, "_invoke_semgrep", lambda *a, **k: pytest.fail("Semgrep was started")
+    )
+    with pytest.raises(TypeError, match="config"):
+        getattr(JavaScriptAnalyzer(), helper)(*files)
+
+
+@pytest.mark.parametrize(
     "text, detail",
     [
         (None, "Bundled Semgrep rules are missing"),
