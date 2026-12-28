@@ -23,7 +23,7 @@ BUNDLED_RULES = CONFIG / "custom_semgrep_rules.yaml"
 FLOW_RULES = CONFIG / "flow_semgrep_rules.yaml"
 
 # As sast.py passes them (SEMGREP_TARGET_ARGS, SEMGREP_ENV_SET).
-TARGET_ARGS = ("--max-target-bytes", "0")
+TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
 ENV_SET = {"SEMGREP_SEND_METRICS": "off", "SEMGREP_ENABLE_VERSION_CHECK": "false"}
 
 # A synthetic extension: enough code for several bundled rules and one data-flow
