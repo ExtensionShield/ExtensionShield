@@ -61,8 +61,8 @@ TIMEOUTS_KEY = "/rule-timeouts"
 # Key under which a scan returns why it failed.
 ERROR_KEY = "__sast_error__"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
-# a file handed to it is a file it reads.
-SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0")
+# a file handed to it is a file it reads. The rules alone decide what it reports.
+SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
 FLOW_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "flow_semgrep_rules.yaml"

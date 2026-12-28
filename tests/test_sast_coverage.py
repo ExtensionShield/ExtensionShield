@@ -79,7 +79,7 @@ def test_script_over_the_size_limit_makes_coverage_partial(monkeypatch, tmp_path
 def test_semgrep_is_told_to_read_large_targets():
     from extension_shield.core.analyzers.sast import SEMGREP_TARGET_ARGS
 
-    assert SEMGREP_TARGET_ARGS == ("--max-target-bytes", "0")
+    assert SEMGREP_TARGET_ARGS[:2] == ("--max-target-bytes", "0")
 
 
 def test_webassembly_makes_coverage_partial(monkeypatch, tmp_path):
