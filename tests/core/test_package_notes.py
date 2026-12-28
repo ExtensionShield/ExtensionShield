@@ -59,11 +59,27 @@ def _noted(root, files, manifest=None):
     ({"url": "https://other.example/"}, "https://other.example/"),
     ({"regexSubstitution": "https://\\1.other.example/"}, "https://\\1.other.example/"),
     ({"transform": {"host": "other.example"}}, '{"host": "other.example"}'),
+    ({"transform": {"host": "other.example", "path": "/"}}, '{"host": "other.example", "path": "/"}'),
 ])
 def test_a_redirect_to_an_address_is_noted(tmp_path, target, to):
     assert _noted(tmp_path, {"rules.json": [BLOCK, _redirect(target, 7)]}) == {
         REDIRECT_TO_ADDRESS: (1, [{"file": "rules.json", "enabled": True, "rule": 7, "to": to}]),
     }
+
+
+@pytest.mark.parametrize("target", [
+    {"transform": {"queryTransform": {"removeParams": ["utm_source"]}}},
+    {"transform": {"query": "?lang=en"}},
+    {"transform": {"scheme": "https"}},
+    {"transform": {"path": "/print"}},
+    {"url": "data:text/javascript,"},
+    {"url": "DATA:image/gif;base64,R0lGODlhAQABAAAAACw="},
+    {"regexSubstitution": "data:text/plain,\\1"},
+])
+def test_a_redirect_that_names_no_other_host_is_not_noted(tmp_path, target):
+    """Drops a tracking parameter, sets the language, asks over HTTPS, opens the print page,
+    or gives an empty answer."""
+    assert not _noted(tmp_path, {"rules.json": [_redirect(target)]})
 
 
 def test_a_redirect_to_a_file_of_the_extension_is_noted_apart(tmp_path):
