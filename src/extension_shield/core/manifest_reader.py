@@ -93,6 +93,7 @@ def _summarise(raw: Dict[str, Any], messages: Dict[str, str]) -> Dict[str, Any]:
         "permissions": api_permissions,
         "host_permissions": host_permissions,
         "optional_permissions": raw.get("optional_permissions", []),
+        "optional_host_permissions": raw.get("optional_host_permissions") or [],
         "content_scripts": [_content_script(entry) for entry in raw.get("content_scripts", [])],
         "background": _background(raw.get("background"), is_v3),
         "action": raw.get("action") or raw.get("browser_action") or raw.get("page_action"),
@@ -100,6 +101,12 @@ def _summarise(raw: Dict[str, Any], messages: Dict[str, str]) -> Dict[str, Any]:
         "web_accessible_resources": raw.get("web_accessible_resources", []) or [],
         "externally_connectable": raw.get("externally_connectable"),
         "content_security_policy": _extension_pages_csp(raw.get("content_security_policy")),
+        "declarative_net_request": raw.get("declarative_net_request"),
+        "chrome_settings_overrides": _settings_overrides(
+            raw.get("chrome_settings_overrides"), messages
+        ),
+        "chrome_url_overrides": raw.get("chrome_url_overrides"),
+        "sandbox": raw.get("sandbox"),
         "update_url": raw.get("update_url"),
         "icons": raw.get("icons", {}),
         "homepage_url": raw.get("homepage_url"),
@@ -150,6 +157,25 @@ def _extension_pages_csp(policy: Any) -> Optional[str]:
     if isinstance(policy, dict):
         return policy.get("extension_pages", "")
     return policy
+
+
+def _settings_overrides(overrides: Any, messages: Dict[str, str]) -> Any:
+    """The search, homepage and start page an extension sets. Any value may hold a placeholder:
+    https://developer.chrome.com/docs/extensions/reference/manifest/chrome-settings-override
+    """
+
+    def filled(value: Any) -> Any:
+        if isinstance(value, list):
+            return [_localise(item, messages) for item in value]
+        return _localise(value, messages)
+
+    if not isinstance(overrides, dict):
+        return overrides
+    settings = {key: filled(value) for key, value in overrides.items()}
+    provider = overrides.get("search_provider")
+    if isinstance(provider, dict):
+        settings["search_provider"] = {key: filled(value) for key, value in provider.items()}
+    return settings
 
 
 def _locale_messages(root: Path, raw: Dict[str, Any]) -> Dict[str, str]:
