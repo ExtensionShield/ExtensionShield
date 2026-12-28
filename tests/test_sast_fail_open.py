@@ -14,7 +14,12 @@ import subprocess
 
 import pytest
 
-from extension_shield.core.analyzers.sast import FLOW_RULES_PATH, JavaScriptAnalyzer
+from extension_shield.core.analyzers.sast import (
+    ERROR_KEY,
+    FLOW_RULES_PATH,
+    INCOMPLETE_KEY,
+    JavaScriptAnalyzer,
+)
 from extension_shield.governance.tool_adapters import SignalPackBuilder
 from tests.scoring.decide_pack import decide_pack
 from extension_shield.scoring.models import Decision
@@ -44,7 +49,7 @@ def test_batch_runner_emits_error_sentinel_on_timeout(monkeypatch):
 
     monkeypatch.setattr(sast_mod.subprocess, "run", boom)
     result = JavaScriptAnalyzer._run_semgrep_batch_scan(["/tmp/x.js"], "/tmp", "config.yaml", 1)
-    assert "__sast_error__" in result
+    assert ERROR_KEY in result
 
 
 def test_batch_runner_emits_error_sentinel_on_empty_output(monkeypatch):
@@ -56,7 +61,7 @@ def test_batch_runner_emits_error_sentinel_on_empty_output(monkeypatch):
 
     monkeypatch.setattr(sast_mod.subprocess, "run", lambda *a, **k: _R())
     result = JavaScriptAnalyzer._run_semgrep_batch_scan(["/tmp/x.js"], "/tmp", "config.yaml", 30)
-    assert "__sast_error__" in result
+    assert ERROR_KEY in result
 
 
 def test_resolve_semgrep_from_active_python_venv(monkeypatch, tmp_path):
@@ -139,7 +144,7 @@ def test_batch_retains_findings_when_coverage_is_incomplete(
     result = JavaScriptAnalyzer._run_semgrep_batch_scan([source], str(tmp_path), "config.yaml")
 
     assert result["app.js"] == [finding]
-    assert result["__sast_error__"] == [{"detail": expected}]
+    assert result[ERROR_KEY] == [{"detail": expected}]
 
 
 def test_manifest_script_selection_is_confined_to_extension_root(monkeypatch, tmp_path):
@@ -184,7 +189,7 @@ def test_analyze_propagates_scan_error_and_strips_sentinel(tmp_path, monkeypatch
     monkeypatch.setattr(
         JavaScriptAnalyzer,
         "_run_semgrep_batch_scan",
-        staticmethod(lambda *a, **k: {"__sast_error__": [{"detail": "timeout"}]}),
+        staticmethod(lambda *a, **k: {ERROR_KEY: [{"detail": "timeout"}]}),
     )
 
     result = JavaScriptAnalyzer().analyze(str(tmp_path), manifest=manifest)
@@ -192,7 +197,7 @@ def test_analyze_propagates_scan_error_and_strips_sentinel(tmp_path, monkeypatch
     assert result.get("scan_error") is True
     assert result.get("scan_error_detail") == "timeout"
     # The sentinel must never leak into findings as a fake "file".
-    assert "__sast_error__" not in (result.get("sast_findings") or {})
+    assert ERROR_KEY not in (result.get("sast_findings") or {})
 
 
 def test_analyze_reports_scan_error_when_semgrep_unavailable(tmp_path, monkeypatch):
@@ -353,7 +358,7 @@ def test_batch_reports_the_unfinished_file(monkeypatch, tmp_path):
 
     result = JavaScriptAnalyzer._run_semgrep_batch_scan([source], str(tmp_path), "config.yaml")
 
-    assert "__sast_error__" not in result
-    assert result["__sast_incomplete__"] == [
+    assert ERROR_KEY not in result
+    assert result[INCOMPLETE_KEY] == [
         {"file": "app.js", "reason": "Semgrep did not finish this file (Timeout)"}
     ]

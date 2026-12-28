@@ -4,7 +4,12 @@ import os
 
 import pytest
 
-from extension_shield.core.analyzers.sast import FLOW_RULES_PATH, JavaScriptAnalyzer
+from extension_shield.core.analyzers.sast import (
+    ERROR_KEY,
+    FLOW_RULES_PATH,
+    INCOMPLETE_KEY,
+    JavaScriptAnalyzer,
+)
 from extension_shield.core.analyzers.code_inventory import INVENTORY_VERSION
 from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, SignalPack
 from extension_shield.governance.tool_adapters import SastAdapter
@@ -27,7 +32,7 @@ def _analyze(monkeypatch, root, manifest, *, fail=False):
     def scan(file_paths, extension_dir, **kwargs):
         found = {JavaScriptAnalyzer._get_relative_path(p, extension_dir): [] for p in file_paths}
         if fail:
-            found["__sast_error__"] = [{"detail": "Semgrep reported scan errors"}]
+            found[ERROR_KEY] = [{"detail": "Semgrep reported scan errors"}]
         return found
 
     monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
@@ -280,7 +285,7 @@ def test_file_semgrep_did_not_finish_is_not_analyzed(monkeypatch, tmp_path):
         return {
             "worker.js": [],
             "content/a.js": [finding],
-            "__sast_incomplete__": [{"file": "content/a.js", "reason": "Semgrep did not finish this file (Timeout)"}],
+            INCOMPLETE_KEY: [{"file": "content/a.js", "reason": "Semgrep did not finish this file (Timeout)"}],
         }
 
     monkeypatch.setattr(analyzer, "_run_semgrep_batch_scan", scan)
@@ -361,7 +366,7 @@ def test_a_min_js_file_is_read_by_semgrep(tmp_path):
         [str(tmp_path / "background.min.js")], root, config=str(BUNDLED_RULES_PATH)
     )
 
-    assert "__sast_error__" not in found
+    assert ERROR_KEY not in found
     assert any("password_extraction" in f["check_id"] for f in found["background.min.js"])
 
 
@@ -492,5 +497,5 @@ def test_a_file_with_another_extension_is_read_by_semgrep(tmp_path):
         [helper], root, config=str(BUNDLED_RULES_PATH), as_script={helper}
     )
 
-    assert "__sast_error__" not in found
+    assert ERROR_KEY not in found
     assert any("password_extraction" in f["check_id"] for f in found["lib/helper.txt"])
