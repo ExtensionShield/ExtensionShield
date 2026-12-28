@@ -593,7 +593,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         )
 
     @staticmethod
-    def _run_semgrep_scan(file_path: str, config: str = "auto", as_script=frozenset()) -> Optional[Dict]:
+    def _run_semgrep_scan(file_path: str, config: str, as_script=frozenset()) -> Optional[Dict]:
         """One file on its own (used when batching is off); None when Semgrep cannot run."""
         semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
         if not semgrep:
@@ -654,7 +654,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
     def _run_semgrep_batch_scan(
         file_paths: List[str],
         extension_dir: str,
-        config: str = "auto",
+        config: str,
         timeout: int = 300,
         as_script=frozenset(),
     ) -> Dict[str, List]:
@@ -695,7 +695,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         self,
         file_paths: List[str],
         extension_dir: str,
-        config: str = "auto",
+        config: str,
         max_workers: int = 4,
         as_script=frozenset(),
     ) -> Dict[str, List]:
