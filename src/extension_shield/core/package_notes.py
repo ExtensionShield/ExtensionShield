@@ -140,7 +140,7 @@ def _note_rule(notes: _Notes, rule: Any, **where: Any) -> None:
     where["rule"] = rule.get("id")
     if action.get("type") == "redirect" and isinstance(action.get("redirect"), dict):
         target = action["redirect"]
-        address = target.get("url") or target.get("regexSubstitution") or target.get("transform")
+        address = _other_address(target)
         if address:
             notes.add(REDIRECT_TO_ADDRESS, to=address, **where)
         elif target.get("extensionPath"):
@@ -153,6 +153,19 @@ def _note_rule(notes: _Notes, rule: Any, **where: Any) -> None:
         )
         if removed:
             notes.add(SECURITY_HEADER_REMOVED, headers=", ".join(sorted(removed)), **where)
+
+
+def _other_address(target: Dict[str, Any]) -> Any:
+    """Where a redirect leads, when that is another address.
+
+    A data: address holds the answer itself. A transform changes parts of the request's
+    own address, and leads elsewhere only when it sets a host.
+    """
+    address = target.get("url") or target.get("regexSubstitution")
+    if address:
+        return None if str(address).lower().startswith("data:") else address
+    transform = target.get("transform")
+    return transform if isinstance(transform, dict) and transform.get("host") else None
 
 
 def _note_changed_settings(notes: _Notes, manifest: Dict[str, Any]) -> None:
