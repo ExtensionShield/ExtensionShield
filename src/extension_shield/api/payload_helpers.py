@@ -18,7 +18,7 @@ from extension_shield.core.report_view_model import (
 )
 from extension_shield.governance.decision_refresh import has_current_scoring_version
 from extension_shield.governance.retired_evidence import strip_retired_provider
-from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION
+from extension_shield.governance.signal_pack import CODE_INVENTORY_VERSION, counted_by_older_rules
 from extension_shield.core.summary_generator import decision_context
 from extension_shield.utils.verdict_risk import (
     coherent_risk_level,
@@ -331,7 +331,7 @@ def code_coverage_view(bundle: Any) -> Dict[str, Any]:
 
     ``status`` is what to show: ``complete``, ``partial``, ``not_analyzed``,
     ``no_code``, ``failed``, ``outdated`` (recorded complete by another
-    inventory version: rescan needed) or ``not_recorded``.
+    inventory version or counted by older rules: rescan needed) or ``not_recorded``.
     """
     pack = bundle.get("signal_pack") if isinstance(bundle, dict) else None
     sast = pack.get("sast") if isinstance(pack, dict) else None
@@ -340,7 +340,11 @@ def code_coverage_view(bundle: Any) -> Dict[str, Any]:
     state = state if isinstance(state, str) and state else None
     version = sast.get("coverage_version")
     version = version if type(version) is int else None
-    current = state is not None and version == CODE_INVENTORY_VERSION
+    current = (
+        state is not None
+        and version == CODE_INVENTORY_VERSION
+        and not counted_by_older_rules(state, sast.get("flow_coverage"))
+    )
     if sast.get("scan_error"):
         status = "failed"
     elif state is None:

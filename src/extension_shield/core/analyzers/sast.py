@@ -33,7 +33,7 @@ import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import yaml
 from dotenv import load_dotenv
@@ -335,18 +335,21 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         files_to_scan: List[str],
         skipped: List[Dict],
         scan_error: bool,
+        untraced: Sequence[str] = (),
     ) -> Dict:
         """Describe which of the package's code Semgrep analyzed.
 
         Coverage is complete only when every file in the code inventory was
-        handed to Semgrep, the scan finished without an error, and the package
+        handed to Semgrep, the scan finished without an error, the data-flow
+        rules left none of their scripts out (``untraced``), and the package
         has no inline, remote, or unresolved code that a file scan cannot cover.
         """
         analyzed = relative(files_to_scan, extension_dir)
         skipped_rel = relative(
             (os.path.join(extension_dir, item["file"]) for item in skipped), extension_dir
         )
-        unanalyzed = sorted(((inventory.files - analyzed) | skipped_rel)) + inventory.unaccounted
+        untraced_rel = relative((os.path.join(extension_dir, name) for name in untraced), extension_dir)
+        unanalyzed = sorted((inventory.files - analyzed) | skipped_rel | untraced_rel) + inventory.unaccounted
         if scan_error:
             state = "failed"
         elif inventory.total == len(inventory.text_only):
@@ -363,7 +366,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "inventory_version": INVENTORY_VERSION,
             "state": state,
             "code_files": inventory.total,
-            "analyzed_files": len(analyzed),
+            "analyzed_files": len(analyzed - untraced_rel),
             "unanalyzed_files": len(unanalyzed),
             "unanalyzed_examples": unanalyzed[:COVERAGE_EXAMPLE_LIMIT],
             "skipped_files": skipped[:COVERAGE_EXAMPLE_LIMIT],
@@ -924,12 +927,16 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         flow_findings, flow_coverage, flow_timeouts = self._flow_scan(
             flow_targets(files, declared, extension_dir, manifest), extension_dir, as_script
         )
+        # A script they left out keeps its findings but counts as not analyzed.
+        untraced = flow_coverage.get("too_large", [])
         return {
             "sast_analysis": self._summarize_sast_findings(all_findings=findings),
             "sast_findings": findings,
             "scan_error": error_detail is not None,
             "scan_error_detail": error_detail,
-            "coverage": self._coverage_record(extension_dir, inventory, analyzed, skipped, error_detail is not None),
+            "coverage": self._coverage_record(
+                extension_dir, inventory, analyzed, skipped, error_detail is not None, untraced
+            ),
             "flow_findings": flow_findings,
             "flow_coverage": flow_coverage,
             "rule_timeouts": {"code": rule_timeouts.record(timeouts), "flow": flow_timeouts},

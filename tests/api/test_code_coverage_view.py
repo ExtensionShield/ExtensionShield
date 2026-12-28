@@ -64,6 +64,23 @@ def test_an_allow_saved_under_inventory_5_needs_a_rescan(monkeypatch, mode):
     assert coverage["required_inventory_version"] >= 6
 
 
+@pytest.mark.parametrize("left_out, verdict, status", [
+    ([], "ALLOW", "complete"),
+    (["content.js"], "NEEDS_REVIEW", "outdated"),
+])
+def test_a_report_counted_by_older_rules_needs_a_rescan(monkeypatch, mode, left_out, verdict, status):
+    """Decision version 2.9.0 takes the count of analyzed scripts from both runs."""
+    report = saved_report(monkeypatch, mode, complete_coverage=True)
+    _sast(report)["flow_coverage"] = {
+        "ran": True, "files": 1, "incomplete": [], "too_large": left_out, "error": None,
+    }
+    served = _served(report, mode)
+    assert decision(served)["final_verdict"] == verdict
+    coverage = served["code_coverage"]
+    assert (coverage["status"], coverage["current"]) == (status, status == "complete")
+    assert any("a rescan is needed" in reason for reason in decision(served)["final_reasons"]) is bool(left_out)
+
+
 def test_partial_scan_is_served_as_partial(monkeypatch, mode):
     report = saved_report(monkeypatch, mode, complete_coverage=True)
     sast = _sast(report)
@@ -94,6 +111,10 @@ def test_the_view_is_not_written_into_the_saved_signal_pack(monkeypatch, mode):
         ({"coverage_state": "complete", "coverage_version": True}, "outdated", False),
         ({"coverage_state": "not_analyzed", "coverage_version": CODE_INVENTORY_VERSION}, "not_analyzed", True),
         ({"coverage_state": "no_code", "coverage_version": CODE_INVENTORY_VERSION}, "no_code", True),
+        ({"coverage_state": "partial", "coverage_version": CODE_INVENTORY_VERSION,
+          "flow_coverage": {"ran": True, "too_large": ["content.js"]}}, "partial", True),
+        ({"coverage_state": "complete", "coverage_version": CODE_INVENTORY_VERSION,
+          "flow_coverage": {"ran": True, "incomplete": ["content.js"]}}, "complete", True),
         ({}, "not_recorded", False),
         (None, "not_recorded", False),
     ],
