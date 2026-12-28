@@ -64,13 +64,14 @@ def analyzer_output(findings=(), flows=(), files=2):
     }
 
 
-def scan(manifest=None, javascript=None, listing=LISTING, **analysis):
+def scan(manifest=None, javascript=None, listing=LISTING, package_notes=None, **analysis):
     """The outcome of one crafted scan. `listing=None` is an uploaded package."""
     manifest = {**MANIFEST, **(manifest or {})}
     bundle = governance_node({
         "workflow_id": "rules",
         "chrome_extension_path": STORE_URL if listing is not None else "/tmp/tool.zip",
         "manifest_data": copy.deepcopy(manifest),
+        "package_notes": copy.deepcopy(package_notes),
         "analysis_results": {"javascript_analysis": javascript or analyzer_output(), **analysis},
         "extension_metadata": dict(listing or {}),
         "extracted_files": ["manifest.json", "content.js", "background.js"],

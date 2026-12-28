@@ -49,6 +49,8 @@ def test_the_row_names_every_claim(rule_id):
         assert row["today"] == code_map.strongest_today(rule_id)
     elif rule_id in RULEPACK_ROWS:
         assert row["claims"] == code_map.rulepack_claim(rule_id)
+    elif rule_id in code_map.TRIAL_RULES:
+        assert row["claims"] == {}
     else:
         assert row["claims"] == code_map.condition_claims(row["conditions"])
 

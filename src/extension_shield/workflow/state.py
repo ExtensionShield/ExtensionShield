@@ -24,7 +24,9 @@ class WorkflowState(TypedDict):
     was read from those bytes afterwards: container and signature.
     ``downloaded_crx_path`` is set only for a package the scan
     downloaded itself; cleanup deletes that file and keeps ``extension_dir``
-    (the unpacked folder) for the report's file viewer. ``analysis_results``
+    (the unpacked folder) for the report's file viewer. ``package_notes`` holds
+    what the rules on trial noted about the package (core/package_notes.py):
+    stored with the facts, read by nothing that decides. ``analysis_results``
     holds every analyzer's output. ``analyzer_runs`` holds one record for each
     analyzer's run (core/analyzer_runs.py): reported and stored with the scan,
     read by nothing that decides. ``listing_lookup`` holds the store listing the
@@ -48,6 +50,7 @@ class WorkflowState(TypedDict):
     shadow_decisions: Optional[Dict]
     extension_metadata: Optional[Dict]
     manifest_data: Optional[Dict]
+    package_notes: Optional[list]
     analysis_results: Optional[Dict]
     analyzer_runs: Optional[list]
     privacy_compliance: Optional[Dict]

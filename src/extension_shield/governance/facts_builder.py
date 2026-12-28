@@ -85,6 +85,7 @@ class FactsBuilder:
         metadata: Optional[Dict[str, Any]] = None,
         artifact_path: Optional[str] = None,
         artifact_hash: Optional[str] = None,
+        package_notes: Optional[List[Dict[str, Any]]] = None,
     ) -> Facts:
         """
         Build the Facts object from security scan outputs.
@@ -98,6 +99,7 @@ class FactsBuilder:
             artifact_path: Path to the original artifact file (for hashing)
             artifact_hash: Hash already computed for the artifact file; wins over
                 artifact_path
+            package_notes: What the rules on trial noted (core/package_notes.py)
             
         Returns:
             Facts: The canonical facts object
@@ -134,6 +136,7 @@ class FactsBuilder:
                 SiteReach(site=site, **site_reach(manifest_data, site))
                 for site in PROTECTED_SERVICE_DOMAINS
             ],
+            package_notes=package_notes,
             file_inventory=file_inventory,
             security_findings=security_findings,
             metadata=ext_metadata,

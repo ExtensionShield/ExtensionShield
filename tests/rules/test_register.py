@@ -72,7 +72,7 @@ def _above(result, limit):
 
 
 def test_every_rule_has_one_row():
-    known = set(code_map.code_rules()) | set(code_map.rulepack_rules())
+    known = set(code_map.code_rules()) | set(code_map.rulepack_rules()) | set(code_map.TRIAL_RULES)
     assert not [rule_id for rule_id, n in Counter(r["id"] for r in REGISTER["rules"]).items() if n > 1]
     assert set(ROWS) - GATE_ROWS == known
 
