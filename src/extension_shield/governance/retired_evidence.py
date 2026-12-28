@@ -43,6 +43,15 @@ _REPORT_COPY_FIELDS = {
 }
 _SOURCE_FIELDS = {"manifest", "metadata", "meta", "store_listing", "webstore_metadata"}
 _SAST_FILE_MAPS = {"sast_findings", "sastFindings", "raw_findings"}
+# A file in the package may have any name. Where a report names files, in the outer
+# keys of a map, in a list or as a value, the names are kept as they are.
+_FILE_MAPS = _SAST_FILE_MAPS | {"flow_findings", "file_entropy_map", "sast_summary_or_findings"}
+_FILE_LISTS = {
+    "extracted_files", "unanalyzed_examples", "incomplete", "too_large",
+    "suspected_obfuscation_files", "minified_files",
+    "js", "css", "scripts", "resources", "web_accessible_resources",
+}
+_FILE_VALUES = {"file", "file_name", "file_path", "path"}
 
 
 def mentions_retired_provider(text):
@@ -98,16 +107,27 @@ def is_retired_evidence(value, *, named=False):
     )
 
 
+def _names_files(key, child):
+    """Whether a field is the name of a file, or a list of such names."""
+    if isinstance(child, list):
+        return key in _FILE_LISTS and all(isinstance(name, str) for name in child)
+    return key in _FILE_VALUES and isinstance(child, str)
+
+
 def strip_retired_provider(value, *, prose=False):
     """Strip retired evidence and generated claims from copies of stored reports."""
     if isinstance(value, dict):
         stripped = {}
         for key, child in value.items():
-            if key in _SAST_FILE_MAPS and isinstance(child, dict):
+            if key in _FILE_MAPS and isinstance(child, dict):
                 # Outer keys in these maps are file paths.
+                claims = prose and key not in _SAST_FILE_MAPS
                 stripped[key] = {
-                    path: strip_retired_provider(findings) for path, findings in child.items()
+                    path: strip_retired_provider(held, prose=claims) for path, held in child.items()
                 }
+                continue
+            if _names_files(key, child):
+                stripped[key] = list(child) if isinstance(child, list) else child
                 continue
             if (
                 (isinstance(key, str) and _RETIRED_FIELD.fullmatch(key))
