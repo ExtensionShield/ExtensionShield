@@ -175,7 +175,7 @@ def test_real_semgrep_records_the_same_ids_from_any_start_folder(monkeypatch, tm
         found = JavaScriptAnalyzer._run_semgrep_batch_scan(
             [str(script)], str(package), config=str(BUNDLED_RULES_PATH)
         )
-        assert "__sast_error__" not in found
+        assert sast.ERROR_KEY not in found
         seen.append(sorted(f["check_id"] for f in found["background.js"]))
 
     assert seen[0], "the test file should match at least one rule"

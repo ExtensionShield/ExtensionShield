@@ -54,12 +54,14 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 COVERAGE_EXAMPLE_LIMIT = 20
+# Beside the findings by file, a scan returns what it has to say about the run under
+# keys of its own. These start with a slash; a file's key, its path in the package, never does.
 # Key under which a scan returns the files Semgrep was given but did not finish.
-INCOMPLETE_KEY = "__sast_incomplete__"
-# Key under which a scan returns the rules that ran out of time. Never a file's own path.
+INCOMPLETE_KEY = "/incomplete"
+# Key under which a scan returns the rules that ran out of time.
 TIMEOUTS_KEY = "/rule-timeouts"
 # Key under which a scan returns why it failed.
-ERROR_KEY = "__sast_error__"
+ERROR_KEY = "/error"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
 # a file handed to it is a file it reads. The rules alone decide what it reports.
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
@@ -624,7 +626,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
     @staticmethod
     def _get_relative_path(file_path: str, base_dir: str) -> str:
-        """``file_path`` relative to ``base_dir``; just the file name when it lies elsewhere."""
+        """``file_path`` relative to ``base_dir``, or its name alone; never starts with a slash."""
         if file_path.startswith(base_dir):
             return file_path[len(base_dir):].lstrip("/")
         return file_path.split("/")[-1]
