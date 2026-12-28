@@ -1,4 +1,4 @@
-"""Each bundled Semgrep rule against a bad example and a harmless twin, on real Semgrep.
+"""Each bundled rule for code against a bad example and a harmless twin, on real Semgrep.
 
 ADR 0008, §2.6. The pairs are in tests/rules/pairs/<rule id>/. The register says
 whether the rule matches the twin too (`twin: matches`) or not (`twin: quiet`).
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from extension_shield.core.analyzers import outside_calls
 from extension_shield.core.analyzers.sast import JavaScriptAnalyzer
 from extension_shield.governance.signal_pack import sanitize_code_snippet
 from tests.rules import code_map
@@ -51,6 +52,10 @@ def matches(tmp_path_factory):
         for path, items in result[part].items()
         for item in items
     ]
+    # The text check reads its own pair, file by file.
+    for path in sorted(PAIRS.glob(f"{outside_calls.RULE['id']}/*.js")):
+        item = outside_calls.finding(str(path), f"{path.parent.name}/{path.name}")
+        raw += [(item["path"], item)] if item else []
     found = {}
     for path, item in raw:
         found.setdefault(path, set()).add(item["check_id"])

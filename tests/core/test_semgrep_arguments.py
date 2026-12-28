@@ -9,6 +9,7 @@ import subprocess
 
 import pytest
 
+from extension_shield.core.analyzers import outside_calls
 from extension_shield.core.analyzers.sast import (
     BUNDLED_RULES_PATH,
     FLOW_RULES_PATH,
@@ -115,8 +116,14 @@ def test_the_same_code_gives_the_same_findings(tmp_path, harmful, runs):
 
     assert not result["scan_error"] and result["coverage"]["state"] == "complete"
     for run in ("sast_findings", "flow_findings"):
+        # The text check's finding belongs to the scan and not to each file.
         found = {
-            name: sorted(item["check_id"] for item in result[run].get(name, [])) for name in files
+            name: sorted(
+                item["check_id"]
+                for item in result[run].get(name, [])
+                if item["check_id"] != outside_calls.RULE["id"]
+            )
+            for name in files
         }
         assert bool(found["plain.js"]) is harmful
         assert found == dict.fromkeys(files, found["plain.js"])

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from extension_shield.core.analyzers import outside_calls
 from extension_shield.core.package_notes import TRIAL_RULES
 from extension_shield.governance import protected_services as ps
 from extension_shield.governance.signal_extractor import NAMED_SIGNAL_RULES
@@ -69,8 +70,10 @@ CONTENT_AND_BACKGROUND = {
 
 @lru_cache(maxsize=None)
 def code_rules():
-    """Every bundled Semgrep rule by id, with the file it is in."""
-    found = {}
+    """Every bundled rule for code by id, with the file it is in, or "text" for the text check."""
+    found = {outside_calls.RULE["id"]: {
+        **outside_calls.RULE, "pattern": outside_calls._CALL.pattern, "file": "text",
+    }}
     for kind, path in RULE_FILES.items():
         for rule in yaml.safe_load(path.read_text(encoding="utf-8"))["rules"]:
             found[rule["id"]] = {**rule, "file": kind}
@@ -127,7 +130,7 @@ def pack_of(findings=(), flows=(), files=2, **parts):
 
 
 def _probe(rule_id):
-    if code_rules()[rule_id]["file"] == "code":
+    if code_rules()[rule_id]["file"] != "flow":
         return pack_of([finding(rule_id)])
     # A relayed flow counts only when the background script makes a send.
     send = finding("banking.third_party.external_api_calls", path="background.js")

@@ -17,6 +17,7 @@ EXPECTED = {
     "banking.auto_transfer.silent_payment": "SENDS_TO_NETWORK",
     "banking.exfil.generic_channels": "SENDS_TO_NETWORK",
     "banking.form_hijack.submit_intercept": "SENDS_TO_NETWORK",
+    "banking.third_party.external_address": "SENDS_TO_NETWORK",
     "banking.third_party.external_api_calls": "SENDS_TO_NETWORK",
     "c2.exfiltration.fetch_credentials_include": "SENDS_TO_NETWORK",
     "c2.exfiltration.periodic_beacon": "SENDS_TO_NETWORK",
@@ -50,7 +51,7 @@ def test_each_rule_sets_the_signal_in_the_table(rule_id, prefix):
 def test_the_send_list_holds_each_rule_whose_pattern_is_a_network_call():
     patterns = {
         rule_id: json.dumps({k: v for k, v in rule.items() if k.startswith("pattern")})
-        for rule_id, rule in code_map.code_rules().items() if rule["file"] == "code"
+        for rule_id, rule in code_map.code_rules().items() if rule["file"] != "flow"
     }
     calls = {rule_id for rule_id, text in patterns.items() if NETWORK_CALL.search(text)}
     assert calls - REPLACES_THE_FUNCTIONS == NAMED_SIGNAL_RULES["SENDS_TO_NETWORK"]

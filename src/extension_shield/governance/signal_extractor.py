@@ -78,6 +78,7 @@ NAMED_SIGNAL_RULES = {
         "banking.auto_transfer.silent_payment",
         "banking.exfil.generic_channels",
         "banking.form_hijack.submit_intercept",
+        "banking.third_party.external_address",
         "banking.third_party.external_api_calls",
         "c2.exfiltration.fetch_credentials_include",
         "c2.exfiltration.periodic_beacon",

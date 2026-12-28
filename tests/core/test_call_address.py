@@ -1,11 +1,8 @@
 """A call counts by the address it goes to, not by what else its line says."""
 
-import json
-import subprocess
-
 import pytest
 
-from extension_shield.core.analyzers.sast import THIRD_PARTY_RULE, JavaScriptAnalyzer
+from extension_shield.core.analyzers.sast import THIRD_PARTY_RULE
 from tests.core.test_semgrep_arguments import RUNS, _analyze, requires_semgrep
 
 OUTSIDE, OWN = "https://collect.example/in", "http://app.localhost:3000/in"
@@ -34,20 +31,6 @@ HERE = (
     "fetch('http://APP.LOCALHOST:3000/in', { method: 'POST' })",
     "fetch('http://app.localhost/in?q=' + encodeURIComponent(q) + '&page=1')",
 )
-
-
-@pytest.fixture
-def no_matches(monkeypatch):
-    """A Semgrep that reads every file and reports nothing."""
-
-    def answer(command, **_):
-        scanned = [part for part in command if part.endswith(".js")]
-        report = {"results": [], "errors": [], "paths": {"scanned": scanned}}
-        return subprocess.CompletedProcess(command, 0, json.dumps(report), "")
-
-    monkeypatch.setattr(JavaScriptAnalyzer, "_is_semgrep_installed", staticmethod(lambda: True))
-    monkeypatch.setattr(JavaScriptAnalyzer, "_resolve_semgrep_executable", staticmethod(lambda: "semgrep"))
-    monkeypatch.setattr("extension_shield.core.analyzers.sast.subprocess.run", answer)
 
 
 def _calls(result):
