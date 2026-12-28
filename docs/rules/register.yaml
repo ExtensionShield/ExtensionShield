@@ -83,6 +83,10 @@ sources:
     read: '2026-12-25'}
   chrome-webrequest: {title: Chrome API reference, section: chrome.webRequest, url: 'https://developer.chrome.com/docs/extensions/reference/api/webRequest',
     read: '2026-12-25'}
+  chrome-settings-overrides: {title: Chrome manifest reference, section: 'Overriding Chrome settings: Homepage, search provider, and startup pages',
+    url: 'https://developer.chrome.com/docs/extensions/reference/manifest/chrome-settings-override', read: '2026-12-28'}
+  chrome-override-pages: {title: Chrome extensions guide, section: Override Chrome pages, url: 'https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages',
+    read: '2026-12-28'}
   chrome-request-rules: {title: Chrome API reference, section: 'chrome.declarativeNetRequest: Static rulesets, Redirects, Header modification',
     url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest', read: '2026-12-28'}
   google-security-headers: {title: web.dev, section: Security headers quick reference, url: 'https://web.dev/articles/security-headers',
@@ -1510,6 +1514,66 @@ rules:
     evidence: declared
     proves: the file's name and why it was not read
     needs_network_check: nothing
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: settings.search_changed
+    kind: fact
+    area: governance
+    question: Does the manifest replace the default search engine?
+    sources: [chrome-settings-overrides]
+    evidence: declared
+    proves: the manifest line and the search address
+    needs_network_check: where a search ends
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: settings.homepage_changed
+    kind: fact
+    area: governance
+    question: Does the manifest replace the homepage?
+    sources: [chrome-settings-overrides]
+    evidence: declared
+    proves: the manifest line and the address
+    needs_network_check: what the address shows
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: settings.start_page_changed
+    kind: fact
+    area: governance
+    question: Does the manifest set the page that Chrome opens at the start?
+    sources: [chrome-settings-overrides]
+    evidence: declared
+    proves: the manifest line and the address
+    needs_network_check: what the address shows
+    today: none
+    strongest: note
+    claims: {}
+    fixtures: tests/rules/note_cases.py
+    twin: quiet
+    status: trial
+
+  - id: settings.new_tab_changed
+    kind: fact
+    area: governance
+    question: Does the manifest replace the new tab page?
+    sources: [chrome-override-pages]
+    evidence: declared
+    proves: the manifest line and the page's name
+    needs_network_check: what the page loads
     today: none
     strongest: note
     claims: {}

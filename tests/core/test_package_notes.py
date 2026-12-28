@@ -1,4 +1,4 @@
-"""What is noted about the request rules a package ships, and how its files are read."""
+"""What is noted about the request rules a package ships and the settings it changes."""
 
 import json
 
@@ -6,10 +6,14 @@ import pytest
 
 from extension_shield.core import package_notes as notes_module
 from extension_shield.core.package_notes import (
+    HOMEPAGE_CHANGED,
+    NEW_TAB_CHANGED,
     NOT_READ,
     REDIRECT_TO_ADDRESS,
     REDIRECT_TO_OWN_FILE,
+    SEARCH_CHANGED,
     SECURITY_HEADER_REMOVED,
+    START_PAGE_CHANGED,
     SECURITY_HEADERS,
     package_notes,
 )
@@ -207,6 +211,46 @@ def test_a_rule_number_of_another_kind_can_be_stored(tmp_path, number):
 ])
 def test_a_manifest_that_names_no_file_has_no_note(tmp_path, declared):
     assert not _noted(tmp_path, {"a.json": b"["}, {"declarative_net_request": declared})
+
+
+SEARCH = {"name": "Example Search", "is_default": True, "search_url": "https://s.example/?q={searchTerms}"}
+
+
+def test_each_changed_setting_is_noted(tmp_path):
+    manifest = {
+        "chrome_settings_overrides": {
+            "homepage": "https://home.example/",
+            "search_provider": SEARCH,
+            "startup_pages": ["https://start.example/"],
+        },
+        "chrome_url_overrides": {"newtab": "newtab.html"},
+    }
+    assert _noted(tmp_path, {}, manifest) == {
+        HOMEPAGE_CHANGED: (1, [{"to": "https://home.example/"}]),
+        NEW_TAB_CHANGED: (1, [{"to": "newtab.html"}]),
+        SEARCH_CHANGED: (1, [{"name": "Example Search", "to": "https://s.example/?q={searchTerms}"}]),
+        START_PAGE_CHANGED: (1, [{"to": "https://start.example/"}]),
+    }
+
+
+def test_many_start_pages_keep_the_full_count_and_twenty_examples(tmp_path):
+    pages = [f"https://start.example/{n}" for n in range(30)]
+    noted = _noted(tmp_path, {}, {"chrome_settings_overrides": {"startup_pages": pages}})
+    assert noted == {START_PAGE_CHANGED: (30, [{"to": page} for page in pages[:20]])}
+
+
+@pytest.mark.parametrize("manifest", [
+    {},
+    {"homepage_url": "https://tool.example/", "options_page": "start.html"},
+    {"chrome_settings_overrides": {"search_provider": {**SEARCH, "is_default": False}}},
+    {"chrome_settings_overrides": {"homepage": "", "startup_pages": []}},
+    {"chrome_url_overrides": {"bookmarks": "bookmarks.html", "history": "history.html"}},
+    {"chrome_settings_overrides": None, "chrome_url_overrides": None},
+    {"chrome_settings_overrides": "text", "chrome_url_overrides": ["newtab"]},
+    {"chrome_settings_overrides": {"search_provider": "text", "startup_pages": "text"}},
+])
+def test_a_manifest_that_changes_none_of_the_four_has_no_note(tmp_path, manifest):
+    assert not _noted(tmp_path, {}, manifest or {"name": "Tool"})
 
 
 def _read_by_the_manifest_step(root):
