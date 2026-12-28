@@ -168,6 +168,15 @@ SAST_FLOW_FIELDS = ("flow_findings", "flow_coverage")
 CODE_INVENTORY_VERSION = 7
 
 
+def counted_by_older_rules(coverage_state: Any, flow_coverage: Any) -> bool:
+    """Whether saved coverage was counted before decision version 2.9.0, from the code run alone.
+
+    Such coverage says complete next to a data-flow run that lists a script it left out.
+    """
+    left_out = isinstance(flow_coverage, dict) and bool(flow_coverage.get("too_large"))
+    return left_out and coverage_state == "complete"
+
+
 class SastSignalPack(BaseModel):
     """
     SAST Signal Pack - normalized SAST output.
@@ -249,22 +258,25 @@ class SastSignalPack(BaseModel):
         default=None,
         description=(
             "The data-flow run's own coverage: whether it ran, files given, files it "
-            "did not finish, and its error. None means the scan predates the flow rules. "
-            "It never changes the coverage above."
+            "did not finish or left out, and its error. None means the scan predates the "
+            "flow rules. The coverage above counts the files it left out as not analyzed."
         ),
     )
 
     @property
     def coverage_outdated(self) -> bool:
-        """True when coverage was recorded by an older code inventory."""
-        return self.coverage_state is not None and self.coverage_version != CODE_INVENTORY_VERSION
+        """True when coverage was recorded by an older code inventory or counted by older rules."""
+        return self.coverage_state is not None and (
+            self.coverage_version != CODE_INVENTORY_VERSION
+            or counted_by_older_rules(self.coverage_state, self.flow_coverage)
+        )
 
     @property
     def coverage_complete(self) -> bool:
         """True only when every code unit was analyzed by the current inventory, without a scan error."""
         return (
             self.coverage_state == "complete"
-            and self.coverage_version == CODE_INVENTORY_VERSION
+            and not self.coverage_outdated
             and not self.scan_error
             and self.files_scanned > 0
             and self.unanalyzed_files == 0

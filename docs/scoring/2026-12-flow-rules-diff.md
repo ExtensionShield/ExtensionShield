@@ -88,8 +88,8 @@ policy version 1 code, made in the same session.
   capture from 605 to 684 seconds (13 percent more) and the cohort capture
   from 440 to 507 seconds (15 percent more).
 - **Coverage.** The flow run's coverage, including files over the size cap and
-  files it does not finish, is recorded in `flow_coverage` and is not counted
-  toward the scan's coverage. Taint is followed within one function; the
-  cross-file condition is a join of two facts, not a trace.
+  files it does not finish, is recorded in `flow_coverage`. Taint is followed
+  within one function; the cross-file condition is a join of two facts, not a
+  trace.
 - No catch rate is claimed. The packages with a traced flow are crafted test
   packages, which are not independent labels.

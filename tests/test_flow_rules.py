@@ -275,8 +275,9 @@ def test_a_script_over_the_size_cap_is_listed_and_not_traced(tmp_path):
     assert list(result["flow_findings"]) == ["small.js"]
     assert result["flow_coverage"]["too_large"] == ["content.js"]
     assert result["flow_coverage"]["files"] == 1
-    # The size cap is the flow run's own: the main scan covers both files.
-    assert result["coverage"]["state"] == "complete"
+    # The count of analyzed scripts takes both runs.
+    assert result["coverage"]["state"] == "partial"
+    assert result["coverage"]["unanalyzed_examples"] == ["content.js"]
 
 
 @requires_semgrep
