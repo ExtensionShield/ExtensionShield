@@ -40,6 +40,8 @@ STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distrib
 # run ended, the record of the package's bytes as they were received, and the
 # evidence record that holds both with the decision's inputs.
 STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
+# The same inside the code scan's result: which rule ran out of time on which file.
+STORED_ONLY_SAST_FIELDS = ("rule_timeouts",)
 
 
 # Each strip returns a stripped copy and never changes what it was given: a
@@ -127,6 +129,9 @@ def strip_report(payload: Any) -> Any:
     payload = _scrub_provider_errors(payload)
     payload = _without(payload, REPORT_FIELDS + STORED_ONLY_FIELDS)
     payload = _strip_scoring(payload, keep_decision=True)
+    payload = _with_child(
+        payload, "sast_results", lambda s: _without(s, STORED_ONLY_SAST_FIELDS)
+    )
     payload = _with_child(
         payload, "risk_and_signals", lambda r: _without(r, RISK_AND_SIGNALS_FIELDS)
     )

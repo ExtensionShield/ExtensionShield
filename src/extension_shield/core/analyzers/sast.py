@@ -15,6 +15,9 @@ its popup and options pages load, each up to a size cap. Their findings and
 their own coverage are returned apart (``flow_findings``, ``flow_coverage``),
 so a flow rule that times out on a large file never makes the main scan
 incomplete.
+
+``rule_timeouts`` says which rule ran out of time on which file, apart for the
+two runs. It is a record: coverage, the gates and the verdict do not read it.
 """
 
 import atexit
@@ -28,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -209,10 +213,30 @@ def _has_third_party(findings_by_file: Dict[str, List]) -> bool:
     return any(_is_third_party(finding) for findings in findings_by_file.values() for finding in findings)
 
 
-def _not_finished(path: str, kind: str, extension_dir: str) -> Dict[str, str]:
+def _not_finished(evidence: Dict, extension_dir: str) -> List[Dict]:
+    """The files one Semgrep run did not finish, each with the rules that ran out of time on it."""
+    timeouts = evidence.get("timeouts") or {}
+    entries = []
+    for path, kind in sorted((evidence.get("incomplete") or {}).items()):
+        entry = {
+            "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
+            "reason": f"Semgrep did not finish this file ({kind})",
+        }
+        if timeouts.get(path):
+            entry["rules"] = sorted(timeouts[path])
+        entries.append(entry)
+    return entries
+
+
+def _rule_timeouts(unfinished: List[Dict]) -> Dict:
+    """Which rules ran out of time, and on which files: every one counted, a few files named."""
+    files = sorted((item["file"], item["rules"]) for item in unfinished if item.get("rules"))
+    by_rule = Counter(rule for _, rules in files for rule in rules)
     return {
-        "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
-        "reason": f"Semgrep did not finish this file ({kind})",
+        "timeouts": sum(by_rule.values()),
+        "files": len(files),
+        "by_rule": dict(sorted(by_rule.items())),
+        "examples": [{"file": f, "rules": rules} for f, rules in files[:COVERAGE_EXAMPLE_LIMIT]],
     }
 
 
@@ -463,7 +487,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         Each finding is recorded under its own id from the rule file
         (``known_rules``), whatever folder Semgrep was started in. An id that
-        matches no single rule is kept as reported, and counted.
+        matches no single rule is kept as reported, and counted. A rule that ran
+        out of time on a file is recorded under its own id in the same way.
         """
         try:
             payload = json.loads(result.stdout) if result.stdout else None
@@ -497,6 +522,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         # incomplete so coverage counts them as not analyzed. Any other error, or
         # one that names no requested file, still fails the scan.
         incomplete: Dict[str, str] = {}
+        timeouts: Dict[str, set] = {}
         unplaced_errors = False
         if isinstance(errors, list):
             requested = {os.path.abspath(path): path for path in targets}
@@ -510,6 +536,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 if isinstance(kind, list) and kind:
                     kind = kind[0]
                 incomplete.setdefault(target, str(kind or "scan warning"))
+                rule = error.get("rule_id")
+                if kind == "Timeout" and isinstance(rule, str) and rule:
+                    timeouts.setdefault(target, set()).add(own_rule_id(rule, known_rules) or rule)
         detail = None
         if result.returncode != 0 and (result.returncode != 1 or not findings):
             detail = f"Semgrep exited with status {result.returncode}"
@@ -523,6 +552,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "results": findings,
             "scan_error": detail,
             "incomplete": incomplete,
+            "timeouts": timeouts,
             "unmatched_rule_ids": _record_own_rule_ids(findings, known_rules),
         }
 
@@ -686,9 +716,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if evidence["scan_error"]:
             by_file[ERROR_KEY] = [{"detail": evidence["scan_error"]}]
         if evidence.get("incomplete"):
-            by_file[INCOMPLETE_KEY] = [
-                _not_finished(path, kind, extension_dir) for path, kind in sorted(evidence["incomplete"].items())
-            ]
+            by_file[INCOMPLETE_KEY] = _not_finished(evidence, extension_dir)
         return by_file
 
     def _run_parallel_batch_scans(
@@ -816,10 +844,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             if error:
                 found[ERROR_KEY] = [{"detail": error}]
             if evidence and evidence.get("incomplete"):
-                kind = next(iter(evidence["incomplete"].values()))
-                found.setdefault(INCOMPLETE_KEY, []).append(
-                    {"file": rel, "reason": f"Semgrep did not finish this file ({kind})"}
-                )
+                found.setdefault(INCOMPLETE_KEY, []).extend(_not_finished(evidence, extension_dir))
         return found
 
     def analyze(
@@ -880,13 +905,16 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         unfinished = findings.pop(INCOMPLETE_KEY, [])
         unfinished_rel = {item["file"] for item in unfinished}
         analyzed = [path for path in files if self._get_relative_path(path, extension_dir) not in unfinished_rel]
-        skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
+        skipped = skipped + [
+            {"file": item["file"], "reason": item["reason"]}
+            for item in sorted(unfinished, key=lambda item: item["file"])
+        ]
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         # The data-flow rules run only over the scripts the manifest declares, and
         # the scripts its popup and options pages load: the purpose-mismatch gate
         # joins flows in those files and no others.
-        flow_findings, flow_coverage = self._flow_scan(
+        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(
             flow_targets(files, declared, extension_dir, manifest), extension_dir, as_script
         )
         return {
@@ -897,10 +925,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "coverage": self._coverage_record(extension_dir, inventory, analyzed, skipped, error_detail is not None),
             "flow_findings": flow_findings,
             "flow_coverage": flow_coverage,
+            "rule_timeouts": {"code": _rule_timeouts(unfinished), "flow": flow_timeouts},
         }
 
     def _flow_scan(self, files: List[str], extension_dir: str, as_script) -> tuple:
-        """The data-flow rules over ``files``: findings per file, and their own coverage.
+        """The data-flow rules over ``files``: findings per file, their own coverage, and
+        their own timeouts (None when they did not run).
 
         ``files`` are the declared scripts and the scripts the popup and options
         pages load. A file over the size cap is listed in ``too_large`` and not
@@ -911,11 +941,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         """
         scanning = self.sast_config.get("scanning", {})
         if not scanning.get("flow_rules_enabled", True):
-            return {}, {"ran": False, "reason": "data-flow rules are turned off"}
+            return {}, {"ran": False, "reason": "data-flow rules are turned off"}, None
         if not FLOW_RULES_PATH.is_file():
-            return {}, {"ran": False, "reason": "data-flow rules are missing"}
+            return {}, {"ran": False, "reason": "data-flow rules are missing"}, None
         if not files:
-            return {}, {"ran": False, "reason": "no declared, popup or options script"}
+            return {}, {"ran": False, "reason": "no declared, popup or options script"}, None
         cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
         too_large = sorted(
             self._get_relative_path(path, extension_dir) for path in files if file_size(path) > cap
@@ -923,22 +953,23 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         files = [path for path in files if file_size(path) <= cap]
         if not files:
             reason = "every script is over the size cap"
-            return {}, {"ran": False, "reason": reason, "too_large": too_large}
+            return {}, {"ran": False, "reason": reason, "too_large": too_large}, None
         found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
         error = _flow_error(found.pop(ERROR_KEY, None))
-        unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
+        unfinished = found.pop(INCOMPLETE_KEY, [])
         flows = {}
         for rel, items in sorted(found.items()):
             kept = [f for f in items or [] if str(f.get("check_id", "")).startswith(FLOW_RULE_PREFIX)]
             if kept:
                 flows[rel] = kept
-        return flows, {
+        coverage = {
             "ran": True,
             "files": len(files),
-            "incomplete": unfinished,
+            "incomplete": sorted(item["file"] for item in unfinished),
             "too_large": too_large,
             "error": error,
         }
+        return flows, coverage, _rule_timeouts(unfinished)
 
 
 def _flow_error(error) -> Optional[str]:

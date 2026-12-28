@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from extension_shield.api.database import Database
 from extension_shield.api.scan_history import scan_record_payload
 from extension_shield.core import analyzer_runs
+from extension_shield.core.analyzers import sast
 from extension_shield.core.config import get_settings
 from extension_shield.workflow import nodes
 from tests.provider_stub import outside_network_refused, sample_package
@@ -125,6 +126,41 @@ def test_the_records_are_stored_and_not_served(api, tmp_path):
     assert "analyzer_runs" not in from_memory and "analyzer_runs" not in from_storage
     assert batch.status_code == 200 and "analyzer_runs" not in batch.text
     assert _counted(tmp_path)  # still in the scan history
+
+
+def test_the_rules_that_ran_out_of_time_are_stored_and_not_served(api, tmp_path, monkeypatch):
+    slow = {
+        "timeouts": 1, "files": 1, "by_rule": {"slow.marker.rule": 1},
+        "examples": [{"file": "content.js", "rules": ["slow.marker.rule"]}],
+    }
+    monkeypatch.setattr(sast, "_rule_timeouts", lambda unfinished: slow)
+    scan_id = _upload(api)
+
+    saved = json.loads((tmp_path / f"{scan_id}_results.json").read_text(encoding="utf-8"))
+    assert saved["sast_results"]["rule_timeouts"]["code"] == slow
+    with sqlite3.connect(tmp_path / "scan.db") as connection:
+        ((row,), (record,)) = (
+            connection.execute("SELECT sast_results FROM scan_results").fetchone(),
+            connection.execute("SELECT result FROM scan_records").fetchone(),
+        )
+    assert json.loads(row)["rule_timeouts"]["code"] == slow
+    assert json.loads(record)["sast_results"]["rule_timeouts"]["code"] == slow
+
+    def served(path, **body):
+        response = api.request("POST" if body else "GET", path, headers=AUTH, **body)
+        assert response.status_code == 200, path
+        return response.text
+
+    answers = [
+        served(f"/api/scan/results/{scan_id}"),
+        served("/api/scan/batch-results", json={"extension_ids": [scan_id]}),
+        served(f"/api/scan/enforcement_bundle/{scan_id}"),
+    ]
+    main.scan_results.pop(scan_id)
+    answers.append(served(f"/api/scan/results/{scan_id}"))
+    assert '"sast_results"' in answers[0] and '"sast_results"' in answers[-1]
+    for text in answers:
+        assert "rule_timeouts" not in text and "slow.marker.rule" not in text
 
 
 def test_the_records_are_not_part_of_what_the_decision_stored(api):
