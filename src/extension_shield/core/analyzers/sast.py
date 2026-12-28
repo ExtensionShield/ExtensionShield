@@ -31,7 +31,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -39,7 +38,7 @@ from typing import Dict, List, Optional
 import yaml
 from dotenv import load_dotenv
 
-from extension_shield.core.analyzers import BaseAnalyzer
+from extension_shield.core.analyzers import BaseAnalyzer, rule_timeouts
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     SCRIPT_SUFFIXES,
@@ -57,6 +56,8 @@ logger = logging.getLogger(__name__)
 COVERAGE_EXAMPLE_LIMIT = 20
 # Key under which a scan returns the files Semgrep was given but did not finish.
 INCOMPLETE_KEY = "__sast_incomplete__"
+# Key under which a scan returns the rules that ran out of time. Never a file's own path.
+TIMEOUTS_KEY = "/rule-timeouts"
 # Key under which a scan returns why it failed.
 ERROR_KEY = "__sast_error__"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
@@ -213,30 +214,10 @@ def _has_third_party(findings_by_file: Dict[str, List]) -> bool:
     return any(_is_third_party(finding) for findings in findings_by_file.values() for finding in findings)
 
 
-def _not_finished(evidence: Dict, extension_dir: str) -> List[Dict]:
-    """The files one Semgrep run did not finish, each with the rules that ran out of time on it."""
-    timeouts = evidence.get("timeouts") or {}
-    entries = []
-    for path, kind in sorted((evidence.get("incomplete") or {}).items()):
-        entry = {
-            "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
-            "reason": f"Semgrep did not finish this file ({kind})",
-        }
-        if timeouts.get(path):
-            entry["rules"] = sorted(timeouts[path])
-        entries.append(entry)
-    return entries
-
-
-def _rule_timeouts(unfinished: List[Dict]) -> Dict:
-    """Which rules ran out of time, and on which files: every one counted, a few files named."""
-    files = sorted((item["file"], item["rules"]) for item in unfinished if item.get("rules"))
-    by_rule = Counter(rule for _, rules in files for rule in rules)
+def _not_finished(path: str, kind: str, extension_dir: str) -> Dict[str, str]:
     return {
-        "timeouts": sum(by_rule.values()),
-        "files": len(files),
-        "by_rule": dict(sorted(by_rule.items())),
-        "examples": [{"file": f, "rules": rules} for f, rules in files[:COVERAGE_EXAMPLE_LIMIT]],
+        "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
+        "reason": f"Semgrep did not finish this file ({kind})",
     }
 
 
@@ -522,10 +503,10 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         # incomplete so coverage counts them as not analyzed. Any other error, or
         # one that names no requested file, still fails the scan.
         incomplete: Dict[str, str] = {}
-        timeouts: Dict[str, set] = {}
+        timeouts: List[tuple] = []
         unplaced_errors = False
+        requested = {os.path.abspath(path): path for path in targets}
         if isinstance(errors, list):
-            requested = {os.path.abspath(path): path for path in targets}
             for error in errors:
                 path = error.get("path") if isinstance(error, dict) else None
                 target = requested.get(os.path.abspath(path)) if isinstance(path, str) else None
@@ -538,7 +519,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 incomplete.setdefault(target, str(kind or "scan warning"))
                 rule = error.get("rule_id")
                 if kind == "Timeout" and isinstance(rule, str) and rule:
-                    timeouts.setdefault(target, set()).add(own_rule_id(rule, known_rules) or rule)
+                    timeouts.append((rule_timeouts.TIMEOUT, target, rule))
+        timeouts += rule_timeouts.fixpoint(payload, {**requested, **(aliases or {})})
         detail = None
         if result.returncode != 0 and (result.returncode != 1 or not findings):
             detail = f"Semgrep exited with status {result.returncode}"
@@ -552,7 +534,10 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "results": findings,
             "scan_error": detail,
             "incomplete": incomplete,
-            "timeouts": timeouts,
+            "timeouts": [
+                (limit, path, own_rule_id(rule, known_rules) or rule)
+                for limit, path, rule in timeouts
+            ],
             "unmatched_rule_ids": _record_own_rule_ids(findings, known_rules),
         }
 
@@ -688,7 +673,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         timeout: int = 300,
         as_script=frozenset(),
     ) -> Dict[str, List]:
-        """One Semgrep run over a batch: relative path → findings, plus the error and incomplete keys."""
+        """One Semgrep run over a batch: relative path → findings, plus this module's own keys."""
         if not file_paths:
             return {}
         semgrep = JavaScriptAnalyzer._resolve_semgrep_executable()
@@ -716,7 +701,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if evidence["scan_error"]:
             by_file[ERROR_KEY] = [{"detail": evidence["scan_error"]}]
         if evidence.get("incomplete"):
-            by_file[INCOMPLETE_KEY] = _not_finished(evidence, extension_dir)
+            by_file[INCOMPLETE_KEY] = [
+                _not_finished(path, kind, extension_dir) for path, kind in sorted(evidence["incomplete"].items())
+            ]
+        if evidence.get("timeouts"):
+            by_file[TIMEOUTS_KEY] = [
+                (limit, JavaScriptAnalyzer._get_relative_path(path, extension_dir), rule)
+                for limit, path, rule in evidence["timeouts"]
+            ]
         return by_file
 
     def _run_parallel_batch_scans(
@@ -757,9 +749,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     merged[ERROR_KEY] = [{"detail": f"parallel batch scan failed: {exc}"}]
                     continue
                 unfinished = found.pop(INCOMPLETE_KEY, [])
+                timeouts = found.pop(TIMEOUTS_KEY, [])
                 merged.update(found)
                 if unfinished:
                     merged.setdefault(INCOMPLETE_KEY, []).extend(unfinished)
+                if timeouts:
+                    merged.setdefault(TIMEOUTS_KEY, []).extend(timeouts)
         return merged
 
     def _filter_files(self, file_paths: List[str], extension_dir: str) -> tuple[List[str], List[Dict]]:
@@ -844,7 +839,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             if error:
                 found[ERROR_KEY] = [{"detail": error}]
             if evidence and evidence.get("incomplete"):
-                found.setdefault(INCOMPLETE_KEY, []).extend(_not_finished(evidence, extension_dir))
+                kind = next(iter(evidence["incomplete"].values()))
+                found.setdefault(INCOMPLETE_KEY, []).append(
+                    {"file": rel, "reason": f"Semgrep did not finish this file ({kind})"}
+                )
+            for limit, _, rule in (evidence or {}).get("timeouts") or []:
+                found.setdefault(TIMEOUTS_KEY, []).append((limit, rel, rule))
         return found
 
     def analyze(
@@ -902,13 +902,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("SAST scan error; the scan reports it and its coverage says so")
 
         # Files Semgrep did not finish keep their findings but count as not analyzed.
+        timeouts = findings.pop(TIMEOUTS_KEY, [])
         unfinished = findings.pop(INCOMPLETE_KEY, [])
         unfinished_rel = {item["file"] for item in unfinished}
         analyzed = [path for path in files if self._get_relative_path(path, extension_dir) not in unfinished_rel]
-        skipped = skipped + [
-            {"file": item["file"], "reason": item["reason"]}
-            for item in sorted(unfinished, key=lambda item: item["file"])
-        ]
+        skipped = skipped + sorted(unfinished, key=lambda item: item["file"])
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         # The data-flow rules run only over the scripts the manifest declares, and
@@ -925,7 +923,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "coverage": self._coverage_record(extension_dir, inventory, analyzed, skipped, error_detail is not None),
             "flow_findings": flow_findings,
             "flow_coverage": flow_coverage,
-            "rule_timeouts": {"code": _rule_timeouts(unfinished), "flow": flow_timeouts},
+            "rule_timeouts": {"code": rule_timeouts.record(timeouts), "flow": flow_timeouts},
         }
 
     def _flow_scan(self, files: List[str], extension_dir: str, as_script) -> tuple:
@@ -956,20 +954,20 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {}, {"ran": False, "reason": reason, "too_large": too_large}, None
         found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
         error = _flow_error(found.pop(ERROR_KEY, None))
-        unfinished = found.pop(INCOMPLETE_KEY, [])
+        unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
+        timeouts = rule_timeouts.record(found.pop(TIMEOUTS_KEY, []))
         flows = {}
         for rel, items in sorted(found.items()):
             kept = [f for f in items or [] if str(f.get("check_id", "")).startswith(FLOW_RULE_PREFIX)]
             if kept:
                 flows[rel] = kept
-        coverage = {
+        return flows, {
             "ran": True,
             "files": len(files),
-            "incomplete": sorted(item["file"] for item in unfinished),
+            "incomplete": unfinished,
             "too_large": too_large,
             "error": error,
-        }
-        return flows, coverage, _rule_timeouts(unfinished)
+        }, timeouts
 
 
 def _flow_error(error) -> Optional[str]:
