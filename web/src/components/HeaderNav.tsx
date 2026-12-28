@@ -152,7 +152,7 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         <svg viewBox="0 0 20 20" aria-hidden="true">
           {menuOpen ? <path d="m5 5 10 10M15 5 5 15" /> : <path d="M3 6h14M3 10h14M3 14h14" />}
         </svg>
-        Menu
+        <span>Menu</span>
       </button>
       <div
         id={panelId}
