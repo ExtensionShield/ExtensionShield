@@ -16,6 +16,16 @@ def request_rules(*rules, content=None):
     }
 
 
+def declares(**manifest):
+    """A package that only adds these lines to its manifest."""
+    return {"manifest": manifest, "files": {}}
+
+
+def searches(address, *, default):
+    provider = {"name": "Example Search", "keyword": "ex", "search_url": address, "is_default": default}
+    return declares(chrome_settings_overrides={"search_provider": provider})
+
+
 def rule(action, address, *kinds):
     return {"id": 1, "action": action, "condition": {"urlFilter": address, "resourceTypes": list(kinds)}}
 
@@ -54,5 +64,25 @@ NOTES = {
         # A rule file that breaks off in the middle. / The whole file.
         request_rules(content=json.dumps([BLOCKED_AD])[:-20]),
         request_rules(BLOCKED_AD),
+    ),
+    "settings.search_changed": (
+        # Sends every search to its own address. / Adds a search that starts with a keyword.
+        searches("https://search.example/?q={searchTerms}", default=True),
+        searches("https://docs.example/?q={searchTerms}", default=False),
+    ),
+    "settings.homepage_changed": (
+        # Puts its own address behind the home button. / Links the developer's website.
+        declares(chrome_settings_overrides={"homepage": "https://portal.example/"}),
+        declares(homepage_url="https://tool.example/"),
+    ),
+    "settings.start_page_changed": (
+        # Opens its own address whenever Chrome starts. / Has a start page among its options.
+        declares(chrome_settings_overrides={"startup_pages": ["https://portal.example/"]}),
+        declares(options_page="start.html"),
+    ),
+    "settings.new_tab_changed": (
+        # A PDF tool that takes over the new tab page. / A bookmark manager.
+        declares(name="PDF tool", chrome_url_overrides={"newtab": "newtab.html"}),
+        declares(name="Bookmarks", chrome_url_overrides={"bookmarks": "bookmarks.html"}),
     ),
 }

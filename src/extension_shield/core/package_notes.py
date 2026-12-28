@@ -9,6 +9,11 @@ the extension running. The manifest names the files that hold them:
 https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest
 The files are strangers' files. They are read only inside the package and up to a size,
 and one that cannot be read gives a note that says so.
+
+A manifest can also put its own search engine, homepage and start page in place of the
+user's, and its own page in place of the new tab page:
+https://developer.chrome.com/docs/extensions/reference/manifest/chrome-settings-override
+https://developer.chrome.com/docs/extensions/develop/ui/override-chrome-pages
 """
 
 import json
@@ -19,7 +24,14 @@ REDIRECT_TO_ADDRESS = "request_rules.redirect_to_address"
 REDIRECT_TO_OWN_FILE = "request_rules.redirect_to_own_file"
 SECURITY_HEADER_REMOVED = "request_rules.security_header_removed"
 NOT_READ = "request_rules.not_read"
-TRIAL_RULES = (REDIRECT_TO_ADDRESS, REDIRECT_TO_OWN_FILE, SECURITY_HEADER_REMOVED, NOT_READ)
+SEARCH_CHANGED = "settings.search_changed"
+HOMEPAGE_CHANGED = "settings.homepage_changed"
+START_PAGE_CHANGED = "settings.start_page_changed"
+NEW_TAB_CHANGED = "settings.new_tab_changed"
+TRIAL_RULES = (
+    REDIRECT_TO_ADDRESS, REDIRECT_TO_OWN_FILE, SECURITY_HEADER_REMOVED, NOT_READ,
+    SEARCH_CHANGED, HOMEPAGE_CHANGED, START_PAGE_CHANGED, NEW_TAB_CHANGED,
+)  # fmt: skip
 
 MAX_EXAMPLES = 20
 MAX_TEXT = 200
@@ -67,6 +79,7 @@ def package_notes(extension_dir: str, manifest: Dict[str, Any]) -> List[Dict[str
     """Every note about the unpacked package, from the manifest summary and the files it names."""
     notes = _Notes()
     _note_request_rules(notes, Path(extension_dir).resolve(), manifest)
+    _note_changed_settings(notes, manifest)
     return notes.listed()
 
 
@@ -99,8 +112,7 @@ def _note_request_rules(notes: _Notes, root: Path, manifest: Dict[str, Any]) -> 
 
 def _rule_files(manifest: Dict[str, Any]) -> Dict[str, bool]:
     """The rule files the manifest names, and whether Chrome applies each from the start."""
-    declared = manifest.get("declarative_net_request")
-    resources = declared.get("rule_resources") if isinstance(declared, dict) else None
+    resources = _object(manifest, "declarative_net_request").get("rule_resources")
     files: Dict[str, bool] = {}
     for resource in resources if isinstance(resources, list) else []:
         name = resource.get("path") if isinstance(resource, dict) else None
@@ -141,3 +153,24 @@ def _note_rule(notes: _Notes, rule: Any, **where: Any) -> None:
         )
         if removed:
             notes.add(SECURITY_HEADER_REMOVED, headers=", ".join(sorted(removed)), **where)
+
+
+def _note_changed_settings(notes: _Notes, manifest: Dict[str, Any]) -> None:
+    settings = _object(manifest, "chrome_settings_overrides")
+    search = _object(settings, "search_provider")
+    # A provider that is not the default is one more engine beside the user's own.
+    if search.get("is_default") is True:
+        notes.add(SEARCH_CHANGED, name=search.get("name"), to=search.get("search_url"))
+    if settings.get("homepage"):
+        notes.add(HOMEPAGE_CHANGED, to=settings["homepage"])
+    pages = settings.get("startup_pages")
+    for page in pages if isinstance(pages, list) else []:
+        notes.add(START_PAGE_CHANGED, to=page)
+    new_tab = _object(manifest, "chrome_url_overrides").get("newtab")
+    if new_tab:
+        notes.add(NEW_TAB_CHANGED, to=new_tab)
+
+
+def _object(parent: Dict[str, Any], key: str) -> Dict[str, Any]:
+    value = parent.get(key)
+    return value if isinstance(value, dict) else {}
