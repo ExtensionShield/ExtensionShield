@@ -3,16 +3,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { browserClient } from "@/auth/browser";
+import { profileOf, type Profile } from "@/auth/profile";
 import { GITHUB_URL } from "@/lib/site";
 import { isLive } from "../../edge/routes.config";
+import { UserMenu } from "./account/UserMenu";
 import { GitHubMark, StarOutline } from "./BrandIcons";
 import styles from "./SiteShell.module.css";
+import { useDisclosure } from "./useDisclosure";
 
 /**
  * The header's navigation, item for item as on the current site
  * (frontend/src/nav/navigation.js): Scan and Research menus, Open Source,
- * About, GitHub and Sign In. Scan history is left out, as there: signed-out
- * visitors do not see it.
+ * About, GitHub and Sign In. Signed in, the account menu takes Sign In's
+ * place and holds scan history, settings and Log out.
  * Menus are disclosure buttons, not ARIA menus: Tab moves through the links,
  * Escape closes and returns focus to the button, and a click outside closes.
  * Below 900px everything moves into one "Menu" panel.
@@ -54,49 +57,18 @@ const signInHref = (pathname: string) =>
 const isCurrent = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
 function Dropdown({ label, links, pathname }: { label: string; links: Link[]; pathname: string }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLLIElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [open]);
-
+  const { rootProps, buttonProps, panelProps } = useDisclosure<HTMLLIElement>();
   return (
-    <li
-      ref={root}
-      className={styles.menu}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          // Closes this menu only, not the mobile panel around it.
-          e.stopPropagation();
-          setOpen(false);
-          button.current?.focus();
-        }
-      }}
-      onBlur={(e) => {
-        if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
-      }}
-    >
+    <li {...rootProps} className={styles.menu}>
       <button
-        ref={button}
-        type="button"
+        {...buttonProps}
         className={styles.menuButton}
-        aria-expanded={open}
-        aria-controls={id}
         data-current={links.some((l) => isCurrent(pathname, l.href)) || undefined}
-        onClick={() => setOpen((o) => !o)}
       >
         {label}
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
       </button>
-      <ul id={id} className={styles.menuPanel} hidden={!open}>
+      <ul {...panelProps} className={styles.menuPanel}>
         {links.map((l) => (
           <li key={l.href}>
             <a href={l.href} aria-current={pathname === l.href ? "page" : undefined}>
@@ -132,25 +104,30 @@ function GitHubLink({ stars }: { stars: number | null }) {
   );
 }
 
-/** Whether this browser holds a session, once sign-in lives here; read locally, no request. */
-function useSignedIn(): boolean {
-  const [signedIn, setSignedIn] = useState(false);
+/** The signed-in user's profile, once sign-in lives here; read from this browser's session, no request. */
+function useProfile(): Profile | null {
+  const [profile, setProfile] = useState<Profile | null>(null);
   useEffect(() => {
     if (!AUTH_HERE) return;
     const supabase = browserClient();
     if (!supabase) return;
     let live = true;
-    supabase.auth.getSession().then(({ data }) => live && setSignedIn(Boolean(data.session)), () => undefined);
+    supabase.auth.getSession().then(
+      ({ data }) => {
+        if (live) setProfile(data.session ? profileOf(data.session.user) : null);
+      },
+      () => undefined,
+    );
     return () => {
       live = false;
     };
   }, []);
-  return signedIn;
+  return profile;
 }
 
 export function HeaderNav({ stars }: { stars: number | null }) {
   const pathname = usePathname() ?? "/";
-  const signedIn = useSignedIn();
+  const profile = useProfile();
   const panelId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -181,6 +158,7 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         id={panelId}
         className={styles.navPanel}
         data-open={menuOpen || undefined}
+        data-signed-in={profile ? "" : undefined}
         onKeyDown={(e) => {
           if (e.key === "Escape" && menuOpen) {
             setMenuOpen(false);
@@ -205,13 +183,15 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         </nav>
         <div className={styles.actions}>
           <GitHubLink stars={stars} />
-          {signedIn ? (
-            <a className={styles.signIn} href="/scan/history">Scan history</a>
-          ) : (
-            <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>
-          )}
+          {!profile && <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>}
         </div>
       </div>
+      {profile && (
+        // Outside the navigation panel, so on small screens it stays beside the Menu button.
+        <div className={styles.account} onClickCapture={() => setMenuOpen(false)}>
+          <UserMenu profile={profile} pathname={pathname} />
+        </div>
+      )}
     </>
   );
 }

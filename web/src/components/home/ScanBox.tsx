@@ -7,14 +7,13 @@ import { searchScanned, type Suggestion } from "@/scan/client";
 import styles from "./ScanBox.module.css";
 
 /**
- * The scan field, on the homepage and on /scan: one light rectangle with a
- * quiet Scan button. Without JavaScript it is a plain GET form
- * to /scan?url=…; with it, a link that is not valid gets a short hint after a
- * pause in typing, "/" jumps to the field, and the button shows a loading
- * state on submit. With `search`, typing a name also lists extensions that
- * already have a report (a combobox; arrow keys move, Enter opens, Escape
- * closes). Label, placeholder and button text come from the caller; the short
- * status messages below are interface strings.
+ * The scan field on /scan: one light pill with a Scan button. Without
+ * JavaScript it is a plain GET form to /scan?url=…; with it, a link that is
+ * not valid gets a short hint after a pause in typing, "/" jumps to the field,
+ * and the button shows a loading state on submit. With `search`, typing a name
+ * also lists extensions that already have a report (a combobox; arrow keys
+ * move, Enter opens, Escape closes). Label, placeholder and button text come
+ * from the caller; the short status messages below are interface strings.
  */
 
 /** Text that is a link attempt rather than a name to search for. */

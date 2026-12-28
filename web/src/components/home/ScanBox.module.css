@@ -1,10 +1,9 @@
-/* The scan field, on the homepage hero and on /scan: a light rectangle with a
-   quiet Scan button inside, left-aligned under the page's heading. The button
-   turns green once the field holds a valid link or ID. */
+/* The scan field on /scan: a light pill with a dark Scan button inside. The
+   button turns green once the field holds a valid link or ID. */
 
 .box {
   position: relative;
-  width: min(100%, 40rem);
+  width: min(100%, 42rem);
   color: var(--es-ink);
 }
 
@@ -23,12 +22,12 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 3.625rem;
-  padding: 0.4rem 0.4rem 0.4rem clamp(0.75rem, 2.5vw, 1rem);
+  min-height: 4rem;
+  padding: 0.5rem 0.5rem 0.5rem clamp(1rem, 3vw, 1.4rem);
   border: 1px solid var(--es-line-strong);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--bg);
-  box-shadow: 0 1px 2px rgb(23 32 28 / 4%);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 4%), 0 18px 40px -28px rgb(23 32 28 / 35%);
 }
 
 /* The focus ring lives on a pseudo-element so it can fade with opacity only. */
@@ -92,11 +91,11 @@
   align-items: center;
   gap: 0.4rem;
   min-height: 2.75rem;
-  padding: 0 0.9rem 0 1.05rem;
-  border: 1px solid var(--es-line);
-  border-radius: 10px;
-  background: var(--es-surface);
-  color: var(--es-ink-soft);
+  padding: 0 1.1rem 0 1.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--es-ink);
+  color: var(--bg);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: var(--weight-semibold);
@@ -113,16 +112,10 @@
   stroke-linejoin: round;
 }
 
-.submit:hover {
-  border-color: color-mix(in srgb, var(--brand-emerald) 45%, var(--es-line));
-  color: var(--brand-emerald);
-}
-
 /* A valid link or ID makes the button the obvious next step. */
+.submit:hover,
 .box[data-state="valid"] .submit {
-  border-color: var(--brand-emerald);
   background: var(--brand-emerald);
-  color: #fff;
 }
 
 .submit:disabled {
@@ -179,7 +172,7 @@
 }
 
 .hint {
-  margin: 0.55rem 0.85rem 0;
+  margin: 0.55rem 1.4rem 0;
   color: var(--es-ink-muted);
   font-size: var(--font-size-small);
   line-height: 1.5;
@@ -206,7 +199,7 @@
   }
 
   .submit {
-    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+    transition: background-color 200ms ease;
   }
 
   .arrow {

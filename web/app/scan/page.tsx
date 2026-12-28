@@ -33,24 +33,23 @@ export default async function ScanPage({ searchParams }: Props) {
     <>
       <VerdictNotice />
       <div className={styles.page}>
-        <div className={styles.intro}>
-          <h1 className={styles.headline}>Know what your Chrome extensions can access.</h1>
-          <p>Paste a Chrome Web Store link, or search for an extension by name.</p>
+        <h1 className="visually-hidden">Scan a Chrome extension</h1>
+        <div className={styles.scanner}>
+          <ScanBox
+            key={url}
+            label="Chrome Web Store link, extension ID or name"
+            placeholder="Search extension name or paste Store URL"
+            submitLabel="Scan"
+            initialValue={url}
+            search
+          />
+          {id && <ScanProgress key={id} id={id} start />}
+          {url && id === undefined && (
+            <p className={styles.muted} role="alert">
+              That is not a Chrome Web Store link or extension ID. Paste the link from the extension’s store page.
+            </p>
+          )}
         </div>
-        <ScanBox
-          key={url}
-          label="Chrome Web Store link, extension ID or name"
-          placeholder="Search extension name or paste Store URL"
-          submitLabel="Scan"
-          initialValue={url}
-          search
-        />
-        {id && <ScanProgress key={id} id={id} start />}
-        {url && id === undefined && (
-          <p className={styles.muted} role="alert">
-            That is not a Chrome Web Store link or extension ID. Paste the link from the extension’s store page.
-          </p>
-        )}
         <Suspense fallback={null}>
           <RecentScans />
         </Suspense>
