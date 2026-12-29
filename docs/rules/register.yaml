@@ -1077,7 +1077,7 @@ rules:
     question: Is a secret or a key press read in the same package as a send?
     sources: [attack-T1056]
     evidence: joined
-    proves: two matches, and whether they are close together in one file
+    proves: two matches, and whether they are close together in one file, or in one module of a bundled file
     needs_network_check: that the value read is the value sent
     today: block
     strongest: review

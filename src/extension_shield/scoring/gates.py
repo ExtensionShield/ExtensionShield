@@ -485,13 +485,30 @@ def _pm_spans(finding: "SastFindingNormalized") -> list:
     return [s for s in spans if isinstance(s, (list, tuple)) and len(s) == 2]
 
 
-def _pm_pairing(reads: list, sends: list) -> Optional[str]:
+def _pm_bundle_modules(sast: "SastSignalPack") -> Dict[str, dict]:
+    """The module that holds a match in a bundled file, as far as the scan recorded it."""
+    coverage = getattr(sast, "flow_coverage", None)
+    recorded = coverage.get("bundle_modules") if isinstance(coverage, dict) else None
+    if not isinstance(recorded, dict):
+        return {}
+    return {name: {tuple(match): module for match, module in held} for name, held in recorded.items()}
+
+
+def _pm_in_two_modules(modules: dict, read: tuple, send: tuple) -> bool:
+    """Whether two matches of one file lie in two of its ``modules``, neither inside the other."""
+    first, second = modules.get(read), modules.get(send)
+    return bool(first and second) and (first[1] <= second[0] or second[1] <= first[0])
+
+
+def _pm_pairing(
+    reads: list, sends: list, bundle_modules: Optional[Dict[str, dict]] = None
+) -> Optional[str]:
     """How some read and some send were found close together, if they were.
 
     They must be in the same file, and within PM_PAIR_WINDOW characters of each
-    other: "located". A finding with no file or no position recorded cannot be
-    placed, so it counts as possibly connected: "unplaced". None when no read
-    and send pair up.
+    other: "located". Two modules of one bundled file count as two files. A finding
+    with no file or no position recorded cannot be placed, so it counts as possibly
+    connected: "unplaced". None when no read and send pair up.
     """
     unplaced = False
     for read in reads:
@@ -508,6 +525,9 @@ def _pm_pairing(reads: list, sends: list) -> Optional[str]:
                     gap = max(r_start, s_start) - min(r_end, s_end)
                     if gap <= PM_PAIR_WINDOW:
                         if read_file and send_file:
+                            modules = (bundle_modules or {}).get(read_file, {})
+                            if _pm_in_two_modules(modules, (r_start, r_end), (s_start, s_end)):
+                                continue
                             return "located"
                         # Close together, but in a file that was not recorded.
                         unplaced = True
@@ -1108,10 +1128,13 @@ class HardGates:
 
         # A read and a send pair up only when found close together in one file,
         # and only when the send is a network call, not an encoder or a canvas read.
+        modules = _pm_bundle_modules(sast)
         secret_pairing = (
-            _pm_pairing(secret_found, sends_found) if secret_read and sends_found else None
+            _pm_pairing(secret_found, sends_found, modules) if secret_read and sends_found else None
         )
-        keys_pairing = _pm_pairing(key_found, sends_found) if key_capture and sends_found else None
+        keys_pairing = (
+            _pm_pairing(key_found, sends_found, modules) if key_capture and sends_found else None
+        )
         secret_sent = secret_pairing is not None
         keys_sent = keys_pairing is not None
 

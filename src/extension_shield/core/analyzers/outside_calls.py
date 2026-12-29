@@ -95,6 +95,7 @@ def finding(path: str, name: str) -> Optional[Dict]:
         "path": name,
         "start": start,
         "end": end,
+        "offset_unit": "character",
         "extra": {
             "severity": RULE["severity"],
             "message": RULE["message"],

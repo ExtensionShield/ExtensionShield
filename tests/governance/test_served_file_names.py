@@ -31,6 +31,15 @@ def test_a_report_keeps_every_file_name(part, name):
 
 
 @pytest.mark.parametrize("name", NAMES)
+def test_the_coverage_of_the_data_flow_run_keeps_every_file_name(name):
+    coverage = {"flow_coverage": {
+        "roles": {name: ["content"]},
+        "bundle_modules": {name: [[[1, 2], [0, 5]], [[7, 8], [6, 9]]]},
+    }}
+    assert strip_retired_provider(coverage) == coverage
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_a_finding_of_a_removed_rule_goes_from_a_file_of_any_name(name):
     old = {"check_id": RETIRED_RULE}
     for field in retired_evidence._FILE_MAPS:
