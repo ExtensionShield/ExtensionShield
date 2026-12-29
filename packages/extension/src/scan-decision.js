@@ -104,6 +104,16 @@ globalThis.ScanDecision = (() => {
       : `Scanned version unavailable. Installed version is ${installedVersion}.`;
   }
 
+  /** The result is for a version older than the installed one. False when either is unknown. */
+  function isOutdated(scannedVersion, installedVersion) {
+    if (!scannedVersion || !installedVersion) return false;
+    const [scanned, installed] = [scannedVersion, installedVersion].map((v) => v.split('.').map(Number));
+    for (let i = 0; i < Math.max(scanned.length, installed.length); i++) {
+      if ((scanned[i] || 0) !== (installed[i] || 0)) return (scanned[i] || 0) < (installed[i] || 0);
+    }
+    return false;
+  }
+
   function hasDecisionProjection(value) {
     return Boolean(value && Object.hasOwn(value, 'decision') && value.coverage);
   }
@@ -111,5 +121,5 @@ globalThis.ScanDecision = (() => {
   // Reuse only projections made under the current evidence model.
   const storageRevision = '3';
 
-  return { read, versionCaveat, hasDecisionProjection, storageRevision };
+  return { read, versionCaveat, isOutdated, hasDecisionProjection, storageRevision };
 })();
