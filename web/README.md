@@ -10,7 +10,7 @@ The Next.js site and headless Drupal CMS behind [extensionshield.com](https://ex
 
 [Architecture](#architecture) · [Project map](#project-map) · [Get started](#get-started) · [Design decisions](#design-decisions) · [Security](#security) · [Troubleshooting](#troubleshooting)
 
-**Go to:** [Main README](../README.md) · [Backend guide](../src/extension_shield/README.md)
+**Go to:** [Main README](../README.md) · [Backend guide](../src/README.md)
 
 </div>
 
@@ -20,7 +20,7 @@ The Next.js site and headless Drupal CMS behind [extensionshield.com](https://ex
 
 - **A page** is written, reviewed and published in Drupal. Drupal then tells the frontend, which updates that page.
 - **A scan** goes through the router to the [backend](../src/extension_shield), which decides the verdict. The frontend only shows the report.
-- **Where they connect:** the browser [starts a scan](src/scan/client.ts) under `/api`, and the frontend [reads the report](src/scan/server.ts) from the address in `SCAN_API_ORIGIN`. [See inside a scan](../src/extension_shield/README.md#architecture).
+- **Where they connect:** the browser [starts a scan](src/scan/client.ts) under `/api`, and the frontend [reads the report](src/scan/server.ts) from the address in `SCAN_API_ORIGIN`. [See inside a scan](../src/README.md#architecture).
 - **Sign-in** uses Supabase. You only need an account for things like your scan history.
 
 ## Project map

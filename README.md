@@ -13,7 +13,7 @@ Open, evidence-based checks for Chrome extensions.
 
 [Architecture](#architecture) · [Project map](#project-map) · [Get started](#get-started) · [Design decisions](#design-decisions) · [Contributing](#contributing)
 
-**Guides:** [Frontend](web/README.md) · [Backend](src/extension_shield/README.md)
+**Guides:** [Frontend](web/README.md) · [Backend](src/README.md)
 
 </div>
 
@@ -37,7 +37,7 @@ A scan runs in fixed, [typed steps](docs/adr/0007-typed-pipeline-and-scan-isolat
 
 <p align="center"><a href="docs/adr/0007-typed-pipeline-and-scan-isolation.md"><img src="docs/assets/architecture.svg" width="880" alt="Current architecture. A store link from the website, installed extension IDs from the browser extension, or an uploaded CRX or ZIP start a scan. The package is hashed with SHA-256, then unpacked, and its code, manifest, permissions and store listing are read. Static analysis runs three checks: Security, Privacy and Governance. Findings are graded, a fixed decision table gives Allowed, Needs review or Blocked, and an evidence record is written. The results are a report, an optional AI summary written after the verdict, and an independent verifier. Planned: sandboxed workers, runtime and network checks, and reputation lookups." /></a></p>
 
-**Decisions, not points.** No score decides. For each finding, we ask how sure we are and how much harm it could do. A fixed [decision table](docs/adr/0006-evidence-graded-decision-table.md) turns the answers into one verdict. AI never decides. It can only help write the summary afterwards. [See how a verdict is reached](src/extension_shield/README.md#how-a-verdict-is-reached).
+**Decisions, not points.** No score decides. For each finding, we ask how sure we are and how much harm it could do. A fixed [decision table](docs/adr/0006-evidence-graded-decision-table.md) turns the answers into one verdict. AI never decides. It can only help write the summary afterwards. [See how a verdict is reached](src/README.md#how-a-verdict-is-reached).
 
 **Made to be questioned.** Every verdict comes with its reasons. Run a scan yourself, and [a second program](docs/scoring/verifier.md) can check that the verdict follows from the evidence. It can't tell what the scanner missed, so if a verdict looks wrong, [show me](https://github.com/ExtensionShield/ExtensionShield/issues).
 
@@ -54,7 +54,7 @@ Nearly all the Governance rules, and the way evidence becomes a verdict, were bu
 Start here. Click a part to open it.
 
 <p align="center">
-<a href="src/extension_shield/README.md"><img src="docs/assets/map/backend.svg" width="410" alt="Backend: The scanner and its API. Python and FastAPI" /></a>
+<a href="src/README.md"><img src="docs/assets/map/backend.svg" width="410" alt="Backend: The scanner and its API. Python and FastAPI" /></a>
 <a href="web/README.md"><img src="docs/assets/map/frontend.svg" width="410" alt="Frontend: The website and its words. Next.js and Drupal" /></a>
 <a href="packages/extension/src"><img src="docs/assets/map/extension.svg" width="410" alt="Chrome extension: Checks what you have installed. JavaScript" /></a>
 <a href="docs/rules/register.yaml"><img src="docs/assets/map/rules.svg" width="410" alt="Rules: What each rule looks for, and where it came from" /></a>
@@ -65,7 +65,7 @@ Each part has its own documents:
 | Part | Read more |
 |---|---|
 | **[Frontend guide](web/README.md)** | [How the website works](web/docs/website.md) · [Working with Drupal](web/docs/drupal.md) · [Putting it live](web/docs/deploy.md) |
-| **[Backend guide](src/extension_shield/README.md)** | [What a scan saves](docs/scoring/evidence-record-v1.md) · [Check a verdict yourself](docs/scoring/verifier.md) · [Design decisions](#design-decisions) |
+| **[Backend guide](src/README.md)** | [What a scan saves](docs/scoring/evidence-record-v1.md) · [Check a verdict yourself](docs/scoring/verifier.md) · [Design decisions](#design-decisions) |
 | **[Rules](docs/rules/register.yaml)** | [What every rule needs](docs/adr/0008-rules-standard.md) · [Every change to the decision engine](docs/scoring/README.md) |
 | **[Chrome extension](packages/extension/src)** | The code only, for now |
 | **[Setup and Docker](docs/GET_STARTED.md)** | [What runs locally and what needs the cloud](docs/OPEN_CORE_BOUNDARIES.md) |
