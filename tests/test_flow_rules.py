@@ -216,18 +216,17 @@ def test_a_relay_to_a_background_script_that_sends_nothing_is_not_joined(tmp_pat
 
 
 @requires_semgrep
-def test_a_script_nothing_declares_or_loads_is_not_traced(tmp_path):
+def test_a_script_nothing_declares_or_loads_is_traced(tmp_path):
     files = {"content.js": BENIGN_READ["content.js"], "lib/unused.js": SAME_FILE["content.js"]}
-    result, sast, _ = _scan(tmp_path, files, CONTENT_ONLY)
+    result, sast, gate = _scan(tmp_path, files, CONTENT_ONLY)
 
-    assert sast.flow_findings == []
-    assert result["flow_coverage"]["files"] == 1
-    # The bundled rules still scan every script in the package.
-    assert "lib/unused.js" in result["sast_findings"]
+    assert [f.file_path for f in sast.flow_findings] == ["lib/unused.js"]
+    assert result["flow_coverage"]["files"] == 2
+    assert gate.conditions["data_sent"] == ["flow.page_data.sent_to_network"]
 
 
 @requires_semgrep
-def test_the_scripts_the_popup_and_options_pages_load_are_traced(tmp_path):
+def test_the_scripts_of_every_page_are_traced(tmp_path):
     files = {
         "popup.html": '<script src="popup.js"></script><script src="https://cdn.example/x.js"></script>',
         "popup.js": SAME_FILE["content.js"],
@@ -246,8 +245,9 @@ def test_the_scripts_the_popup_and_options_pages_load_are_traced(tmp_path):
     }
     result, sast, gate = _scan(tmp_path, files, manifest)
 
-    assert sorted(f.file_path for f in sast.flow_findings) == ["js/options.js", "popup.js"]
-    assert result["flow_coverage"]["files"] == 2
+    traced = ["js/options.js", "popup.js", "template.js"]
+    assert sorted(f.file_path for f in sast.flow_findings) == traced
+    assert result["flow_coverage"]["files"] == 3
     assert gate.conditions["data_sent"] == ["flow.page_data.sent_to_network"]
 
 
@@ -281,14 +281,11 @@ def test_a_script_over_the_size_cap_is_listed_and_not_traced(tmp_path):
 
 
 @requires_semgrep
-def test_a_package_with_no_script_to_trace_skips_the_flow_run(tmp_path):
-    result, sast, _ = _scan(tmp_path, {"lib.js": SAME_FILE["content.js"]}, {"name": "Tool"})
+def test_a_package_with_no_script_skips_the_flow_run(tmp_path):
+    result, sast, _ = _scan(tmp_path, {"popup.html": "<p>Hello</p>"}, {"name": "Tool"})
 
     assert sast.flow_findings == []
-    assert result["flow_coverage"] == {
-        "ran": False,
-        "reason": "no declared, popup or options script",
-    }
+    assert "flow_coverage" not in result
 
 
 # --- report-only, and the enforcing pass ---------------------------------------
@@ -300,9 +297,13 @@ def _flow(check_id, path="content.js"):
     )
 
 
-def _gate(flows, deduped=(), manifest=WITH_BACKGROUND):
+def _gate(flows, deduped=(), manifest=WITH_BACKGROUND, coverage=None):
     sast = SastSignalPack(
-        deduped_findings=list(deduped), flow_findings=list(flows), files_scanned=2, confidence=0.9
+        deduped_findings=list(deduped),
+        flow_findings=list(flows),
+        flow_coverage=coverage,
+        files_scanned=2,
+        confidence=0.9,
     )
     return HardGates().evaluate_purpose_mismatch(manifest, sast, PermissionsSignalPack())
 
@@ -380,10 +381,26 @@ def test_enforcing_the_flow_claims_makes_a_traced_flow_a_concern():
         assert decision.verdict == Decision.NEEDS_REVIEW and decision.deciding_row == "R4"
 
 
-def test_a_flow_inside_the_background_script_is_not_page_data():
-    """A service worker has no page: its document reads are not the user's data."""
+def test_a_saved_report_without_places_is_decided_by_the_manifest_alone():
     g = _gate([_flow("flow.page_data.sent_to_network", path="background.js")])
     assert "data_sent" not in (g.conditions or {})
+
+
+@pytest.mark.parametrize("places", [
+    ["background"], ["background", "content"], ["background", "page"], ["content"], ["page"], ["unsaid"],
+])
+def test_a_traced_send_counts_wherever_the_script_runs(places):
+    flows = [_flow("flow.page_data.sent_to_network", path="background.js")]
+    g = _gate(flows, coverage={"ran": True, "roles": {"background.js": places}})
+    assert g.conditions["data_sent"] == ["flow.page_data.sent_to_network"]
+
+
+@pytest.mark.parametrize("places", [["background"], ["background", "page"], ["content"], ["unsaid"]])
+def test_page_data_passed_on_by_a_script_that_can_run_in_a_visited_page(places):
+    flows = [_flow("flow.page_data.sent_to_extension", path="js/read.js")]
+    send = [_flow("banking.third_party.external_api_calls", path="background.js")]
+    g = _gate(flows, send, coverage={"ran": True, "roles": {"js/read.js": places}})
+    assert g.conditions["data_relayed"] == ["flow.page_data.sent_to_extension"]
 
 
 def test_the_flow_conditions_never_change_a_gate_that_fires():

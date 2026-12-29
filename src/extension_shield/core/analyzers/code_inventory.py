@@ -38,7 +38,7 @@ import re
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
@@ -73,6 +73,10 @@ logger = logging.getLogger(__name__)
 #    syntax error. Such a file is scanned as a script and its references are
 #    followed.
 INVENTORY_VERSION = 7
+
+# Where a script runs: in the background, in the pages a person visits, in a page of
+# the extension, or in a place the package does not say.
+BACKGROUND, CONTENT, PAGE, UNSAID = "background", "content", "page", "unsaid"
 
 SCRIPT_SUFFIXES = frozenset({".js", ".mjs", ".cjs"})
 CODE_SUFFIXES = SCRIPT_SUFFIXES | {".wasm"}
@@ -174,6 +178,8 @@ _SCRIPTING_CALL = re.compile(r"\b(?:executeScript|registerContentScripts|updateC
 # Each of these ends where the property value starts.
 _SCRIPTING_FILES = re.compile(r"\b(?:files|js)\s*:\s*(?=[\[A-Za-z_$])")
 _LEGACY_FILE = re.compile(r"\bfile\s*:\s*")
+# The function an executeScript call is given: ``func``, or ``function`` in older code.
+_SCRIPTING_FUNCTION = re.compile(r"""\bfunc\b|\bfunction['"]?\s*:""")
 
 
 @dataclass
@@ -197,6 +203,8 @@ class CodeInventory:
     # Files in ``files`` counted only because their text could run as a script:
     # no script name, and nothing in the package names them.
     text_only: Set[str] = field(default_factory=set)
+    # Where each file in ``files`` runs, from every reference that loads it.
+    roles: Dict[str, Set[str]] = field(default_factory=dict)
 
     @property
     def unaccounted(self) -> List[str]:
@@ -300,14 +308,26 @@ def _can_be_a_key(text: str, start: int) -> bool:
     return not before or before.isspace() or before in "{," or text[start - 2:start] == "*/"
 
 
+class _Load(NamedTuple):
+    """What a reference does with the script it names: run it in ``place``, or where ``by`` runs."""
+
+    place: str = ""
+    by: str = ""
+
+
 class _Builder:
     def __init__(self, root: Path):
         self.root = root
         self.inventory = CodeInventory()
         self._queue: List[str] = []
         self._read: Set[str] = set()
-        # (message, file name) of references to files missing from the package.
-        self._missing: List[Tuple[str, str]] = []
+        # (message, file name, load) of references to files missing from the package.
+        self._missing: List[Tuple[str, str, _Load]] = []
+        # The scripts each script loads into the place it runs in itself.
+        self._loads: Dict[str, Set[str]] = {}
+        # Scripts that inject a function into visited pages.
+        self._inject_functions: Set[str] = set()
+        self._background_page = ""
         self._answers_requests = False
         # Every packaged file, with its path as it compares without case.
         self._package: List[Tuple[str, str]] = []
@@ -327,6 +347,7 @@ class _Builder:
         reference: str,
         base_dir: str,
         source: str,
+        load: _Load,
         *,
         bare_ok: bool = True,
         declared: bool = False,
@@ -375,13 +396,13 @@ class _Builder:
             return
         rel = self._rel(target) if found else None
         if rel is not None:
-            self.add_file(rel)
+            self.load_file(rel, load)
             return
         message = f"{source}: '{value[:100]}' is not in the package"
         if declared:
             self.inventory.unresolved.append(message)
         else:
-            self._missing.append((message, posixpath.basename(normalized)))
+            self._missing.append((message, posixpath.basename(normalized), load))
 
     def _settle_missing(self, package_files: List[Path]) -> None:
         """Decide what each reference to a missing file means.
@@ -396,12 +417,12 @@ class _Builder:
         for path in package_files:
             by_name.setdefault(_name_key(path.name), []).append(self._rel(path))
         missing, self._missing = self._missing, []
-        for message, name in missing:
+        for message, name, load in missing:
             key = _name_key(name)
             same_name = by_name.get(key) if key else None
             if same_name:
                 for rel in same_name:
-                    self.add_file(rel)
+                    self.load_file(rel, load)
             elif self._answers_requests:
                 self.inventory.unresolved.append(message)
             else:
@@ -418,24 +439,63 @@ class _Builder:
         if rel not in self._read:
             self._queue.append(rel)
 
+    def load_file(self, rel: str, load: _Load) -> None:
+        """Count a file a reference names, and keep where that reference runs it."""
+        self.add_file(rel)
+        if load.place:
+            self.inventory.roles.setdefault(rel, set()).add(load.place)
+        else:
+            self._loads.setdefault(load.by, set()).add(rel)
+
+    def _settle_roles(self) -> None:
+        """Give each script the places of the scripts that load it. A script that
+        nothing with a known place loads runs in a place the package does not say."""
+        for place in (BACKGROUND, CONTENT, PAGE):
+            self._spread(place, self._scripts_in(place))
+        self._spread(UNSAID, self.inventory.files - self.inventory.roles.keys())
+        if self._inject_functions:
+            # The function stands in the script that injects it, in one that script
+            # loads, or in the background.
+            self._spread(CONTENT, self._inject_functions | self._scripts_in(BACKGROUND))
+
+    def _scripts_in(self, place: str) -> Set[str]:
+        return {rel for rel, places in self.inventory.roles.items() if place in places}
+
+    def _spread(self, place: str, scripts: Set[str]) -> None:
+        """Add ``place`` to these scripts and to every script they load."""
+        queue, done = list(scripts), set()
+        while queue:
+            rel = queue.pop()
+            if rel not in done:
+                done.add(rel)
+                self.inventory.roles.setdefault(rel, set()).add(place)
+                queue.extend(self._loads.get(rel, ()))
+
     # -- sources ----------------------------------------------------------------
 
     def manifest(self, manifest: Dict) -> None:
         background = manifest.get("background") or {}
         if isinstance(background, dict):
+            load = _Load(BACKGROUND)
             worker = background.get("service_worker")
             if worker is not None:
-                self.resolve(str(worker), "", "manifest background.service_worker", declared=True)
+                self.resolve(str(worker), "", "manifest background.service_worker", load, declared=True)
             for script in background.get("scripts") or []:
-                self.resolve(str(script), "", "manifest background.scripts", declared=True)
+                self.resolve(str(script), "", "manifest background.scripts", load, declared=True)
+            if isinstance(background.get("page"), str):
+                page = re.split(r"[?#]", background["page"])[0]
+                self._background_page = posixpath.normpath("/" + page).lstrip("/")
         for entry in manifest.get("content_scripts") or []:
             if isinstance(entry, dict):
                 for script in entry.get("js") or []:
-                    self.resolve(str(script), "", "manifest content_scripts.js", declared=True)
+                    self.resolve(
+                        str(script), "", "manifest content_scripts.js", _Load(CONTENT), declared=True
+                    )
 
     def html(self, rel: str, markup, label: Optional[str] = None) -> None:
         """Inventory a page. ``markup`` is bytes so the parser detects the encoding."""
         source = label or rel
+        load = _Load(BACKGROUND if rel == self._background_page else PAGE)
         base_dir = posixpath.dirname(rel)
         soup = BeautifulSoup(markup, "html.parser")
         scripts = handlers = urls = 0
@@ -445,12 +505,12 @@ class _Builder:
                 if kind not in _SCRIPT_TYPES:
                     continue
                 if tag.get("src") is not None:
-                    self.resolve(str(tag["src"]), base_dir, source)
+                    self.resolve(str(tag["src"]), base_dir, source, load)
                 elif tag.get_text().strip():
                     scripts += 1
                     self.inventory.inline.append(f"{source}#inline-script-{scripts}")
             if tag.name == "link" and "modulepreload" in (tag.get("rel") or []) and tag.get("href"):
-                self.resolve(str(tag["href"]), base_dir, source)
+                self.resolve(str(tag["href"]), base_dir, source, load)
             for name, value in tag.attrs.items():
                 if not isinstance(value, str):
                     continue
@@ -492,8 +552,10 @@ class _Builder:
         for match in _DYNAMIC_IMPORT.finditer(text):
             loader(match, "import()", bare_ok=False)
         for module in _static_imports(text):
-            self.resolve(module, base_dir, rel, bare_ok=False)
+            self.resolve(module, base_dir, rel, _Load(by=rel), bare_ok=False)
         if _SCRIPTING_CALL.search(text):
+            if _SCRIPTING_FUNCTION.search(text):
+                self._inject_functions.add(rel)
             for match in _SCRIPTING_FILES.finditer(text):
                 if _can_be_a_key(text, match.start()):
                     value = script_paths.property_value(text, match.end(), allowance)
@@ -520,7 +582,9 @@ class _Builder:
         for argument in arguments or ():
             for value in script_paths.values(argument):
                 if value.exact:
-                    self.resolve(value.start, posixpath.dirname(rel), rel, bare_ok=bare_ok)
+                    self.resolve(
+                        value.start, posixpath.dirname(rel), rel, _Load(by=rel), bare_ok=bare_ok
+                    )
                 else:
                     computed = True
         if computed:
@@ -560,9 +624,9 @@ class _Builder:
         """
         rel = self._rel(self.root / path.lstrip("/")) if path.strip("/") else None
         if rel is not None and _is_file(self.root / rel):
-            self.add_file(rel)
+            self.load_file(rel, _Load(CONTENT))
         else:
-            self.resolve(path, "", source)
+            self.resolve(path, "", source, _Load(CONTENT))
 
     def _scripts_named(self, value: ScriptPath) -> int:
         """How many packaged files a path with an unknown part can name.
@@ -590,7 +654,7 @@ class _Builder:
                 if len(name) >= length and name.startswith(start) and name.endswith(end)
             ]
             for script in scripts:
-                self.add_file(script)
+                self.load_file(script, _Load(CONTENT))
             self._named[start, end] = len(scripts)
         return self._named.get((start, end), 0)
 
@@ -671,6 +735,7 @@ class _Builder:
         if self._answers_requests and self.inventory.absent:
             self.inventory.unresolved.extend(self.inventory.absent)
             self.inventory.absent = []
+        self._settle_roles()
         return self.inventory
 
 

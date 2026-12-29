@@ -32,7 +32,8 @@ and disclosure claims.
 2. **A separate run.** The flow rules run in their own Semgrep run over the
    content and background scripts the manifest declares and the scripts its
    popup and options pages load by script tag. Module imports are not
-   followed. Each file is traced up to 256 KB
+   followed. (A later change traces every script of the package.) Each file is
+   traced up to 256 KB
    (`scanning.flow_max_file_size_kb`); a larger file is listed in
    `flow_coverage.too_large` and not traced. The bundled rules still scan every
    script. The flow findings (`flow_findings`) and coverage (`flow_coverage`)
@@ -42,7 +43,8 @@ and disclosure claims.
 3. **The gate.** The purpose-mismatch gate records two conditions:
    `data_sent`, a traced send in a script other than a background script, and
    `data_relayed`, a content script that passes page data in a message while a
-   background script sends data out (a bundled-rule send or a traced one). The
+   background script sends data out (a bundled-rule send or a traced one).
+   (A later change counts a traced send in any script.) The
    gate's decision and reasons do not change, and an allowing gate still
    records them.
 4. **Claims.** `page_data_sent_out` and `page_data_relayed_out` (governance,
