@@ -43,9 +43,9 @@ A scan runs in fixed, [typed steps](docs/adr/0007-typed-pipeline-and-scan-isolat
 
 ## Where the rules come from
 
-The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns came from [ThreatXtension](https://github.com/barvhaim/ThreatXtension). I'm testing each one and adding rules of my own.
+The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns came from [ThreatXtension](https://github.com/barvhaim/ThreatXtension), a similar open-source scanner ([what we use from it](docs/NOTICE)). I keep studying open-source work and new research, testing each rule and adding new ones.
 
-Nearly all the Governance rules, and the way evidence becomes a verdict, were built here.
+Nearly all the Governance rules are our own, and so is the decision table that turns evidence into a verdict.
 
 <p align="center"><a href="docs/rules/register.yaml"><img src="docs/assets/check-parts.svg" width="880" alt="What goes into each check. Three equal rows: Security, Privacy and Governance. The first patterns for Security, and the tracking ID patterns for Privacy, started from open-source patterns. The other blocks were built by ExtensionShield: the privacy policy check, nearly all the Governance rules, tests for every rule, evidence grading, the decision table and the evidence record. Dashed blocks are coming next: runtime checks, network checks and more rules. Each block is a part of the check, not a count of rules." /></a></p>
 
@@ -148,16 +148,8 @@ You don't need to write code to help.
 - **Code:** pick an [issue](https://github.com/ExtensionShield/ExtensionShield/issues), add a test or improve a rule. [Contributing](docs/CONTRIBUTING.md) shows you how.
 - **Security problem:** please report it [privately](docs/SECURITY.md).
 
-## Thanks
-
-Congratulations and thank you to the authors of [ThreatXtension](https://github.com/barvhaim/ThreatXtension) for building a useful extension analyzer and sharing it as open source. Their patterns gave our Security check a strong base, and we still use some of their code. We're testing each pattern, keeping what holds up, and building our own rules, evidence grading and decision table on top.
-
-ExtensionShield is a separate project, and the ThreatXtension authors don't run or endorse it. The [license notice](docs/NOTICE) lists what we use from their work.
-
-Thank you also to everyone who has helped since.
-
 ## License
 
-The code in this repository is [MIT licensed](LICENSE), so use it, learn from it and build on it.
+The code in this repository is [MIT licensed](LICENSE), so use it, learn from it and build on it. Thanks to everyone whose open-source work it builds on, and to everyone who has helped since.
 
 <sub>Chrome is a trademark of Google LLC. ExtensionShield is an independent project and is not affiliated with Google.</sub>
