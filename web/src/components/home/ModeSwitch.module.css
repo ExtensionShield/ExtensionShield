@@ -1,0 +1,50 @@
+/* The popup's own two buttons, at the size of the page. */
+.choices {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.choices label {
+  position: relative;
+  cursor: pointer;
+}
+
+.choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choices span {
+  display: block;
+  padding: 0 1.15rem;
+  border-radius: 0.7rem;
+  background: #dcebe1;
+  color: var(--es-ink);
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
+  line-height: 2.75rem;
+  transition: background-color 200ms, color 200ms, transform 160ms;
+}
+
+.choices label:hover input:not(:checked) + span { background: #c9dfd1; }
+.choices label:active span { transform: scale(0.97); }
+
+.choices input:checked + span {
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+.choices input:focus-visible + span {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choices * { transition: none !important; }
+}

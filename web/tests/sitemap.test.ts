@@ -33,7 +33,7 @@ describe("sitemap and robots", () => {
       "/is-this-chrome-extension-safe", "/open-source", "/open-source/programs", "/privacy-policy", "/research",
       "/research/case-studies", "/research/case-studies/fake-ad-blockers", "/research/case-studies/honey",
       "/research/chrome-extension-risk-patterns-2026", "/research/chrome-web-store-ratings-do-not-prove-extension-safety",
-      "/research/methodology", "/scan", "/scan/upload",
+      "/research/methodology", "/scan", "/scan/upload", "/terms",
     ]);
   });
 

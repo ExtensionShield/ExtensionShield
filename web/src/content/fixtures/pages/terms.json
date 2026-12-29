@@ -1,0 +1,115 @@
+{
+  "contractVersion": 1,
+  "id": "fixture:page:/terms",
+  "revisionId": "sha256:07d9c0add2fc5939",
+  "status": "published",
+  "path": "/terms",
+  "title": "Terms of Use",
+  "description": "The terms for using the ExtensionShield website, scanner and Chrome extension.",
+  "intro": [
+    "These terms cover the ExtensionShield website, scanner and Chrome extension (the \"Service\"). By using the Service, you agree to them."
+  ],
+  "dateModified": "2026-12-28",
+  "sections": [
+    {
+      "id": "what-a-verdict-means",
+      "heading": "What a verdict means",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "A verdict covers only the version we scanned and the checks we ran. It can be incomplete or wrong. It is guidance to help you decide, not a guarantee that an extension is safe or unsafe."
+        },
+        {
+          "type": "p",
+          "text": "You decide which extensions to install, keep or remove."
+        }
+      ]
+    },
+    {
+      "id": "no-warranty",
+      "heading": "No warranty",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                "The Service is in beta and is provided \"as is\" and \"as available\", without warranty of any kind. Our open-source code is available under the ",
+                {
+                  "tag": "a",
+                  "href": "https://github.com/ExtensionShield/ExtensionShield/blob/master/LICENSE",
+                  "children": [
+                    "MIT License"
+                  ]
+                },
+                ", which has its own terms."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "our-liability",
+      "heading": "Our liability",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "To the extent the law allows, ExtensionShield and its contributors are not liable for any loss or damage from using the Service or relying on its results. Nothing in these terms limits liability that the law does not allow us to limit."
+        }
+      ]
+    },
+    {
+      "id": "using-the-service",
+      "heading": "Using the Service",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "Do not try to break, overload or misuse the Service. Only upload files you have the right to share."
+        }
+      ]
+    },
+    {
+      "id": "independence",
+      "heading": "Independence",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "ExtensionShield is an independent tool. It is not affiliated with Google, the Chrome Web Store or any browser manufacturer."
+        }
+      ]
+    },
+    {
+      "id": "changes-and-contact",
+      "heading": "Changes and contact",
+      "blocks": [
+        {
+          "type": "rich",
+          "content": [
+            {
+              "tag": "p",
+              "children": [
+                "We may update these terms. The date at the top shows the latest version. Questions? Email ",
+                {
+                  "tag": "a",
+                  "href": "mailto:support@extensionshield.com",
+                  "children": [
+                    "support@extensionshield.com"
+                  ]
+                },
+                "."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "internalLinks": [
+    {
+      "label": "Privacy Policy",
+      "href": "/privacy-policy"
+    }
+  ]
+}

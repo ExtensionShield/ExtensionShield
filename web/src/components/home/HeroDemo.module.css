@@ -1,67 +1,57 @@
 /*
- * The hero illustration. One grid unit is --u: 1/1120 of the figure's width,
- * at most 1px. Positions come from HeroDemo.tsx as unitless --x, --y, --w, --h.
- * Motion is transform, opacity and stroke-dashoffset only.
+ * ExtensionShield joining Chrome, then managing the extensions there. One unit is --u.
+ * Every rule below is the finished picture; the keyframes say how it gets there.
  */
-
-.stage {
-  position: relative;
-  width: min(100% - 2 * var(--gutter), 1120px);
-  margin-inline: auto;
-}
 
 .figure {
   container: hero-demo / inline-size;
-  margin: 0;
+  width: min(100% - 2 * var(--gutter), 1120px);
+  margin: 0 auto;
 }
 
 .canvas {
-  --u: min(1px, 100cqi / 1120);
+  --u: min(1px, 100cqi / 760);
+  --win: 760;
   --out: cubic-bezier(0.23, 1, 0.32, 1);
   --in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --block: #b91c1c;
+  --button: calc(10 * var(--u));
   --shadow-ink: 23 32 28;
 
+  /* Where things are, in units: the prompt, the popup, and the shield in the toolbar */
+  --dialog-x: 200;
+  --popup-x: 406;
+  --pin-x: 716;
+  /* Where the cursor goes: Add to Chrome, Add extension, the shield, the switch */
+  --a-x: 668;
+  --a-y: 90;
+  --b-x: 484;
+  --b-y: 226;
+  --c-x: 731;
+  --c-y: 24;
+  --d-x: 710;
+  --d-y: 170;
+
   position: relative;
-  height: calc(400 * var(--u));
+  width: calc(var(--win) * var(--u));
+  height: calc(424 * var(--u));
+  margin-inline: auto;
   color: var(--es-ink);
   font-size: calc(14 * var(--u));
   line-height: 1.35;
   text-align: left;
-  transition: opacity 500ms ease-in;
 }
 
-/* Paragraphs; each sets its own top margin below. */
-.dialogTitle,
-.canDo,
-.permission,
-.buttons,
-.noteHead,
-.question,
-.fact,
-.kicker,
-.word,
-.sentence,
-.decided {
+.canvas p,
+.canvas ul {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.window,
-.dialog,
-.sweep,
-.note,
-.verdict,
-.cursor {
-  position: absolute;
-  left: calc(var(--x) * var(--u));
-  top: calc(var(--y) * var(--u));
-  width: calc(var(--w) * var(--u));
-}
-
-/* The store page */
+/* The browser, on our store page */
 .window {
-  z-index: 1;
-  height: calc(var(--h) * var(--u));
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   border: 1px solid var(--es-line);
   border-radius: calc(14 * var(--u));
@@ -112,39 +102,37 @@
   white-space: nowrap;
 }
 
+.address span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .address svg {
   flex: none;
   width: calc(11 * var(--u));
   height: calc(11 * var(--u));
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  padding: calc(22 * var(--u)) calc(32 * var(--u)) 0;
-  animation: rise 600ms var(--out) var(--t) both;
+.listing {
+  position: absolute;
+  inset: calc(62 * var(--u)) calc(32 * var(--u)) auto;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: calc(16 * var(--u));
+  animation: rise 700ms var(--out) var(--t) both;
 }
 
 .appIcon {
-  display: grid;
-  flex: none;
-  place-items: center;
   width: calc(56 * var(--u));
   height: calc(56 * var(--u));
-  border-radius: calc(15 * var(--u));
+  border-radius: calc(14 * var(--u));
   background: var(--brand-emerald-subtle);
-  color: var(--brand-emerald);
-}
-
-.appIcon svg {
-  width: calc(26 * var(--u));
-  height: calc(26 * var(--u));
 }
 
 .appName {
   display: grid;
   gap: calc(3 * var(--u));
-  margin: calc(4 * var(--u)) 0 0 calc(16 * var(--u));
 }
 
 .appName strong {
@@ -159,416 +147,369 @@
   font-size: calc(13 * var(--u));
 }
 
-.add {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: calc(34 * var(--u));
-  margin: calc(10 * var(--u)) 0 0 auto;
+.add,
+.cancel,
+.confirm {
+  height: calc(36 * var(--u));
   padding: 0 calc(16 * var(--u));
-  border-radius: 999px;
-  background: var(--es-ink);
-  color: var(--bg);
-  font-size: calc(13 * var(--u));
+  border-radius: var(--button);
+  font-size: calc(13.5 * var(--u));
   font-weight: var(--weight-semibold);
-  animation: press 340ms var(--out) var(--t);
+  line-height: calc(36 * var(--u));
+  white-space: nowrap;
 }
 
-.body {
+.add,
+.confirm {
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+/* The button's words turn into "Added" in the same place. */
+.add,
+.confirm {
   display: grid;
-  align-content: start;
-  width: calc(220 * var(--u));
-  margin: calc(22 * var(--u)) calc(32 * var(--u)) 0;
-  padding-top: calc(14 * var(--u));
-  border-top: 1px solid var(--es-line);
-  animation: rise 600ms var(--out) var(--t) both;
+  justify-items: center;
+  animation: press 280ms var(--in-out) var(--t);
 }
 
-.overline {
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: calc(10.5 * var(--u));
-  line-height: calc(14 * var(--u));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.add > span,
+.confirm > span {
+  grid-area: 1 / 1;
+}
+
+.before {
+  opacity: 0;
+  animation: leave 140ms ease-out var(--done) backwards;
+}
+
+.after {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  animation: emerge 240ms var(--out) calc(var(--done) + 90ms) both;
 }
 
 .bars {
   display: grid;
-  gap: calc(9 * var(--u));
-  margin: calc(12 * var(--u)) 0 calc(28 * var(--u));
+  grid-column: 1 / -1;
+  gap: calc(12 * var(--u));
+  margin-top: calc(24 * var(--u));
+  padding-top: calc(24 * var(--u));
+  border-top: 1px solid var(--es-line);
 }
 
 .bars i {
-  height: calc(7 * var(--u));
+  height: calc(8 * var(--u));
   border-radius: 99px;
   background: var(--es-line);
 }
 
-.bars i:nth-child(2) { width: 94%; }
-.bars i:nth-child(3) { width: 100%; }
-.bars i:nth-child(4) { width: 82%; }
-.bars i:nth-child(5) { width: 58%; }
+.bars i:nth-child(2) { width: 92%; }
+.bars i:nth-child(3) { width: 97%; }
+.bars i:nth-child(4) { width: 78%; }
+.bars i:nth-child(5) { width: 54%; }
 
 .scrim {
   position: absolute;
   inset: calc(40 * var(--u)) 0 0;
   background: rgb(var(--shadow-ink) / 16%);
-  animation: fade 420ms ease-out var(--t) both;
+  opacity: 0;
+  animation: dim 1300ms linear var(--t) both;
 }
 
-/* The install prompt */
-.dialog {
-  z-index: 3;
-  padding: calc(20 * var(--u));
-  border: 1px solid var(--es-line);
-  border-radius: calc(14 * var(--u));
-  background: var(--bg);
-  box-shadow:
-    0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 8%),
-    0 calc(32 * var(--u)) calc(64 * var(--u)) calc(-24 * var(--u)) rgb(var(--shadow-ink) / 42%);
-  animation: drop 560ms var(--out) var(--t) both;
-}
-
-.dialogTitle {
-  font-size: calc(16 * var(--u));
-  font-weight: var(--weight-semibold);
-  line-height: calc(22 * var(--u));
-}
-
-.canDo {
-  margin-top: calc(10 * var(--u));
-  color: var(--es-ink-muted);
-  font-size: calc(12.5 * var(--u));
-  line-height: calc(16 * var(--u));
-}
-
-.permission {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  min-height: calc(38 * var(--u));
-  margin: calc(6 * var(--u)) calc(-8 * var(--u)) 0;
-  padding: 0 calc(8 * var(--u));
-  font-size: calc(13.5 * var(--u));
-  line-height: calc(19 * var(--u));
-}
-
-.permission > svg,
-.permission > span:last-child {
-  position: relative;
-}
-
-.permission > svg {
-  flex: none;
-  width: calc(15 * var(--u));
-  height: calc(15 * var(--u));
-  color: var(--es-ink-soft);
-}
-
-/* Privacy marks the line it is about. */
-.marker {
+/* The last thing to happen: a line drawn around the browser */
+.guard {
   position: absolute;
   inset: 0;
-  border-radius: calc(8 * var(--u));
-  background: var(--verdict-review-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verdict-review) 28%, transparent);
-  transform-origin: left;
-  animation: grow 520ms var(--out) var(--t) both;
-}
-
-.buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: calc(8 * var(--u));
-  margin-top: calc(22 * var(--u));
-}
-
-.buttons span {
-  display: inline-flex;
-  align-items: center;
-  height: calc(30 * var(--u));
-  padding: 0 calc(14 * var(--u));
-  border: 1px solid var(--es-line);
-  border-radius: 999px;
-  color: var(--es-ink-soft);
-  font-size: calc(12.5 * var(--u));
-  font-weight: var(--weight-semibold);
-}
-
-.buttons span:last-child {
-  border-color: var(--es-ink);
-  background: var(--es-ink);
-  color: var(--bg);
-}
-
-/* One pass of the scan over the page */
-.sweep {
-  z-index: 4;
-  height: calc(var(--h) * var(--u));
-  overflow: hidden;
-  border-radius: 0 0 calc(14 * var(--u)) calc(14 * var(--u));
-  pointer-events: none;
-}
-
-.sweep i {
-  position: absolute;
-  inset: 0 0 auto;
-  height: calc(110 * var(--u));
-  border-bottom: 1.5px solid var(--brand-emerald-bright);
-  background: linear-gradient(to bottom, rgb(22 163 74 / 0%), rgb(22 163 74 / 10%));
-  transform: translateY(-100%);
-  animation: sweep 1100ms var(--in-out) var(--t) both;
-}
-
-/* Lines drawn between the page and the notes */
-.lines {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
+  z-index: 1;
   width: 100%;
   height: 100%;
   overflow: visible;
   pointer-events: none;
 }
 
-.bracket,
-.leader {
+.guard rect {
+  rx: calc(14 * var(--u));
   fill: none;
+  stroke: var(--brand-emerald);
+  stroke-width: 2;
   stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.bracket {
-  stroke: var(--bg);
-  stroke-width: 1.5;
   animation: draw 640ms var(--in-out) var(--t) both;
 }
 
-.leader {
-  stroke: var(--es-line-strong);
-  stroke-width: 1.25;
-  animation: draw 460ms var(--out) var(--t) both;
-}
-
-.anchor,
-.ring,
-.tick {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.anchor {
-  fill: var(--bg);
-  stroke: var(--es-ink-soft);
-  stroke-width: 1.5;
-  animation: pop 380ms var(--out) var(--t) both;
-}
-
-.ring {
-  fill: none;
-  stroke: var(--brand-emerald-bright);
-  stroke-width: 1.5;
+/* Chrome's install prompt, for our extension */
+.dialog {
+  position: absolute;
+  top: calc(56 * var(--u));
+  left: calc(var(--dialog-x) * var(--u));
+  z-index: 3;
+  width: calc(360 * var(--u));
+  padding: calc(18 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow:
+    0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 8%),
+    0 calc(32 * var(--u)) calc(64 * var(--u)) calc(-24 * var(--u)) rgb(var(--shadow-ink) / 42%);
   opacity: 0;
-  animation: ring 900ms ease-out var(--t) forwards;
+  visibility: hidden;
+  animation: prompt 1350ms linear var(--t) both;
 }
 
-.tick {
-  fill: var(--es-line-strong);
-  animation: pop 300ms var(--out) var(--t) both;
-}
-
-/* The notes */
-.notes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.note {
-  --dx: calc(-8 * var(--u));
-  z-index: 5;
-  display: grid;
-  justify-items: start;
-}
-
-.note[data-side="left"] {
-  --dx: calc(8 * var(--u));
-  justify-items: end;
-  text-align: right;
-}
-
-.noteHead,
-.question,
-.fact {
-  animation: emerge 480ms var(--out) var(--t) both;
-}
-
-.noteHead {
+.dialogHead {
   display: flex;
   align-items: center;
-  gap: calc(7 * var(--u));
-  font-size: calc(16 * var(--u));
-  line-height: calc(22 * var(--u));
-}
-
-.noteHead strong {
+  gap: calc(12 * var(--u));
+  font-size: calc(17 * var(--u));
   font-weight: var(--weight-semibold);
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
-.num {
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: calc(10.5 * var(--u));
-  letter-spacing: 0.04em;
+.dialogHead img {
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--brand-emerald-subtle);
 }
 
-.noteIcon {
+.canvas .canDo {
+  margin: calc(10 * var(--u)) 0 calc(4 * var(--u));
+  color: var(--es-ink-muted);
+  font-size: calc(12.5 * var(--u));
+  line-height: calc(16 * var(--u));
+}
+
+.permission {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-height: calc(23 * var(--u));
+  font-size: calc(12.5 * var(--u));
+}
+
+.permission svg {
+  flex: none;
   width: calc(15 * var(--u));
   height: calc(15 * var(--u));
   color: var(--es-ink-soft);
 }
 
-.question {
-  margin-top: calc(3 * var(--u));
-  color: var(--es-ink-muted);
-  font-size: calc(13.5 * var(--u));
-  line-height: calc(18 * var(--u));
-}
-
-.fact {
-  display: grid;
-  gap: calc(1 * var(--u));
-  width: 100%;
-  margin-top: calc(12 * var(--u));
-  padding: calc(8 * var(--u)) calc(10 * var(--u));
-  border: 1px solid var(--es-line);
-  border-radius: calc(9 * var(--u));
-  background: var(--bg);
-  text-align: left;
-}
-
-.fact + .fact {
-  margin-top: calc(8 * var(--u));
-}
-
-/* Access it asks for: dashed, because it is what it could do, not what it did. */
-.fact[data-kind="reach"] {
-  border: 1px dashed rgb(217 119 6 / 60%);
-  background: var(--verdict-review-bg);
-}
-
-.factKind {
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: calc(10 * var(--u));
-  line-height: calc(14 * var(--u));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.fact[data-kind="reach"] .factKind {
-  color: var(--verdict-review-text);
-}
-
-.factText {
-  font-size: calc(13.5 * var(--u));
-  font-weight: var(--weight-medium);
-  line-height: calc(18 * var(--u));
-}
-
-.factDetail {
-  color: var(--es-ink-muted);
-  font-family: var(--font-mono);
-  font-size: calc(11.5 * var(--u));
-  line-height: calc(16 * var(--u));
-}
-
-
-/* The verdict, styled like the report's verdict panel */
-.verdict {
-  --tone: var(--es-line-strong);
-  --tone-bg: transparent;
-  --tone-text: var(--es-ink);
-  z-index: 2;
-  padding: calc(14 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u));
-  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--es-line));
-  border-radius: calc(14 * var(--u));
-  background: linear-gradient(var(--tone-bg), var(--tone-bg)), var(--bg);
-  box-shadow:
-    0 1px 2px rgb(var(--shadow-ink) / 6%),
-    0 calc(26 * var(--u)) calc(50 * var(--u)) calc(-26 * var(--u)) rgb(var(--shadow-ink) / 38%);
-  animation: land 680ms var(--out) var(--t) both;
-}
-
-.verdict[data-tone="allow"] { --tone: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 7%); --tone-text: var(--brand-emerald); }
-.verdict[data-tone="review"] { --tone: var(--verdict-review); --tone-bg: var(--verdict-review-bg); --tone-text: var(--verdict-review-text); }
-.verdict[data-tone="block"] { --tone: var(--block); --tone-bg: rgb(185 28 28 / 6%); --tone-text: var(--block); }
-
-.kicker {
+.canvas .buttons {
   display: flex;
-  align-items: center;
-  gap: calc(6 * var(--u));
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: calc(10.5 * var(--u));
-  line-height: calc(13 * var(--u));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  justify-content: flex-end;
+  gap: calc(8 * var(--u));
+  margin-top: calc(14 * var(--u));
 }
 
-.kicker svg {
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
-  color: var(--brand-emerald);
-}
-
-.word,
-.sentence,
-.decided {
-  animation: emerge 480ms var(--out) var(--t) both;
-}
-
-.word {
-  margin-top: calc(4 * var(--u));
-  color: var(--tone-text);
-  font-size: calc(26 * var(--u));
-  font-weight: var(--weight-bold);
-  line-height: calc(30 * var(--u));
-  letter-spacing: -0.02em;
-}
-
-.sentence {
-  margin-top: calc(4 * var(--u));
+.cancel {
+  box-shadow: inset 0 0 0 1px var(--es-line-strong);
   color: var(--es-ink-soft);
-  font-size: calc(13.5 * var(--u));
-  line-height: calc(19 * var(--u));
-  text-wrap: balance;
 }
 
-.decided {
+/* The shield, from the prompt to the toolbar. Sideways, up and size each ease on their own, which bends the path. */
+.pin {
+  position: absolute;
+  top: calc(6 * var(--u));
+  left: calc(var(--pin-x) * var(--u));
+  z-index: 7;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  animation: fly-x 620ms cubic-bezier(0.5, 0, 0.2, 1) var(--t) both;
+}
+
+.pin > span {
+  display: block;
+  animation: fly-y 620ms cubic-bezier(0.3, 0, 0.1, 1) var(--t) both;
+}
+
+.pin img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: fly-size 620ms var(--in-out) var(--t) backwards, press 280ms var(--in-out) var(--open);
+}
+
+.pin::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--brand-emerald);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ring 700ms ease-out calc(var(--t) + 560ms) forwards;
+  content: "";
+}
+
+/* Our popup, opening from the shield */
+.popup {
+  position: absolute;
+  top: calc(46 * var(--u));
+  left: calc(var(--popup-x) * var(--u));
+  z-index: 4;
+  width: calc(340 * var(--u));
+  padding: calc(14 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: calc(14 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 7%),
+    0 calc(28 * var(--u)) calc(56 * var(--u)) calc(-22 * var(--u)) rgb(var(--shadow-ink) / 40%);
+  transform-origin: calc(324 * var(--u)) calc(-12 * var(--u));
+  animation: open 520ms var(--out) var(--t) both;
+}
+
+.popupHead {
   display: flex;
   align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(28 * var(--u));
+  font-size: calc(14.5 * var(--u));
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.popupHead img {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+
+.canvas .tabs {
+  display: flex;
   gap: calc(6 * var(--u));
-  margin-top: calc(8 * var(--u));
-  color: var(--es-ink-muted);
+  margin: calc(10 * var(--u)) 0 calc(8 * var(--u));
+}
+
+.tabs span {
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--u));
+  height: calc(30 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border-radius: calc(8 * var(--u));
+  background: var(--es-surface-muted);
   font-size: calc(12.5 * var(--u));
+  font-weight: var(--weight-semibold);
+}
+
+.tabs [data-on] {
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+.tabs .pauseAll {
+  margin-left: auto;
+}
+
+.pauseAll i {
+  width: calc(7 * var(--u));
+  height: calc(9 * var(--u));
+  border: solid currentcolor;
+  border-width: 0 calc(2.5 * var(--u));
+}
+
+.popup li {
+  display: flex;
+  align-items: center;
+  gap: calc(11 * var(--u));
+  height: calc(61 * var(--u));
+  border-top: 1px solid var(--es-line);
+  animation: rise 460ms var(--out) var(--t) both;
+}
+
+.rowIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+  border-radius: calc(9 * var(--u));
+  background: var(--es-surface-muted);
+}
+
+.rowIcon svg {
+  width: calc(17 * var(--u));
+  height: calc(17 * var(--u));
+}
+
+.rowText {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: calc(3 * var(--u));
+}
+
+.rowName {
+  font-size: calc(13.5 * var(--u));
+  font-weight: var(--weight-semibold);
   line-height: calc(18 * var(--u));
 }
 
-.dot {
-  width: calc(6 * var(--u));
-  height: calc(6 * var(--u));
+.pill {
+  padding: calc(2 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: var(--label-review-bg);
+  color: var(--verdict-review-text);
+  font-size: calc(11 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(15 * var(--u));
+  white-space: nowrap;
+  animation: emerge 420ms var(--out) var(--r) both;
+}
+
+.pill[data-tone="allow"] { background: var(--label-allow-bg); color: var(--brand-emerald); }
+.pill[data-tone="block"] { background: var(--label-block-bg); color: var(--verdict-block-text); }
+
+/* The green lies over the grey, so turning off is only a fade and a slide. */
+.switch {
+  position: relative;
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(21 * var(--u));
+  overflow: hidden;
+  border-radius: 99px;
+  background: #74827b;
+}
+
+.switch::before {
+  position: absolute;
+  inset: 0;
+  background: var(--brand-emerald);
+  content: "";
+}
+
+.switch i {
+  position: absolute;
+  top: calc(2.5 * var(--u));
+  left: calc(2.5 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
   border-radius: 50%;
-  background: var(--tone);
+  background: #fff;
+  transform: translateX(calc(15 * var(--u)));
+}
+
+.popup [data-off] .switch::before {
+  opacity: 0;
+  animation: leave 260ms ease-out var(--off) backwards;
+}
+
+.popup [data-off] .switch i {
+  transform: none;
+  animation: slide-off 300ms var(--in-out) var(--off) backwards;
+}
+
+.popup [data-off] .rowIcon,
+.popup [data-off] .rowName {
+  opacity: 0.68;
+  animation: leave 360ms ease-out var(--off) backwards;
 }
 
 .cursor {
-  z-index: 6;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 8;
+  width: calc(16 * var(--u));
   height: calc(22 * var(--u));
   overflow: visible;
   fill: var(--es-ink);
@@ -576,15 +517,8 @@
   stroke-width: 1.2;
   stroke-linejoin: round;
   opacity: 0;
-  animation:
-    cursor 820ms var(--in-out) var(--t) both,
-    fade-out 320ms ease-in calc(var(--t) + 1500ms) forwards;
-}
-
-/* Under the illustration: screen-reader text only, keeping the space below the figure. */
-.caption {
-  min-height: 2rem;
-  margin-top: 0.9rem;
+  transform-origin: 0 0;
+  animation: cursor 4490ms var(--in-out) var(--t) both;
 }
 
 .srOnly {
@@ -597,214 +531,116 @@
   white-space: nowrap;
 }
 
-/* Between runs of the loop the finished picture fades out before it starts again. */
-.canvas[data-leaving] {
-  opacity: 0;
-}
-
-/* The hero's pause button (it also stops the headline's changing word). It
-   sits in the hero's bottom padding, so showing it after hydration moves nothing. */
-.toggle {
-  position: absolute;
-  right: 0;
-  bottom: -2.1rem;
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 1px solid var(--es-line);
-  border-radius: 50%;
-  background: var(--bg);
-  color: var(--es-ink-soft);
-  cursor: pointer;
-}
-
-.toggle svg {
-  fill: currentColor;
-}
-
-.toggle:hover {
-  border-color: var(--es-line-strong);
-}
-
-/* Paused off screen, in a hidden tab, or by the visitor */
-.canvas[data-hold="true"],
-.canvas[data-hold="true"] *,
-.canvas[data-hold="true"] *::before {
-  animation-play-state: paused !important;
-}
-
 @keyframes rise {
   from { opacity: 0; transform: translateY(calc(14 * var(--u))); }
 }
 
 @keyframes emerge {
-  from { opacity: 0; transform: translate(var(--dx, 0px), calc(5 * var(--u))); }
+  from { opacity: 0; transform: translateY(calc(5 * var(--u))); }
 }
 
-@keyframes fade {
+@keyframes leave {
+  from { opacity: 1; }
+}
+
+@keyframes dim {
   from { opacity: 0; }
-}
-
-@keyframes fade-out {
+  20%, 82% { opacity: 1; }
   to { opacity: 0; }
 }
 
-@keyframes drop {
-  from { opacity: 0; transform: translateY(calc(-16 * var(--u))) scale(0.97); }
-}
-
-@keyframes land {
-  from { opacity: 0; transform: translateY(calc(-28 * var(--u))); }
+/* Chrome's prompt drops in, waits for the click, says "Added", then lets go of the shield. */
+@keyframes prompt {
+  from { opacity: 0; transform: translateY(calc(-16 * var(--u))) scale(0.97); visibility: visible; animation-timing-function: var(--out); }
+  26%, 82% { opacity: 1; transform: none; visibility: visible; animation-timing-function: ease-in-out; }
+  to { opacity: 0; transform: translateY(calc(-8 * var(--u))) scale(0.98); visibility: hidden; }
 }
 
 @keyframes press {
-  40% { transform: scale(0.93); }
+  45% { transform: scale(0.94); }
 }
 
-@keyframes grow {
-  from { transform: scaleX(0); }
+@keyframes fly-x {
+  from { opacity: 0; transform: translateX(calc((var(--dialog-x) + 25 - var(--pin-x)) * var(--u))); }
+  8% { opacity: 1; }
+}
+
+@keyframes fly-y {
+  from { transform: translateY(calc(75 * var(--u))); }
+}
+
+@keyframes fly-size {
+  from { transform: scale(1.43); }
+}
+
+@keyframes ring {
+  from { opacity: 0.6; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+
+@keyframes open {
+  from { opacity: 0; transform: scale(0.9); }
+  40% { opacity: 1; }
+}
+
+@keyframes slide-off {
+  from { transform: translateX(calc(15 * var(--u))); }
 }
 
 @keyframes draw {
   from { stroke-dashoffset: 1; }
 }
 
-@keyframes pop {
-  from { opacity: 0; transform: scale(0); }
-}
-
-@keyframes ring {
-  from { opacity: 0.7; transform: scale(1); }
-  to { opacity: 0; transform: scale(3.4); }
-}
-
-@keyframes sweep {
-  85% { opacity: 1; }
-  to { opacity: 0; transform: translateY(calc(430 * var(--u))); }
-}
-
-@keyframes spine {
-  from { transform: scaleY(0); }
-}
-
+/* Add to Chrome (press at 12.5%), Add extension (31%), the shield (59%), the switch (90%) */
 @keyframes cursor {
-  from { opacity: 0; transform: translate(calc(190 * var(--u)), calc(300 * var(--u))); }
-  25% { opacity: 1; }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translate(calc((var(--a-x) + 40) * var(--u)), calc((var(--a-y) + 130) * var(--u))); }
+  7% { opacity: 1; }
+  11.5% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))); }
+  13.5% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))) scale(0.86); }
+  16%, 19% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))); }
+  29.5% { transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))); }
+  32% { transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))) scale(0.86); }
+  34.5%, 42% { transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))); }
+  56% { transform: translate(calc(var(--c-x) * var(--u)), calc(var(--c-y) * var(--u))); }
+  58.5% { transform: translate(calc(var(--c-x) * var(--u)), calc(var(--c-y) * var(--u))) scale(0.86); }
+  61%, 76% { transform: translate(calc(var(--c-x) * var(--u)), calc(var(--c-y) * var(--u))); }
+  87.5% { transform: translate(calc(var(--d-x) * var(--u)), calc(var(--d-y) * var(--u))); }
+  89.5% { transform: translate(calc(var(--d-x) * var(--u)), calc(var(--d-y) * var(--u))) scale(0.86); }
+  92% { opacity: 1; transform: translate(calc(var(--d-x) * var(--u)), calc(var(--d-y) * var(--u))); }
+  to { opacity: 0; transform: translate(calc((var(--d-x) + 8) * var(--u)), calc((var(--d-y) + 14) * var(--u))); }
 }
 
-/* One column: the page, its prompt, the notes on a spine, the verdict. */
-@container hero-demo (max-width: 919px) {
+/* Phones: the same film in a narrower browser */
+@container hero-demo (max-width: 639px) {
   .canvas {
-    --u: 1px;
-    display: flex;
-    flex-direction: column;
-    height: auto;
+    --u: min(1.1px, 100cqi / 380);
+    --win: 380;
+    --dialog-x: 10;
+    --popup-x: 28;
+    --pin-x: 338;
+    --a-x: 300;
+    --b-x: 294;
+    --c-x: 353;
+    --d-x: 332;
   }
 
-  .lines,
-  .sweep,
-  .cursor,
-  .body {
-    display: none;
+  .address {
+    max-width: calc(236 * var(--u));
   }
 
-  .window,
-  .dialog,
-  .note,
-  .verdict {
-    position: relative;
-    left: auto;
-    top: auto;
-    width: auto;
-  }
-
-  .window {
-    height: auto;
-    padding-bottom: 3.5rem;
-  }
-
-  .head {
-    padding-inline: 1rem;
+  .listing {
+    inset: calc(62 * var(--u)) calc(18 * var(--u)) auto;
+    column-gap: calc(11 * var(--u));
   }
 
   .appIcon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-  }
-
-  .appName {
-    margin-left: 12px;
+    width: calc(46 * var(--u));
+    height: calc(46 * var(--u));
   }
 
   .appName strong {
-    font-size: 16px;
-    line-height: 20px;
+    font-size: calc(16 * var(--u));
   }
-
-  .add {
-    height: 30px;
-    margin-top: 6px;
-    padding: 0 12px;
-    font-size: 12px;
-  }
-
-  .dialog {
-    margin: -2.75rem 0.85rem 0;
-  }
-
-  .notes {
-    position: relative;
-    display: grid;
-    gap: 1.35rem;
-    margin: 1.6rem 0 0;
-    padding-left: 1.75rem;
-  }
-
-  /* The spine grows from the first check to the last. */
-  .notes::before {
-    position: absolute;
-    inset: 0.5rem auto 0.5rem 0.4rem;
-    width: 1px;
-    background: var(--es-line-strong);
-    transform-origin: top;
-    animation: spine 3600ms var(--in-out) var(--t) both;
-    content: "";
-  }
-
-  .note,
-  .note[data-side="left"] {
-    --dx: -8px;
-    justify-items: start;
-    max-width: 30rem;
-    text-align: left;
-  }
-
-  .noteHead::before {
-    position: absolute;
-    top: 7px;
-    left: calc(-1.75rem + 2px);
-    width: 9px;
-    height: 9px;
-    border: 1.5px solid var(--es-ink-soft);
-    border-radius: 50%;
-    background: var(--bg);
-    content: "";
-  }
-
-  .verdict {
-    margin-top: 1.6rem;
-  }
-}
-
-/* Stopped by the visitor: the finished picture, as with reduced motion */
-.canvas[data-stopped] *,
-.canvas[data-stopped] *::before,
-.canvas[data-stopped] *::after {
-  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

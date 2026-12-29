@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  width: min(100% - 2.5rem, 1160px);
+  width: var(--page-width);
   margin-inline: auto;
 }
 

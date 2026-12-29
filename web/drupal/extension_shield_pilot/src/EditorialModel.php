@@ -97,6 +97,17 @@ final class EditorialModel {
       'label' => ['label', 'Link label', 'string', 'required'],
       'href' => ['path', 'Site path', 'string', 'required', 'path'],
     ]],
+    'intro' => ['Section opening', [
+      'label' => ['label', 'Small label', 'string', 'required'],
+      'heading' => ['heading', 'Heading', 'string', 'required'],
+      'text' => ['text', 'Text', 'string_long'],
+    ]],
+    'review' => ['Store review', [
+      'name' => ['label', 'First name and initial', 'string', 'required'],
+      'date' => ['review_date', 'Date', 'datetime', 'required'],
+      'stars' => ['stars', 'Stars (1 to 5)', 'integer', 'required'],
+      'text' => ['text', 'Review, word for word', 'string_long', 'required'],
+    ]],
   ];
 
   const GUIDE = [
@@ -111,13 +122,27 @@ final class EditorialModel {
     'internalLinks' => ['related', 'Related pages', ['link'], 'many'],
   ];
 
-  // The homepage's headline, illustrations and sections are part of the site;
-  // editors write only these.
+  // The homepage's text, from top to bottom. The order of the sections, their
+  // pictures and their buttons are part of the site.
   const HOME = [
+    'searchTitle' => ['search_title', 'Search title', 'string', 'required'],
+    'description' => ['summary', 'Search description', 'string_long', 'required'],
+    'headline' => ['headline', 'Headline', 'string', 'required'],
     'heroNote' => ['hero_note', 'Illustration note', 'string', 'required'],
+    'beta' => ['beta', 'Line under the first picture', 'string', 'required'],
+    'betaLink' => ['beta_link', 'Link after that line', ['link'], 'required'],
+    'manager' => ['manager', 'Extension manager', ['intro'], 'required'],
+    'verdicts' => ['verdicts', 'Verdicts', ['intro'], 'required'],
+    'openSource' => ['open_source', 'Open source', ['intro'], 'required'],
+    'steps' => ['steps', 'How we improve (three steps)', ['step'], 'required', 'many'],
+    'reviewsIntro' => ['reviews_intro', 'Reviews', ['intro'], 'required'],
+    'rating' => ['store_rating', 'Chrome Web Store rating', 'string', 'required'],
+    'ratings' => ['store_ratings', 'Number of ratings', 'integer', 'required'],
+    'reviews' => ['reviews', 'Store reviews', ['review'], 'required', 'many'],
+    'questions' => ['questions', 'Questions', ['intro'], 'required'],
+    'faq' => ['faq', 'Frequently asked questions', ['faq'], 'many'],
     'featuredHeading' => ['featured_head', 'Learn more heading', 'string', 'required'],
     'featured' => ['featured', 'Learn more links', ['link'], 'required', 'many'],
-    'faq' => ['faq', 'Frequently asked questions', ['faq'], 'many'],
   ];
 
   // Homepage fields of earlier versions, removed by

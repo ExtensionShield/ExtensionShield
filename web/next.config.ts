@@ -1,11 +1,7 @@
 import type { NextConfig } from "next";
 import { HSTS, SITE_CSP, SITE_CSP_SOURCE } from "./src/lib/csp";
 
-/**
- * Public editorial frontend. See README.md for the architecture and the
- * cutover rules. Production routing is NOT changed by this app: the existing
- * Vite site keeps serving every public path until a route group is approved.
- */
+/** The public website. How it works: docs/website.md. */
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -33,8 +29,12 @@ const nextConfig: NextConfig = {
   // in production.
   async rewrites() {
     const api = process.env.LOCAL_API_PROXY === "1" ? process.env.SCAN_API_ORIGIN?.trim() : undefined;
+    // In local development the extensions' store icons come from the scan API too, so lists look as they do live.
+    const icons = process.env.NODE_ENV === "development" && process.env.SCAN_API_ORIGIN
+      ? [{ source: "/api/scan/icon/:id", destination: `${new URL(process.env.SCAN_API_ORIGIN.trim()).origin}/api/scan/icon/:id` }]
+      : [];
     const fallback = api ? [{ source: "/api/:path*", destination: `${new URL(api).origin}/api/:path*` }] : [];
-    return { beforeFiles: [], afterFiles: [], fallback };
+    return { beforeFiles: [], afterFiles: [], fallback: [...icons, ...fallback] };
   },
   async headers() {
     return [

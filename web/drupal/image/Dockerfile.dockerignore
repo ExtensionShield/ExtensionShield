@@ -9,6 +9,7 @@
 !web/drupal/extension_shield_pilot/
 !web/drupal/extensionshield_studio/
 !web/drupal/bootstrap.php
+!web/drupal/homepage.php
 !web/drupal/image/
 **/node_modules
 **/.DS_Store

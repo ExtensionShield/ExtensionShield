@@ -19,7 +19,7 @@
         "drupal/core-composer-scaffold": "^11.5",
         "drupal/core-project-message": "^11.5",
         "drupal/core-recipe-unpack": "^11.5",
-        "drupal/core-recommended": "^11.5",
+        "drupal/core": "^11.5",
         "drupal/paragraphs": "1.23.0",
         "drush/drush": "13.8.1"
     },

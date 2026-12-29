@@ -8,6 +8,7 @@ import { GITHUB_URL } from "@/lib/site";
 import { isLive } from "../../edge/routes.config";
 import { UserMenu } from "./account/UserMenu";
 import { GitHubMark, StarOutline } from "./BrandIcons";
+import { Icon, type IconName } from "./report/Icons";
 import styles from "./SiteShell.module.css";
 import { useDisclosure } from "./useDisclosure";
 
@@ -20,27 +21,28 @@ import { useDisclosure } from "./useDisclosure";
  * Escape closes and returns focus to the button, and a click outside closes.
  * Below 900px everything moves into one "Menu" panel.
  */
-type Link = { icon: string; label: string; description: string; href: string; signIn?: boolean };
-type Item = { label: string; href: string } | { label: string; links: Link[] };
+type Link = { icon: IconName; label: string; description: string; href: string; signIn?: boolean };
+/** `also`: pages that belong to this item but have their own address. */
+type Item = { label: string; href: string; also?: string[] } | { label: string; links: Link[] };
 
 const NAV: Item[] = [
   {
     label: "Scan",
     links: [
-      { icon: "🔍", label: "Scan an extension", description: "Check any Chrome extension by URL", href: "/scan" },
-      { icon: "📦", label: "Inspect a CRX or ZIP", description: "Open a local archive and inspect its files", href: "/scan/upload", signIn: true },
+      { icon: "search", label: "Scan an extension", description: "Check any Chrome extension by URL", href: "/scan" },
+      { icon: "file", label: "Inspect a CRX or ZIP", description: "Open a local archive and inspect its files", href: "/scan/upload", signIn: true },
     ],
   },
   {
     label: "Research",
     links: [
-      { icon: "🔬", label: "Findings", description: "Original research from our scan corpus", href: "/research" },
-      { icon: "📋", label: "Case Studies", description: "Real-world analysis", href: "/research/case-studies" },
-      { icon: "⚙️", label: "How We Decide", description: "How a verdict is decided", href: "/research/methodology" },
-      { icon: "📰", label: "Guides", description: "Extension security reference", href: "/guides" },
+      { icon: "chart", label: "Findings", description: "Original research from our scan corpus", href: "/research" },
+      { icon: "scroll", label: "Case Studies", description: "Real-world analysis", href: "/research/case-studies" },
+      { icon: "list", label: "How We Decide", description: "How a verdict is decided", href: "/research/methodology" },
+      { icon: "book", label: "Guides", description: "Extension security reference", href: "/guides" },
     ],
   },
-  { label: "Open Source", href: "/open-source" },
+  { label: "Open Source", href: "/open-source", also: ["/contribute", "/community", "/gsoc"] },
   { label: "About", href: "/about" },
 ];
 
@@ -56,7 +58,7 @@ const signInHref = (pathname: string) =>
 
 const isCurrent = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-function Dropdown({ label, links, pathname }: { label: string; links: Link[]; pathname: string }) {
+function Dropdown({ label, links, pathname, signedIn }: { label: string; links: Link[]; pathname: string; signedIn: boolean }) {
   const { rootProps, buttonProps, panelProps } = useDisclosure<HTMLLIElement>();
   return (
     <li {...rootProps} className={styles.menu}>
@@ -72,10 +74,10 @@ function Dropdown({ label, links, pathname }: { label: string; links: Link[]; pa
         {links.map((l) => (
           <li key={l.href}>
             <a href={l.href} aria-current={pathname === l.href ? "page" : undefined}>
-              <span className={styles.menuIcon} aria-hidden="true">{l.icon}</span>
+              <span className={styles.menuIcon}><Icon name={l.icon} size={18} /></span>
               <span className={styles.menuLabel}>
                 {l.label}
-                {l.signIn && <span className={styles.menuBadge}>Sign in</span>}
+                {l.signIn && !signedIn && <span className={styles.menuBadge}>Sign in</span>}
               </span>
               <span className={styles.menuNote}>{l.description}</span>
             </a>
@@ -152,7 +154,7 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         <svg viewBox="0 0 20 20" aria-hidden="true">
           {menuOpen ? <path d="m5 5 10 10M15 5 5 15" /> : <path d="M3 6h14M3 10h14M3 14h14" />}
         </svg>
-        Menu
+        <span>Menu</span>
       </button>
       <div
         id={panelId}
@@ -170,10 +172,10 @@ export function HeaderNav({ stars }: { stars: number | null }) {
           <ul className={styles.primaryNav}>
             {NAV.map((item) =>
               "links" in item ? (
-                <Dropdown key={item.label} label={item.label} links={item.links} pathname={pathname} />
+                <Dropdown key={item.label} label={item.label} links={item.links} pathname={pathname} signedIn={profile !== null} />
               ) : (
                 <li key={item.href}>
-                  <a className={styles.navLink} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined}>
+                  <a className={styles.navLink} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined} data-current={item.also?.some((h) => isCurrent(pathname, h)) || undefined}>
                     {item.label}
                   </a>
                 </li>

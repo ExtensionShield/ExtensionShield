@@ -84,13 +84,19 @@ export async function ArticleIndex({
               <li key={a.slug}>
                 <a href={a.path} className={styles.card}>
                   <span className={styles.meta}>
-                    {card?.label ?? a.category} · <time dateTime={a.datePublished}>{formatMonth(a.datePublished)}</time>
-                    {a.readingTimeMinutes ? <> · {a.readingTimeMinutes} min read</> : null}
+                    <span className={styles.label}>{card?.label ?? a.category}</span>
+                    <span className={styles.dot}> · </span>
+                    <span>
+                      <time dateTime={a.datePublished}>{formatMonth(a.datePublished)}</time>
+                      {a.readingTimeMinutes ? <> · {a.readingTimeMinutes} min read</> : null}
+                    </span>
                   </span>
-                  <strong className={styles.title}>{card?.title ?? a.title}</strong>
-                  {card?.subtitle && <span className={styles.subtitle}>{card.subtitle}</span>}
-                  <span className={styles.description}>{card?.text ?? a.description}</span>
-                  {finding && <span className={styles.finding}>{finding}</span>}
+                  <span className={styles.text}>
+                    <strong className={styles.title}>{card?.title ?? a.title}</strong>
+                    {card?.subtitle && <span className={styles.subtitle}>{card.subtitle}</span>}
+                    <span className={styles.description}>{card?.text ?? a.description}</span>
+                    {finding && <span className={styles.finding}>{finding}</span>}
+                  </span>
                 </a>
               </li>
             );

@@ -14,5 +14,5 @@ export function ExtensionIcon({ src, className }: { src: string; className?: str
     );
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className={className} src={src} alt="" width={64} height={64} onError={() => setFailed(true)} />;
+  return <img ref={(el) => { if (el?.complete && el.naturalWidth === 0) setFailed(true); }} className={className} src={src} alt="" width={64} height={64} onError={() => setFailed(true)} />;
 }

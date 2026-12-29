@@ -27,7 +27,7 @@
 
   /* Text */
   --text: var(--es-ink); /* headings and primary copy */
-  --text-body: #0f1729; /* Vite light --color-foreground, hsl(222 47% 11%) */
+  --text-body: var(--es-ink-soft);
   --text-muted: var(--es-ink-muted);
   --text-subtle: var(--es-ink-subtle);
 
@@ -44,7 +44,13 @@
   --verdict-review: #d97706;
   --verdict-review-text: #b45309;
   --verdict-review-bg: rgba(217, 119, 6, 0.08);
+  --verdict-block-text: #b91c1c;
   --verdict-neutral: #6b7280;
+
+  /* Verdict labels: the extension's tints, mixed with white so they keep AA on any background */
+  --label-allow-bg: color-mix(in srgb, #15803d 8%, #ffffff);
+  --label-review-bg: color-mix(in srgb, #d97706 8%, #ffffff);
+  --label-block-bg: color-mix(in srgb, #b91c1c 8%, #ffffff);
 
   /* Type families (loaded once in app/layout.tsx) */
   --font-sans: var(--font-dm-sans, system-ui), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -81,6 +87,8 @@
   /* Layout rhythm */
   --container: 1200px;
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
+  /* The frame of every page but the homepage, centered. The header and footer keep --container. */
+  --page-width: min(100% - 2 * var(--gutter), 1100px);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
   --space-2: 0.5rem;
   --space-3: 1rem;
@@ -209,12 +217,16 @@ b {
 .a-list {
   padding-left: 1.3rem;
 }
+.a-list li + li {
+  margin-top: 0.4rem;
+}
 .a-table,
 .a-code {
   margin: 1.5rem 0;
 }
 .a-table-scroll {
   overflow-x: auto;
+  overflow-wrap: break-word; /* columns stay as wide as their longest word */
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -229,6 +241,9 @@ b {
   vertical-align: top;
   padding: 0.6rem 0.8rem;
   border-bottom: 1px solid var(--line);
+}
+.a-table tbody tr:last-child > * {
+  border-bottom: 0;
 }
 .a-table thead th {
   background: var(--bg-raised);
@@ -270,16 +285,13 @@ figcaption {
   gap: 0.9rem;
   margin: 1.5rem 0;
   padding: 1rem 1.2rem;
-  border-left: 3px solid var(--link);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: var(--bg-raised);
-  border-radius: 0 var(--radius) var(--radius) 0;
 }
 .a-callout-warning {
-  border-left-color: var(--verdict-review);
+  border-color: color-mix(in srgb, var(--verdict-review) 24%, transparent);
   background: var(--verdict-review-bg);
-}
-.a-callout-key {
-  border-left-color: var(--brand-emerald);
 }
 .a-callout-tag {
   font-family: var(--font-mono);
@@ -294,9 +306,10 @@ figcaption {
 }
 .a-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 1rem;
   margin: 1.5rem 0;
+  overflow-wrap: break-word;
 }
 .a-stats div {
   padding: 1rem;
@@ -304,7 +317,9 @@ figcaption {
   border-radius: var(--radius);
 }
 .a-stats dt {
-  font-size: var(--font-size-section);
+  color: var(--text);
+  font-size: 1.625rem;
+  line-height: var(--leading-heading);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-section);
 }
@@ -355,11 +370,16 @@ figcaption {
 /* Card grid block: link cards, program and idea items. */
 .a-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 1rem;
   margin: 1.5rem 0;
   padding: 0;
   list-style: none;
+}
+/* Two or four cards make even rows of two */
+.a-cards:has(> li:nth-child(2):last-child),
+.a-cards:has(> li:nth-child(4):last-child) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
 }
 .a-cards > li {
   display: flex;
@@ -438,6 +458,7 @@ figcaption {
 .a-card-points {
   margin: 0.25rem 0 0;
   padding-left: 1.1rem;
+  list-style: disc;
   color: var(--text-body);
   font-size: var(--font-size-small);
   line-height: var(--leading-body);

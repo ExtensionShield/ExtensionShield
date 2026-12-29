@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:drupal": "sh drupal/local.sh website",
+    "drupal": "sh drupal/local.sh",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

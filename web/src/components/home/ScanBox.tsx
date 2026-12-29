@@ -7,7 +7,7 @@ import { searchScanned, type Suggestion } from "@/scan/client";
 import styles from "./ScanBox.module.css";
 
 /**
- * The scan field on /scan: one light pill with a Scan button. Without
+ * The scan field on /scan: the homepage's white dock, with a Scan button. Without
  * JavaScript it is a plain GET form to /scan?url=…; with it, a link that is
  * not valid gets a short hint after a pause in typing, "/" jumps to the field,
  * and the button shows a loading state on submit. With `search`, typing a name
@@ -141,9 +141,6 @@ export function ScanBox({ label, placeholder, submitLabel, search = false, initi
     <form className={styles.box} action="/scan" method="get" role="search" aria-label={label} onSubmit={submit} data-state={state}>
       <label className={styles.label} htmlFor="scan-input">{label}</label>
       <div className={styles.field}>
-        <svg className={styles.glyph} viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3.5 8H8.2a2.4 2.4 0 1 1 4.6 0H17.5V12.2a2.4 2.4 0 1 1 0 4.6V21H3.5Z" />
-        </svg>
         <input
           ref={input}
           id="scan-input"
@@ -174,13 +171,13 @@ export function ScanBox({ label, placeholder, submitLabel, search = false, initi
           }}
         />
         <button type="submit" className={styles.submit} aria-busy={busy || undefined} disabled={busy}>
-          {busy && <span className={styles.spinner} aria-hidden="true" />}
-          <span>{busy ? "Starting…" : submitLabel}</span>
-          {!busy && (
-            <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3 8h9.5M8.5 4l4 4-4 4" />
+          {busy ? <span className={styles.spinner} aria-hidden="true" /> : (
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5" />
+              <path className={styles.line} d="M7.5 12h9" />
             </svg>
           )}
+          <span>{busy ? "Starting…" : submitLabel}</span>
         </button>
       </div>
       {search && (
@@ -205,7 +202,8 @@ export function ScanBox({ label, placeholder, submitLabel, search = false, initi
         </ul>
       )}
       <p id={hintId} className={styles.hint} aria-live="polite">
-        {state === "invalid" && "Use a Chrome Web Store link, or a 32-letter extension ID (letters a to p)."}
+        {/* The page already explains a link it was opened with. */}
+        {state === "invalid" && value !== initialValue && "Use a Chrome Web Store link, or a 32-letter extension ID (letters a to p)."}
         {state === "search" && (items.length
           ? `${items.length} ${items.length === 1 ? "extension has" : "extensions have"} a report. Use the arrow keys to choose one.`
           : suggestions.query === query ? "No report for that name yet. Paste its Chrome Web Store link to scan it." : "Looking for reports…")}

@@ -1,25 +1,38 @@
+/* One square white panel on our green, like the scan page */
 .page {
   display: grid;
-  place-items: center;
-  padding: 3rem 1.25rem 4rem;
+  justify-items: center;
+  padding: clamp(1.75rem, 4vw, 3.25rem) var(--gutter) clamp(2.5rem, 6vw, 4.5rem);
+  background: radial-gradient(rgb(23 32 28 / 10%) 1px, transparent 1.2px) center top / 20px 20px #dcebe1;
 }
 
 .card {
-  width: 100%;
-  max-width: 26rem;
-  padding: 2rem 1.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.875rem;
+  width: min(100%, 27rem);
+  padding: 1.75rem clamp(1.25rem, 6vw, 2.25rem) 2rem;
   background: var(--bg);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 6%), 0 34px 70px -34px rgb(23 32 28 / 42%);
+}
+
+.picture {
+  width: min(100%, 15.5rem);
+  margin: 0 auto 1.25rem;
 }
 
 .title {
-  margin: 0 0 0.5rem;
-  font-size: var(--font-size-section);
-  color: var(--text);
+  margin: 0;
+  color: var(--es-ink);
+  font-size: clamp(1.4rem, 1.1rem + 1.4vw, 1.625rem);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .lead {
-  margin: 0 0 1.5rem;
-  color: var(--text-muted);
+  margin: 0.5rem 0 1.5rem;
+  color: var(--es-ink-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
 }

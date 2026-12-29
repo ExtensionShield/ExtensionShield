@@ -13,6 +13,7 @@ import {
 } from "./contract";
 import type { Collection } from "./contract";
 import type { ContentSource } from "./source";
+import homepage from "./fixtures/homepage.json";
 
 /**
  * Published reads are cached by Next.js under these tags for up to an hour,
@@ -28,6 +29,14 @@ export const drupalTags = {
   article: (collection: Collection, slug: string) => `drupal:${collection}:${slug}`,
 };
 const PUBLISHED_TTL_SECONDS = 3600;
+
+/**
+ * Homepage text that Drupal doesn't hold yet, because its update or
+ * pilot/homepage.php hasn't run, comes from the saved copy, so the page never
+ * breaks between the two deploys. What Drupal sends always wins.
+ */
+const withSavedHome = (sent: unknown) =>
+  sent && typeof sent === "object" && "contractVersion" in sent && "status" in sent ? { ...homepage, ...sent } : sent;
 
 /** A Drupal origin on this machine or in DDEV, which needs no Cloudflare Access token. */
 function isLocalOrigin(hostname: string) {
@@ -92,7 +101,7 @@ export function createDrupalSource(env: Record<string, string | undefined>): Con
       const response = await request("/homepage", [drupalTags.homepage]);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`Drupal homepage lookup returned HTTP ${response.status}`);
-      return parseHomepageContent(await response.json());
+      return parseHomepageContent(withSavedHome(await response.json()));
     },
     async listArticles(collection) {
       const response = await request(`/${COLLECTION_API[collection]}`, [drupalTags.collection(collection)]);
@@ -112,7 +121,8 @@ export function createDrupalSource(env: Record<string, string | undefined>): Con
       const response = await request("/preview", undefined, { "x-preview-token": token });
       if (response.status === 403 || response.status === 404) return null;
       if (!response.ok) throw new Error(`Drupal preview returned HTTP ${response.status}`);
-      return parsePreview(await response.json());
+      const preview = await response.json();
+      return parsePreview(preview?.kind === "homepage" ? { ...preview, content: withSavedHome(preview.content) } : preview);
     },
     async getPage(path) {
       if (!isPagePath(path)) return null;

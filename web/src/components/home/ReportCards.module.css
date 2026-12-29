@@ -1,0 +1,137 @@
+/* Three results side by side. */
+.figure {
+  margin: 0;
+  padding: clamp(1rem, 3.5vw, 2.5rem) clamp(0.9rem, 3vw, 2rem);
+  overflow: hidden;
+  background: #dcebe1;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem;
+  border-radius: 1.1rem;
+  background: var(--bg);
+  box-shadow: 0 30px 50px -32px rgb(23 32 28 / 50%);
+  color: var(--es-ink);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.switch {
+  position: relative;
+  width: 2.5rem;
+  height: 1.5rem;
+  margin-left: auto;
+  border-radius: 99px;
+  background: var(--brand-emerald);
+}
+
+.switch i {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* Turned off in the picture at the top of the page, so it is off here too */
+.card[data-tone="block"] .icon { filter: grayscale(1); opacity: 0.6; }
+.card[data-tone="block"] .switch { background: #74827b; }
+.card[data-tone="block"] .switch i { right: auto; left: 3px; }
+
+.answers {
+  margin: -0.5rem 0 -0.35rem;
+}
+
+.answers > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3rem;
+}
+
+.answers > div + div { border-top: 1px solid var(--es-line); }
+
+.answers dt {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.answers dt svg { color: var(--es-ink-muted); }
+
+.answers dd {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--brand-emerald);
+}
+
+.answers dd[data-tone="review"] { background: var(--verdict-review-text); }
+.answers dd[data-tone="block"] { background: #b91c1c; }
+.answers dd[data-tone="neutral"] { background: var(--es-ink-subtle); }
+
+.answers dd svg {
+  display: block;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Once, when first seen: the card, its three marks, then the verdict. */
+.figure[data-reveal="armed"] :is(.card, dd) { opacity: 0; }
+
+.figure[data-reveal="play"] .card { --verdict-at: calc(1500ms + var(--i) * 130ms); animation: rise 620ms var(--ease) calc(var(--i) * 130ms) both; }
+.figure[data-reveal="play"] dd { animation: pop 380ms var(--ease) calc(620ms + var(--i) * 130ms + var(--row) * 260ms) both; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(24px); }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.6); }
+}
+
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 26rem;
+    margin-inline: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure * { animation: none !important; }
+}

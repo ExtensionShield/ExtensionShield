@@ -1,37 +1,45 @@
-/* The hero: a one-line headline on the same column as the sections below,
-   then the illustration. */
+/* The hero: two ways in, ExtensionShield at work, then where we are. */
 .hero {
-  position: relative;
-  isolation: isolate;
-  padding-block: clamp(2.25rem, 4.5vw, 3.5rem) clamp(2.5rem, 5vw, 4rem);
+  padding-block: clamp(1.75rem, 3vw, 2.25rem);
   overflow: hidden;
-  background: var(--es-surface);
-}
-
-/* A faint grid behind the illustration, fading out toward the edges. */
-.hero::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(var(--es-line) 1px, transparent 1.2px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 72%, #000 30%, transparent 75%);
-  content: "";
+  background: #dcebe1;
 }
 
 .heroText {
   width: min(100% - 2 * var(--gutter), 1040px);
-  margin: 0 auto clamp(2.5rem, 5vw, 4rem);
+  margin: 0 auto clamp(1.75rem, 3vw, 2.25rem);
+  text-align: center;
 }
 
-/* One line from tablet up: the size follows the width, so the longest word fits. */
-.heroTitle {
-  margin: 0;
+/* What stage we are at, and the way to take part */
+.heroBeta {
+  margin: clamp(2rem, 3.5vw, 2.75rem) var(--gutter) 0;
+  color: var(--es-ink-soft);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.heroBetaTag {
+  display: inline-block;
+  margin-right: 0.6rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: var(--es-ink);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+}
+
+.heroBeta a {
   color: var(--es-ink);
-  font-size: clamp(2rem, 5.1vw, 3.45rem);
-  line-height: 1.06;
-  letter-spacing: -0.035em;
-  white-space: nowrap;
+  font-weight: var(--weight-semibold);
+  text-underline-offset: 0.2em;
+}
+
+.heroBeta a:hover {
+  color: var(--brand-emerald);
 }
 
 /* Questions and further reading */
@@ -46,21 +54,27 @@
   margin-bottom: clamp(1.25rem, 3vw, 2rem);
 }
 
+/* White cards on the green panel, like the sections above */
 .faqList {
-  border-top: 1px solid var(--es-line);
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(0.9rem, 3vw, 2rem);
+  background: #dcebe1;
   interpolate-size: allow-keywords;
 }
 
 .faqList details {
-  border-bottom: 1px solid var(--es-line);
+  border-radius: 1.1rem;
+  background: var(--bg);
 }
 
 .faqList summary {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 1rem;
-  padding-block: clamp(1rem, 2.2vw, 1.4rem);
+  padding: 1.15rem 1.35rem;
+  border-radius: inherit;
   color: var(--es-ink);
   cursor: pointer;
   list-style: none;
@@ -70,39 +84,28 @@
   display: none;
 }
 
-.faqList summary:focus-visible {
+.faqList details summary:focus-visible {
+  border-radius: 1.1rem;
   outline: 2px solid var(--brand-emerald);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-
-.faqNum {
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  transition: color var(--duration-fast) var(--ease);
+  outline-offset: -4px;
 }
 
 .faqQ {
-  font-size: clamp(1.05rem, 0.98rem + 0.4vw, 1.3rem);
+  font-size: 1.125rem;
   font-weight: var(--weight-semibold);
-  line-height: 1.35;
-  letter-spacing: -0.015em;
-}
-
-.faqList summary:hover .faqNum,
-.faqList details[open] .faqNum {
-  color: var(--brand-emerald);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
 }
 
 /* A plus that turns into a minus */
 .faqIcon {
   position: relative;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 1px solid var(--es-line);
+  flex: none;
+  width: 2rem;
+  height: 2rem;
   border-radius: 50%;
-  transition: border-color var(--duration-fast) var(--ease), background var(--duration-fast) var(--ease);
+  background: #dcebe1;
+  transition: background var(--duration-fast) var(--ease);
 }
 
 .faqIcon::before,
@@ -127,7 +130,7 @@
 }
 
 .faqList summary:hover .faqIcon {
-  border-color: var(--brand-emerald);
+  background: #c9dfd1;
 }
 
 .faqList details::details-content {
@@ -142,7 +145,8 @@
 
 .faqList details p {
   max-width: 44rem;
-  margin: 0 0 clamp(1rem, 2.2vw, 1.4rem) 4rem;
+  margin: 0;
+  padding: 0 1.35rem 1.3rem;
   color: var(--es-ink-muted);
   line-height: var(--leading-reading);
 }
@@ -153,87 +157,43 @@
 
 .learn ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
   margin: 0;
   padding: 0;
-  border-block: 1px solid var(--es-line);
   list-style: none;
-}
-
-.learn li + li {
-  border-left: 1px solid var(--es-line);
 }
 
 .learn a {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 7rem;
   height: 100%;
-  padding: 1.1rem 1.5rem 1.2rem;
+  padding: 1.5rem 1.35rem 1.5rem 1.6rem;
+  background: #dcebe1;
   color: var(--es-ink);
-  font-size: clamp(1.15rem, 1.02rem + 0.55vw, 1.45rem);
+  font-size: 1.1875rem;
   font-weight: var(--weight-semibold);
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
   text-decoration: none;
   text-wrap: balance;
+  transition: background-color 200ms;
 }
 
-.learn li:first-child a {
-  padding-left: 0;
-}
+.learn a:hover { background: #c9dfd1; }
 
 .learnArrow {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--bg);
   color: var(--brand-emerald);
-  font-family: var(--font-mono);
   transition: transform var(--duration-fast) var(--ease);
 }
 
-.learn a:hover {
-  color: var(--brand-emerald);
-}
-
-.learn a:hover .learnArrow {
-  transform: translateX(4px);
-}
-
-/* On phones the headline takes three short lines, the changing word on its
-   own, so the longest word never wraps and the headline keeps its height. */
-@media (max-width: 680px) {
-  .heroTitle {
-    font-size: 2.3rem;
-    white-space: normal;
-  }
-
-  .heroLine,
-  .heroWord {
-    display: block;
-  }
-}
-
-@media (max-width: 720px) {
-  .faqList summary {
-    grid-template-columns: 2rem minmax(0, 1fr) auto;
-    gap: 0.75rem;
-  }
-
-  .faqList details p {
-    margin-left: 2.75rem;
-  }
-
-  .learn li + li {
-    border-left: 0;
-    border-top: 1px solid var(--es-line);
-  }
-
-  .learn a,
-  .learn li:first-child a {
-    min-height: 4.5rem;
-    padding: 0.9rem 0;
-    align-items: center;
-  }
-}
+.learn a:hover .learnArrow { transform: translateX(3px); }

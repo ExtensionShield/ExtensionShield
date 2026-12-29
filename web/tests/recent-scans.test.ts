@@ -71,6 +71,17 @@ describe("the recent scans list", () => {
     expect(listReads).toBe(2);
   });
 
+  it("reads the long list, a heavy read for the API, on its timer only", async () => {
+    const { getRecentScans, getReport, recentCount } = await import("@/scan/server");
+    expect(recentCount(60)).toBeUndefined();
+    await getRecentScans(60);
+    expect(recentCount(60)).toBe(1);
+    saved = [scan(NEW, ago(0)), ...saved];
+    await getReport(NEW);
+    await getRecentScans(60);
+    expect(listReads).toBe(1);
+  });
+
   it("is not read again when an old report is opened", async () => {
     const { getRecentScans, getReport } = await import("@/scan/server");
     await getRecentScans(10);
@@ -109,5 +120,54 @@ describe("the list's version", () => {
     const newest = listVersion();
     noteReport(ago(5));
     expect(listVersion()).toBe(newest);
+  });
+});
+
+describe("the homepage's real example", () => {
+  it("is an extension whose saved verdict is Allowed", async () => {
+    saved = [{ ...scan(OLD, ago(5)), final_verdict: "ALLOW" }];
+    const { getShowcase } = await import("@/scan/server");
+    expect(await getShowcase(OLD)).toMatchObject({ id: OLD, name: "Example a", verdictLabel: "Allowed", icon: null });
+  });
+
+  it("is read once for visits that arrive together", async () => {
+    let reads = 0;
+    const good = { ...scan(OLD, ago(5)), final_verdict: "ALLOW" };
+    vi.stubGlobal("fetch", async (url: string) => { if (!url.includes("/icon/")) reads += 1; return json(good); });
+    const { getShowcase } = await import("@/scan/server");
+    const all = await Promise.all([getShowcase(OLD), getShowcase(OLD), getShowcase(OLD)]);
+    expect(all.map((s) => s?.id)).toEqual([OLD, OLD, OLD]);
+    expect(reads).toBe(1);
+  });
+
+  it("carries a small store icon with it", async () => {
+    saved = [{ ...scan(OLD, ago(5)), final_verdict: "ALLOW" }];
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("/icon/") ? new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }) : json(saved[0]));
+    const { getShowcase } = await import("@/scan/server");
+    expect((await getShowcase(OLD))?.icon).toBe("data:image/png;base64,AQID");
+  });
+
+  it("is never one with another verdict, or with no report", async () => {
+    const { getShowcase } = await import("@/scan/server");
+    expect(await getShowcase(OLD)).toBeNull();
+    expect(await getShowcase(NEW)).toBeNull();
+  });
+
+  it("is left out while the API can't be read, asks once a minute, and then comes back", async () => {
+    vi.useFakeTimers();
+    try {
+      let reads = 0;
+      const good = { ...scan(OLD, ago(5)), final_verdict: "ALLOW" };
+      vi.stubGlobal("fetch", async (url: string) => { if (url.includes("/icon/")) return json({}, 404); reads += 1; if (reads === 1) throw new Error("down"); return json(good); });
+      const { getShowcase } = await import("@/scan/server");
+      expect(await getShowcase(OLD)).toBeNull();
+      expect(await getShowcase(OLD)).toBeNull();
+      expect(reads).toBe(1);
+      vi.advanceTimersByTime(61_000);
+      expect(await getShowcase(OLD)).toMatchObject({ id: OLD });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

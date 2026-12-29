@@ -1,9 +1,9 @@
-/* The scan field on /scan: a light pill with a dark Scan button inside. The
-   button turns green once the field holds a valid link or ID. */
+/* The scan field on /scan, at the top left of its window, with the green scan button. */
 
 .box {
   position: relative;
-  width: min(100%, 42rem);
+  flex: 1 1 20rem;
+  min-width: 0;
   color: var(--es-ink);
 }
 
@@ -18,63 +18,34 @@
 }
 
 .field {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 4rem;
-  padding: 0.5rem 0.5rem 0.5rem clamp(1rem, 3vw, 1.4rem);
-  border: 1px solid var(--es-line-strong);
-  border-radius: 999px;
+  height: 3.25rem;
+  border: 1px solid #7b8982;
+  border-radius: 12px;
   background: var(--bg);
-  box-shadow: 0 1px 2px rgb(23 32 28 / 4%), 0 18px 40px -28px rgb(23 32 28 / 35%);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 
-/* The focus ring lives on a pseudo-element so it can fade with opacity only. */
-.field::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: 0 0 0 3px var(--brand-emerald-subtle);
-  opacity: 0;
-  pointer-events: none;
-}
-
-
-.field:focus-within,
-.box[data-state="valid"] .field {
-  border-color: var(--brand-emerald);
-}
-
-.field:focus-within::before,
-.box[data-state="valid"] .field::before {
-  opacity: 1;
+.field:has(input:focus) {
+  outline-color: var(--brand-emerald);
 }
 
 .box[data-state="invalid"] .field {
-  border-color: var(--verdict-review);
-}
-
-.glyph {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-  fill: none;
-  stroke: var(--es-ink-subtle);
-  stroke-width: 1.6;
-  stroke-linejoin: round;
+  outline-color: var(--verdict-review-text);
 }
 
 .field input {
   flex: 1;
   min-width: 0;
-  height: 2.75rem;
+  height: 100%;
+  padding: 0 0.75rem 0 clamp(0.8rem, 2vw, 1.15rem);
   border: 0;
   background: transparent;
   color: var(--es-ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   text-overflow: ellipsis;
   outline: none;
 }
@@ -84,38 +55,27 @@
   opacity: 1;
 }
 
+/* One piece with the field: it fills the right end, edge to edge. */
 .submit {
-  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  min-height: 2.75rem;
-  padding: 0 1.1rem 0 1.3rem;
+  gap: 0.6rem;
+  height: calc(100% + 2px);
+  margin: -1px;
+  padding: 0 1.6rem 0 1.35rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--es-ink);
-  color: var(--bg);
+  border-radius: 0 12px 12px 0;
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: 1.0625rem;
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 
-.arrow {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* A valid link or ID makes the button the obvious next step. */
-.submit:hover,
-.box[data-state="valid"] .submit {
-  background: var(--brand-emerald);
+.submit:hover {
+  background: var(--brand-emerald-hover);
 }
 
 .submit:disabled {
@@ -123,25 +83,28 @@
 }
 
 .submit:focus-visible {
-  outline: 2px solid var(--brand-emerald);
-  outline-offset: 2px;
+  outline: 2px solid var(--brand-on-emerald);
+  outline-offset: -5px;
 }
 
 .spinner {
-  width: 1rem;
-  height: 1rem;
+  width: 1.1rem;
+  height: 1.1rem;
   border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
   border-radius: 50%;
 }
 
-/* Name suggestions (search mode). In the flow, so it never covers the page. */
+/* Name suggestions (search mode), over the cards */
 .list {
-  margin: 0.5rem 0 0;
+  position: absolute;
+  inset: 3.6rem 0 auto;
+  z-index: 5;
+  margin: 0;
   padding: 0.35rem;
   list-style: none;
   border: 1px solid var(--es-line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--bg);
   box-shadow: 0 14px 32px -20px rgb(23 32 28 / 30%);
 }
@@ -153,6 +116,7 @@
 .option {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0.25rem 1rem;
   padding: 0.6rem 0.8rem;
@@ -172,20 +136,15 @@
 }
 
 .hint {
-  margin: 0.55rem 1.4rem 0;
-  color: var(--es-ink-muted);
+  margin: 0.6rem 0.5rem 0;
+  color: var(--es-ink-soft);
   font-size: var(--font-size-small);
   line-height: 1.5;
-  text-align: start;
   overflow-wrap: anywhere;
 }
 
 .hint:empty {
   margin: 0;
-}
-
-.box[data-state="invalid"] .hint {
-  color: var(--verdict-review-text);
 }
 
 .mono {
@@ -194,33 +153,28 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .field::before {
-    transition: opacity 200ms var(--ease, ease);
-  }
+  .field { transition: outline-color 200ms; }
+  .submit { transition: background-color 200ms; }
+  .submit:hover .line { animation: look 900ms ease-in-out; }
+  .spinner { animation: spin 700ms linear infinite; }
+}
 
-  .submit {
-    transition: background-color 200ms ease;
-  }
-
-  .arrow {
-    transition: transform 200ms var(--ease, ease);
-  }
-
-  .submit:hover .arrow {
-    transform: translateX(2px);
-  }
-
-  .spinner {
-    animation: spin 700ms linear infinite;
-  }
+@keyframes look {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-4px); }
+  70% { transform: translateY(4px); }
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 360px) {
-  .glyph {
+@media (max-width: 420px) {
+  .submit {
+    padding-inline: 1.1rem;
+  }
+
+  .submit svg {
     display: none;
   }
 }

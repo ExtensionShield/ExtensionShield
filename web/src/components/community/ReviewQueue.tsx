@@ -1,21 +1,15 @@
+import { PAGE_SIZE, Pages, pageNumber } from "@/components/scan/Pages";
 import { ScanTable } from "@/components/scan/RecentScans";
+import { VerdictLabel } from "@/components/scan/VerdictLabel";
 import type { RecentScan } from "@/scan/server";
 import s from "./Community.module.css";
 
-export const QUEUE_PAGE_SIZE = 10;
+export const QUEUE_PAGE_SIZE = PAGE_SIZE;
 
 /** /community links: the queue tab and its pages. */
 export const queueHref = (page = 1) => (page > 1 ? `/community?tab=queue&page=${page}` : "/community?tab=queue");
 
-/**
- * The page to show from ?page=: a whole number from 1 to the last page,
- * anything else is page 1.
- */
-export function queuePage(raw: string | string[] | undefined, total: number): number {
-  const pages = Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE));
-  const n = typeof raw === "string" && /^[1-9][0-9]{0,2}$/.test(raw) ? Number(raw) : 1;
-  return Math.min(n, pages);
-}
+export const queuePage = pageNumber;
 
 /**
  * The review queue: recent public reports awaiting community review, ten a
@@ -52,20 +46,7 @@ export function ReviewQueue({ rows, page, signedIn, signInHref }: {
   const shown = rows.slice((page - 1) * QUEUE_PAGE_SIZE, page * QUEUE_PAGE_SIZE);
   return (
     <ScanTable rows={shown} id="queue-heading" title="Review queue" note={`${rows.length} recent public reports awaiting review`}>
-      {pages > 1 && (
-        <nav className={s.pages} aria-label="Review queue pages">
-          {Array.from({ length: pages }, (_, i) => i + 1).map((n) =>
-            n === page ? (
-              <span key={n} aria-current="page">{n}</span>
-            ) : (
-              <a key={n} href={queueHref(n)}>
-                {n}
-                {n > 1 && !signedIn && <span className="visually-hidden"> (sign in required)</span>}
-              </a>
-            ),
-          )}
-        </nav>
-      )}
+      <Pages page={page} pages={pages} href={queueHref} label="Review queue pages" note={(n) => (n > 1 && !signedIn ? "sign in required" : null)} />
     </ScanTable>
   );
 }
@@ -83,7 +64,7 @@ export function QueuePreview({ rows }: { rows: RecentScan[] }) {
             {rows.map((r) => (
               <li key={r.id}>
                 <a href={`/scan/results/${r.id}`}>{r.name}</a>
-                <span className={s.verdict} data-tone={r.verdict}>{r.verdictLabel}</span>
+                <VerdictLabel verdict={r.verdict} label={r.verdictLabel} />
               </li>
             ))}
           </ul>

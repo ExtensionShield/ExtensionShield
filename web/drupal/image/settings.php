@@ -10,7 +10,7 @@
  * - DRUPAL_HASH_SALT: at least 32 random characters.
  * - DRUPAL_TRUSTED_HOSTS: comma-separated host names this site answers on.
  *
- * The module's settings (README, "Drupal setup"):
+ * The module's settings (docs/drupal.md, "The hosted Drupal"):
  * EXTENSION_SHIELD_READER_PASSWORD, EXTENSION_SHIELD_PUBLISH_SECRET,
  * EXTENSION_SHIELD_PUBLISH_URL, EXTENSION_SHIELD_SITE_URL,
  * EXTENSION_SHIELD_PREVIEW_URL, EXTENSION_SHIELD_PREVIEW_SECRET.

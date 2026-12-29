@@ -10,15 +10,19 @@
 
 .provider,
 .submit {
-  min-height: 2.75rem;
-  border-radius: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-height: 3rem;
+  border-radius: 12px;
   font: inherit;
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 
 .provider {
-  border: 1px solid var(--line-strong);
+  border: 1px solid #7b8982;
   background: var(--bg);
   color: var(--text);
 }
@@ -71,10 +75,10 @@
 }
 
 .form input {
-  min-height: 2.75rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 0.5rem;
+  min-height: 3rem;
+  padding: 0 0.9rem;
+  border: 1px solid #7b8982;
+  border-radius: 12px;
   font: inherit;
   color: var(--text-body);
   background: var(--bg);
@@ -90,8 +94,9 @@
 }
 
 .switch {
-  justify-self: start;
-  padding: 0.25rem 0;
+  justify-self: center;
+  margin-top: 0.35rem;
+  padding: 0.25rem 0.5rem;
   border: 0;
   background: none;
   color: var(--link);
@@ -116,7 +121,19 @@
   font-size: var(--font-size-small);
 }
 
+.panel > .hint {
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+.notice {
+  text-align: center;
+}
+
 .sent {
+  text-align: center;
   display: grid;
   gap: 0.5rem;
 }

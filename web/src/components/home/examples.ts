@@ -301,13 +301,3 @@ function maxLevel(tiles: { level: Level | null }[]): Level {
 }
 
 export const EXAMPLES: readonly ExampleScan[] = EXAMPLE_RECORDS.map(toScan);
-
-const heroScan = EXAMPLES.find((e) => e.id === "example-pdf-tool");
-if (!heroScan) throw new Error("The hero example is missing");
-
-/** The hero's extension, with the warning Chrome shows for broad site access. */
-export const HERO_EXAMPLE = {
-  scan: heroScan,
-  developer: "Example Dev",
-  warning: "Read and change all your data on all websites",
-};

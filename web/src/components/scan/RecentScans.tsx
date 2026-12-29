@@ -2,11 +2,13 @@ import type React from "react";
 import { LEVEL_LABEL, type Level } from "@/report/model/decisionTable";
 import { LAYER_TEXT } from "@/report/layerText";
 import { ExtensionIcon } from "@/components/report/ExtensionIcon";
-import { getRecentScans, type RecentScan } from "@/scan/server";
+import { getRecentScans, recentCount, SHORT_LIST, type RecentScan } from "@/scan/server";
 import { CheckPips } from "./CheckPips";
+import { Pages, pageNumber } from "./Pages";
+import { ScanGrid, ScanGridLoading } from "./ScanGrid";
+import { VerdictLabel } from "./VerdictLabel";
 import s from "./RecentScans.module.css";
 
-const TONE = { ALLOW: "allow", NEEDS_REVIEW: "review", BLOCK: "block" } as const;
 const RANK: Record<Level, number> = { none: 0, note: 1, concern: 2, violation: 3 };
 
 const date = (iso: string | null) => {
@@ -30,22 +32,44 @@ function found(checks: NonNullable<RecentScan["checks"]>): string {
   return worst === RANK.note ? "Notes only" : LEVEL_LABEL.none;
 }
 
+/** The most reports the API lists at once, so the pages end there. */
+const LISTED = 60;
+/** Fills the grid's rows at four, three and two cards across. */
+const CARDS = SHORT_LIST;
+
+export const recentHref = (page: number) => `/scan${page > 1 ? `?page=${page}` : ""}#recent-scans`;
+
+/** The page of recent scans asked for with ?page=. */
+export const recentPage = (raw: string | string[] | undefined) => pageNumber(raw, LISTED, CARDS);
+
 /**
- * The latest public reports, newest first. Read on the server; when the scan
- * API is unavailable the list is left out rather than shown empty.
+ * The latest public reports, newest first, twelve a page. Read on the server.
+ * The first page asks the API for twelve reports only; the full list, which is
+ * far larger, is read when someone opens a later page. When the scan API is
+ * unavailable the first page leaves the grid out rather than show it empty.
  */
-export async function RecentScans() {
-  const rows = await getRecentScans(10);
-  if (!rows.length) return null;
-  return <ScanTable rows={rows} id="recent-heading" title="Recent scans" note={`The ${rows.length} most recent public reports`} />;
+export async function RecentScans({ page = 1 }: { page?: number }) {
+  const rows = await getRecentScans(page > 1 ? LISTED : CARDS);
+  if (!rows.length) {
+    return page > 1 ? <p className={s.failed}>These reports didn’t load. <a href={recentHref(1)}>Back to the latest scans</a></p> : null;
+  }
+  const total = page > 1 ? rows.length : rows.length < CARDS ? rows.length : recentCount(LISTED) ?? LISTED;
+  const shown = pageNumber(String(page), total, CARDS);
+  return (
+    <ScanGrid rows={rows.slice((shown - 1) * CARDS, shown * CARDS)}>
+      <Pages page={shown} pages={Math.ceil(total / CARDS)} href={recentHref} label="Recent scans pages" />
+    </ScanGrid>
+  );
 }
 
-/** A table of public reports with their checks and verdicts; also the community review queue. */
+export const RecentScansLoading = () => <ScanGridLoading cards={CARDS} />;
+
+/** Public reports as a table with their checks and verdicts: the community review queue. */
 export function ScanTable({ rows, id, title, note, children }: {
   rows: RecentScan[];
   id: string;
   title: string;
-  note: string;
+  note?: string;
   /** Shown under the table, such as page links. */
   children?: React.ReactNode;
 }) {
@@ -56,7 +80,7 @@ export function ScanTable({ rows, id, title, note, children }: {
     <section className={s.section} aria-labelledby={id}>
       <div className={s.head}>
         <h2 id={id} className={s.title}>{title}</h2>
-        <p className={s.note}>{note}</p>
+        {note && <p className={s.note}>{note}</p>}
       </div>
       <table className={s.table}>
         <thead>
@@ -81,7 +105,7 @@ export function ScanTable({ rows, id, title, note, children }: {
                 </span>
               </th>
               {showUsers && <td data-col="users">{users(r.users)}</td>}
-              {showRating && <td data-col="rating">{r.rating === null ? "–" : <>{r.rating.toFixed(1)} <span aria-hidden="true">★</span></>}</td>}
+              {showRating && <td data-col="rating">{!r.rating ? "–" : <>{r.rating.toFixed(1)} <span aria-hidden="true">★</span></>}</td>}
               <td data-col="checks">
                 {r.checks ? (
                   <span className={s.checks}>
@@ -93,20 +117,13 @@ export function ScanTable({ rows, id, title, note, children }: {
                 )}
               </td>
               <td>
-                <span className={s.verdict} data-tone={TONE[r.verdict]}>{r.verdictLabel}</span>
+                <VerdictLabel verdict={r.verdict} label={r.verdictLabel} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {children}
-      <p className={s.legend} aria-hidden="true">
-        <span><CheckPips checks={[{ dimension: "security", level: "none", coverage: "complete" }]} decorative /> Nothing found or a note</span>
-        <span><CheckPips checks={[{ dimension: "security", level: "concern", coverage: "complete" }]} decorative /> Concern</span>
-        <span><CheckPips checks={[{ dimension: "security", level: "violation", coverage: "complete" }]} decorative /> Violation</span>
-        <span><CheckPips checks={[{ dimension: "security", level: "none", coverage: "partial" }]} decorative /> Partly analyzed</span>
-        <span>One mark each for Security, Privacy and Governance</span>
-      </p>
     </section>
   );
 }

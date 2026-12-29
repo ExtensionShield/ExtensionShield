@@ -2,144 +2,39 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon, LAYER_ICON } from "@/components/report/Icons";
-import type { ExampleFact, ExampleLayer, ExampleScan } from "./examples";
-import { usePlayback } from "./usePlayback";
-import x from "./Section.module.css";
-import styles from "./ScanPipeline.module.css";
+import { LAYER_TEXT } from "@/report/layerText";
+import type { Showcase } from "@/scan/server";
+import { AppIcon } from "./AppIcon";
+import { showcaseName, showcaseNote } from "./showcaseText";
+import { useReveal } from "./useReveal";
+import { VerdictPanel } from "./VerdictPanel";
+import s from "./ScanPipeline.module.css";
 
 /**
- * "From store link to verdict": an illustrated scan that plays itself.
+ * The "How we check" view: a real extension goes through the three checks to
+ * its verdict. Its name, verdict and date are its saved report's, read on the
+ * server (getShowcase), and only an Allowed one is ever shown; without one, a
+ * made-up extension takes its place and the caption says so.
  *
- * A store link goes into the scanner, the extension's files and listing are
- * read, the three layers of the decision table run, and their results meet in
- * a verdict that names what decided it. The made-up examples (examples.ts)
- * take turns, and each is worded by the report's own model.
- *
- * The animated stage is decorative (aria-hidden); the visually hidden summary
- * carries the same story as text. One clock drives everything: it runs only
- * while motion is allowed, the stage is on screen, the tab is visible and the
- * pause button (WCAG 2.2.2) is off. Without motion, and in the server HTML,
- * each example is shown in its finished state.
+ * The picture is decorative (aria-hidden) and told in text below. It waits as
+ * dashed outlines, fills in once when first seen (under five seconds, so it
+ * needs no pause button), then rests; the finished picture is what the server
+ * HTML shows. A tick says that a check ran.
  */
 
-const STEPS = {
-  security: (files: number) => [`Reading ${files} files`, "Checking code patterns"],
-  privacy: () => ["Reading permissions", "Checking site access"],
-  governance: () => ["Reading the store listing", "Comparing it with the files"],
-} as const;
-
-const KIND: Record<ExampleFact["kind"], string> = { reach: "Could reach", code: "Found in code", listing: "Store listing" };
-
-const SCALE = [
-  { tone: "allow", word: "Allowed" },
-  { tone: "review", word: "Needs review" },
-  { tone: "block", word: "Blocked" },
+/** Three of the things each layer looks at, in plain words. The methodology page has them all. */
+const LAYERS = [
+  { layer: "security", looksAt: ["Password capture", "Data transfers", "Hidden code"] },
+  { layer: "privacy", looksAt: ["Permissions", "Site access", "Screen capture"] },
+  { layer: "governance", looksAt: ["Store rules", "Store listing", "Stated purpose"] },
 ] as const;
-
-/*
- * Timeline of one example, in milliseconds. Before the scan and after it the
- * cards rest as outlines, so the empty stage already reads as the flow.
- */
-const TYPE_START = 300;
-const TYPE_STEP = 18;
-const T = {
-  source: 1450,
-  sourceDone: 2350,
-  wireOut: 6300,
-  verdict: 6800,
-  scale: 7200,
-  leave: 13600,
-  total: 14400,
-} as const;
-const LAYER_TIMES = [
-  { start: 2550, step: 3450, done: 4750 },
-  { start: 2710, step: 3750, done: 5400 },
-  { start: 2870, step: 4050, done: 6050 },
-] as const;
-const SETTLED = T.scale + 600;
-
-type NodeState = "hidden" | "scanning" | "done";
-
-type Frame = {
-  typed: number;
-  source: "hidden" | "typing" | NodeState;
-  layers: NodeState[];
-  steps: number[];
-  wireIn: boolean[];
-  wireOut: boolean[];
-  verdict: "hidden" | "waiting" | "shown";
-  scale: boolean;
-  leaving: boolean;
-};
-
-function frameAt(t: number, urlLength: number): Frame {
-  const leaving = t >= T.leave;
-  const at = (start: number) => t >= start && !leaving;
-  const typed = Math.max(0, Math.min(urlLength, Math.floor((t - TYPE_START) / TYPE_STEP)));
-  return {
-    typed,
-    source: !at(TYPE_START) ? "hidden" : t < T.source ? "typing" : t < T.sourceDone ? "scanning" : "done",
-    layers: LAYER_TIMES.map(({ start, done }) => (!at(start) ? "hidden" : t < done ? "scanning" : "done")),
-    steps: LAYER_TIMES.map(({ step }) => (t < step ? 0 : 1)),
-    wireIn: LAYER_TIMES.map(({ start }) => t >= start - 200),
-    wireOut: LAYER_TIMES.map((_, i) => t >= T.wireOut + i * 110),
-    verdict: !at(T.source) ? "hidden" : t < T.verdict ? "waiting" : "shown",
-    scale: at(T.scale),
-    leaving,
-  };
-}
-
-const frameKey = (f: Frame) => JSON.stringify(f);
-
-/** The word in a layer's corner: its level, or for a layer with nothing found but gaps, its coverage. */
-function status(layer: ExampleLayer) {
-  return layer.level === "none" && layer.coverage !== "complete" ? (layer.coverageLabel ?? layer.levelLabel) : layer.levelLabel;
-}
 
 type Wires = { width: number; height: number; into: string[]; out: string[] };
 
-/** "Example tab manager" becomes "Tab manager" on its button. */
-const shortName = (name: string) => name.replace(/^Example (.)/, (_, c: string) => c.toUpperCase());
-
-export function ScanPipeline({ examples }: { examples: readonly ExampleScan[] }) {
-  const [example, setExample] = useState(0);
-  const [live, setLive] = useState(() => frameAt(0, examples[0]?.url.length ?? 0));
-  const [run, setRun] = useState(0);
+export function ScanPipeline({ showcase }: { showcase: Showcase | null }) {
   const [wires, setWires] = useState<Wires | null>(null);
-  const clock = useRef({ t: 0, example: 0 });
-  const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
-  const { motion, onScreen, pageVisible, paused, setPaused } = usePlayback(stage, 0.35);
-  const playing = motion && onScreen === true && pageVisible && !paused;
-  const exampleAt = (index: number) => examples[index] ?? examples[0];
-
-  const show = (t: number, index: number) => {
-    clock.current = { t, example: index };
-    const next = frameAt(t, exampleAt(index)?.url.length ?? 0);
-    setLive((prev) => (frameKey(prev) === frameKey(next) ? prev : next));
-  };
-
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      let t = clock.current.t + Math.min(now - last, 100);
-      let index = clock.current.example;
-      last = now;
-      if (t >= T.total) {
-        t = 0;
-        index = (index + 1) % examples.length;
-        setExample(index);
-        setRun((r) => r + 1);
-      }
-      show(t, index);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, examples.length]);
+  const stage = useReveal(canvas, 0.35);
 
   // Connector paths follow the cards, in both the wide and the stacked layout.
   useEffect(() => {
@@ -153,223 +48,78 @@ export function ScanPipeline({ examples }: { examples: readonly ExampleScan[] })
     return () => ro.disconnect();
   }, []);
 
-  const choose = (index: number) => {
-    setExample(index);
-    setRun((r) => r + 1);
-    show(motion && !paused ? 0 : SETTLED, index);
-  };
-
-  const ex = exampleAt(example);
-  if (!ex) return null;
-  // Without motion (and in the server HTML) each example is shown finished; with it, from an empty stage.
-  const frame = motion ? live : frameAt(SETTLED, ex.url.length);
-  const { total, unanalyzed } = ex.files;
-  const decider = ex.layers.findIndex((l) => l.deciding);
+  const { title, maker } = showcase ? showcaseName(showcase.name) : { title: "Tab manager", maker: "Example" };
+  const verdict = showcase?.verdictLabel ?? "Allowed";
 
   return (
-    <section id="what-we-check" className={styles.section} aria-labelledby="pipeline-heading">
-      <div className={styles.headRow}>
-        <header className={styles.heading}>
-          <p className={x.kicker}>How it decides</p>
-          <h2 id="pipeline-heading">From store link to verdict</h2>
-          <p>Every scan runs three checks. The verdict tells you which one decided it.</p>
-        </header>
-        <a className={`button ${styles.cta}`} href="/scan">
-          Scan an extension
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" /></svg>
-        </a>
-      </div>
-
-      <div className={styles.tabs}>
-        <div className={styles.examples} role="group" aria-label="Examples">
-          {examples.map((e, i) => (
-            <button
-              key={e.id}
-              type="button"
-              className={styles.example}
-              data-tone={e.tone}
-              aria-pressed={i === example}
-              aria-label={`${e.name}: ${e.verdictLabel}`}
-              onClick={() => choose(i)}
-            >
-              <span className={styles.exampleDot} />
-              {shortName(e.name)}
-              {i === example && motion && (
-                <span
-                  key={run}
-                  className={styles.progress}
-                  data-playing={playing}
-                  style={{ "--loop-ms": `${T.total}ms` } as CSSProperties}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-        {motion && (
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-pressed={paused}
-            aria-label="Pause scan animation"
-            onClick={() => setPaused((p) => !p)}
-          >
-            <svg aria-hidden="true" viewBox="0 0 12 12" width="12" height="12">
-              {paused ? <path d="M3 1.5v9l7.5-4.5z" /> : <path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" />}
-            </svg>
-          </button>
+    <figure className={s.figure}>
+      <div ref={canvas} className={s.canvas} data-reveal={stage} aria-hidden="true">
+        {wires && (
+          <svg className={s.wires} aria-hidden="true" viewBox={`0 0 ${wires.width} ${wires.height}`} width={wires.width} height={wires.height}>
+            {[...wires.into, ...wires.out].map((d, i) => <path key={`track${i}`} className={s.track} d={d} />)}
+            {wires.into.map((d, i) => <path key={`in${i}`} className={s.into} d={d} pathLength={1} style={{ "--i": i } as CSSProperties} />)}
+            {wires.out.map((d, i) => <path key={`out${i}`} className={s.out} d={d} pathLength={1} style={{ "--i": i } as CSSProperties} />)}
+          </svg>
         )}
-      </div>
 
-      <div className={styles.stage} ref={stage} aria-hidden="true" data-leaving={frame.leaving}>
-        <div className={styles.canvas} ref={canvas} id="step-by-step-guide">
-          {wires && (
-            <svg
-              className={styles.wires}
-              aria-hidden="true"
-              viewBox={`0 0 ${wires.width} ${wires.height}`}
-              width={wires.width}
-              height={wires.height}
-            >
-              {wires.into.map((d, i) => (
-                <g key={`in${i}`} className={styles.wire} data-on={frame.wireIn[i]} data-flowing={frame.layers[i] === "scanning"}>
-                  <path className={styles.track} d={d} />
-                  <path className={styles.flow} d={d} pathLength={1} />
-                  <path className={styles.packet} d={d} pathLength={1} />
-                </g>
-              ))}
-              {wires.out.map((d, i) => (
-                <g key={`out${i}`} className={styles.wire} data-on={frame.wireOut[i]} data-tone={ex.layers[i]?.tone}
-                  data-decider={frame.verdict === "shown" && decider === i}
-                >
-                  <path className={styles.track} d={d} />
-                  <path className={styles.flow} d={d} pathLength={1} />
-                </g>
-              ))}
-            </svg>
-          )}
+        <div className={`${s.node} ${s.source}`} data-node="source">
+          <p className={`${s.head} ${s.slot}`}>
+            <Puzzle />
+            <span><strong>The extension</strong><span>Files and store listing</span></span>
+          </p>
+          <p className={`${s.head} ${s.filled}`}>
+            {!showcase ? <AppIcon name="Tab manager" className={s.icon} />
+              // eslint-disable-next-line @next/next/no-img-element -- a data: address
+              : showcase.icon ? <img src={showcase.icon} alt="" width={40} height={40} className={s.icon} /> : <Puzzle />}
+            <span><strong>{title}</strong><span>{maker ?? "Chrome Web Store"}</span></span>
+          </p>
+        </div>
 
-          <div className={`${styles.node} ${styles.source}`} data-node="source" data-state={frame.source}>
-            <div className={styles.sourceHead}>
-              <span className={styles.extIcon}><PuzzleIcon /></span>
-              <span className={styles.swap}>
-                <span className={styles.sourceName} data-part="slot">
-                  <strong>The extension</strong>
-                  <span>Files and store listing</span>
-                </span>
-                <span className={styles.sourceName} data-part="filled">
-                  <strong>{ex.name}</strong>
-                  <span>Chrome Web Store</span>
-                </span>
-              </span>
-            </div>
-            <p className={styles.link}>
-              <span className={styles.typed}><span dir="ltr">{ex.url.slice(0, frame.typed)}</span></span>
-              {frame.source === "typing" && <span className={styles.caret} />}
-            </p>
-            <span className={styles.status} data-done={frame.source === "done"}>
-              <span className={styles.working}><span className={styles.spinner} />Reading files</span>
-              <span className={styles.doneText}>
-                <CheckIcon />
-                {unanalyzed ? `${total - unanalyzed} of ${total} files analyzed` : `${total} files and the listing`}
-              </span>
-            </span>
-            {unanalyzed > 0 && <span className={styles.gap}>{unanalyzed} files not analyzed</span>}
-          </div>
-
-          <ul className={styles.layers} aria-label="Analysis layers">
-            {ex.layers.map((layer, i) => {
-              const time = LAYER_TIMES[i];
-              if (!time) return null;
-              const state = frame.layers[i] ?? "hidden";
-              const steps = STEPS[layer.dimension](total);
-              return (
-                <li
-                  key={layer.dimension}
-                  className={`${styles.node} ${styles.layer}`}
-                  data-node="layer"
-                  data-state={state}
-                  data-tone={layer.tone}
-                  data-decider={frame.verdict === "shown" && decider === i}
-                  style={{ "--scan-ms": `${time.done - time.start}ms` } as CSSProperties}
-                >
-                  <div className={styles.layerHead}>
-                    <span className={styles.glyph}><Icon name={LAYER_ICON[layer.dimension]} size={14} /></span>
-                    <span className={styles.layerName}>{layer.name}</span>
-                    <span className={styles.layerStatus}>
-                      <span className={styles.spinner} />
-                      <span className={styles.level}>{status(layer)}</span>
-                    </span>
-                  </div>
-                  <p className={styles.question}>{layer.question}</p>
-                  <div className={styles.result}>
-                    <span key={frame.steps[i]} className={styles.step}>{steps[frame.steps[i] ?? 0]}</span>
-                    <ul className={styles.facts}>
-                      {layer.facts.length > 0 ? (
-                        layer.facts.map((f) => (
-                          <li key={`${f.kind}-${f.text}`} className={styles.fact} data-kind={f.kind}>
-                            <span className={styles.factKind}>{KIND[f.kind]}</span>
-                            <span className={styles.factText}>{f.text}</span>
-                            {f.detail && <code className={styles.factDetail}>{f.detail}</code>}
-                          </li>
-                        ))
-                      ) : (
-                        <li className={styles.fact} data-kind={layer.coverage === "complete" ? "clear" : "gap"}>
-                          {layer.coverage === "complete" && <CheckIcon />}
-                          <span className={styles.factText}>
-                            {layer.coverage === "complete" ? layer.coverageLabel : layer.levelLabel}
-                          </span>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div
-            className={`${styles.node} ${styles.verdict}`}
-            data-node="verdict"
-            id="how-verdicts-are-decided"
-            data-state={frame.verdict}
-            data-tone={ex.tone}
-          >
-            <span className={styles.kicker}>Verdict</span>
-            <span className={styles.waiting} data-part="slot">Allowed, Needs review or Blocked</span>
-            <span className={styles.waiting} data-part="busy">Waiting for three checks</span>
-            <div className={styles.outcome}>
-              <strong className={styles.word}>{ex.verdictLabel}</strong>
-              <p className={styles.reason}>{ex.sentence}</p>
-              <ol className={styles.scale} data-on={frame.scale}>
-                {SCALE.map(({ tone, word }) => (
-                  <li key={tone} data-active={tone === ex.tone}>{word}</li>
+        <ul className={s.layers}>
+          {LAYERS.map(({ layer, looksAt }, i) => (
+            <li key={layer} className={`${s.node} ${s.layer}`} data-node="layer" style={{ "--i": i } as CSSProperties}>
+              <p className={s.head}>
+                <span className={s.glyph}><Icon name={LAYER_ICON[layer]} size={34} /></span>
+                <span><strong>{LAYER_TEXT[layer].name}</strong><span>{LAYER_TEXT[layer].question}</span></span>
+              </p>
+              <ul className={s.looks}>
+                {looksAt.map((text, row) => (
+                  <li key={text} style={{ "--row": row } as CSSProperties}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} /></svg>
+                    {text}
+                  </li>
                 ))}
-              </ol>
-              <p className={styles.decided}><span className={styles.dot} />{ex.decidedBy}</p>
-            </div>
-          </div>
+              </ul>
+            </li>
+          ))}
+        </ul>
+
+        <div className={`${s.node} ${s.verdict}`} data-node="verdict">
+          <p className={`${s.waiting} ${s.slot}`}><b>Verdict</b><span>Allowed, Needs&nbsp;review or Blocked</span></p>
+          <div className={s.filled}><VerdictPanel tone="allow" label={verdict} /></div>
         </div>
       </div>
 
-      <div className={styles.foot}>
-        <ul className={styles.legend} aria-label="How to read the evidence">
-          <li data-kind="reach"><span className={styles.swatch} /><strong>Could reach:</strong> access it asks for, not something we saw it do</li>
-          <li data-kind="code"><span className={styles.swatch} /><strong>Found in code:</strong> a code pattern we located, with its file and line</li>
-          <li data-kind="gap"><span className={styles.swatch} /><strong>Not analyzed:</strong> files the scan couldn’t check, so it can’t be Allowed</li>
-        </ul>
-        <p className={styles.note}>Illustration, not a real scan.</p>
-      </div>
+      <figcaption className={s.note}>
+        <span className="visually-hidden">
+          {`${showcase?.name ?? "A made-up tab manager"} goes through three checks: Security, such as password capture, data transfers and hidden code; Privacy, such as permissions, site access and screen capture; and Governance, such as store rules, the store listing and its stated purpose. Its verdict is ${verdict}. `}
+        </span>
+        {showcase ? (
+          <>
+            {showcaseNote(showcase)}{" "}
+            <a href={`/scan/results/${showcase.id}`}>See the report</a>
+          </>
+        ) : "Example, not a real scan."}
+      </figcaption>
+    </figure>
+  );
+}
 
-      <div className={styles.srOnly}>
-        <p>
-          An illustrated scan of made-up extensions. You paste a Chrome Web Store link and we read the extension’s
-          files and its store listing. Three layers are checked: Security, what the code could do; Privacy, what it can
-          access; and Governance, whether it matches what the developer says. The verdict is Allowed, Needs review or
-          Blocked, and it names the layer that decided it.
-        </p>
-        <ul>{examples.map((e) => <li key={e.id}>{e.summary}</li>)}</ul>
-      </div>
-    </section>
+function Puzzle() {
+  return (
+    <span className={s.puzzle}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5h2.6a1.4 1.4 0 1 1 2.8 0H11v2.6a1.4 1.4 0 1 1 0 2.8V13H8.4a1.4 1.4 0 1 0-2.8 0H3v-2.6a1.4 1.4 0 1 0 0-2.8z" /></svg>
+    </span>
   );
 }
 
@@ -426,20 +176,4 @@ function elbow(x1: number, y1: number, midX: number, y2: number, x2: number): st
   const dir = Math.sign(dy);
   const r = Math.min(10, Math.abs(dy) / 2, midX - x1, x2 - midX);
   return `M${x1},${y1}H${midX - r}Q${midX},${y1} ${midX},${y1 + dir * r}V${y2 - dir * r}Q${midX},${y2} ${midX + r},${y2}H${x2}`;
-}
-
-function PuzzleIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
-      <path d="M3 5h2.6a1.4 1.4 0 1 1 2.8 0H11v2.6a1.4 1.4 0 1 1 0 2.8V13H8.4a1.4 1.4 0 1 0-2.8 0H3v-2.6a1.4 1.4 0 1 0 0-2.8z" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2.5 6.25 5 8.5l4.5-5" />
-    </svg>
-  );
 }

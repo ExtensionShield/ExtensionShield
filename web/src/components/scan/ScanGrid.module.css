@@ -1,0 +1,172 @@
+.title {
+  margin: 0 0 0.85rem;
+  color: var(--es-ink);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  --out: 0.3rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 11.25rem;
+  padding: 1rem;
+  border: 1px solid var(--es-line);
+  border-radius: 0.9rem;
+  background: var(--bg);
+  transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.8rem;
+}
+
+.icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.6rem;
+  object-fit: contain;
+}
+
+span.icon {
+  display: grid;
+  place-items: center;
+  background: var(--es-surface-muted);
+  color: var(--es-ink-subtle);
+}
+
+.card time,
+.meta {
+  color: var(--es-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.card a {
+  overflow: hidden;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole card opens the report. */
+.card a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.card a:focus-visible { outline: none; }
+
+.card:has(a:focus-visible) {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 2px;
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+/* The scan corners wait just outside the card */
+.card > span:last-child {
+  opacity: 0;
+  transform: scale(1.05);
+  transition: opacity 160ms linear, transform 260ms var(--ease);
+}
+
+.card > span:last-child i {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.card:hover {
+  border-color: transparent;
+  box-shadow: 0 16px 30px -20px rgb(23 32 28 / 45%);
+}
+
+.card:hover > span:last-child {
+  opacity: 1;
+  transform: none;
+}
+
+/* Page links, clear of the last row */
+.grid + nav {
+  margin-top: 1.25rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.loading .card { gap: 0.8rem; }
+.loading i { width: 60%; height: 0.75rem; border-radius: 6px; background: var(--es-surface-muted); }
+.loading i:first-child { width: 2.5rem; height: 2.5rem; border-radius: 0.6rem; }
+.loading i:last-child { width: 5rem; height: 1.5rem; margin-top: auto; border-radius: 7px; }
+
+@media (max-width: 960px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .grid { gap: 0.65rem; }
+
+  .card {
+    min-height: 12.75rem;
+    padding: 0.8rem;
+  }
+
+  .result {
+    flex-direction: column;
+    align-items: start;
+  }
+}
+
+@media (max-width: 560px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  li.card { animation: rise 460ms var(--ease) calc(var(--i) * 35ms) both; }
+  .loading { animation: wait 1.4s ease-in-out infinite alternate; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .card > span:last-child { transition: none; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes wait {
+  to { opacity: 0.45; }
+}

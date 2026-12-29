@@ -18,7 +18,7 @@ import { APPROVED, RETIRED_SCORE_WORDING } from "./export-fixture.mjs";
 
 const CASE_STUDIES = ["honey", "fake-ad-blockers"];
 const PAGES = [
-  "open-source", "open-source--programs", "contribute", "gsoc--ideas", "community", "about", "privacy-policy",
+  "open-source", "open-source--programs", "contribute", "gsoc--ideas", "community", "about", "privacy-policy", "terms",
   "free-extension-scanner", "is-this-chrome-extension-safe", "chrome-extension-permissions", "extension-security",
   "extension-governance", "glossary", "careers", "challenge--nexus-spring-2026", "challenge", "careers--apply",
 ];
@@ -177,7 +177,7 @@ for (const path of [
   const { res, html } = await get("/");
   const head = html.match(/<head[\s\S]*?<\/head>/)?.[0] ?? "";
   const meta = (attr, name) => decode(head.match(new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`))?.[1] ?? "");
-  const homeTitle = "Free Chrome Extension Scanner | ExtensionShield";
+  const homeTitle = homepage.searchTitle;
   check("/ returns 200", res.status === 200, String(res.status));
   check("/ is indexable: no robots noindex in the HTML or the headers",
     !/<meta name="robots"[^>]*noindex/.test(head) && !/noindex/i.test(res.headers.get("x-robots-tag") ?? ""));
@@ -205,72 +205,73 @@ for (const path of [
   check("/ scan entry in main points to /scan", /(href|action)="\/scan"/.test(html.match(/<main[\s\S]+?<\/main>/)?.[0] ?? ""));
   const page = decode(html);
   const main = html.match(/<main[\s\S]+?<\/main>/)?.[0] ?? "";
-  // The page's one call to action, beside "How it decides": a button to the scanner. The scan field lives on /scan.
-  const cta = main.match(/<a class="button [^"]*" href="\/scan">[\s\S]*?<\/a>/)?.[0] ?? "";
-  check("/ the Scan an extension button opens /scan, and the page has no form",
-    decode(cta).includes("Scan an extension") && !/<form[\s>]/.test(main));
-  check("/ hero: visible headline in initial HTML",
-    /<h1[^>]*id="home-title"[^>]*>/.test(main) &&
-    (() => { const h = decode((main.match(/<h1[^>]*id="home-title"[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ");
-      return h.startsWith("See what a Chrome extension can read, change or track."); })());
-  check("/ hero: only the headline, the changing word hidden from assistive technology",
-    /<span[^>]*aria-hidden="true"[^>]*><span[^>]*data-state="still"[^>]*>/.test(main.match(/<h1[^>]*id="home-title"[\s\S]*?<\/h1>/)?.[0] ?? "") &&
-    /<h1[^>]*id="home-title"[\s\S]*?<\/h1>\s*<\/div>/.test(main) &&
-    !decode(main).includes("No account") && !decode(main).includes("See what it could read"));
-  const hero = main.match(/<section[^>]*aria-labelledby="home-title"[\s\S]*?<\/figure>/)?.[0] ?? "";
-  check("/ hero illustration: a labelled made-up example, finished in the HTML, told in text, after the headline",
-    hero.includes(homepage.heroNote) && hero.indexOf("</h1>") < hero.indexOf("<figure") && !hero.includes('class="button') &&
-    /<figure[^>]*><div class="[^"]+" data-hold="false" aria-hidden="true">/.test(hero) &&
-    ["Example PDF tool", "Read and change all your data on all websites", "Could reach", "Every website you open",
-      "No privacy policy", "Concern", "Nothing found", "Example verdict", "Needs review", "Decided by Privacy"]
-      .every((text) => decode(hero).includes(text)) &&
-    decode(hero).includes("Example PDF tool is made up."));
+  // Two ways to the scanner: the hero's button and the link under the reviews. The scan field lives on /scan.
+  check("/ the Scan an extension link opens /scan, and the page has no form",
+    /<a [^>]*href="\/scan"[^>]*>Scan an extension/.test(main) && !/<form[\s>]/.test(main));
+  const hero = main.match(/<section[^>]*aria-labelledby="home-title"[\s\S]*?<\/section>/)?.[0] ?? "";
+  check("/ hero: a heading in the initial HTML, then named icons for the scanner and the store listing",
+    decode(hero.match(/<h1[^>]*id="home-title"[^>]*>([^<]*)<\/h1>/)?.[1] ?? "") === homepage.headline &&
+    /<a [^>]*href="\/scan"[^>]*>/.test(hero) && hero.includes(">Scan now<") && hero.includes(">Add extension<") && hero.indexOf("</h1>") < hero.indexOf('href="/scan"') &&
+    hero.includes('href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd"') &&
+    hero.indexOf(">Beta<") > hero.indexOf("</figure>") && hero.includes(`href="${homepage.betaLink.href}"`) && decode(hero).includes(homepage.beta));
+  check("/ the hero illustration follows the headline: labelled, finished in the HTML, told in text",
+    hero.indexOf("</h1>") < hero.indexOf("<figure") && hero.includes(homepage.heroNote) &&
+    /<figure[^>]*><div class="[^"]+" aria-hidden="true">/.test(hero) && !/<button[\s>]/.test(hero) &&
+    ["Add “ExtensionShield”?", "Manage your apps, extensions, and themes", "Add extension", "Everyday", "Pause all",
+      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "New tab page is switched off."]
+      .every((text) => decode(hero).includes(text)));
   check("/ the hero has no background video, video controls, or video artwork",
     !/<video[\s>]|Pause background animation|\/_web\/hero\//.test(html));
   const { html: openSourceHtml } = await get("/open-source");
-  const pipeline = main.match(/<section id="what-we-check"[\s\S]*?<\/section>/)?.[0] ?? "";
-  const problem = main.match(/<section id="the-problem"[\s\S]*?<\/section>/)?.[0] ?? "";
-  const stages = ["Security", "Privacy", "Governance", "Verdict"];
-  const exampleText = ["Illustration, not a real scan.", "Allowed", "Needs review", "Blocked", "Decided by Privacy",
-    "Could reach", "Found in code", "Not analyzed"];
-  check("the homepage pipeline follows the hero and walks through all three analysis layers in order",
-    Boolean(pipeline) && main.indexOf(hero) < main.indexOf(pipeline) &&
-    stages.every((label, i) => pipeline.includes(`>${label}<`) &&
-      (i === 0 || pipeline.indexOf(`>${stages[i - 1]}<`) < pipeline.indexOf(`>${label}<`))) &&
-    exampleText.every((text) => pipeline.includes(text)) &&
-    ["step-by-step-guide", "how-verdicts-are-decided"].every((id) => pipeline.includes(`id="${id}"`)) &&
-    !decode(pipeline).includes("See how we decide") && !openSourceHtml.includes('id="what-we-check"'));
-  check("/ the illustrated scan is hidden from assistive technology, told in text, and starts finished",
-    /<ul class="[^"]+" aria-label="Analysis layers"/.test(pipeline) &&
-    /<div class="[^"]+" aria-hidden="true" data-leaving="false"><div class="[^"]+" id="step-by-step-guide">/.test(pipeline) &&
-    pipeline.includes("it names the layer that decided it") && pipeline.includes('aria-label="Examples"') &&
-    /data-node="verdict" id="how-verdicts-are-decided" data-state="shown"/.test(pipeline) &&
-    decode(pipeline).includes("Example coupon finder: Needs review. This scan couldn’t confirm full coverage"));
-  check("the access section sits between the hero and the pipeline, and works without JavaScript",
-    Boolean(problem) && main.indexOf("</figure>") < main.indexOf(problem) && main.indexOf(problem) < main.indexOf(pipeline) &&
-    problem.includes("Read and change all your data on all websites") &&
-    /<input(?=[^>]*type="radio")(?=[^>]*name="access-view")(?=[^>]*value="reach")(?=[^>]*checked="")[^>]*>/.test(problem) &&
-    /<input(?=[^>]*type="radio")(?=[^>]*name="access-view")(?=[^>]*value="found")[^>]*>/.test(problem) &&
-    ["Could reach 4 of 4 sites.", "Needs review", "decided by Privacy", "Made-up extension and sites."]
-      .every((text) => decode(problem).includes(text)));
-  const open = main.match(/<section id="open-by-design"[\s\S]*?<\/section>/)?.[0] ?? "";
-  const openText = decode(open.replace(/<[^>]+>/g, ""));
-  check("/ Open by design: the rules as code from the decision table, and links to the code, coverage and community",
-    open.includes('href="https://github.com/ExtensionShield/ExtensionShield"') &&
-    open.includes('href="https://github.com/ExtensionShield/ExtensionShield/blob/master/src/extension_shield/scoring/decision.py"') &&
-    open.includes('href="/research/methodology#coverage"') && open.includes('href="/community"') &&
-    ['return "Blocked"', 'return "Needs review"', 'return "Allowed"'].every((t) => openText.includes(t)) &&
-    openText.indexOf('"Blocked"') < openText.indexOf('"Needs review"') && openText.indexOf('"Needs review"') < openText.indexOf('"Allowed"') &&
-    !/\b\d[\d,]*\s+(stars|forks|commits|contributors)\b/i.test(openText));
-  const extension = main.match(/<section id="chrome-extension"[\s\S]*?<\/section>/)?.[0] ?? "";
-  const extensionText = decode(extension.replace(/<[^>]+>/g, ""));
-  check("/ the extension band links to its store listing, dates the rating, and labels the illustration",
-    extension.includes('href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd"') &&
-    /out of 5 from \d+ ratings/.test(extensionText) && /Chrome Web Store listing, as of [A-Z][a-z]{2} \d{4}\./.test(extensionText) &&
-    extensionText.includes("Extensions in the illustration are made up.") && count(extension, /<blockquote[\s>]/g) >= 1);
+  const manager = main.match(/<section id="what-we-check"[\s\S]*?<\/section>/)?.[0] ?? "";
+  const verdicts = main.match(/<section id="verdicts"[\s\S]*?<\/section>/)?.[0] ?? "";
+  check("/ the extension manager follows the hero, with two views that work without JavaScript and Pause all only in the popup",
+    Boolean(manager) && main.indexOf(hero) < main.indexOf(manager) && !openSourceHtml.includes('id="what-we-check"') &&
+    /<input(?=[^>]*type="radio")(?=[^>]*name="manage-view")(?=[^>]*value="everyday")(?=[^>]*checked="")[^>]*>/.test(manager) &&
+    /<input(?=[^>]*type="radio")(?=[^>]*name="manage-view")(?=[^>]*value="privacy")[^>]*>/.test(manager) &&
+    count(manager, /name="manage-view"/g) === 2 && count(manager, /<button[^>]*aria-label="Pause all"/g) === 1 &&
+    [homepage.manager.heading, homepage.manager.text, "New tab page: Blocked", "with made-up extensions", homepage.heroNote]
+      .every((text) => decode(manager).includes(text)));
+  check("/ links to the sections these two replaced still work",
+    ["chrome-extension", "the-problem"].every((id) => manager.includes(`id="${id}"`)));
+  const results = verdicts.match(/<ul[^>]*aria-label="Example extensions and their verdicts"[\s\S]*?<\/ul>/)?.[0] ?? "";
+  check("/ the verdicts follow the manager, labelled made up, each with its three checks told in words",
+    main.indexOf(manager) < main.indexOf(verdicts) && decode(verdicts).includes(homepage.verdicts.heading) && verdicts.includes(homepage.heroNote) &&
+    verdicts.includes("These extensions are made up.") &&
+    ["Allowed", "Needs review", "Blocked"].every((text) => count(results, new RegExp(`>${text}<`, "g")) === 1) &&
+    ["Security", "Privacy", "Governance"].every((text) => count(results, new RegExp(`${text}</dt>`, "g")) === 3) &&
+    count(results, /<dd[\s\S]*?>(Nothing found|Concern|Violation)<\/span><\/dd>/g) === 9);
+  const open = main.match(/<section id="open-source"[\s\S]*?<\/section>/)?.[0] ?? "";
+  check("/ the open source part follows the verdicts and links to the code and the community",
+    main.indexOf(verdicts) < main.indexOf(open) && open.includes('href="/community"') &&
+    ["step-by-step-guide", "how-verdicts-are-decided"].every((id) => open.includes(`id="${id}"`)) &&
+    /<a href="https:\/\/github\.com\/[^"]+" rel="noopener noreferrer">Read the code/.test(open));
+  check("/ the open source part opens on how we check, with a switch to how we improve that works without JavaScript",
+    /<input(?=[^>]*type="radio")(?=[^>]*name="open-view")(?=[^>]*value="check")(?=[^>]*checked="")[^>]*>/.test(open) &&
+    /<input(?=[^>]*type="radio")(?=[^>]*name="open-view")(?=[^>]*value="improve")[^>]*>/.test(open) &&
+    homepage.steps.every(({ title, text }) => decode(open).includes(title) && decode(open).includes(text)));
+  const graph = open.match(/<figure[\s\S]*?<\/figure>/)?.[0] ?? "";
+  const stops = ["Security", "Privacy", "Governance", "Allowed"].map((text) => graph.indexOf(`>${text}<`));
+  check("/ an extension goes through all three checks, in order, to one verdict of Allowed",
+    stops.every((at, i) => at >= 0 && (i === 0 || at > stops[i - 1])) &&
+    count(graph, /<li[^>]*><svg[^>]*><path[^>]*><\/path><\/svg>[^<]+<\/li>/g) === 9 && count(graph, /<p class="[^"]+">(Allowed|Needs review|Blocked)<\/p>/g) === 1);
+  // A real extension with a link to its report, or, when the API has no Allowed one, a made-up one that says so.
+  check("/ the graph is hidden from assistive technology, told in text, says if it is real, and starts finished",
+    /<div class="[^"]+" data-reveal="final" aria-hidden="true">/.test(graph) && decode(graph).includes("Its verdict is Allowed.") &&
+    graph.includes("Real result") === /href="\/scan\/results\/[a-p]{32}">See the report</.test(graph) &&
+    (graph.includes("Real result") || graph.includes("Example, not a real scan.")));
+  check("/ the sections' labels are lit in the HTML; the line between them is only drawn in the browser",
+    count(main, /<(?:p|h2)[^>]* data-stop="on"[^>]*>/g) === 6 && !main.includes('data-part="rail"'));
+  const reviews = main.match(/<section id="reviews"[\s\S]*?<\/section>/)?.[0] ?? "";
+  const reviewsText = decode(reviews.replace(/<[^>]+>/g, ""));
+  check("/ the reviews link to the store listing and rating, and end with the way to add the extension",
+    reviews.includes('href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd"') &&
+    /Add to Chrome, free/.test(reviewsText) && /Scan an extension first/.test(reviewsText) &&
+    reviews.includes('href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd/reviews"') &&
+    /out of 5 from \d+ ratings/.test(reviewsText) &&
+    count(reviews, /<blockquote[\s>]/g) === homepage.reviews.length && reviewsText.includes(`${homepage.rating}`));
   const ids = [...main.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  check("/ one Scan button, beside How it decides; the page ends with the questions, and ids are unique",
-    count(main, /<a class="button [^"]*" href="\/scan">/g) === 1 && Boolean(cta) && pipeline.includes(cta) &&
+  check("/ the page ends with the questions, and ids are unique",
     !decode(main).includes("Check the next one") && ids.length === new Set(ids).size);
   check("/ illustrations are hidden from assistive technology",
     [...main.matchAll(/<svg[^>]*>/g)].every((m) => m[0].includes('aria-hidden="true"')));
@@ -440,7 +441,7 @@ for (const path of ["/open-source", "/research/methodology"]) {
   check("footer: the current site's destinations, without the retired Risk Score page",
     ["/scan", "/scan/upload", "/is-this-chrome-extension-safe", "/chrome-extension-permissions", "/extension-governance", "/research",
       "/research/case-studies", "/research/methodology", "/guides", "/about", "/open-source", "/challenge", "/community", "/careers",
-      "/privacy-policy", "https://discord.gg/mgR4skWB"].every((h) => footer.includes(`href="${h}"`)) &&
+      "/privacy-policy", "/terms", "https://discord.gg/mgR4skWB"].every((h) => footer.includes(`href="${h}"`)) &&
     !footer.includes("extension-risk-score"));
 }
 
@@ -476,8 +477,9 @@ for (const path of ["/open-source", "/research/methodology"]) {
   const { html } = await get("/");
   check("/: site-wide Organization and WebSite JSON-LD, and the homepage SoftwareApplication",
     ["Organization", "WebSite", "SoftwareApplication"].every((t) => ldOf(html).some((x) => x["@type"] === t || x["@graph"]?.some((g) => g["@type"] === t))));
-  check("/: no example report links now that the report section is gone",
-    count(html, /href="\/scan\/results\/[a-p]{32}"/g) === 0);
+  const reports = count(html, /href="\/scan\/results\/[a-p]{32}"/g);
+  check("/: the picture links to one real result, or says it is an example",
+    reports === 1 ? html.includes("Real result") : reports === 0 && html.includes("Example, not a real scan."));
   const { html: about } = await get("/about");
   check("/about: support email and the founder's Person JSON-LD",
     about.includes('href="mailto:support@extensionshield.com"') && ldOf(about).some((x) => x["@type"] === "Person"));
@@ -559,15 +561,21 @@ for (const path of ["/open-source", "/research/methodology"]) {
     attr(html, /<link rel="canonical" href="([^"]+)"/) === `${SITE}/scan` && count(html, /<h1[\s>]/g) === 1 &&
     /<input[^>]*id="scan-input"[^>]*role="combobox"/.test(html) && /<label[^>]*for="scan-input"/.test(html));
   const scanForm = html.match(/<form[\s\S]*?<\/form>/)?.[0] ?? "";
-  check("/scan: the same light field as the homepage, with only its Scan button",
-    scanForm.includes('placeholder="Search extension name or paste Store URL"') &&
+  check("/scan: one field with only its Scan button",
+    scanForm.includes('placeholder="Paste a link or type a name"') &&
     count(scanForm, /<button[\s>]/g) === 1 && !/Try the format|>Paste<|<kbd/.test(scanForm));
   if (process.env.SCAN_REPORTS) {
-    const rows = [...html.matchAll(/<tr>[\s\S]*?<\/tr>/g)].map((m) => m[0]).filter((row) => row.includes("/scan/results/"));
-    check("/scan: recent scans list, each row links to its report and shows a verdict",
-      html.includes(">Recent scans</h2>") && rows.length > 0 &&
+    const grid = html.match(/<section[^>]*aria-labelledby="recent-heading"[\s\S]*?<\/section>/)?.[0] ?? "";
+    const rows = grid.split(/<li(?=[^>]*--i)/).slice(1);
+    check("/scan: recent scans as cards, each links to its report and shows a verdict",
+      grid.includes(">Recent scans</h2>") && rows.length > 0 &&
       rows.every((row) => /href="\/scan\/results\/[a-p]{32}"/.test(row) && /data-tone="(allow|review|block)">(Allowed|Needs review|Blocked)</.test(row)),
-      `${rows.length} rows`);
+      `${rows.length} cards`);
+    const { html: second } = await get("/scan?page=2");
+    check("/scan: twelve scans a page, with links to the other pages, which are not indexed",
+      rows.length === 12 && /<nav[^>]*aria-label="Recent scans pages"/.test(html) && html.includes('href="/scan?page=2#recent-scans"') &&
+      !/<meta name="robots" content="noindex/.test(html) && /<meta name="robots" content="noindex/.test(second) &&
+      /href="\/scan\/results\/[a-p]{32}"/.test(second));
   }
   const started = await get("/scan?url=abcdefghijklmnopabcdefghijklmnop");
   check("/scan?url=…: noindex, canonical stays /scan",

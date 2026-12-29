@@ -11,8 +11,8 @@
  * - One identified import account, content_import, with the Writer, Reviewer
  *   and Publisher roles and no password or email, so nobody can sign in as
  *   it. Imports are recorded under its name.
- * - The Homepage, from homepage.json beside this script, only if there is
- *   none. An existing Homepage is never overwritten.
+ * - The Homepage, from homepage.json beside this script. On an existing
+ *   Homepage only empty fields are filled (HomepageCopy).
  * - The approved Articles and Basic pages, from articles.json and pages.json
  *   beside this script, through the same approval steps an editor's change
  *   takes (ContentImporter).
@@ -29,9 +29,7 @@
 
 use Drupal\Core\Site\Settings;
 use Drupal\extension_shield_pilot\ContentImporter;
-use Drupal\extension_shield_pilot\EditorialModel;
-use Drupal\extension_shield_pilot\RetiredScoreCopy;
-use Drupal\node\Entity\Node;
+use Drupal\extension_shield_pilot\HomepageCopy;
 use Drupal\user\Entity\User;
 
 const IMPORT_ACCOUNT = 'content_import';
@@ -60,23 +58,8 @@ $read = static fn (string $name): ?array => is_file(__DIR__ . "/$name")
   ? json_decode(file_get_contents(__DIR__ . "/$name"), TRUE, 64, JSON_THROW_ON_ERROR)
   : NULL;
 
-$nodes = \Drupal::entityTypeManager()->getStorage('node');
-if ($nodes->getQuery()->accessCheck(FALSE)->condition('type', 'homepage')->count()->execute()) {
-  $report[] = 'Homepage: already there, left alone.';
-}
-else {
-  $home = $read('homepage.json') ?? throw new LogicException('Put the approved homepage.json beside this script.');
-  if (($wording = RetiredScoreCopy::match($home)) !== NULL) {
-    throw new DomainException("Homepage: retired score wording \"$wording\". Fix homepage.json first.");
-  }
-  // Created published, as seed.php does: this is the approved copy.
-  $node = Node::create(['type' => 'homepage', 'uid' => $import->id(), 'title' => $home['title'], 'moderation_state' => 'published']);
-  EditorialModel::write($node, EditorialModel::HOME, $home);
-  $node->setRevisionUserId($import->id());
-  $node->setRevisionLogMessage('Bootstrap: approved homepage copy.');
-  $node->save();
-  $report[] = 'Homepage: created and published.';
-}
+$home = $read('homepage.json') ?? throw new LogicException('Put the approved homepage.json beside this script.');
+$report[] = HomepageCopy::apply($home, (int) $import->id());
 
 $importer = new ContentImporter([], __DIR__ . '/media', IMPORT_ACCOUNT);
 if ($articles = $read('articles.json')) {

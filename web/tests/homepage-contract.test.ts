@@ -9,7 +9,7 @@ const clone = () => JSON.parse(JSON.stringify(homepage));
 const drupalHomeKeys = () => {
   const php = readFileSync(new URL("../drupal/extension_shield_pilot/src/EditorialModel.php", import.meta.url), "utf8");
   const block = php.match(/const HOME = \[\n([\s\S]*?)\n {2}\];/)?.[1] ?? "";
-  return [...block.matchAll(/^ {4}'([A-Za-z]+)' =>/gm)].map((m) => m[1]);
+  return [...block.matchAll(/^ {4}'([A-Za-z]+)' =>/gm)].map((m) => m[1]!);
 };
 
 describe("homepage contract", () => {
@@ -22,7 +22,7 @@ describe("homepage contract", () => {
 
   it("holds only what the finished homepage shows", () => {
     expect(Object.keys(homepage).sort()).toEqual(
-      ["collection", "contractVersion", "faq", "featured", "featuredHeading", "heroNote", "status", "title"],
+      [...drupalHomeKeys(), "collection", "contractVersion", "status", "title"].sort(),
     );
   });
 
@@ -34,7 +34,7 @@ describe("homepage contract", () => {
   });
 
   it("requires the note and at least one Learn more link, each a site path", () => {
-    for (const key of ["heroNote", "featuredHeading"]) {
+    for (const key of drupalHomeKeys()) {
       const d = clone();
       delete d[key];
       expect(() => parseHomepageContent(d), key).toThrow(new RegExp(key));
@@ -47,8 +47,30 @@ describe("homepage contract", () => {
     expect(() => parseHomepageContent(offsite)).toThrow(/featured\[0\]\.href/);
   });
 
+  it("refuses text the page's design can't show", () => {
+    const wrong: [string, (d: ReturnType<typeof clone>) => void][] = [
+      ["steps", (d) => d.steps.pop()],
+      ["steps\\[1\\]\\.title", (d) => { delete d.steps[1].title; }],
+      ["rating", (d) => { d.rating = "5.4"; }],
+      ["rating", (d) => { d.rating = "good"; }],
+      ["ratings", (d) => { d.ratings = 0; }],
+      ["reviews", (d) => { d.reviews = []; }],
+      ["reviews\\[0\\]\\.stars", (d) => { d.reviews[0].stars = 6; }],
+      ["reviews\\[0\\]\\.date", (d) => { d.reviews[0].date = "last week"; }],
+      ["betaLink\\.href", (d) => { d.betaLink.href = "//example.com"; }],
+      ["manager\\.heading", (d) => { d.manager.heading = " "; }],
+    ];
+    for (const [where, change] of wrong) {
+      const d = clone();
+      change(d);
+      expect(() => parseHomepageContent(d), where).toThrow(new RegExp(where));
+    }
+  });
+
   it("asks Drupal editors for exactly the fields the contract reads", () => {
-    expect(drupalHomeKeys()).toEqual(["heroNote", "featuredHeading", "featured", "faq"]);
+    const always = ["contractVersion", "status", "collection", "title"];
+    expect(drupalHomeKeys()).toHaveLength(18);
+    expect(drupalHomeKeys().sort()).toEqual(Object.keys(parseHomepageContent(homepage)).filter((k) => !always.includes(k)).sort());
   });
 
   it("keeps the product claims inside what a scan does", () => {

@@ -1,29 +1,24 @@
 .article {
-  width: min(100% - 2.5rem, 1200px);
+  width: var(--page-width);
   margin-inline: auto;
-  padding-top: clamp(1.5rem, 4vw, 3.25rem);
+  padding-top: clamp(1.75rem, 5vw, 4rem);
 }
 
 .crumbs {
   display: flex;
-  gap: 0.55rem;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   font-size: var(--font-size-small);
   color: var(--text-muted);
 }
 
 .masthead {
   max-width: 880px;
-  padding-block: clamp(1.75rem, 4vw, 3.5rem);
+  padding-block: 1.5rem clamp(1.5rem, 3vw, 2.25rem);
 }
 
 .meta {
-  display: inline-block;
-  margin: 0 0 1.125rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg-raised);
+  margin: 0 0 0.9rem;
   color: var(--text-muted);
   font: var(--weight-medium) var(--font-size-label)/var(--leading-ui) var(--font-mono);
 }
@@ -78,7 +73,12 @@
   letter-spacing: var(--tracking-normal);
 }
 
-.toc ol,
+.toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .keyFindings ul {
   margin: 0;
   padding-left: 1.1rem;
@@ -104,7 +104,6 @@
 .keyFindings {
   padding: 1.15rem 1.35rem;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--brand-emerald);
   border-radius: var(--radius);
   background: var(--bg-raised);
 }
@@ -121,25 +120,65 @@
   scroll-margin-top: 1.5rem;
 }
 
+/* The first heading starts level with "On this page" */
+.body > .prose:first-child > section:first-child > h2:first-child {
+  margin-top: 0;
+}
+
+.faq dl { margin: 0; }
+
+.faq dl > div {
+  padding-block: 1.1rem;
+  border-top: 1px solid var(--line);
+}
+
 .faq dt {
-  margin-top: 1rem;
+  color: var(--text);
   font-weight: var(--weight-semibold);
 }
 
 .faq dd {
-  margin: 0.2rem 0 0;
+  margin: 0.35rem 0 0;
   color: var(--text-muted);
 }
 
 .sources ol {
-  padding-left: 1.2rem;
+  padding-left: 1.6rem;
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 
+.sources li + li { margin-top: 0.4rem; }
+
 .cta {
   margin-top: 2.25rem;
 }
+
+.related ul {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.related a {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.related a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.related a > span { color: var(--link); }
 
 @media (max-width: 800px) {
   .bodyGrid {

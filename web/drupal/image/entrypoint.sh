@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prepares the files volume, listens on $PORT when the host sets one, and
 # starts the publish worker beside Apache. Installing or updating the site is
-# a separate, deliberate step (README, "Hosted Drupal").
+# a separate, deliberate step (docs/drupal.md, "The hosted Drupal").
 set -eu
 
 # On any host but this machine, Drupal must sit behind Cloudflare Access, so

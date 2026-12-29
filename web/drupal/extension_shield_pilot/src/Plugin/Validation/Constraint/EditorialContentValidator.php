@@ -56,6 +56,7 @@ final class EditorialContentValidator extends ConstraintValidator {
       }
       $home = EditorialModel::read($node, EditorialModel::HOME);
       yield from self::validateFields($home, EditorialModel::HOME);
+      yield from self::homepageIssues($home);
       return;
     }
 
@@ -81,6 +82,24 @@ final class EditorialContentValidator extends ConstraintValidator {
     $guide = EditorialModel::guide($node);
     yield from self::validateFields($guide, EditorialModel::GUIDE);
     yield from self::duplicateAnchors((array) ($guide['sections'] ?? []), 'Guide sections');
+  }
+
+  /**
+   * What the homepage's design needs. Keep in step with parseHomepageContent.
+   */
+  private static function homepageIssues(array $home): iterable {
+    $steps = $home['steps'];
+    if (count($steps) !== 3 || count(array_filter($steps, static fn (array $step): bool => trim($step['title'] ?? '') !== '')) !== 3) {
+      yield [EditorialModel::field('steps'), 'How we improve', 'Add exactly three steps, each with a title.'];
+    }
+    if (isset($home['rating']) && !preg_match('/^(?:[1-4](?:\.\d)?|5(?:\.0)?)$/D', $home['rating'])) {
+      yield [EditorialModel::field('store_rating'), 'Chrome Web Store rating', 'Enter a number from 1 to 5, such as 4.3.'];
+    }
+    foreach ($home['reviews'] as $review) {
+      if (($review['stars'] ?? 0) > 5) {
+        yield [EditorialModel::field('reviews'), 'Store reviews', 'A review has 1 to 5 stars.'];
+      }
+    }
   }
 
   private static function duplicateAnchors(array $sections, string $label): iterable {
