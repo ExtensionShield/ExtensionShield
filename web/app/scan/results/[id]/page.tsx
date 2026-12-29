@@ -48,8 +48,8 @@ export default async function ScanResultPage({ params }: Props) {
     return (
       <StatusPage
         code={503}
-        title="Reports are unavailable right now"
-        text="The scanner did not answer. Please try again in a few minutes."
+        title="We’re down right now"
+        text="We’ll be back soon. Please try again in a few minutes."
       />
     );
   }

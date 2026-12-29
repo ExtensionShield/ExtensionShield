@@ -34,6 +34,8 @@ type StartResult =
   | { kind: "failed"; message: string };
 
 const DEFAULT_FAILURE = "The scan could not be started. Please try again in a moment.";
+export const DOWN = "We’re down right now. We’ll be back soon.";
+const NO_CONNECTION = "Can’t connect. Check your internet and try again.";
 
 /** POST /api/scan/trigger. A report that already exists comes back as "ready" without a new scan. */
 export async function startScan(id: string): Promise<StartResult> {
@@ -43,10 +45,12 @@ export async function startScan(id: string): Promise<StartResult> {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", ...(await authHeader()) },
       body: JSON.stringify({ url: `https://chromewebstore.google.com/detail/${id}` }),
+      signal: AbortSignal.timeout(20_000),
     });
-  } catch {
-    return { kind: "failed", message: DEFAULT_FAILURE };
+  } catch (e) {
+    return { kind: "failed", message: (e as Error)?.name === "TimeoutError" ? DOWN : NO_CONNECTION };
   }
+  if (res.status >= 500) return { kind: "failed", message: DOWN };
   const body = (await res.json().catch(() => null)) as { status?: unknown; detail?: unknown } | null;
   if (res.status === 429) {
     const detail = typeof body?.detail === "object" && body.detail !== null ? (body.detail as Record<string, unknown>) : {};
@@ -63,11 +67,12 @@ export async function startScan(id: string): Promise<StartResult> {
   return { kind: "failed", message: DEFAULT_FAILURE };
 }
 
-type ScanState = { kind: "running" } | { kind: "completed" } | { kind: "failed"; message: string } | { kind: "unknown" };
+type ScanState = { kind: "running" } | { kind: "completed" } | { kind: "failed"; message: string } | { kind: "down" } | { kind: "unknown" };
 
 /** GET /api/scan/status/{id}. The API reports no stages, only running, completed or failed. */
 export async function scanState(id: string, signal: AbortSignal): Promise<ScanState> {
   const res = await fetch(`/api/scan/status/${id}`, { signal, cache: "no-store", headers: { accept: "application/json" } });
+  if (res.status >= 500) return { kind: "down" };
   if (!res.ok) return { kind: "unknown" };
   const body = (await res.json()) as { status?: unknown; error?: unknown };
   if (body.status === "running") return { kind: "running" };
