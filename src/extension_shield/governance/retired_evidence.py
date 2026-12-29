@@ -45,7 +45,9 @@ _SOURCE_FIELDS = {"manifest", "metadata", "meta", "store_listing", "webstore_met
 _SAST_FILE_MAPS = {"sast_findings", "sastFindings", "raw_findings"}
 # A file in the package may have any name. Where a report names files, in the outer
 # keys of a map, in a list or as a value, the names are kept as they are.
-_FILE_MAPS = _SAST_FILE_MAPS | {"flow_findings", "file_entropy_map", "sast_summary_or_findings"}
+_FILE_MAPS = _SAST_FILE_MAPS | {
+    "flow_findings", "file_entropy_map", "sast_summary_or_findings", "roles",
+}
 _FILE_LISTS = {
     "extracted_files", "unanalyzed_examples", "incomplete", "too_large",
     "suspected_obfuscation_files", "minified_files",

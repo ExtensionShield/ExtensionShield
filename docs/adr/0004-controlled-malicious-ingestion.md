@@ -152,7 +152,7 @@ against the tree at revision 1:
   the scan; if it returns, it is excluded too.
 - **Candidates, allowlisted only after an offline demonstration:**
   `permissions`, `entropy`, `sast` with its helper modules (`code_inventory`,
-  `script_paths`, `script_syntax`, `flow_scope`), the privacy compliance step,
+  `script_paths`, `script_syntax`), the privacy compliance step,
   and the decision step on a local package. Given a store URL, the decision step
   reads the store listing, which is a network step.
 - **One subprocess:** `sast` runs the installed Semgrep program in a subprocess,

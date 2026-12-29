@@ -376,11 +376,7 @@ def _pm_path(path: Any) -> str:
 
 
 def _pm_manifest_scripts(manifest: Dict[str, Any]) -> Tuple[set, set]:
-    """The content-script files and the background script files the manifest names.
-
-    A background page (MV2 ``background.page``) names no script here: its scripts
-    are in its HTML, so a flow through it is not joined.
-    """
+    """The content-script files and the background script files the manifest names."""
     content: set = set()
     for entry in manifest.get("content_scripts") or []:
         if isinstance(entry, dict):
@@ -396,29 +392,56 @@ def _pm_manifest_scripts(manifest: Dict[str, Any]) -> Tuple[set, set]:
     return content, background
 
 
+def _pm_roles(
+    manifest: Dict[str, Any], sast: "SastSignalPack"
+) -> Tuple[set, set, set]:
+    """The scripts that can run in a visited page, those that run in the background,
+    and those whose traced sends do not count.
+
+    The manifest names some of them. The scan records where each script with a
+    finding runs, from what loads it (``flow_coverage["roles"]``). One that runs in a
+    place the package does not say counts for both. So does a background script: the
+    background has no visited page, so code there that reads one is for a page too.
+    A saved report without that record is decided by the manifest alone, and the
+    traced sends of its background scripts do not count.
+    """
+    content, background = _pm_manifest_scripts(manifest)
+    coverage = getattr(sast, "flow_coverage", None)
+    recorded = coverage.get("roles") if isinstance(coverage, dict) else None
+    if not isinstance(recorded, dict):
+        return content, background, background
+    for name, places in recorded.items():
+        path = _pm_path(name)
+        if set(places) != {"page"}:
+            content.add(path)
+        if {"background", "unsaid"} & set(places):
+            background.add(path)
+    return content, background, set()
+
+
 def _pm_flow_conditions(
     manifest: Dict[str, Any], sast: "SastSignalPack"
 ) -> Dict[str, List[str]]:
     """Read-then-send flows the data-flow rules traced, as gate conditions.
 
     ``data_sent``: data read from a cookie, the clipboard or the page, or typed
-    into a password field, passed to a network request in one function, outside
-    the background script (a service worker has no page). ``data_relayed``: a
-    content script passes data read from the page in a message to the extension,
-    and a background script makes a network send.
+    into a password field, passed to a network request in one function.
+    ``data_relayed``: a script that can run in a visited page passes data read from
+    the page in a message to the extension, and a script in the background makes a
+    network send.
     Recorded for the decision table only; this gate's decision and reasons are
     unchanged by them.
     """
     flows = list(getattr(sast, "flow_findings", None) or [])
     if not flows:
         return {}
-    content, background = _pm_manifest_scripts(manifest)
+    content, background, left_out = _pm_roles(manifest, sast)
     sent = sorted(
         {
             f.check_id
             for f in flows
             if _pm_behavior_suffix(f.check_id) in _FLOW_TO_NETWORK
-            and _pm_path(_pm_finding_file(f)) not in background
+            and _pm_path(_pm_finding_file(f)) not in left_out
         }
     )
     background_sends = [

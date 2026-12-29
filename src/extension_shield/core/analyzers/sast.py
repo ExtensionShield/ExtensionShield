@@ -10,11 +10,9 @@ Semgrep is started with a short, fixed environment (``semgrep_environment``)
 and nothing else of the API's own.
 
 The data-flow rules (config/flow_semgrep_rules.yaml) run in a second Semgrep run
-over the content and background scripts the manifest declares and the scripts
-its popup and options pages load, each up to a size cap. Their findings and
-their own coverage are returned apart (``flow_findings``, ``flow_coverage``),
-so a flow rule that times out on a large file never makes the main scan
-incomplete.
+over the same scripts, each up to a size cap. Their findings and their own
+coverage are returned apart (``flow_findings``, ``flow_coverage``), so a flow
+rule that times out on a large file never makes the main scan incomplete.
 
 ``rule_timeouts`` says which rule ran out of time on which file, apart for the
 two runs. It is a record: coverage, the gates and the verdict do not read it.
@@ -42,11 +40,11 @@ from extension_shield.core.analyzers import BaseAnalyzer, outside_calls, rule_ti
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     SCRIPT_SUFFIXES,
+    UNSAID,
     CodeInventory,
     build_inventory,
     relative,
 )
-from extension_shield.core.analyzers.flow_scope import file_size, flow_targets
 from extension_shield.utils.extension import archive_anomalies
 from extension_shield.utils.log_safety import describe
 
@@ -922,12 +920,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         _add_outside_call(findings, files, extension_dir)
-        # The data-flow rules run only over the scripts the manifest declares, and
-        # the scripts its popup and options pages load: the purpose-mismatch gate
-        # joins flows in those files and no others.
-        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(
-            flow_targets(files, declared, extension_dir, manifest), extension_dir, as_script
-        )
+        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(files, extension_dir, as_script)
+        if flow_findings:
+            flow_coverage["roles"] = _roles(inventory, findings, flow_findings)
         # A script they left out keeps its findings but counts as not analyzed.
         untraced = flow_coverage.get("too_large", [])
         return {
@@ -947,9 +942,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         """The data-flow rules over ``files``: findings per file, their own coverage, and
         their own timeouts (None when they did not run).
 
-        ``files`` are the declared scripts and the scripts the popup and options
-        pages load. A file over the size cap is listed in ``too_large`` and not
-        scanned, which bounds the run's time.
+        A file over the size cap is listed in ``too_large`` and not scanned, which
+        bounds the run's time.
         Kept apart from the main scan: a flow rule that times out or fails is
         recorded here and nowhere else. Only flow rule ids are kept, so findings
         the batch scan adds from file text never enter this result.
@@ -959,13 +953,10 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {}, {"ran": False, "reason": "data-flow rules are turned off"}, None
         if not FLOW_RULES_PATH.is_file():
             return {}, {"ran": False, "reason": "data-flow rules are missing"}, None
-        if not files:
-            return {}, {"ran": False, "reason": "no declared, popup or options script"}, None
         cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
-        too_large = sorted(
-            self._get_relative_path(path, extension_dir) for path in files if file_size(path) > cap
-        )
-        files = [path for path in files if file_size(path) <= cap]
+        sizes = {path: _file_size(path) for path in files}
+        too_large = sorted(self._get_relative_path(path, extension_dir) for path in files if sizes[path] > cap)
+        files = [path for path in files if sizes[path] <= cap]
         if not files:
             reason = "every script is over the size cap"
             return {}, {"ran": False, "reason": reason, "too_large": too_large}, None
@@ -985,6 +976,21 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "too_large": too_large,
             "error": error,
         }, timeouts
+
+
+def _file_size(path: str) -> int:
+    """The file's size in bytes, or 0 when it cannot be read."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def _roles(inventory: CodeInventory, *runs: Dict[str, List]) -> Dict[str, List[str]]:
+    """Where each script with a finding in one of the ``runs`` runs: the code inventory's
+    ``roles``. The purpose-mismatch gate joins a read and a send in two scripts by it."""
+    named = {rel for found in runs for rel, items in found.items() if items}
+    return {rel: sorted(inventory.roles.get(rel, {UNSAID})) for rel in sorted(named)}
 
 
 def _flow_error(error) -> Optional[str]:
