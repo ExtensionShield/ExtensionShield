@@ -715,9 +715,8 @@ def _rescan_state(cached_payload: Dict[str, Any]) -> Tuple[bool, bool]:
 
     needs_rescan: the report is not served, so a scan request rescans it.
     held: an older report, served with its baseline verdict and "Rescan needed".
-    Production rescans of older reports are on hold: a held report is never
-    rescanned by a scan request, whatever its age or status. Only the admin force
-    path can rescan one.
+    Ordinary traffic never rescans a held report, whatever its age or status: only
+    a person who asks for a new scan does (refresh_coverage), or the admin force path.
     """
     try:
         scoped = project_scoped_scan_result(cached_payload)
@@ -2510,26 +2509,30 @@ async def trigger_scan(
 
         # A report that is not served (needs_rescan) is rescanned rather than returned
         # as cached. An older report is served with "Rescan needed" and is held: the
-        # hold takes precedence over the freshness cutoff and failed-scan refresh,
-        # so only the admin force path rescans it.
+        # hold takes precedence over the freshness cutoff and failed-scan refresh.
         not_served, held = _rescan_state(cached_payload)
-        if held and scan_request.refresh_coverage and not force_allowed:
-            raise HTTPException(status_code=409, detail="Rescans for this older report are paused.")
 
-        coverage_stale = (
-            scan_request.refresh_coverage
-            and cached_payload.get("status") == "completed"
+        # A person asks for a new scan of a report that is older, or whose code was read by
+        # an older inventory. It counts as one of their scans of the day.
+        may_be_asked = (
+            cached_payload.get("status") == "completed"
             and cached_payload.get("visibility") != "private"
-            and code_coverage_view(cached_payload.get("governance_bundle"))["status"] == "outdated"
         )
-        stale = (cutoff_stale or failed_stale or not_served or coverage_stale) and not held
+        if held and scan_request.refresh_coverage and not may_be_asked and not force_allowed:
+            raise HTTPException(status_code=409, detail="Rescans for this older report are paused.")
+        rescan_asked = (
+            scan_request.refresh_coverage
+            and may_be_asked
+            and (held or code_coverage_view(cached_payload.get("governance_bundle"))["status"] == "outdated")
+        )
+        stale = rescan_asked or ((cutoff_stale or failed_stale or not_served) and not held)
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
         suppressed_by_cooldown = (
             stale and not force_allowed and _in_failed_refresh_cooldown(extension_id)
         )
-        if coverage_stale and suppressed_by_cooldown:
+        if rescan_asked and suppressed_by_cooldown:
             raise HTTPException(
                 status_code=409,
                 detail="The previous rescan failed. Try again after the refresh cooldown.",

@@ -1,10 +1,11 @@
-"""Production rescans of older reports are on hold.
+"""Ordinary traffic never rescans an older report.
 
 An older report (saved without the signal pack the decision table replays) is
 served with its baseline verdict and marked `rescan_needed`. Nothing in ordinary
 site traffic may start a rescan of it: not the popup, not a signed-in user opening
 or re-scanning it on the website, not the history page, not a direct trigger call.
-Only the admin force path can.
+Only a person who asks for a new scan can (test_older_report_rescan), or the admin
+force path.
 """
 
 from copy import deepcopy
@@ -115,16 +116,20 @@ def test_a_direct_trigger_call_starts_no_scan(site, kind):
 
 
 @pytest.mark.parametrize("kind", sorted(OLDER))
-def test_coverage_refresh_cannot_bypass_the_hold(site, kind):
+@pytest.mark.parametrize("change", [{"status": "failed"}, {"visibility": "private"}])
+def test_a_report_that_is_not_completed_or_not_public_stays_on_hold(site, kind, change):
     client, install, launched, spent = site
-    install(OLDER[kind]())
+    install({**OLDER[kind](), **change})
     response = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
-    assert response.status_code == 409
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "Rescans for this older report are paused.",
+    )
     launched.assert_not_awaited()
     spent.assert_not_called()
 
 
-def test_only_the_admin_force_path_rescans_it(site, monkeypatch):
+def test_the_admin_force_path_rescans_it(site, monkeypatch):
     client, install, launched, spent = site
     install(OLDER["review"]())
     monkeypatch.setenv("RESCAN_ADMIN_TOKEN", "synthetic-admin-token")

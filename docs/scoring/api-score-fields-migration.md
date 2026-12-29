@@ -34,7 +34,7 @@ Reports saved before the current checks carry no assessments, and the decision t
 - `score_threshold` is no longer served for these reports. If you match on it, also accept `rescan_required`.
 - An older report is never `ALLOW`.
 - Report rows (`GET /api/scan/results/{id}`, the list endpoints) also carry `"rescan_needed": true`. The enforcement bundle carries the same `verdict` and `bundle.decision.final_authority`.
-- A scan request does not rescan an older report while production rescans are on hold.
+- An ordinary scan request returns an older report as it is. A person can ask for a new scan of it with `"refresh_coverage": true`. That counts as one of their scans of the day.
 
 ## What to read instead
 
