@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { authErrorMessage, safeReturnPath } from "@/auth/config";
 import { currentUser } from "@/auth/server";
 import { SignInPanel } from "@/components/auth/SignInPanel";
+import { WelcomePicture } from "@/components/auth/WelcomePicture";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +22,9 @@ export default async function SignInPage({ searchParams }: Props) {
   return (
     <div className={styles.page}>
       <div className={styles.card}>
-        <h1 className={styles.title}>Sign in to ExtensionShield</h1>
-        <p className={styles.lead}>Keep your scan history, upload a CRX or ZIP, and take part in the community.</p>
+        <div className={styles.picture}><WelcomePicture /></div>
+        <h1 className={styles.title}>Welcome to ExtensionShield</h1>
+        <p className={styles.lead}>Stay secure and keep your scans in one place.</p>
         <SignInPanel next={returnTo} initialError={authErrorMessage(authError)} />
       </div>
     </div>

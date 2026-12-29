@@ -40,7 +40,7 @@ export function GuideLayout({ guide: g, readNext = [] }: { guide: PublishedConte
 
       <header className={styles.masthead}>
         <p className={styles.meta}>
-          {g.category} · <time dateTime={g.datePublished}>{formatDate(g.datePublished)}</time>
+          <time dateTime={g.datePublished}>{formatDate(g.datePublished)}</time>
           {g.readingTimeMinutes ? <> · {g.readingTimeMinutes} min read</> : null}
         </p>
         <h1>{g.title}</h1>
@@ -148,7 +148,9 @@ export function GuideLayout({ guide: g, readNext = [] }: { guide: PublishedConte
               <ul>
                 {readNext.map((r) => (
                   <li key={r.path}>
-                    <a href={r.path}>{r.title}</a>
+                    <a href={r.path}>
+                      {r.title} <span aria-hidden="true">→</span>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -161,7 +163,9 @@ export function GuideLayout({ guide: g, readNext = [] }: { guide: PublishedConte
               <ul>
                 {g.internalLinks.map((l) => (
                   <li key={l.href}>
-                    <a href={l.href}>{l.label}</a>
+                    <a href={l.href}>
+                      {l.label} <span aria-hidden="true">→</span>
+                    </a>
                   </li>
                 ))}
               </ul>

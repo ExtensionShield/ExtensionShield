@@ -64,7 +64,6 @@
 }
 
 .card {
-  max-width: 40rem;
   margin-top: 1.5rem;
   border: 1px solid var(--line);
   border-radius: 0.875rem;

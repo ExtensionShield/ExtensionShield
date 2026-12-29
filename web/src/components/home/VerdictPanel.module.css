@@ -1,0 +1,59 @@
+.panel {
+  --tone: var(--brand-emerald);
+  --tint: rgb(21 128 61 / 8%);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  padding: 1.5rem 1rem 1.35rem;
+  border-radius: 0.9rem;
+  background: var(--tint);
+}
+
+.panel[data-tone="review"] { --tone: var(--verdict-review-text); --tint: rgb(217 119 6 / 8%); }
+.panel[data-tone="block"] { --tone: #b91c1c; --tint: rgb(185 28 28 / 8%); }
+
+.panel svg {
+  position: relative;
+  width: 4.25rem;
+  height: 4.25rem;
+  fill: none;
+  stroke: var(--tone);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.panel .word {
+  position: relative;
+  margin: 0;
+  color: var(--tone);
+  font-size: 1.5rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+/* Grey until the answers are in */
+.wait {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--es-surface-muted);
+  opacity: 0;
+}
+
+[data-reveal="armed"] .panel :is(svg, .word) { opacity: 0; }
+[data-reveal="play"] .wait { animation: clear 420ms ease-out var(--verdict-at) both; }
+[data-reveal="play"] .panel :is(svg, .word) { animation: show 480ms var(--ease) calc(var(--verdict-at) + 60ms) both; }
+
+@keyframes show {
+  from { opacity: 0; transform: translateY(5px); }
+}
+
+@keyframes clear {
+  from { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel * { animation: none !important; }
+}

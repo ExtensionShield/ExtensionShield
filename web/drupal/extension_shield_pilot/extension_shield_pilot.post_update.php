@@ -182,3 +182,13 @@ function extension_shield_pilot_post_update_retire_homepage_fields(): string {
 
   return 'Removed ' . ($removed ? implode(', ', $removed) : 'nothing') . '.';
 }
+
+/**
+ * Adds the fields for the homepage's text and store reviews.
+ *
+ * Then run pilot/homepage.php once: it fills them with the approved copy.
+ */
+function extension_shield_pilot_post_update_homepage_text(): string {
+  EditorialSchema::install();
+  return 'Added the homepage text fields. Fill them with: drush php:script pilot/homepage.php';
+}

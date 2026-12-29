@@ -1,5 +1,5 @@
 # Edge router for extensionshield.com. Only [env.production] has a route;
-# see README, "Going live". Test locally with `npx wrangler dev`.
+# see docs/deploy.md. Test locally with `npx wrangler dev`.
 # The default (no --env) is a local-only name so it can never replace the
 # production Worker with placeholder origins.
 name = "extensionshield-router-dev"

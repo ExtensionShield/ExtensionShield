@@ -1,0 +1,176 @@
+/* The store rating, the reviews behind it, and the way to add the extension. */
+.band {
+  position: relative;
+  overflow: hidden;
+  border-block: 1px solid var(--es-line);
+  background: var(--es-surface);
+  scroll-margin-top: var(--header-height);
+}
+
+.band::before {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--es-ink) 13%, transparent) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 62%, #000 0%, transparent 75%);
+  content: "";
+  pointer-events: none;
+}
+
+.inner {
+  position: relative;
+  width: min(100% - 2 * var(--gutter), 1040px);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 7vw, 5.5rem);
+}
+
+.intro {
+  text-align: center;
+}
+
+.rating {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.7rem;
+  margin-top: 1rem;
+  color: var(--es-ink-muted);
+  text-decoration: none;
+}
+
+.rating strong {
+  color: var(--es-ink);
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.rating .stars {
+  font-size: 1.15rem;
+}
+
+.rating:hover span:last-child {
+  color: var(--es-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Add ours, or try one scan first */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem 1.75rem;
+  margin-top: clamp(2rem, 4vw, 2.75rem);
+}
+
+.scan {
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.scan:hover {
+  text-decoration: underline;
+}
+
+.stars {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  font-size: 0.95rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+.starsOff {
+  color: var(--es-line-strong);
+}
+
+.starsOn {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: var(--es-ink);
+  white-space: nowrap;
+}
+
+/* The reviews, side by side */
+.stage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1.4rem 1.4rem 1.25rem;
+  border: 1px solid var(--es-line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.review blockquote {
+  margin: 0;
+}
+
+.review p {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.review p::before {
+  content: "“";
+}
+
+.review p::after {
+  content: "”";
+}
+
+.review figcaption {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.review figcaption strong {
+  color: var(--es-ink);
+  font-size: var(--font-size-small);
+}
+
+.review figcaption span {
+  color: var(--es-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+/* Chrome on phones cannot install extensions, so the scan takes the button's place. */
+@media (max-width: 720px) {
+  .add,
+  .first {
+    display: none;
+  }
+
+  .scan {
+    padding: 0.7rem 1.15rem;
+    border-radius: var(--radius);
+    background: var(--brand-emerald);
+    color: var(--brand-on-emerald);
+  }
+}
+
+@media (max-width: 860px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

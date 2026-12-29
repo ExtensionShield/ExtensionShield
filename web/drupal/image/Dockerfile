@@ -38,7 +38,7 @@ ENV PATH="/opt/drupal/vendor/bin:${PATH}"
 COPY web/drupal/extension_shield_pilot web/modules/custom/extension_shield_pilot
 COPY web/drupal/extensionshield_studio web/themes/custom/extensionshield_studio
 COPY web/drupal/image/settings.php web/sites/default/settings.php
-COPY web/drupal/bootstrap.php pilot/
+COPY web/drupal/bootstrap.php web/drupal/homepage.php pilot/
 COPY --from=bundle /out/ pilot/
 COPY web/drupal/image/apache.conf /etc/apache2/conf-enabled/zz-extensionshield.conf
 COPY web/drupal/image/entrypoint.sh web/drupal/image/worker.sh /usr/local/bin/

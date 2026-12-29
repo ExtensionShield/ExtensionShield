@@ -18,6 +18,8 @@ services:
     build: { context: ../../.., dockerfile: web/drupal/image/Dockerfile }
     depends_on: { db: { condition: service_healthy } }
     ports: ["127.0.0.1:18446:8080"]
+    # Docker on Linux needs this to reach the website on your computer.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       PORT: "8080"
       DRUPAL_DB_HOST: db

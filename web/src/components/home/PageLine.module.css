@@ -1,0 +1,89 @@
+/* The line that leads through the page: dashed ahead, green behind, a dot at its tip. */
+.root {
+  position: relative;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.turns {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--brand-emerald);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.turns .track {
+  stroke: var(--es-line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 5 5;
+}
+
+.rail,
+.branch {
+  position: absolute;
+  color: var(--es-line-strong);
+}
+
+.rail {
+  width: 2px;
+  margin-left: -1px;
+  background: repeating-linear-gradient(currentcolor 0 5px, transparent 5px 10px) center / 1px 100% no-repeat;
+}
+
+.branch {
+  width: calc(var(--w) - 0.55rem);
+  height: 2px;
+  margin-top: -1px;
+  background: repeating-linear-gradient(90deg, currentcolor 0 5px, transparent 5px 10px) center / 100% 1px no-repeat;
+}
+
+.rail i,
+.branch i {
+  position: absolute;
+  background: var(--brand-emerald);
+}
+
+.rail i {
+  inset: 0;
+  transform: scaleY(0);
+  transform-origin: top;
+  will-change: transform;
+}
+
+.branch i {
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 420ms var(--ease);
+}
+
+.branch[data-on="true"] i { transform: none; }
+
+.dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.dot i {
+  position: absolute;
+  inset: -5px auto auto -5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--brand-emerald);
+  box-shadow: 0 0 0 1.5px var(--brand-emerald);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot { display: none; }
+  .branch i { transition: none; }
+}

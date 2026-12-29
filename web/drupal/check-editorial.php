@@ -82,7 +82,7 @@ $check('the copy check sees words split by formatting', RetiredScoreCopy::match(
 $check('the copy check accepts verdict wording', RetiredScoreCopy::match('Verdict: Needs review') === NULL);
 
 $pagePath = EditorialModel::field('page_path');
-foreach (['/about' => TRUE, '/unregistered-example' => FALSE, '/careers/apply' => FALSE] as $path => $allowed) {
+foreach (['/about' => TRUE, '/unregistered-example' => FALSE, '/careers/apply' => TRUE] as $path => $allowed) {
   $basic = Node::create(['type' => 'pilot_page', 'title' => 'Path check', $pagePath => $path]);
   $issues = iterator_to_array(EditorialContentValidator::issues($basic), FALSE);
   $blocked = (bool) array_filter($issues, static fn (array $issue): bool => $issue[0] === $pagePath && $issue[1] === 'Public path');

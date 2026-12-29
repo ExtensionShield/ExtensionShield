@@ -1,6 +1,6 @@
 /**
- * Cloudflare Worker in front of extensionshield.com. Not deployed: see
- * README.md ("Edge router") for the rollout steps, which need approval.
+ * Cloudflare Worker in front of extensionshield.com. How to deploy it:
+ * docs/deploy.md ("Router").
  *
  * It answers 301s and 410s itself and forwards everything else, unchanged:
  * /api to the scan API (FastAPI), every other address to the Next.js site.

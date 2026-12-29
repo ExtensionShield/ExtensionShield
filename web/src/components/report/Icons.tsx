@@ -1,4 +1,4 @@
-/** Line icons for the report, drawn on a 24px grid with the current text colour. */
+/** Line icons for the site, drawn on a 24px grid with the current text colour. */
 const PATHS = {
   shield: "M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z",
   shieldCheck: "M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Zm-3.2 9 2.2 2.2 4.2-4.4",
@@ -22,6 +22,8 @@ const PATHS = {
   list: "M9.5 6.5h10m-10 5.5h10m-10 5.5h10M4.5 6.5l1 1 2-2m-3 6.5 1 1 2-2m-3 6.5 1 1 2-2",
   external: "M13.5 4.5h6v6m0-6-8 8m5 2v5h-12v-12h5",
   close: "m6 6 12 12M18 6 6 18",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm4.7-1.8 4.8 4.8",
+  book: "M12 6.5C10 5 7.3 4.5 4 4.5v13c3.3 0 6 .5 8 2 2-1.5 4.7-2 8-2v-13c-3.3 0-6 .5-8 2Zm0 0v13",
   thumbUp: "M7.5 10.5v9h-3v-9zm0 0 3.5-6.5c1.4 0 2.3 1.2 2 2.5l-.7 3h5.2a2 2 0 0 1 2 2.4l-1.3 6a2 2 0 0 1-2 1.6H7.5",
   thumbDown: "M16.5 13.5v-9h3v9zm0 0-3.5 6.5c-1.4 0-2.3-1.2-2-2.5l.7-3H6.5a2 2 0 0 1-2-2.4l1.3-6a2 2 0 0 1 2-1.6h8.7",
 } as const;

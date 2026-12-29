@@ -4,22 +4,103 @@
   --allow: #15803d;
   --review: var(--verdict-review-text);
   --block: #b91c1c;
-  width: min(100% - 2.5rem, 1040px);
+  width: var(--page-width);
   margin-inline: auto;
   padding-block: clamp(1.75rem, 5vw, 4rem);
 }
 
-/* The scan field, and a scan it started, centered above the recent scans. */
-.scanner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  padding-block: clamp(1rem, 5vw, 3.5rem) clamp(1rem, 3vw, 2rem);
+/* /scan: our extension's window on the homepage's green, with the field, a scan it started, and the reports. */
+.band {
+  --block: #b91c1c;
+  padding-block: clamp(2.25rem, 4.6vw, 4rem) clamp(2.5rem, 6vw, 5rem);
+  background: radial-gradient(rgb(23 32 28 / 10%) 1px, transparent 1.2px) center top / 20px 20px #dcebe1;
 }
 
-.scanner > section {
-  width: 100%;
-  max-width: 42rem;
+.frame {
+  width: var(--page-width);
+  margin-inline: auto;
+}
+
+.heading {
+  margin: 0 0 clamp(1.75rem, 3.4vw, 2.75rem);
+  color: var(--es-ink);
+  font-size: clamp(min(2.125rem, 9.4vw), 1.1rem + 2.4vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* What the check is about, in our green */
+.heading span {
+  /* Kept together, so a narrow screen starts its second line here */
+  display: inline-block;
+  color: var(--brand-emerald);
+}
+
+.window {
+  padding: clamp(0.85rem, 2.4vw, 1.5rem);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 6%), 0 34px 70px -34px rgb(23 32 28 / 42%);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.upload {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding-inline: 1.1rem;
+  border-radius: 12px;
+  background: var(--es-surface-muted);
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.upload:hover {
+  background: #dcebe1;
+  color: var(--es-ink);
+}
+
+/* The scan someone started */
+.window > div:not(.recent) > section {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 1.1rem;
+  background: var(--es-surface);
+}
+
+.recent {
+  margin-top: 1.5rem;
+  scroll-margin-top: 1.5rem;
+}
+
+.recent:empty { display: none; }
+
+/* Where to go with the extensions someone already has */
+.manage {
+  margin: 1.25rem 0 0;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-muted);
+  font-size: 0.9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.wrong {
+  max-width: 40rem;
+  margin: 0.9rem 0 0;
+  color: var(--es-ink);
 }
 
 .intro {
@@ -36,7 +117,7 @@
   max-width: 15em;
   margin: 0 0 1rem;
   color: var(--es-ink);
-  font-size: clamp(2.1rem, 1.5rem + 2.6vw, 3.4rem);
+  font-size: var(--font-size-display);
   line-height: 1.05;
   letter-spacing: -0.045em;
   text-wrap: balance;
@@ -60,10 +141,6 @@
   font-family: var(--font-mono);
   font-size: 0.85em;
   overflow-wrap: anywhere;
-}
-
-.muted {
-  color: var(--text-muted);
 }
 
 /* Scan progress */

@@ -20,7 +20,14 @@
   border-radius: 1px;
   background: var(--brand-emerald);
   transform: rotate(45deg);
+  transition: background-color 260ms, scale 360ms var(--ease);
   content: "";
+}
+
+/* A stop on the page's line that the reader hasn't come to yet (PageLine) */
+.kicker[data-stop="wait"]::before {
+  background: var(--es-line-strong);
+  scale: 0.8;
 }
 
 .title {

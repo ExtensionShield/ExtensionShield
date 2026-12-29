@@ -31,6 +31,7 @@ import gsocIdeas from "./fixtures/pages/gsoc--ideas.json";
 import community from "./fixtures/pages/community.json";
 import about from "./fixtures/pages/about.json";
 import privacyPolicy from "./fixtures/pages/privacy-policy.json";
+import terms from "./fixtures/pages/terms.json";
 import freeScanner from "./fixtures/pages/free-extension-scanner.json";
 import isItSafe from "./fixtures/pages/is-this-chrome-extension-safe.json";
 import permissions from "./fixtures/pages/chrome-extension-permissions.json";
@@ -80,7 +81,7 @@ const fixtureArticles: readonly PublishedContent[] = [
 
 /** Basic pages, first extracted from the current site; bundled for Drupal by scripts/bundle-pages.mjs. */
 const fixturePages: readonly PublishedPage[] = [
-  openSource, programs, contribute, gsocIdeas, community, about, privacyPolicy,
+  openSource, programs, contribute, gsocIdeas, community, about, privacyPolicy, terms,
   freeScanner, isItSafe, permissions, extensionSecurity, governance, glossary, careers, nexusSpring2026,
   challenge, careersApply,
 ].map((raw) => parsePublishedPage(raw));

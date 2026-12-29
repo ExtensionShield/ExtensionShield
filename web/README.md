@@ -1,414 +1,276 @@
-# ExtensionShield public site (web/)
+<div align="center">
 
-Next.js 16 (App Router, React 19, TypeScript strict, CSS Modules) renders the
-public pages. Drupal 11 is the editorial back office: writers, reviewers and
-publishers edit and approve content there, and Next.js reads only published
-revisions through a small JSON API. The scanner pages (`/scan` and the
-extension reports), upload, history, settings and sign-in all call the
-FastAPI scan API.
+<img src="public/extension-shield-logo.svg" alt="" width="72" height="72" />
 
-## Layout
+# ExtensionShield Frontend
 
-| Path | What it is |
+The Next.js site and headless Drupal CMS behind [extensionshield.com](https://extensionshield.com).
+
+**Next.js 16** · **React 19** · **TypeScript** · **Drupal 11** · **Cloudflare Workers** · **Supabase**
+
+[Architecture](#architecture) · [Project map](#project-map) · [Get started](#get-started) · [Design decisions](#design-decisions) · [Security](#security) · [Troubleshooting](#troubleshooting)
+
+**Go to:** [Main README](../README.md) · [Backend guide](../src/extension_shield/README.md)
+
+</div>
+
+## Architecture
+
+<p align="center"><img src="docs/assets/architecture.svg" width="880" alt="Three layers. At the top, Drupal, a private headless CMS: a writer saves a draft, a reviewer checks it or sends it back, and a publisher says yes. Only published words go down to the frontend. In the middle, a visitor reaches the router, a Cloudflare Worker, which sends pages to the frontend, built with Next.js and React in this folder. The frontend shows the pages, the scan page and the reports. At the bottom, the backend, built with Python and FastAPI in the src folder: the router passes it a new scan, it collects the extension, checks it without running it, and decides a verdict with evidence. The frontend reads the finished report from it." /></p>
+
+- **A page** is written, reviewed and published in Drupal. Drupal then tells the frontend, which updates that page.
+- **A scan** goes through the router to the [backend](../src/extension_shield), which decides the verdict. The frontend only shows the report.
+- **Where they connect:** the browser [starts a scan](src/scan/client.ts) under `/api`, and the frontend [reads the report](src/scan/server.ts) from the address in `SCAN_API_ORIGIN`. [See inside a scan](../src/extension_shield/README.md#architecture).
+- **Sign-in** uses Supabase. You only need an account for things like your scan history.
+
+## Project map
+
+Everything here is inside the `web` folder. Click a card to open it.
+
+<p>
+<a href="app"><img src="docs/assets/find/app.svg" width="280" alt="app/: Every page and its address, and the site's colors" /></a>
+<a href="src"><img src="docs/assets/find/src.svg" width="280" alt="src/: The code behind the pages, opened up below" /></a>
+<a href="public"><img src="docs/assets/find/public.svg" width="280" alt="public/: Logos, icons and page images" /></a>
+<a href="drupal"><img src="docs/assets/find/drupal.svg" width="280" alt="drupal/: Content types, roles and the local Drupal setup" /></a>
+<a href="content"><img src="docs/assets/find/content.svg" width="280" alt="content/: Saved articles and the list of redirects" /></a>
+<a href="edge"><img src="docs/assets/find/edge.svg" width="280" alt="edge/: The router that runs on Cloudflare" /></a>
+<a href="tests"><img src="docs/assets/find/tests.svg" width="280" alt="tests/: Unit tests for the site and the router" /></a>
+<a href="scripts"><img src="docs/assets/find/scripts.svg" width="280" alt="scripts/: Checks for finished pages, redirects and saved text" /></a>
+<a href="docs"><img src="docs/assets/find/docs.svg" width="280" alt="docs/: Guides to Drupal, the site and putting it live" /></a>
+</p>
+
+**Inside `src/`**
+
+<p>
+<a href="src/components"><img src="docs/assets/find/src-components.svg" width="280" alt="src/components/: The parts pages are built from" /></a>
+<a href="src/content"><img src="docs/assets/find/src-content.svg" width="280" alt="src/content/: Reads the text from Drupal and checks it" /></a>
+<a href="src/scan"><img src="docs/assets/find/src-scan.svg" width="280" alt="src/scan/: Starts scans and reads their results" /></a>
+<a href="src/report"><img src="docs/assets/find/src-report.svg" width="280" alt="src/report/: Turns a scan's result into a readable report" /></a>
+<a href="src/auth"><img src="docs/assets/find/src-auth.svg" width="280" alt="src/auth/: Sign-in, sessions and profiles" /></a>
+<a href="src/upload"><img src="docs/assets/find/src-upload.svg" width="280" alt="src/upload/: Opens a CRX or ZIP in the browser" /></a>
+</p>
+
+Small shared helpers, such as the security policy and the sitemap, are in [`src/lib/`](src/lib). The backend is outside this folder, in [`../src/extension_shield/`](../src/extension_shield).
+
+**Documents**
+
+There are three: [How the frontend works](docs/website.md), [Working with Drupal](docs/drupal.md) and [Putting it live](docs/deploy.md). Each topic below opens the right part, next to the code it describes.
+
+| Topic | Code |
 | --- | --- |
-| `app/` | Routes. Each public path has its own route, so Drupal fills pages but cannot create URLs. |
-| `src/content/contract.ts` | The content contract: types and validators for every payload. Fixtures and Drupal both pass through it. |
-| `src/content/source.ts`, `drupal.ts` | The two content sources (`CONTENT_SOURCE=fixture` or `drupal`). |
-| `src/content/methodology.ts` | `/research/methodology`, kept in git because it describes the decision code. |
-| `src/content/fixtures/` | Approved copy exported from the current site. The default source. |
-| `src/components/` | Shared layout and block renderers. `ArticleBlocks` renders every block type. |
-| `src/scan/` | The scan API: `report.ts` reads a report (verdict, decision table, evidence; never a score), `server.ts` fetches it, `client.ts` makes the browser's search, start and status calls. |
-| `proxy.ts`, `edge/` | 301 / 410 / noindex rules from one manifest, and the not-deployed Cloudflare Worker. |
-| `scripts/` | Fixture export and drift checks, and the raw-HTML check. |
-| `drupal/extension_shield_pilot` | The Drupal module: content model, workflow, read API, publish events, preview links. |
-| `drupal/extensionshield_studio` | The Drupal theme for the sign-in screens only. Editors otherwise use Claro. |
+| [Where the words come from](docs/website.md#where-the-text-comes-from) | [`src/content/`](src/content) |
+| [Scans and reports](docs/website.md#scans-and-reports) | [`src/scan/`](src/scan), [`src/report/`](src/report) |
+| [Sign-in](docs/website.md#sign-in) | [`src/auth/`](src/auth), [`proxy.ts`](proxy.ts) |
+| [Router and redirects](docs/website.md#routing) | [`edge/`](edge), [`redirects.js`](content/routing/redirects.js) |
+| [Search engines](docs/website.md#search-engines) | [`src/lib/sitemap.ts`](src/lib/sitemap.ts) |
+| [The automatic checks](docs/website.md#checks) | [`tests/`](tests), [`web.yml`](../.github/workflows/web.yml) |
+| [What editors can fill in](docs/drupal.md#what-editors-can-fill-in) | [`EditorialModel.php`](drupal/extension_shield_pilot/src/EditorialModel.php) |
+| [Writers, reviewers and publishers](docs/drupal.md#who-does-what) | [`check-editorial.php`](drupal/check-editorial.php) |
+| [What happens after Publish](docs/drupal.md#what-happens-after-publish) | [`PublishEvents.php`](drupal/extension_shield_pilot/src/PublishEvents.php) |
+| [Drupal on your computer](docs/drupal.md#the-local-drupal) | [`local.sh`](drupal/local.sh) |
+| [Hosting Drupal](docs/drupal.md#the-hosted-drupal) | [`drupal/image/`](drupal/image) |
+| [Putting the site live](docs/deploy.md) | [`railway.json`](railway.json), [`wrangler.toml`](edge/wrangler.toml) |
 
-## Run it
+<details>
+<summary><b>I want to change something. Where do I look?</b></summary>
 
-Node 22 (`.nvmrc`). Without `.env.local` the site reads the fixtures.
-
-```bash
-npm ci
-npm run lint && npm run typecheck && npm test
-npm run build
-npm run start -- --hostname 127.0.0.1 --port 3100
-BASE=http://127.0.0.1:3100 npm run check:html   # second terminal
-```
-
-`.env.example` lists every setting. For Drupal mode copy it to `.env.local`
-and fill in the reader password and the two shared secrets. A hosted Drupal
-sits behind Cloudflare Access: set `DRUPAL_ACCESS_CLIENT_ID` and
-`DRUPAL_ACCESS_CLIENT_SECRET` (a service token), which every read sends. The
-reader refuses a non-local `DRUPAL_ORIGIN` without them.
-
-Drift checks, all safe to repeat:
-
-```bash
-node scripts/export-fixture.mjs --check       # article fixtures vs content/articles
-node scripts/sync-routing-manifest.mjs --check
-```
-
-They read the content checkout from `scripts/content-repo.mjs`: `CONTENT_REPO`,
-else this repository. `npm test` includes `tests/methodology.test.ts`,
-which fails when `DECISION_VERSION` or the decision-table rows in the engine
-(`src/extension_shield/governance/decision_refresh.py`,
-`src/extension_shield/scoring/decision.py`) no longer match the methodology page.
-
-Dev dependencies are build and test tools only.
-
-## Content model (Drupal)
-
-| Drupal type | Public paths | Fields |
-| --- | --- | --- |
-| Article (`guide`) | `/guides/<slug>`, `/research/<slug>`, `/research/case-studies/<slug>` | Collection and slug (fixed after first save), category, summary, dates, author, key findings, sections, citations, FAQ, related links |
-| Basic page (`pilot_page`) | `/open-source`, `/open-source/programs`, `/contribute`, `/gsoc/ideas`, `/community`, `/about`, `/privacy-policy` | Path (fixed), description, intro, sections, related links |
-| Homepage | `/` | Hero copy, "What we check" items, sections, featured links, FAQ |
-
-Sections hold typed blocks (text, formatted text, subheading, list, table,
-code, callout, statistics, steps, cards), stored as Paragraphs. Formatted text
-is the one place editors use CKEditor: links, bold, italic, code and lists in
-the "Formatted text" format. Drupal stores restricted HTML and publishes typed
-nodes (`RichText.php`, `src/content/rich-text.ts`); anything else, including
-`javascript:` and `data:` links, is refused on save and again by the contract.
-A Basic page may have a header image with required alternative text. Images
-are private Drupal files: the website serves them at `/_web/media/<id>/<name>`
-through the read API, only while a published page (or an editor's preview)
-uses them. Visitors never reach Drupal. The model is defined once in
-`EditorialModel.php` and created by `EditorialSchema::install()`, which only
-adds what is missing. Every Drupal-side check runs before a revision can enter
-review; Next.js validates the payload again before rendering.
-
-Workflow: Writer drafts and submits, Reviewer approves or returns, Publisher
-publishes or withdraws. A published revision stays live until the next one is
-published. On publish or withdrawal Drupal queues a signed event
-(HMAC-SHA256 over timestamp and body, five-minute window); Next.js expires the
-cached reads of what changed, reads the new revision and revalidates the
-affected paths. Published reads are cached for up to an hour under those tags,
-so pages keep working while Drupal is slow, restarting or down.
-
-Delivery (`PublishGuide` queue worker, run by cron): Next.js answers 204 when
-the page is refreshed. No answer, 408, 429 or 5xx is retried with a growing
-delay (1, 2, 4 … minutes, at most an hour between tries, 10 attempts) and
-logged as a warning. Any other status is a refusal: logged as an error and
-dropped, so it never holds up later events. If events were lost (Next.js down
-longer than the retries, a wrong secret), re-send every page:
-`drush extension-shield:revalidate-all && drush queue:run extension_shield_pilot_publish`.
-Log messages are under the `extension_shield_pilot` channel.
-
-## Drupal setup (DDEV)
-
-```bash
-mkdir -p ~/Developer/ExtensionShield-drupal-local && cd ~/Developer/ExtensionShield-drupal-local
-ddev config --project-name=extensionshield-drupal-local --project-type=drupal11 \
-  --docroot=web --php-version=8.4 --host-webserver-port=18445 --performance-mode=none
-ddev start
-ddev composer create-project 'drupal/recommended-project:^11' --no-interaction
-ddev composer require 'drush/drush:^13' 'drupal/paragraphs:1.23.0' --no-interaction
-ddev drush site:install minimal --site-name='ExtensionShield Editorial' \
-  --account-name=pilot_admin --account-pass="$(openssl rand -hex 24)" -y
-```
-
-Copy the module and theme, then enable the module:
-
-```bash
-web_dir=<path to this web/ directory>
-rsync -a --delete "$web_dir/drupal/extension_shield_pilot/" web/modules/custom/extension_shield_pilot/
-rsync -a --delete "$web_dir/drupal/extensionshield_studio/" web/themes/custom/extensionshield_studio/
-mkdir -p pilot && cp "$web_dir"/drupal/{seed,import,check-editorial,check-publish-queue,check-public-withdrawal}.php pilot/
-cp "$web_dir/src/content/fixtures/homepage.json" pilot/
-ddev drush en extension_shield_pilot -y
-```
-
-Settings go in `.ddev/settings.pilot.php`, required from
-`web/sites/default/settings.php`. Use new random values; the same secrets go
-into `.env.local` (`DRUPAL_READER_PASSWORD`, `DRUPAL_PUBLISH_SECRET`,
-`DRUPAL_PREVIEW_SECRET`):
-
-| Setting | Purpose |
+| To change | Look in |
 | --- | --- |
-| `extension_shield_pilot_reader_password` | Password of `pilot_reader`, the read-only API account |
-| `extension_shield_pilot_publish_secret` | Signs publish events |
-| `extension_shield_pilot_publish_url` | `http://host.docker.internal:3100/api/drupal/publish` |
-| `extension_shield_pilot_site_url` | `http://127.0.0.1:3100`, for View and Preview links |
-| `extension_shield_pilot_preview_url` | Access-protected preview origin in hosted deployments. Local HTTP previews use the loopback site URL. |
-| `extension_shield_pilot_preview_secret` | Signs preview links |
-| `file_private_path` | Private files (header images), outside the web root, e.g. `/var/www/html/private` |
+| Text on a live page or article | Drupal, not this repository |
+| Colors, sizes and spacing | [`app/globals.css`](app/globals.css) |
+| The homepage's pictures and layout | [`src/components/home/`](src/components/home) |
+| How a report looks | [`src/components/report/`](src/components/report) |
+| What editors can fill in | [`drupal/extension_shield_pilot/`](drupal/extension_shield_pilot) |
+| Text shown without Drupal | [`src/content/fixtures/`](src/content/fixtures) |
+| Redirects | [`content/routing/redirects.js`](content/routing/redirects.js) |
 
-Then create the users and the Homepage, and import the published copy:
+</details>
 
-```bash
-ddev drush php:script pilot/seed.php
-node "$web_dir/scripts/export-fixture.mjs" --bundle pilot/articles.json
-node "$web_dir/scripts/bundle-pages.mjs" --bundle pilot/pages.json
-ddev drush php:script pilot/import.php
-ddev drush queue:run extension_shield_pilot_publish   # once Next.js is running
-```
+## Get started
 
-`ddev drush php:script pilot/check-editorial.php` checks the formatted-text
-rules (including script-injection attempts) and who can reach header images.
-`ddev drush php:script pilot/check-publish-queue.php` checks publish delivery
-(signature, retries, refusals, giving up, revalidate-all) against a mock
-Next.js, with an empty queue.
+Three short chapters, written for macOS and Linux. The first is enough to change how things look.
 
-`ddev drush php:script pilot/check-public-withdrawal.php` checks a temporary
-guide's removal from Next.js and checks image withdrawal at the origin. Run
-it against the local Drupal-mode Next.js server with an empty publish queue.
+<details>
+<summary><b>Chapter 1: Run the frontend</b></summary>
 
-For an existing site, copy the module again and run `ddev drush updb -y`,
-`ddev drush cr`, and `pilot/seed.php` (it only fills empty Homepage fields,
-as one new published revision).
+You need [Git](https://git-scm.com/downloads) and [Node.js 22](https://nodejs.org). No passwords and no Drupal: the words are saved in this repository.
 
-The import matches entries by their source id, adds no revision when nothing
-changed, and leaves entries edited in Drupal alone unless they are named in
-`IMPORT_REPLACE_EDITED=<slug or path>,...`. Changed copy goes through the same
-draft → review → approve → publish steps as an editor's change.
-`bundle-pages.mjs` bundles the Basic pages and case studies from their
-committed fixtures. They were extracted from the current site's prerendered
-pages before those pages moved here (checked identical on 2026-12-15), so
-the fixtures are now their source until Drupal takes over.
+1. Get the code.
 
-## Hosted Drupal (staging, then production)
+   ```bash
+   git clone https://github.com/ExtensionShield/ExtensionShield.git
+   ```
 
-The image is `drupal/image/Dockerfile`: Drupal 11.5 with Paragraphs and Drush
-(locked in `drupal/image/composer.lock`), the module, the theme, and
-`bootstrap.php` with today's published copy bundled beside it. Build it from
-the repository root:
+2. Go to the frontend folder.
 
-```bash
-docker build -f web/drupal/image/Dockerfile -t extensionshield-drupal .
-```
+   ```bash
+   cd ExtensionShield/web
+   ```
 
-Settings come only from the environment (`drupal/image/settings.php`):
+3. Install what it needs.
 
-| Variable | Setting |
+   ```bash
+   npm ci
+   ```
+
+4. Start the site.
+
+   ```bash
+   npm run dev
+   ```
+
+**You should see** the homepage at **http://localhost:3000**.
+
+**Now try it:** open [`app/globals.css`](app/globals.css), change `--brand-emerald` to `#7c3aed` and save. The buttons turn purple. Change it back, and you've made your first edit.
+
+</details>
+
+<br />
+
+<details>
+<summary><b>Chapter 2: Add Drupal and publish a page</b></summary>
+
+Now get your own Drupal. Start [Docker](https://docs.docker.com/get-started/get-docker/), stop `npm run dev`, and stay in the `web` folder.
+
+1. Install Drupal and load our pages. It ends with a sign-in link.
+
+   ```bash
+   npm run drupal
+   ```
+
+2. Start the site with the words from Drupal.
+
+   ```bash
+   npm run dev:drupal
+   ```
+
+**You should see** the same site at **http://127.0.0.1:3100**. This time, its words come from Drupal.
+
+**Now try it:** publish a change to the page at **http://127.0.0.1:3100/open-source**.
+
+1. Open the sign-in link and choose **Log in**. You can skip the password form that follows.
+2. Go to **Content**, find "Built in the Open" and choose **Edit**.
+3. Change the text in **Intro paragraphs**. At the bottom, set **Change to** to Draft, and save.
+4. Edit it three more times, choosing In review, then Approved, then Published.
+
+Your change is on the site within about a minute. You did every step because you signed in as the administrator. Writers, reviewers and publishers can each do only their own.
+
+| I want to | Run |
 | --- | --- |
-| `DRUPAL_DB_HOST`, `DRUPAL_DB_PORT`, `DRUPAL_DB_NAME`, `DRUPAL_DB_USER`, `DRUPAL_DB_PASSWORD` | MariaDB |
-| `DRUPAL_HASH_SALT` | At least 32 random characters |
-| `DRUPAL_TRUSTED_HOSTS` | Comma-separated host names, e.g. `editor.extensionshield.com` |
-| `EXTENSION_SHIELD_READER_PASSWORD` | `extension_shield_pilot_reader_password` |
-| `EXTENSION_SHIELD_PUBLISH_SECRET` | `extension_shield_pilot_publish_secret` |
-| `EXTENSION_SHIELD_PUBLISH_URL` | `extension_shield_pilot_publish_url` |
-| `EXTENSION_SHIELD_SITE_URL` | `extension_shield_pilot_site_url` |
-| `EXTENSION_SHIELD_PREVIEW_URL` | `extension_shield_pilot_preview_url` |
-| `EXTENSION_SHIELD_PREVIEW_SECRET` | `extension_shield_pilot_preview_secret` |
-| `EXTENSION_SHIELD_ACCESS_TEAM` | Cloudflare Access team domain, e.g. `<team>.cloudflareaccess.com` |
-| `EXTENSION_SHIELD_ACCESS_AUD` | The Access application's AUD tag |
-| `PORT` | Port Apache listens on (default 80) |
-| `PUBLISH_WORKER` | `0` turns off the built-in publish worker |
+| Get a new sign-in link | `npm run drupal -- login` |
+| Stop it and keep my edits | `npm run drupal -- stop` |
+| Delete it and start again | `npm run drupal -- reset` |
 
-Mount one volume at `/data`; public files go to `/data/public` and private
-files (header images) to `/data/private`. The container runs the publish
-worker beside Apache (`drupal/image/worker.sh`): the queue every 20 seconds and
-cron every five minutes. It never installs or updates the site on start,
-and the web installer and update scripts are not served: both run only
-through Drush. Code and settings belong to root; the web server writes only
-`/data` and `config/sync`. On a
-fresh site, as `www-data` in `/opt/drupal`:
+It all stays on your computer.
 
-```bash
-drush site:install minimal --site-name='ExtensionShield Editorial' --account-name=<admin> --account-pass=<random> -y
-drush en extension_shield_pilot -y
-drush updatedb -y
-drush php:script pilot/bootstrap.php
-drush extension-shield:revalidate-all
-```
+</details>
 
-After a new image: `drush updatedb -y && drush cr`. `drupal/image/check.sh`
-builds the image, installs a throwaway site with MariaDB
-(`drupal/image/compose.yml`), runs the bootstrap and checks the read API. CI
-runs it when the image or the published copy changes.
+<br />
 
-- `drupal/bootstrap.php` prepares a hosted site instead of `seed.php`: the
-  `pilot_reader` account (password from settings), one identified
-  `content_import` account that imports run under, the Homepage if there is
-  none, then the bundled Articles and Basic pages. It creates no shared test
-  logins and refuses to run while they exist. Order: enable the module,
-  `drush updatedb`, `drush php:script bootstrap.php`,
-  `drush extension-shield:revalidate-all`.
-- Publish delivery needs an always-on worker in the Drupal service. Every 15–30 seconds it runs
-  `drush queue:run extension_shield_pilot_publish`, and `drush cron` every five minutes as the backup.
-- Drupal sits behind Cloudflare Access. Next.js reads it with an Access service
-  token (`DRUPAL_ACCESS_CLIENT_ID`, `DRUPAL_ACCESS_CLIENT_SECRET`) as well as
-  Basic auth as `pilot_reader`.
-- Drupal checks the Access token on every request (`AccessGate`, before the
-  page cache), so a request that reaches the host directly is refused with
-  403. The container will not start on a host other than `localhost` without
-  `EXTENSION_SHIELD_ACCESS_TEAM` and `EXTENSION_SHIELD_ACCESS_AUD`. Give the
-  service no host-generated public address; only the Access hostname.
-- The edge Worker's `STAGING_HOST` marks every response on the staging
-  hostname `noindex` and `no-store`. Before the Worker is attached to the live
-  zone, `npm run check:routes -- <origin>` must pass on the current site and,
-  with `--staging`, through the staging edge.
+<details>
+<summary><b>Chapter 3: Add the backend and run a scan</b></summary>
 
-## Editors
+This is what makes the Scan button work. You also need [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs Python for you. Stop the site if it's running, and go to the main `ExtensionShield` folder.
 
-- Sign in at `/user/login` on Drupal (locally
-  `http://extensionshield-drupal-local.ddev.site/user/login`) with a username
-  or email address. Only an administrator creates accounts.
-  `ddev drush uli --name=pilot_writer` prints a one-time link.
-- "View" on an entry opens the live page on the website, or the preview when
-  it is unpublished. "Preview on website" and "Latest version" open the last
-  saved revision in the site's design: Drupal signs a ten-minute token,
-  `/api/preview` checks it and turns on draft mode for that browser. Preview
-  responses are `noindex` and `no-store`. Drupal renders no pages of its own
-  for this content.
+1. Install the scanner and its tools.
 
-## Sign-in
+   ```bash
+   make install
+   ```
 
-Supabase sign-in with Google, GitHub, an emailed link or a password, with the
-session in cookies (`@supabase/ssr`), so server-rendered pages know who is
-signed in. `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` turn
-it on; they are built into the client bundle.
+2. Tell the frontend where the backend is.
 
-- `/auth/sign-in?next=<path>` is the sign-in page. Every provider returns to
-  `/auth/callback`, the address already on Supabase's redirect list; the page to
-  return to rides in a ten-minute `es_auth_next` cookie, not in that URL.
-- Only PKCE codes are accepted at the callback (no `token_hash` links), so a
-  sign-in started in one browser cannot complete in another.
-- `/auth/sign-out` (POST, same-origin only) signs this browser out. `/auth/diagnostics` is 410.
-- `proxy.ts` refreshes an expiring session before a page renders, only for
-  requests that carry a session cookie, and marks those responses
-  `private, no-store`.
-- The `auth` route group is `live: false`, so production still signs in on the
-  current site, and the header links there. On the preview host every path
-  reaches this app, so sign-in can be tested there first (the preview host's
-  `/auth/callback` must be on Supabase's redirect list). When the group goes
-  live, `SessionHandover` moves a session the current site kept in
-  localStorage into cookies, once, so nobody is signed out by the switch.
+   ```bash
+   cp web/.env.example web/.env.local
+   ```
 
-### Signed-in pages
+3. Start the backend, and leave it running.
 
-- `/scan/history` reads `GET /api/history` on the server with the user's access
-  token (never cached). Rows whose report must be re-run are re-run from the
-  browser, at most eight a visit, as on the current site. `?signin` opens the
-  sign-in page.
-- `/settings` shows the account and the community contributor switch
-  (`is_contributor` in the user's Supabase metadata).
-- A private report's owner sees it through the report 404 (`PrivateReport`),
-  using the cookie session, or the current site's stored session until the
-  cutover. Scans started while signed in here carry the user's token, so they
-  appear in scan history.
-- Old addresses answer from here once their group is live: `/history`,
-  `/scan-history` and `/reports` with 307 to `/scan/history`, and
-  `/reports/<id>`, `/extension/<id>` and `/scanner/{results,progress}/<id>` with
-  301 to the report. They stay out of the public routing manifest.
-- The `account` and `old-paths` groups go live together with `auth`.
+   ```bash
+   make api
+   ```
 
-## Routing
+4. Open a second terminal in the same folder, and start the site.
 
-`content/routing/redirects.js` is the only place redirect, 410 and noindex
-rules are edited. `scripts/sync-routing-manifest.mjs` writes them to
-`edge/routing-manifest.json` (CI fails if it is out of date).
+   ```bash
+   make web
+   ```
 
-- `edge/worker.ts` answers 301s and 410s itself and forwards everything
-  else: `/api` and `/health` to `LEGACY_ORIGIN`, the scan API (with the
-  former site's `/assets` scripts while it exists), and every
-  other address to `NEXT_ORIGIN`, so an address no page has gets Next.js's
-  404 page.
-- `edge/routes.config.ts` has one switch per route group, and every group is
-  live. The most specific group wins, so `/research/methodology` keeps its
-  own switch inside `/research`. Setting a group's `live` to `false` sends its
-  pages back to `LEGACY_ORIGIN`, which only works while that origin still
-  serves pages.
-- Groups: articles, methodology, open-source, company (with `/careers`, not
-  its apply form), careers-apply (the form, which posts to
-  `/api/careers/apply`), landing (five landing pages and `/glossary`), one
-  challenge edition, the `/challenge` hub, homepage, scan, sitemap.
-- The header and footer carry the current site's destinations. The GitHub
-  star count is fetched on the server and cached for an hour
-  (`src/lib/github.ts`). Sign in opens `/auth/sign-in`.
-- `proxy.ts` applies the same 301s and 410s inside Next.js for direct and
-  staging access.
-- Unknown paths get the 404 page in the site shell. Removed paths get the
-  self-contained 410 page from `edge/router.ts`, the same from the Worker and
-  from Next.js.
+**You should see** the backend's own guide at **http://localhost:8007/docs**.
 
-## Going live
+**Now try it:** open **http://localhost:3000/scan** and paste a Chrome Web Store link. The report you get was made on your computer.
 
-- Next.js runs on Railway as the `web` service of the ExtensionShield
-  project (production environment), built from this folder with
-  `railway.json` (Railpack, Node from `.nvmrc`). Its settings are
-  `CONTENT_SOURCE=fixture`, `SCAN_API_ORIGIN` (the scanner's Railway
-  address), `NEXT_TELEMETRY_DISABLED=1` and `PORT=3000`. Its own address,
-  `web-production-d762b842.up.railway.app`, is the Worker's `NEXT_ORIGIN`;
-  every page there carries its extensionshield.com canonical.
-- Deploy the Worker with `npx wrangler deploy --env production` from `edge/`.
-  `[env.production]` in `wrangler.toml` carries the route
-  `extensionshield.com/*`, so every production deploy keeps the Worker
-  attached. After a deploy, `npm run check:routes -- https://extensionshield.com`
-  must pass every rule. The account is on the Workers free plan (100,000
-  requests a day).
-- The Worker tells the scan API which visitor a request came from: on every
-  request it forwards to the current site it sends the address Cloudflare
-  reports, together with a secret the two share, `ES_EDGE_SECRET` (32
-  characters or more). Set the same value on the Worker, with
-  `npx wrangler secret put ES_EDGE_SECRET --env production` from `edge/`,
-  and on the API service, then deploy the Worker. It is a secret, never a
-  var in `wrangler.toml`. The API counts its per-address limits by that
-  address only when the secret matches and the connection comes from
-  Cloudflare; with either side unset it counts by the connecting address.
-- Every group in `edge/routes.config.ts` is live. The former site is gone,
-  so a group set to `false` has nowhere to go back to; undo a change by
-  deploying the previous Worker version. The Worker route must stay:
-  without it every page request reaches FastAPI, which serves no pages.
-- Only `/api` and `/health` go to FastAPI.
-- Analytics: `src/components/Analytics.tsx` loads the current site's Google
-  Tag Manager container and Google Ads tag and counts page views at
-  `/api/telemetry/pageview`, only on extensionshield.com (`src/lib/analytics.ts`).
-  The IDs are public by design; nothing else is sent from Railway's address,
-  previews or local copies.
+Stuck? [Get Started](../docs/GET_STARTED.md) has the details.
 
-## Scanner and reports
+</details>
 
-- `/scan` is the scan field (`ScanBox` with `search`: a store
-  link or ID starts a scan, a name lists extensions that already have a
-  report). `/scan?url=…` starts the scan and follows it.
-- `/scan/results/<extension id or slug>` is server-rendered from
-  `GET /api/scan/results/…` on every request, noindex with a self canonical.
-  It leads with the verdict, the deciding finding, its basis and decision
-  row, then the three assessments and the evidence by layer. A report without
-  a deciding decision table (older scanner versions) shows its verdict, the
-  recorded reasons and "Rescan needed". A running scan shows progress and
-  then the report; a report the API no longer serves offers a rescan; anything
-  else is a 404. `/scan/progress/<id>` redirects to the report URL.
-- The browser calls `/api/recent`, `/api/scan/trigger`, `/api/scan/status`,
-  `/api/scan/icon` and `/api/scan/report` (PDF) on the same origin. In
-  production the edge sends `/api` to FastAPI. Locally, `LOCAL_API_PROXY=1`
-  with `SCAN_API_ORIGIN` at build time makes Next.js forward them
-  (`next.config.ts`); the server reads use `SCAN_API_ORIGIN` at runtime. Scans are anonymous, so the API's anonymous limits
-  apply (1 deep scan a day, a 3-minute cooldown, 6 starts a minute); its 429
-  messages are shown as they are.
-- The `scan` route group is off. `/scan/upload` and `/scan/history` are
-  excluded from it and stay on the current site.
+## Design decisions
 
-Whole-site local review: with `LOCAL_API_PROXY=1` and `SCAN_API_ORIGIN` set
-at build time, every `/api` call is forwarded to the local scan API, as the
-Worker does in production, so one port shows the whole site. Never set
-`LOCAL_API_PROXY` in production.
+- **A CMS**, because writing, reviewing and publishing are different jobs. Each has its own role, and nothing jumps from draft to live.
+- **Drupal**, because roles, review steps and page history come built in. I'm a Drupal engineer, and it's the best fit I know for this.
+- **Headless, with Next.js**, so I can redesign the site without touching the content. Visitors never reach Drupal, and if it goes down, pages people have already opened stay up.
 
-Local scanner: `make api` in the repository (or `uv run uvicorn
-extension_shield.api.main:app --port 8007`) after `make install`, which also
-installs the pinned Semgrep; without it every scan reports code coverage as
-failed. `check:html` checks report pages when given IDs the API holds:
-`SCAN_REPORTS=assessed:<id>,older:<id>`.
+## Security
 
-## Sitemap and indexing
+The main places where one part trusts another, and what guards each one. The links open the code behind it.
 
-`/sitemap.xml` indexes `/sitemaps/pages.xml` (published Basic pages and the
-methodology), `/sitemaps/articles.xml` (published articles and their indexes)
-and `/sitemaps/app.xml` (`/` and the scanner entry points). Together they
-list exactly the current site's indexable pages, without the retired
-`/extension-risk-score`. A Basic page under a noindex path in the routing
-manifest, such as `/careers/apply`, is never listed. Drafts and withdrawn
-entries are never listed. `robots.txt` closes only
-`/api/drupal/` and `/api/preview`.
+| Where | What protects it |
+| --- | --- |
+| Drupal | It sits behind Cloudflare Access. The site signs in with an account that can only read, and [a check](drupal/check-editorial.php) proves it |
+| Drupal to the frontend | "This page changed" messages are [signed with HMAC-SHA256](src/content/publish-event.ts) and refused after five minutes |
+| Content | Checked when an editor saves, and [again before it's shown](src/content/contract.ts) |
+| The browser | Every page has a [Content Security Policy](src/lib/csp.ts). Sign-in, upload, history and settings have a stricter one |
+| Extension code | The backend reads it and never runs it |
+| Secrets | Kept out of the repository. A [secret scan](../.github/workflows/ci.yml) runs on every pull request |
 
-## Homepage
+Found a security problem? Please [report it privately](../docs/SECURITY.md).
 
-The homepage's illustrations (the hero, the access demo and the
-pipeline) are components in `src/components/home/`. Every example is a
-made-up extension, labelled as one, and its verdict follows the decision
-table. Motion runs only when the illustration is on screen, has a pause
-control, and does not start under `prefers-reduced-motion`. The headline and
-illustrations are in code; Drupal supplies the hero note, the sections, the
-FAQ and the featured links.
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Words are wrong | Fix them in Drupal, not in the code |
+| I published, but the page looks old | Wait a minute, then [send it again](docs/drupal.md#what-happens-after-publish) |
+| "Reports are unavailable right now" | The backend isn't answering. On your computer, run `make api` |
+| "The scan could not be started" | The same. Also check that `.env.local` exists, then restart the frontend |
+| Older pages work, but one shows an error | Drupal isn't answering. Start it again |
+| Drupal won't start | See [Working with Drupal](docs/drupal.md#the-local-drupal) |
+
+Still stuck? [Open an issue](https://github.com/ExtensionShield/ExtensionShield/issues) and say what you saw.
+
+## Contributing
+
+New here? Read [how to contribute](../docs/CONTRIBUTING.md), then pick an [issue](https://github.com/ExtensionShield/ExtensionShield/issues).
+
+<details>
+<summary><b>Before you open a pull request: four checks</b></summary>
+
+Run these from the `web` folder.
+
+1. Check the code style.
+
+   ```bash
+   npm run lint
+   ```
+
+2. Check the types.
+
+   ```bash
+   npm run typecheck
+   ```
+
+3. Run the tests.
+
+   ```bash
+   npm test
+   ```
+
+4. Make sure the site builds.
+
+   ```bash
+   npm run build
+   ```
+
+Add a screenshot if something looks different.
+
+</details>

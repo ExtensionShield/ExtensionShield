@@ -3,22 +3,82 @@
   "status": "published",
   "collection": "homepage",
   "title": "Check a Chrome extension",
+  "searchTitle": "Free Chrome Extension Scanner | ExtensionShield",
+  "description": "Free, open-source Chrome extension scanner. Paste a Web Store URL to check permissions, site access, code and publisher disclosures, and get a verdict of Allow, Needs review or Block with evidence for every finding.",
+  "headline": "Know what your Chrome extensions can really do.",
   "heroNote": "Illustration, not a real scan.",
-  "featuredHeading": "Learn more",
-  "featured": [
+  "beta": "We’re building a safer extension community.",
+  "betaLink": {
+    "label": "Help us build it",
+    "href": "/community"
+  },
+  "manager": {
+    "label": "Your extension manager",
+    "heading": "On for every day. Off when it’s private.",
+    "text": "About 1 in 8 Chrome extensions could read private details on every page you open. Turn them off when it matters."
+  },
+  "managerSource": {
+    "title": "See the 2024 study",
+    "url": "https://par.nsf.gov/servlets/purl/10497014"
+  },
+  "verdicts": {
+    "label": "Security check",
+    "heading": "Know before you allow.",
+    "text": "Not sure which ones to keep on? We check security, privacy and governance, so you can decide which ones get access."
+  },
+  "openSource": {
+    "label": "Open source",
+    "heading": "Built in the open, and always improving.",
+    "text": "You’re trusting us with your safety, so our code is public. Anyone can read how we check an extension and help make it better."
+  },
+  "steps": [
     {
-      "label": "How to tell if a Chrome extension is safe",
-      "href": "/is-this-chrome-extension-safe"
+      "title": "Someone spots a mistake",
+      "text": "Anyone can report a verdict that looks wrong, without writing code."
     },
     {
-      "label": "What extension permissions mean",
-      "href": "/chrome-extension-permissions"
+      "title": "The fix is made in public",
+      "text": "Everyone can see what changed and why, and comment on it."
+    },
+    {
+      "title": "Everyone gets a better check",
+      "text": "Once the fix is live, every new scan uses it."
     }
   ],
+  "reviewsIntro": {
+    "label": "What people say",
+    "heading": "Rated by people who use it"
+  },
+  "rating": "4.3",
+  "ratings": 11,
+  "reviews": [
+    {
+      "name": "Rojan D.",
+      "date": "2026-04-09",
+      "stars": 5,
+      "text": "Really liking this so far. I use a bunch of free extensions and didn’t realize how many were kinda sketchy. I ended up deleting almost half of them."
+    },
+    {
+      "name": "Shravan D.",
+      "date": "2026-03-04",
+      "stars": 5,
+      "text": "This extension is a must if you are someone like me who installs a lot of extensions mindlessly and risk their personal data."
+    },
+    {
+      "name": "Fitim P.",
+      "date": "2026-03-04",
+      "stars": 5,
+      "text": "find it very useful, thanks!"
+    }
+  ],
+  "questions": {
+    "label": "Questions",
+    "heading": "Good to know."
+  },
   "faq": [
     {
       "q": "Do I need to install anything?",
-      "a": "No. Copy a link from the Chrome Web Store, paste it above, and read the report here in your browser."
+      "a": "No. Copy a link from the Chrome Web Store, paste it on the scan page, and read the report in your browser."
     },
     {
       "q": "Is scanning free?",
@@ -31,6 +91,17 @@
     {
       "q": "What do the verdicts mean?",
       "a": "Allow means we found no reason to block it in the checks we ran. Needs review means something needs a closer look or we could not check enough. Block means the report found a reason to avoid installing that version."
+    }
+  ],
+  "featuredHeading": "Learn more",
+  "featured": [
+    {
+      "label": "How to tell if a Chrome extension is safe",
+      "href": "/is-this-chrome-extension-safe"
+    },
+    {
+      "label": "What extension permissions mean",
+      "href": "/chrome-extension-permissions"
     }
   ]
 }

@@ -23,3 +23,23 @@
 .pips span[data-level="concern"] { --c: var(--verdict-review); }
 .pips span[data-level="violation"] { --c: #b91c1c; }
 .pips span[data-partial] { background: transparent; }
+
+/* Round marks. The report's text colors, which keep the white sign readable. */
+.pips[data-size="marks"] { gap: 0.25rem; }
+.pips[data-size="marks"] span {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-width: 1.5px;
+  border-radius: 50%;
+  color: #fff;
+}
+.pips[data-size="marks"] span[data-level="concern"] { --c: var(--verdict-review-text); }
+.pips[data-size="marks"] span[data-partial] { color: var(--c); }
+.pips svg {
+  display: block;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

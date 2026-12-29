@@ -1,0 +1,395 @@
+/* ExtensionShield's big grid view. One unit is --u; every position is a unit, so it scales as one picture. */
+.figure {
+  container: manager / inline-size;
+  margin: 0;
+  padding: clamp(1rem, 5vw, 3.5rem) 0;
+  overflow: hidden;
+  background: #dcebe1;
+}
+
+.window {
+  --u: min(1.1px, (100cqi - 5rem) / 720);
+  --win: 720;
+  --down: 0;
+  /* Where the cursor goes: Privacy, then Turn off */
+  --a-x: 158;
+  --a-y: 96;
+  --b-x: 652;
+  --b-y: 156;
+  --move: cubic-bezier(0.6, 0, 0.2, 1);
+  --shadow-ink: 23 32 28;
+
+  position: relative;
+  width: calc(var(--win) * var(--u));
+  height: calc(496 * var(--u));
+  margin-inline: auto;
+  border: 1px solid var(--es-line);
+  border-radius: calc(18 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow-ink) / 6%),
+    0 calc(34 * var(--u)) calc(70 * var(--u)) calc(-34 * var(--u)) rgb(var(--shadow-ink) / 42%);
+  color: var(--es-ink);
+  font-size: calc(14 * var(--u));
+  line-height: 1.3;
+}
+
+.window p,
+.window ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.window svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.window .head {
+  position: absolute;
+  inset: calc(18 * var(--u)) calc(16 * var(--u)) auto calc(20 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  height: calc(34 * var(--u));
+}
+
+.head img {
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  margin-left: calc(-6 * var(--u));
+}
+
+.head b {
+  margin: 0 auto 0 calc(4 * var(--u));
+  font-size: calc(17 * var(--u));
+  letter-spacing: -0.01em;
+}
+
+.head svg {
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  padding: calc(7 * var(--u));
+  border-radius: calc(9 * var(--u));
+}
+
+.head svg[data-on] { background: var(--es-surface-muted); }
+
+.head i {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 calc(3 * var(--u));
+  background: var(--es-line);
+}
+
+.window .tabs {
+  position: absolute;
+  inset: calc(74 * var(--u)) calc(20 * var(--u)) auto;
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+
+.tabs > * {
+  display: grid;
+  align-items: center;
+  height: calc(36 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--es-surface-muted);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background-color 220ms, color 220ms;
+}
+
+.tabs .tabPause {
+  margin-left: auto;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.tabs .tabPause:focus-visible {
+  outline: 2px solid var(--brand-emerald);
+  outline-offset: 2px;
+}
+
+.tabPause > span {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  transition: opacity 220ms;
+}
+
+.pauseWords i {
+  width: calc(8 * var(--u));
+  height: calc(10 * var(--u));
+  border: solid currentcolor;
+  border-width: 0 calc(3 * var(--u));
+}
+
+.window .resumeWords svg {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  margin-left: calc(-2 * var(--u));
+  fill: currentcolor;
+  stroke: none;
+}
+
+/* What the chosen view says above the cards */
+.lead {
+  position: absolute;
+  inset: calc(130 * var(--u)) calc(20 * var(--u)) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(40 * var(--u));
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(6 * var(--u)));
+  transition: opacity 260ms, transform 420ms var(--move);
+}
+
+.lead b {
+  display: block;
+  font-size: calc(17 * var(--u));
+  letter-spacing: -0.01em;
+}
+
+.lead p span {
+  color: var(--es-ink-muted);
+  font-size: calc(13 * var(--u));
+}
+
+.go,
+.back {
+  flex: none;
+  padding: 0 calc(15 * var(--u));
+  border-radius: calc(10 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(38 * var(--u));
+}
+
+.go {
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.window .back {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--es-line);
+}
+
+/* The cards. Each li only moves; what is inside fades. */
+.window li {
+  --on: 1;
+  --col: var(--x);
+  --row: var(--y);
+  position: absolute;
+  top: calc(132 * var(--u));
+  left: calc(20 * var(--u));
+  width: calc(161 * var(--u));
+  height: calc(140 * var(--u));
+  transform: translate(calc(var(--col) * 173 * var(--u)), calc((var(--row) * 152 + var(--down)) * var(--u)));
+  transition: transform 620ms var(--move), opacity 260ms;
+}
+
+.window li[data-off] { --on: 0; }
+
+.card {
+  position: relative;
+  height: 100%;
+  padding: calc(14 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: calc(12 * var(--u));
+  background: var(--bg);
+}
+
+.window .icon {
+  display: block;
+  width: calc(42 * var(--u));
+  height: calc(42 * var(--u));
+  stroke: none;
+  opacity: calc(0.55 + 0.45 * var(--on));
+  filter: grayscale(calc(1 - var(--on)));
+  transition: opacity 260ms, filter 260ms;
+  transition-delay: calc(var(--i) * 30ms);
+}
+
+.name {
+  position: absolute;
+  bottom: calc(43 * var(--u));
+  left: calc(14 * var(--u));
+  font-weight: var(--weight-semibold);
+  opacity: calc(0.62 + 0.38 * var(--on));
+  transition: opacity 260ms calc(var(--i) * 30ms);
+}
+
+.pill,
+.stays {
+  position: absolute;
+  bottom: calc(14 * var(--u));
+  left: calc(14 * var(--u));
+  white-space: nowrap;
+  transition: opacity 260ms;
+}
+
+.pill {
+  padding: calc(2 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(7 * var(--u));
+  background: var(--label-review-bg);
+  color: var(--verdict-review-text);
+  font-size: calc(12 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(18 * var(--u));
+}
+
+.pill[data-tone="allow"] { background: var(--label-allow-bg); color: var(--brand-emerald); }
+.pill[data-tone="block"] { background: var(--label-block-bg); color: var(--verdict-block-text); }
+
+.stays {
+  color: var(--es-ink-muted);
+  font-size: calc(13 * var(--u));
+  line-height: calc(22 * var(--u));
+  opacity: 0;
+}
+
+/* Green lies over grey, so a switch only fades and slides. */
+.switch {
+  position: absolute;
+  top: calc(14 * var(--u));
+  right: calc(14 * var(--u));
+  width: calc(40 * var(--u));
+  height: calc(24 * var(--u));
+  overflow: hidden;
+  border-radius: 99px;
+  background: #74827b;
+}
+
+.switch::before {
+  position: absolute;
+  inset: 0;
+  background: var(--brand-emerald);
+  opacity: var(--on);
+  transition: opacity 260ms calc(var(--i) * 30ms);
+  content: "";
+}
+
+.switch i {
+  position: absolute;
+  top: calc(3 * var(--u));
+  left: calc(3 * var(--u));
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(calc(var(--on) * 16 * var(--u)));
+  transition: transform 320ms var(--move) calc(var(--i) * 30ms);
+}
+
+.resumeWords { opacity: 0; }
+
+/* Everyday */
+.demo:has(input[value="everyday"]:checked) .tabEveryday,
+.demo:has(input[value="privacy"]:checked) .tabPrivacy,
+.demo[data-paused] .tabPause {
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+/* Privacy: only what can read every site stays on the page, then all but the kept one go off. */
+.demo:has(input[value="privacy"]:checked) .window { --down: 58; }
+
+.demo:has(input[value="privacy"]:checked) li {
+  --col: var(--px);
+  --row: var(--py);
+}
+
+.demo:has(input[value="privacy"]:checked) :is(li:not([data-every]), .pill) { opacity: 0; }
+.demo:has(input[value="privacy"]:checked) .stays { opacity: 1; }
+.demo:not([data-asking]):has(input[value="privacy"]:checked) li:not([data-stays]) { --on: 0; }
+
+.demo[data-asking]:has(input[value="privacy"]:checked) .leadAsk,
+.demo:not([data-asking]):has(input[value="privacy"]:checked) .leadOff,
+.demo[data-paused] .leadPaused {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+/* Pause all */
+.demo[data-paused] .window { --down: 48; }
+.demo[data-paused] li { --on: 0; }
+.demo[data-paused] .pauseWords { opacity: 0; }
+.demo[data-paused] .resumeWords { opacity: 1; }
+
+/* When first seen: the cards arrive, then the cursor uses Privacy mode once. */
+.window .cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(17 * var(--u));
+  overflow: visible;
+  fill: var(--es-ink);
+  stroke: var(--bg);
+  stroke-width: 1.3;
+  opacity: 0;
+  transform-origin: 0 0;
+}
+
+.figure[data-reveal="armed"] :is(.window, .card) { opacity: 0; }
+.figure[data-reveal="play"] .window { animation: rise 640ms var(--ease) both; }
+.figure[data-reveal="play"] .card { animation: rise 560ms var(--ease) calc(180ms + var(--i) * 55ms) both; }
+.figure[data-film] .cursor { animation: guide 3200ms cubic-bezier(0.65, 0, 0.35, 1) 950ms both; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(calc(18 * var(--u))); }
+}
+
+/* Presses Privacy at 28%, Turn off at 72%. */
+@keyframes guide {
+  from { opacity: 0; transform: translate(calc((var(--a-x) + 130) * var(--u)), calc((var(--a-y) + 170) * var(--u))); }
+  10% { opacity: 1; }
+  25% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))); }
+  28% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))) scale(0.86); }
+  32%, 47% { transform: translate(calc(var(--a-x) * var(--u)), calc(var(--a-y) * var(--u))); }
+  69% { transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))); }
+  72% { transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))) scale(0.86); }
+  76%, 86% { opacity: 1; transform: translate(calc(var(--b-x) * var(--u)), calc(var(--b-y) * var(--u))); }
+  to { opacity: 0; transform: translate(calc((var(--b-x) + 8) * var(--u)), calc((var(--b-y) + 14) * var(--u))); }
+}
+
+/* Phones: two cards a row, and room for six of them */
+@container manager (max-width: 639px) {
+  .window {
+    --u: min(1.1px, (100cqi - 1.75rem) / 374);
+    --win: 374;
+    --b-x: 306;
+    height: calc(652 * var(--u));
+  }
+
+  .window li {
+    --col: var(--sx);
+    --row: var(--sy);
+  }
+
+  .demo:has(input[value="privacy"]:checked) li {
+    --col: var(--spx);
+    --row: var(--spy);
+  }
+
+  .demo:not(:has(input[value="privacy"]:checked)) li:nth-child(n + 7) { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo *,
+  .demo *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

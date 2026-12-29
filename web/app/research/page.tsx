@@ -1,4 +1,5 @@
 import { ArticleIndex, indexMetadata, type IndexCopy } from "@/components/articles/ArticleIndex";
+import { Icon, type IconName } from "@/components/report/Icons";
 import styles from "@/components/articles/ArticleIndex.module.css";
 
 // The former Vite /research page (frontend/src/pages/research/ResearchPage.jsx, since removed), word for word.
@@ -12,24 +13,24 @@ const copy: IndexCopy = {
   listHeading: "Published findings",
 };
 
-const MORE = [
+const MORE: { href: string; icon: IconName; title: string; text: string; link: string }[] = [
   {
     href: "/research/case-studies",
-    icon: "📋",
+    icon: "scroll",
     title: "Case Studies",
     text: "Sourced write-ups of deceptive extensions, including the Honey affiliate controversy and fake ad blockers.",
     link: "Explore case studies",
   },
   {
     href: "/research/methodology",
-    icon: "⚙️",
+    icon: "list",
     title: "How We Decide",
     text: "How findings from static analysis, permissions and the store listing are graded by evidence and turned into a verdict.",
     link: "Learn our approach",
   },
   {
     href: "/open-source",
-    icon: "🌱",
+    icon: "code",
     title: "Open Source",
     text: "ExtensionShield is open source. Contribute rules, report issues, or join our GSoC program.",
     link: "Get involved",
@@ -46,8 +47,8 @@ export default function ResearchIndexPage() {
           {MORE.map((m) => (
             <li key={m.href}>
               <a className="a-card a-card-link" href={m.href}>
-                <span className="a-card-head">
-                  <span aria-hidden="true">{m.icon}</span>
+                <span className={styles.moreHead}>
+                  <Icon name={m.icon} size={20} />
                   <strong className="a-card-title">{m.title}</strong>
                 </span>
                 <span className="a-card-text">{m.text}</span>

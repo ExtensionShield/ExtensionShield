@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { EXAMPLES, EXAMPLE_RECORDS, HERO_EXAMPLE } = await import("@/components/home/examples");
+const { EXAMPLES, EXAMPLE_RECORDS } = await import("@/components/home/examples");
 
 const RANK = { none: 0, note: 1, concern: 2, violation: 3 } as const;
 type Level = keyof typeof RANK;
@@ -56,10 +56,11 @@ describe("homepage example scans", () => {
     expect(partial?.coverageNote).toBe("3 of 41 code files were not analyzed, so this report cannot be Allowed until a scan analyzes all of it.");
   });
 
-  it("the hero shows the privacy concern from broad access and a missing privacy policy", () => {
-    const privacy = HERO_EXAMPLE.scan.layers[1];
+  it("the PDF tool shows the privacy concern from broad access and a missing privacy policy", () => {
+    const pdf = EXAMPLES.find((e) => e.id === "example-pdf-tool")!;
+    const privacy = pdf.layers[1]!;
     expect(privacy.deciding).toBe(true);
     expect(privacy.facts.map((f) => f.kind)).toEqual(["reach", "listing"]);
-    expect(HERO_EXAMPLE.scan.layers.filter((l) => l.deciding)).toHaveLength(1);
+    expect(pdf.layers.filter((l) => l.deciding)).toHaveLength(1);
   });
 });

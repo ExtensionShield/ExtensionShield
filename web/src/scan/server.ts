@@ -31,11 +31,11 @@ type ReportResult =
   | { kind: "missing"; rescan: boolean; running: boolean }
   | { kind: "error" };
 
-async function getJson(path: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
+async function getJson(path: string, headers: Record<string, string> = {}, timeoutMs = 10_000): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`${origin()}${path}`, {
     headers: { accept: "application/json", ...headers },
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const body: unknown = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
   return { status: res.status, body };
@@ -134,7 +134,8 @@ function scanRow(row: unknown, validId: (id: string) => boolean = isExtensionId)
  *
  * A scan that finishes opens its report, which changes the list's version
  * (recent-version.ts). The version is part of the cache key, so the next visit
- * reads a list that has the new scan.
+ * reads a list that has the new scan. Only the short list does this: a long one
+ * is a heavy read for the API, so it is read again only when its time is up.
  */
 const readRecentScans = unstable_cache(
   // The version is only here to be part of the cache key.
@@ -158,17 +159,84 @@ const readRecentScans = unstable_cache(
   { revalidate: 300 },
 );
 
+/** The most reports a list can hold and still be read again for each new scan. */
+export const SHORT_LIST = 12;
+
 /** The last list read for each limit, shown when the read for a new version fails. */
 const lastRead = new Map<number, RecentScan[]>();
 
 export const getRecentScans = cache(async (limit = 10): Promise<RecentScan[]> => {
   try {
-    const rows = await readRecentScans(limit, listVersion());
+    const rows = await readRecentScans(limit, limit > SHORT_LIST ? "0" : listVersion());
     lastRead.set(limit, rows);
     return rows;
   } catch (error) {
     console.error("Recent scans read failed", error instanceof Error ? error.message : error);
     return lastRead.get(limit) ?? [];
+  }
+});
+
+/** How many reports the last full read of a list held, if it has been read. */
+export const recentCount = (limit: number): number | undefined => lastRead.get(limit)?.length;
+
+/** Google's Picture-in-Picture Extension, the real example on the homepage. */
+export const SHOWCASE_ID = "hkgfoiooedgoejojocmhlaklaeopbecg";
+
+/** A real extension the homepage can show going through the checks. */
+export interface Showcase {
+  id: string;
+  name: string;
+  scannedAt: string | null;
+  verdictLabel: string;
+  /** Its store icon as a data: address, so the picture never waits for one. */
+  icon: string | null;
+}
+
+async function readIcon(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${origin()}/api/scan/icon/${id}`, { cache: "no-store", signal: AbortSignal.timeout(4_000) });
+    const type = res.headers.get("content-type")?.split(";")[0] ?? "";
+    const bytes = res.ok && /^image\/(png|jpeg|webp)$/.test(type) ? Buffer.from(await res.arrayBuffer()) : null;
+    return bytes && bytes.length > 0 && bytes.length <= 20_000 ? `data:${type};base64,${bytes.toString("base64")}` : null;
+  } catch {
+    return null;
+  }
+}
+
+const readShowcase = unstable_cache(
+  async (id: string): Promise<Showcase | null> => {
+    const [{ status, body }, icon] = await Promise.all([
+      getJson(`/api/scan/results/${id}`, { "X-Prefer-Soft-NotFound": "1" }, 4_000),
+      readIcon(id),
+    ]);
+    // A failed read throws, so it is not kept.
+    if (status !== 200) throw new Error(`the report answered ${status}`);
+    const row = scanRow(body);
+    return row?.verdict === "ALLOW" ? { id: row.id, name: row.name, scannedAt: row.scannedAt, verdictLabel: row.verdictLabel, icon } : null;
+  },
+  ["showcase", "v3"],
+  { revalidate: 1800 },
+);
+
+/** The read under way, which every visit waiting for it shares; the last answer; and when to ask again after a failure. */
+const showcase: { reading: Promise<Showcase | null> | null; last: Showcase | null; retryAt: number } = { reading: null, last: null, retryAt: 0 };
+
+/**
+ * The saved report of one real extension, only while its verdict is Allowed:
+ * the homepage never names an extension with any other. Null otherwise. When
+ * the API can't be read, the last answer stays and the API is left alone for a
+ * minute, so a slow one doesn't slow every visit.
+ */
+export const getShowcase = cache(async (id: string): Promise<Showcase | null> => {
+  const last = showcase.last?.id === id ? showcase.last : null;
+  if (Date.now() < showcase.retryAt) return last;
+  try {
+    showcase.reading ??= readShowcase(id).finally(() => { showcase.reading = null; });
+    return (showcase.last = await showcase.reading);
+  } catch (error) {
+    showcase.retryAt = Date.now() + 60_000;
+    console.error("Showcase read failed", error instanceof Error ? error.message : error);
+    return last;
   }
 });
 

@@ -1,4 +1,4 @@
-/* The latest public reports on /scan: a quiet table, one row per report. */
+/* Public reports as a quiet table, one row per report. */
 .section {
   margin-top: clamp(3rem, 7vw, 5rem);
 }
@@ -17,6 +17,8 @@
   margin: 0;
   color: var(--es-ink);
   font-size: 1.375rem;
+  line-height: 1.25;
+  font-weight: var(--weight-semibold);
   letter-spacing: -0.02em;
 }
 
@@ -149,50 +151,10 @@
   white-space: nowrap;
 }
 
-.verdict {
-  --tone: var(--es-ink-muted);
-  --tone-bg: var(--es-surface);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
-  border-radius: 999px;
-  background: var(--tone-bg);
-  color: var(--tone);
-  font-size: 0.8125rem;
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-}
-
-.verdict::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  content: "";
-}
-
-.verdict[data-tone="allow"] { --tone: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 7%); }
-.verdict[data-tone="review"] { --tone: var(--verdict-review-text); --tone-bg: var(--verdict-review-bg); }
-.verdict[data-tone="block"] { --tone: #b91c1c; --tone-bg: rgb(185 28 28 / 6%); }
-
-/* What the marks mean, under the table. */
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  margin: 0;
-  padding-top: 0.9rem;
-  border-top: 1px solid var(--es-line);
-  color: var(--es-ink-subtle);
-  font-size: 0.8125rem;
-}
-
-.legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
+.failed {
+  margin: 2rem 0;
+  color: var(--es-ink-muted);
+  text-align: center;
 }
 
 @media (max-width: 860px) {
@@ -204,8 +166,7 @@
 
 @media (max-width: 600px) {
   .table [data-col="checks"],
-  .table thead,
-  .legend {
+  .table thead {
     display: none;
   }
 

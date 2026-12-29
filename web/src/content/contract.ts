@@ -534,13 +534,76 @@ export interface HomepageContent {
   status: "published";
   collection: "homepage";
   title: string;
-  /** Read to screen readers with the hero illustration: say it is an example. */
+  /** The browser tab and search result. */
+  searchTitle: string;
+  description: string;
+  /** Read by search engines and screen readers; the first picture stands in for it. */
+  headline: string;
+  /** Read to screen readers with the illustrations: say they are examples. */
   heroNote: string;
-  /** "Learn more" links at the end of the page. */
-  featuredHeading: string;
-  featured: { label: string; href: string }[];
+  beta: string;
+  betaLink: SiteLink;
+  manager: SectionIntro;
+  managerSource: WebSource;
+  verdicts: SectionIntro;
+  openSource: SectionIntro;
+  /** "How we improve": always three. */
+  steps: { title: string; text: string }[];
+  reviewsIntro: SectionIntro;
+  /** Our extension's rating on the Chrome Web Store, as shown there. */
+  rating: number;
+  ratings: number;
+  reviews: StoreReview[];
+  questions: SectionIntro;
   /** Shown on the page and as FAQPage structured data. */
   faq: Faq[];
+  /** "Learn more" links at the end of the page. */
+  featuredHeading: string;
+  featured: SiteLink[];
+}
+
+export interface SiteLink { label: string; href: string }
+
+/** How a homepage section opens: a small label, a heading and sometimes a line under it. */
+export interface SectionIntro { label: string; heading: string; text?: string }
+
+/** Where a claim comes from, on another site. */
+export interface WebSource { title: string; url: string }
+
+export interface StoreReview { name: string; date: string; stars: number; text: string }
+
+const fields = (v: unknown) => (v ?? {}) as Record<string, unknown>;
+
+function siteLink(v: unknown, where: string): SiteLink {
+  const o = fields(v);
+  return { label: str(o.label, `${where}.label`)!, href: sitePath(o.href, `${where}.href`) };
+}
+
+function webSource(v: unknown, where: string): WebSource {
+  const o = fields(v);
+  return { title: str(o.title, `${where}.title`)!, url: httpUrl(o.url, `${where}.url`) };
+}
+
+function sectionIntro(v: unknown, where: string): SectionIntro {
+  const o = fields(v);
+  const text = str(o.text, `${where}.text`, { optional: true });
+  return { label: str(o.label, `${where}.label`)!, heading: str(o.heading, `${where}.heading`)!, ...(text ? { text } : {}) };
+}
+
+/** A number from 1 to `max`. */
+function upTo(v: unknown, max: number, where: string, whole = true): number {
+  const n = typeof v === "string" && /^\d(\.\d)?$/.test(v) && !whole ? Number(v) : v;
+  if (typeof n !== "number" || !(n >= 1 && n <= max) || (whole && !Number.isInteger(n))) {
+    throw new ContractError(where, `expected a number from 1 to ${max}`);
+  }
+  return n;
+}
+
+function storeReview(v: unknown, where: string): StoreReview {
+  const o = fields(v);
+  const date = str(o.date, `${where}.date`)!;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new ContractError(`${where}.date`, "expected YYYY-MM-DD");
+  return { name: str(o.name, `${where}.name`)!, date, stars: upTo(o.stars, 5, `${where}.stars`), text: str(o.text, `${where}.text`)! };
 }
 
 export function parseHomepageContent(input: unknown): HomepageContent {
@@ -550,21 +613,40 @@ export function parseHomepageContent(input: unknown): HomepageContent {
     throw new ContractError("homepage", "expected published homepage content");
   }
 
-  const featured = arr(o.featured, "featured").map((item, i) => {
-    const link = (item ?? {}) as Record<string, unknown>;
-    return { label: str(link.label, `featured[${i}].label`)!, href: sitePath(link.href, `featured[${i}].href`) };
-  });
+  const featured = arr(o.featured, "featured").map((item, i) => siteLink(item, `featured[${i}]`));
   if (!featured.length) throw new ContractError("featured", "add at least one link");
+  const steps = arr(o.steps, "steps").map((item, i) => {
+    const step = fields(item);
+    return { title: str(step.title, `steps[${i}].title`)!, text: str(step.text, `steps[${i}].text`)! };
+  });
+  if (steps.length !== 3) throw new ContractError("steps", "expected three steps");
+  const reviews = arr(o.reviews, "reviews").map((item, i) => storeReview(item, `reviews[${i}]`));
+  if (!reviews.length) throw new ContractError("reviews", "add at least one review");
 
   return {
     contractVersion: CONTRACT_VERSION,
     status: o.status,
     collection: o.collection,
     title: str(o.title, "title")!,
+    searchTitle: str(o.searchTitle, "searchTitle")!,
+    description: str(o.description, "description")!,
+    headline: str(o.headline, "headline")!,
     heroNote: str(o.heroNote, "heroNote")!,
+    beta: str(o.beta, "beta")!,
+    betaLink: siteLink(o.betaLink, "betaLink"),
+    manager: sectionIntro(o.manager, "manager"),
+    managerSource: webSource(o.managerSource, "managerSource"),
+    verdicts: sectionIntro(o.verdicts, "verdicts"),
+    openSource: sectionIntro(o.openSource, "openSource"),
+    steps,
+    reviewsIntro: sectionIntro(o.reviewsIntro, "reviewsIntro"),
+    rating: upTo(o.rating, 5, "rating", false),
+    ratings: upTo(o.ratings, 1e9, "ratings"),
+    reviews,
+    questions: sectionIntro(o.questions, "questions"),
+    faq: parseFaq(o.faq),
     featuredHeading: str(o.featuredHeading, "featuredHeading")!,
     featured,
-    faq: parseFaq(o.faq),
   };
 }
 

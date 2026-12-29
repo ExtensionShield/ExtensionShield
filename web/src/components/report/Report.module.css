@@ -14,7 +14,7 @@
   --neutral: var(--text-muted);
   --radius-card: 14px;
 
-  width: min(100% - 2.5rem, 1160px);
+  width: var(--page-width);
   margin-inline: auto;
   padding-block: clamp(1.25rem, 3vw, 2rem) clamp(3rem, 6vw, 5rem);
   color: var(--text-body);

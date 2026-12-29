@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDrupalSource } from "@/content/drupal";
 import guide from "@/content/fixtures/articles/audit-crx-zip-before-release.json";
 import research from "@/content/fixtures/articles/chrome-extension-risk-patterns-2026.json";
+import homepage from "@/content/fixtures/homepage.json";
 import { parsePublishedContent, summarize } from "@/content/contract";
 
 vi.mock("server-only", () => ({}));
@@ -33,6 +34,19 @@ describe("Drupal content source", () => {
         },
       }),
     );
+  });
+
+  it("fills homepage text an older Drupal doesn't hold from the saved copy, and nothing else", async () => {
+    const old = { contractVersion: 1, status: "published", collection: "homepage", title: "Old", heroNote: "From Drupal.", featuredHeading: homepage.featuredHeading, featured: homepage.featured, faq: [], steps: [], reviews: [] };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(old));
+    const home = await createDrupalSource(config).getHomepage();
+    expect(home).toMatchObject({ title: "Old", heroNote: "From Drupal.", faq: [], manager: homepage.manager, steps: homepage.steps, reviews: homepage.reviews });
+    fetchMock.mockImplementation(async () => Response.json({ ...old, manager: { label: "New", heading: "New heading" } }));
+    expect((await createDrupalSource(config).getHomepage())?.manager).toEqual({ label: "New", heading: "New heading" });
+    for (const bad of [{}, { ...old, status: "draft" }, { ...old, steps: homepage.steps.slice(1) }]) {
+      fetchMock.mockImplementation(async () => Response.json(bad));
+      await expect(createDrupalSource(config).getHomepage()).rejects.toThrow();
+    }
   });
 
   it("sends the Cloudflare Access service token with every read of a hosted Drupal", async () => {

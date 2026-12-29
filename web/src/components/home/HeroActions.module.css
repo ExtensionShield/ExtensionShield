@@ -1,0 +1,143 @@
+/* A small dock with two icons. A name opens beside its icon on hover or focus. */
+.dock {
+  display: inline-flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgb(23 32 28 / 8%), 0 18px 32px -18px rgb(23 32 28 / 40%);
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  height: 3.5rem;
+  border-radius: 10px;
+  color: var(--es-ink);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  text-decoration: none;
+  transition: background-color 200ms var(--ease);
+}
+
+.scan {
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.scan:hover {
+  color: var(--brand-on-emerald);
+}
+
+.add {
+  --tile: #e8f1eb;
+  background: var(--tile);
+}
+
+.add:hover {
+  --tile: #dcebe1;
+  color: var(--es-ink);
+}
+
+.icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  transition: transform 320ms var(--ease);
+}
+
+.action:hover .icon {
+  transform: scale(1.08);
+}
+
+.plus {
+  position: absolute;
+  right: 0.45rem;
+  bottom: 0.5rem;
+  border: 2px solid var(--tile);
+  border-radius: 50%;
+  background: var(--es-ink);
+  color: var(--bg);
+  transition: transform 420ms var(--ease);
+}
+
+.add:hover .plus {
+  transform: rotate(180deg);
+}
+
+/* The name: closed to nothing, open to its own width */
+.name {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition: grid-template-columns 380ms var(--ease), opacity 220ms var(--ease);
+}
+
+.name > span {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.name > span::after {
+  display: inline-block;
+  width: 1.15rem;
+  content: "";
+}
+
+.action:hover .name,
+.action:focus-visible .name {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .name {
+    grid-template-columns: 1fr;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dock {
+    animation: arrive 700ms var(--ease) both;
+  }
+
+  .scan:hover .line {
+    animation: look 900ms ease-in-out;
+  }
+}
+
+/* With a mouse, the names introduce themselves once, then fold away. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .name {
+    animation: introduce 3.8s var(--ease) backwards;
+  }
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+}
+
+@keyframes introduce {
+  0%, 88% { grid-template-columns: 1fr; opacity: 1; }
+  100% { grid-template-columns: 0fr; opacity: 0; }
+}
+
+@keyframes look {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-4px); }
+  70% { transform: translateY(4px); }
+}
+
+/* Chrome on phones cannot install extensions. */
+@media (max-width: 720px) {
+  .add {
+    display: none;
+  }
+}

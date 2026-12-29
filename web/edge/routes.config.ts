@@ -23,7 +23,7 @@ export const ROUTE_GROUPS: RouteGroup[] = [
   // /community: the leaderboard and the review queue. Its "Start reviewing" and
   // later queue pages need sign-in, so it goes live with "auth" or after it.
   { name: "community", paths: ["/community"], live: true },
-  { name: "company", paths: ["/about", "/privacy-policy", "/careers"], except: ["/careers/apply"], live: true },
+  { name: "company", paths: ["/about", "/privacy-policy", "/terms", "/careers"], except: ["/careers/apply"], live: true },
   // The application form, which posts to /api/careers/apply.
   { name: "careers-apply", paths: ["/careers/apply"], live: true },
   {

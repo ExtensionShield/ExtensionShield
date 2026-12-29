@@ -40,7 +40,7 @@ export function metadataFor(p: PageContent): Metadata {
 }
 
 /** Pages that show their "Last updated" date under the heading, as the current site does. */
-const SHOWS_UPDATED = new Set(["/privacy-policy"]);
+const SHOWS_UPDATED = new Set(["/privacy-policy", "/terms"]);
 
 const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
@@ -94,6 +94,12 @@ export async function PageView({
     </>
   );
 }
+
+const TEXT_BLOCKS = new Set(["p", "rich", "h3", "list"]);
+
+/** A page of text only, such as the glossary or the privacy policy: headings sit beside their text. */
+const isTextPage = (p: PageContent) =>
+  p.sections.length > 1 && p.sections.every((s) => s.blocks.every((b) => TEXT_BLOCKS.has(b.type)));
 
 /** The page layout for any page content, from Drupal or from git. */
 export function PageBody({
@@ -172,7 +178,7 @@ export function PageBody({
           />
         )}
       </header>
-      <div className={styles.body}>
+      <div className={!children && !toc && isTextPage(p) ? `${styles.body} ${styles.text}` : styles.body}>
         {toc && p.sections.length > 1 && (
           <nav className={styles.toc} aria-labelledby="toc-title">
             <h2 id="toc-title">On this page</h2>
@@ -189,7 +195,9 @@ export function PageBody({
           <section key={s.id} id={s.id} className={styles.section}>
             {anchorAliases[s.id] && <span id={anchorAliases[s.id]} aria-hidden="true" />}
             <h2>{s.heading}</h2>
-            <ArticleBlocks blocks={s.blocks} />
+            <div className={styles.content}>
+              <ArticleBlocks blocks={s.blocks} />
+            </div>
           </section>
         ))}
         {children}

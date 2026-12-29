@@ -1,0 +1,29 @@
+/* The frame the homepage's sections share. */
+.section {
+  width: min(100% - 2 * var(--gutter), 1040px);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 7vw, 5.5rem) clamp(2rem, 5vw, 3.5rem);
+  scroll-margin-top: var(--header-height);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem 2rem;
+  margin-bottom: clamp(1.25rem, 3vw, 1.75rem);
+}
+
+.intro {
+  max-width: 40rem;
+}
+
+.follows {
+  padding-top: clamp(1rem, 2vw, 2rem);
+}
+
+/* The last of the three, before the reviews */
+.follows:not(:has(+ .follows)) {
+  padding-bottom: clamp(3rem, 7vw, 5.5rem);
+}

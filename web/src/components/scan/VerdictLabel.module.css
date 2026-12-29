@@ -1,0 +1,16 @@
+/* The extension's own verdict label (packages/extension/src/popup.css, .verdict) */
+.label {
+  flex: none;
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 7px;
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.label[data-tone="allow"] { background: var(--label-allow-bg); color: var(--brand-emerald); }
+.label[data-tone="review"] { background: var(--label-review-bg); color: var(--verdict-review-text); }
+.label[data-tone="block"] { background: var(--label-block-bg); color: var(--verdict-block-text); }

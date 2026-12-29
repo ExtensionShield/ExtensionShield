@@ -29,6 +29,7 @@ export const PAGES = [
   "/gsoc/ideas",
   "/about",
   "/privacy-policy",
+  "/terms",
   "/community",
   "/free-extension-scanner",
   "/is-this-chrome-extension-safe",

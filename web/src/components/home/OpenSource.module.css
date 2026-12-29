@@ -1,0 +1,157 @@
+/* Which view is showing */
+.section:has(input[value="check"]:checked) .improve,
+.section:has(input[value="improve"]:checked) .check {
+  display: none;
+}
+
+/* Three cards on rising steps: each one stands a little higher than the last. */
+.panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  margin: 0;
+  padding: clamp(1.5rem, 3.5vw, 2.5rem) clamp(1rem, 3.5vw, 2.5rem) 0;
+  overflow: hidden;
+  background: #dcebe1;
+  list-style: none;
+}
+
+.step {
+  --rise: 1.5rem;
+  position: relative;
+  padding: 0 0.6rem var(--rise);
+}
+
+.step:nth-child(2) { --rise: 4.25rem; }
+.step:nth-child(3) { --rise: 7rem; }
+
+/* The stair the card stands on */
+.step::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--rise);
+  background: var(--es-ink);
+  content: "";
+}
+
+.step:first-child::after { border-top-left-radius: 1rem; }
+.step:last-child::after { border-top-right-radius: 1rem; }
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: -1.4rem;
+  margin-left: 1.15rem;
+  position: relative;
+  z-index: 1;
+  border-radius: 0.75rem;
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+.step:last-child .icon {
+  border: 1px solid var(--es-line);
+  background: var(--bg);
+}
+
+.step h3,
+.step p {
+  margin: 0;
+  padding-inline: 1.15rem;
+  background: var(--bg);
+}
+
+.step h3 {
+  padding-top: 2.1rem;
+  border-radius: 1rem 1rem 0 0;
+  color: var(--es-ink);
+  font-size: 1.1875rem;
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.step p {
+  min-height: 6rem;
+  padding-block: 0.45rem 1.2rem;
+  border-radius: 0 0 1rem 1rem;
+  box-shadow: 0 18px 30px -20px rgb(23 32 28 / 45%);
+  color: var(--es-ink-soft);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* Two buttons of one size, shaped like the switch above */
+.links {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+}
+
+.links a {
+  padding: 0 1.15rem;
+  border-radius: 0.7rem;
+  background: #dcebe1;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  line-height: 2.75rem;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 200ms, transform 160ms;
+}
+
+.links a:hover { background: #c9dfd1; }
+.links a:active { transform: scale(0.98); }
+
+.links a:first-child {
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.links a:first-child:hover { background: var(--es-ink); }
+
+@media (max-width: 520px) {
+  .links {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel[data-reveal="play"] .step {
+    animation: climb 800ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+
+  .panel[data-reveal="play"] .step:nth-child(2) { animation-delay: 220ms; }
+  .panel[data-reveal="play"] .step:nth-child(3) { animation-delay: 440ms; }
+}
+
+@keyframes climb {
+  from { opacity: 0; transform: translateY(5rem); }
+}
+
+/* Phones: one card under the other, on the plain panel */
+@media (max-width: 760px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding: 1.25rem 1rem;
+  }
+
+  .step {
+    padding: 0;
+  }
+
+  .step::after {
+    display: none;
+  }
+
+  .step p {
+    min-height: 0;
+  }
+}

@@ -1,0 +1,35 @@
+.frame {
+  --out: 0.7rem;
+  position: relative;
+  width: min(100%, 40rem);
+  margin: clamp(1.75rem, 4vw, 2.5rem) auto clamp(2rem, 4.5vw, 2.75rem);
+}
+
+.corners {
+  position: absolute;
+  inset: calc(-1 * var(--out));
+  pointer-events: none;
+}
+
+.corners i {
+  position: absolute;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: solid var(--brand-emerald);
+  border-width: 2.5px 0 0 2.5px;
+  border-top-left-radius: 1.1rem;
+}
+
+.corners i:nth-child(1) { top: 0; left: 0; }
+.corners i:nth-child(2) { top: 0; right: 0; rotate: 90deg; }
+.corners i:nth-child(3) { right: 0; bottom: 0; rotate: 180deg; }
+.corners i:nth-child(4) { bottom: 0; left: 0; rotate: 270deg; }
+
+/* The corners close in once, like a camera finding its subject. */
+@media (prefers-reduced-motion: no-preference) {
+  .frame > .corners { animation: find 700ms var(--ease) 200ms both; }
+}
+
+@keyframes find {
+  from { opacity: 0; transform: scale(1.06, 1.16); }
+}

@@ -23,7 +23,7 @@ describe("basic pages and cards", () => {
       "/about", "/careers", "/careers/apply", "/challenge", "/challenge/nexus-spring-2026", "/chrome-extension-permissions",
       "/community", "/contribute",
       "/extension-governance", "/extension-security", "/free-extension-scanner", "/glossary", "/gsoc/ideas",
-      "/is-this-chrome-extension-safe", "/open-source", "/open-source/programs", "/privacy-policy",
+      "/is-this-chrome-extension-safe", "/open-source", "/open-source/programs", "/privacy-policy", "/terms",
     ]);
     for (const path of paths) {
       const page = await fixtureSource.getPage(path);

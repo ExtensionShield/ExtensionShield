@@ -1,0 +1,68 @@
+/* Page links under a list: plain numbers, the current one in green. */
+.pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--es-line);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.numbers {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.numbers a,
+.numbers li > span,
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  color: var(--es-ink-muted);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  transition: background-color 200ms;
+}
+
+.numbers li > span {
+  background: #dcebe1;
+  color: var(--es-ink);
+}
+
+.step {
+  gap: 0.35rem;
+  padding-inline: 0.75rem;
+  color: var(--es-ink);
+}
+
+.numbers a:hover,
+.step:hover {
+  background: var(--es-surface-muted);
+  color: var(--es-ink);
+}
+
+@media (max-width: 600px) {
+  .pages { gap: 0.15rem; }
+  .numbers { gap: 0; }
+  .numbers a,
+  .numbers li > span { min-width: 2.1rem; }
+  .step { min-width: 2.1rem; padding-inline: 0; }
+
+  /* Only the arrows; the words stay for screen readers. */
+  .step span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

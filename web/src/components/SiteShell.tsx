@@ -116,8 +116,7 @@ export async function SiteFooter() {
         <div className={styles.footerBottom}>
           <span className={styles.footerAccent} aria-hidden="true" />
           <p>
-            ExtensionShield is an independent tool and is not affiliated with Google, the Chrome Web Store, or any browser
-            manufacturer.
+            Open source and not affiliated with Google. Verdicts are guidance, not a guarantee. <a href="/terms">Terms of Use</a>
           </p>
         </div>
       </div>

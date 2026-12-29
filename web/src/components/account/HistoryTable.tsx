@@ -1,9 +1,8 @@
 import { ExtensionIcon } from "@/components/report/ExtensionIcon";
 import { CheckPips } from "@/components/scan/CheckPips";
+import { VerdictLabel } from "@/components/scan/VerdictLabel";
 import s from "@/components/scan/RecentScans.module.css";
 import type { HistoryRow } from "@/scan/server";
-
-const TONE = { ALLOW: "allow", NEEDS_REVIEW: "review", BLOCK: "block" } as const;
 
 const date = (iso: string | null) => {
   if (!iso) return null;
@@ -47,7 +46,7 @@ export function HistoryTable({ rows }: { rows: HistoryRow[] }) {
             </td>
             <td>
               {r.status === "report" ? (
-                <span className={s.verdict} data-tone={TONE[r.verdict]}>{r.verdictLabel}</span>
+                <VerdictLabel verdict={r.verdict} label={r.verdictLabel} />
               ) : r.status === "rescan" ? (
                 <span title="This report is missing or incomplete and is being re-run">Rescanning…</span>
               ) : (
