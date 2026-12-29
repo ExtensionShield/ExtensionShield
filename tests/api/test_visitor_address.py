@@ -247,6 +247,8 @@ def test_anonymous_limits_follow_the_visitor_not_the_proxy(prod_with_edge):
     assert _allowance(client, edge(VISITOR)) == (1, 0)
     # Someone else arriving through the same proxy address still has their scan.
     assert _allowance(client, edge("198.51.100.99")) == (0, 1)
+    # So does the extension's larger share of the visitor's count.
+    assert _allowance(client, {**edge(VISITOR), "X-ES-Client": "extension"}) == (1, 2)
 
 
 def test_a_direct_caller_cannot_borrow_or_escape_an_allowance(prod_with_edge):

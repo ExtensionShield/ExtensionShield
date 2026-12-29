@@ -484,8 +484,11 @@ _health_start_time = datetime.now(timezone.utc)
 # -----------------------------------------------------------------------------
 # Daily deep-scan limit (placeholder, in-memory)
 # -----------------------------------------------------------------------------
+# Scans are counted per account, or per address without one. An address has one count for
+# the website and the browser extension together, and the extension may use more of it.
 DAILY_DEEP_SCAN_LIMIT = 3  # authenticated users
-ANONYMOUS_DAILY_DEEP_SCAN_LIMIT = 1  # anonymous (IP-based) users – after 1 scan, prompt login
+EXTENSION_DAILY_DEEP_SCAN_LIMIT = 3  # the browser extension, which has no sign-in
+ANONYMOUS_DAILY_DEEP_SCAN_LIMIT = 1  # anonymous (IP-based) users on the website – after 1 scan, prompt login
 # Seconds an anonymous (IP-based) user must wait between scans. 0 turns it off.
 # Signed-in users are not affected. Change with ANONYMOUS_SCAN_COOLDOWN_SECONDS.
 ANONYMOUS_SCAN_COOLDOWN_SECONDS = int(os.getenv("ANONYMOUS_SCAN_COOLDOWN_SECONDS", "180"))  # 3 min
@@ -551,6 +554,12 @@ def _get_rate_limit_key(request: Request) -> str:
     return f"ip:{_get_client_ip(request)}"
 
 
+def _is_from_extension(request: Request) -> bool:
+    """Whether the browser extension sent this request, as the request's header says. It only
+    decides how much of an address's own count the request may use."""
+    return request.headers.get("X-ES-Client") == "extension"
+
+
 def _require_admin_key(request: Request) -> None:
     """
     Verify X-Admin-Key header matches ADMIN_API_KEY.
@@ -614,9 +623,10 @@ def _anon_scan_cooldown_remaining(rate_limit_key: str) -> int:
     return max(0, int(ANONYMOUS_SCAN_COOLDOWN_SECONDS - elapsed))
 
 
-def _deep_scan_limit_status(rate_limit_key: str) -> Dict[str, Any]:
+def _deep_scan_limit_status(rate_limit_key: str, from_extension: bool = False) -> Dict[str, Any]:
     """Get deep scan limit status. Returns unlimited in local/dev environments.
-    Anonymous (IP-based) users get 1 scan per day; authenticated users get 3.
+    Anonymous (IP-based) users get 1 scan per day on the website and 3 in the browser
+    extension, from the same count; authenticated users get 3.
     """
     settings = get_settings()
     now = datetime.now(timezone.utc)
@@ -635,12 +645,12 @@ def _deep_scan_limit_status(rate_limit_key: str) -> Dict[str, Any]:
             ).isoformat(),
         }
 
-    # Anonymous (IP) = 1 scan/day; authenticated = 3 scans/day
-    limit = (
-        ANONYMOUS_DAILY_DEEP_SCAN_LIMIT
-        if rate_limit_key.startswith("ip:")
-        else DAILY_DEEP_SCAN_LIMIT
-    )
+    if not rate_limit_key.startswith("ip:"):
+        limit = DAILY_DEEP_SCAN_LIMIT
+    elif from_extension:
+        limit = EXTENSION_DAILY_DEEP_SCAN_LIMIT
+    else:
+        limit = ANONYMOUS_DAILY_DEEP_SCAN_LIMIT
     remaining = max(0, limit - used)
     reset_at = datetime(now.year, now.month, now.day, tzinfo=timezone.utc) + timedelta(days=1)
     return {
@@ -652,15 +662,15 @@ def _deep_scan_limit_status(rate_limit_key: str) -> Dict[str, Any]:
     }
 
 
-def _consume_deep_scan(user_id: str) -> Dict[str, Any]:
+def _consume_deep_scan(user_id: str, from_extension: bool = False) -> Dict[str, Any]:
     with _deep_scan_usage_lock:
-        status = _deep_scan_limit_status(user_id)
+        status = _deep_scan_limit_status(user_id, from_extension)
         if status["remaining"] <= 0:
             return status
         day_key = status["day_key"]
         deep_scan_usage.setdefault(user_id, {})
         deep_scan_usage[user_id][day_key] = deep_scan_usage[user_id].get(day_key, 0) + 1
-        return _deep_scan_limit_status(user_id)
+        return _deep_scan_limit_status(user_id, from_extension)
 
 
 def _has_cached_results(extension_id: str) -> bool:
@@ -2213,7 +2223,7 @@ async def api_root():
 async def get_deep_scan_limit(http_request: Request):
     """Return daily deep-scan usage status for the current user/IP."""
     rate_limit_key = _get_rate_limit_key(http_request)
-    return _deep_scan_limit_status(rate_limit_key)
+    return _deep_scan_limit_status(rate_limit_key, _is_from_extension(http_request))
 
 
 @app.post("/api/careers/apply", dependencies=[require_cloud_dep("careers")])
@@ -2585,6 +2595,7 @@ async def trigger_scan(
     # Get rate limit key (user_id for authenticated, IP for anonymous)
     # This allows both authenticated and anonymous users to scan, with IP-based limits for anonymous
     rate_limit_key = _get_rate_limit_key(request)
+    from_extension = _is_from_extension(request)
     settings = get_settings()
 
     # Enforce daily deep-scan limit - skip in development
@@ -2604,7 +2615,7 @@ async def trigger_scan(
                     "retry_after_seconds": cooldown_left,
                 },
             )
-        limit_status = _deep_scan_limit_status(rate_limit_key)
+        limit_status = _deep_scan_limit_status(rate_limit_key, from_extension)
         if limit_status["remaining"] <= 0:
             limit_num = limit_status.get("limit", 1)
             scans_word = "scan" if limit_num == 1 else "scans"
@@ -2636,10 +2647,10 @@ async def trigger_scan(
         # System-initiated staleness refresh of an already-cached scan: the user did
         # not request a new scan, so it neither counts against nor consumes the daily
         # deep-scan quota. Report current usage without decrementing.
-        after_consume = _deep_scan_limit_status(rate_limit_key)
+        after_consume = _deep_scan_limit_status(rate_limit_key, from_extension)
     else:
         # Consume one deep scan since we are starting a new analysis run
-        after_consume = _consume_deep_scan(rate_limit_key)
+        after_consume = _consume_deep_scan(rate_limit_key, from_extension)
         # Start the anonymous cooldown clock from this scan.
         if is_anonymous:
             _last_deep_scan_at[rate_limit_key] = datetime.now(timezone.utc)
