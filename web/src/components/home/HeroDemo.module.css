@@ -30,6 +30,7 @@
   --c-y: 24;
   --d-x: 710;
   --d-y: 170;
+  --shop-x: 220;
 
   position: relative;
   width: calc(var(--win) * var(--u));
@@ -59,7 +60,7 @@
   box-shadow:
     0 1px 2px rgb(var(--shadow-ink) / 6%),
     0 calc(30 * var(--u)) calc(70 * var(--u)) calc(-34 * var(--u)) rgb(var(--shadow-ink) / 30%);
-  animation: rise 700ms var(--out) var(--t) both;
+  animation: rise 700ms var(--out) var(--t) backwards;
 }
 
 .toolbar {
@@ -120,7 +121,7 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   column-gap: calc(16 * var(--u));
-  animation: rise 700ms var(--out) var(--t) both;
+  animation: rise 700ms var(--out) var(--t) backwards;
 }
 
 .appIcon {
@@ -355,7 +356,7 @@
     0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 7%),
     0 calc(28 * var(--u)) calc(56 * var(--u)) calc(-22 * var(--u)) rgb(var(--shadow-ink) / 40%);
   transform-origin: calc(324 * var(--u)) calc(-12 * var(--u));
-  animation: open 520ms var(--out) var(--t) both;
+  animation: open 520ms var(--out) var(--t) backwards;
 }
 
 .popupHead {
@@ -391,16 +392,26 @@
   font-weight: var(--weight-semibold);
 }
 
-.tabs [data-on] {
-  background: var(--es-ink);
-  color: var(--bg);
-}
-
 .tabs .pauseAll {
+  display: grid;
+  align-items: center;
   margin-left: auto;
 }
 
-.pauseAll i {
+.pauseAll > span {
+  grid-area: 1 / 1;
+  height: auto;
+  padding: 0;
+  background: none;
+}
+
+.pauseAll svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  fill: currentcolor;
+}
+
+.pauseAll > span:first-child i {
   width: calc(7 * var(--u));
   height: calc(9 * var(--u));
   border: solid currentcolor;
@@ -408,12 +419,16 @@
 }
 
 .popup li {
+  height: calc(61 * var(--u));
+}
+
+.row {
   display: flex;
   align-items: center;
   gap: calc(11 * var(--u));
-  height: calc(61 * var(--u));
+  height: 100%;
   border-top: 1px solid var(--es-line);
-  animation: rise 460ms var(--out) var(--t) both;
+  animation: rise 460ms var(--out) var(--t) backwards;
 }
 
 .rowIcon {
@@ -453,7 +468,7 @@
   font-weight: var(--weight-semibold);
   line-height: calc(15 * var(--u));
   white-space: nowrap;
-  animation: emerge 420ms var(--out) var(--r) both;
+  animation: emerge 420ms var(--out) var(--r) backwards;
 }
 
 .pill[data-tone="allow"] { background: var(--label-allow-bg); color: var(--brand-emerald); }
@@ -520,6 +535,175 @@
   transform-origin: 0 0;
   animation: cursor 4490ms var(--in-out) var(--t) both;
 }
+
+/*
+ * The loop, after the opening (HeroLoop.tsx sets data-step). Each moving part
+ * reads one of these switches, so a step only says which are on.
+ */
+.canvas {
+  --in-privacy: 0;
+  --in-pause: 0;
+  --shut: 0;
+  --shop: 0;
+  --hx: calc(var(--d-x) - 30);
+  --hy: calc(var(--d-y) + 60);
+}
+
+.canvas:is([data-step="privacy"], [data-step="to-pause"]) { --in-privacy: 1; }
+.canvas:is([data-step="paused"], [data-step="checkout"], [data-step="to-shield"], [data-step="reopen"], [data-step="to-resume"]) { --in-pause: 1; }
+.canvas:is([data-step="checkout"], [data-step="to-shield"]) { --shut: 1; }
+.canvas:is([data-step="checkout"], [data-step="to-shield"], [data-step="reopen"], [data-step="to-resume"]) { --shop: 1; }
+
+/* Where the cursor is: Privacy, Pause all (Resume is the same button), the card field, the shield */
+.canvas:is([data-step="to-privacy"], [data-step="privacy"]) { --hx: calc(var(--popup-x) + 124); --hy: 112; }
+.canvas:is([data-step="to-pause"], [data-step="paused"], [data-step="to-resume"]) { --hx: calc(var(--popup-x) + 282); --hy: 112; }
+.canvas[data-step="checkout"] { --hx: calc(var(--shop-x) + 250); --hy: 160; }
+.canvas:is([data-step="to-shield"], [data-step="reopen"]) { --hx: var(--c-x); --hy: var(--c-y); }
+
+.hand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 8;
+  width: calc(16 * var(--u));
+  height: calc(22 * var(--u));
+  overflow: visible;
+  fill: var(--es-ink);
+  stroke: var(--bg);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  transform: translate(calc(var(--hx) * var(--u)), calc(var(--hy) * var(--u)));
+  transition: transform 720ms var(--in-out), opacity 240ms;
+}
+
+.canvas[data-step="everyday"] .hand { opacity: 0; }
+
+.canvas:is([data-step="privacy"], [data-step="paused"], [data-step="reopen"]) .hand path {
+  transform-origin: 0 0;
+  animation: press 260ms var(--in-out);
+}
+
+.everyday,
+.privacy,
+.pauseAll > span,
+.lead,
+.pill,
+.rowName,
+.listing,
+.shop,
+.shop > *,
+.digits i,
+.storeUrl,
+.shopUrl {
+  transition: opacity 260ms ease-out, transform 460ms var(--out), background-color 200ms, color 200ms;
+}
+
+.tabs .everyday { background: var(--es-ink); color: var(--bg); }
+
+.canvas:not([data-step="everyday"], [data-step="to-privacy"]) .everyday { background: var(--es-surface-muted); color: inherit; }
+.canvas:is([data-step="privacy"], [data-step="to-pause"]) .privacy { background: var(--es-ink); color: var(--bg); }
+
+.pauseAll > span:first-child { opacity: calc(1 - var(--in-pause)); }
+.pauseAll > span:last-child { opacity: var(--in-pause); }
+
+.lead {
+  position: absolute;
+  top: calc(92 * var(--u));
+  left: calc(16 * var(--u));
+  display: grid;
+  opacity: 0;
+}
+
+.lead b { font-size: calc(14 * var(--u)); font-weight: var(--weight-semibold); line-height: calc(20 * var(--u)); }
+.lead span { color: var(--es-ink-muted); font-size: calc(12.5 * var(--u)); line-height: calc(18 * var(--u)); }
+.leadPrivacy { opacity: var(--in-privacy); transform: translateY(calc((1 - var(--in-privacy)) * 6 * var(--u))); }
+.leadPaused { opacity: var(--in-pause); transform: translateY(calc((1 - var(--in-pause)) * 6 * var(--u))); }
+
+/* The rows move closer together to make room for the line above them. */
+.popup li {
+  transform: translateY(calc((var(--in-privacy) * (52 - var(--i) * 13) + var(--in-pause) * (28 - var(--i) * 8)) * var(--u)));
+  transition: transform 460ms var(--in-out);
+}
+
+.row > * { transform: translateY(calc(var(--in-privacy) * -6 * var(--u))); transition: transform 460ms var(--in-out); }
+
+.pill { opacity: calc(1 - var(--in-privacy)); }
+.rowName { transform: translateY(calc(var(--in-privacy) * 10 * var(--u))); }
+
+.switch::before { opacity: calc(1 - var(--in-pause)); transition: opacity 240ms ease-out calc(var(--i) * 90ms); }
+.popup .switch i { transform: translateX(calc((1 - var(--in-pause)) * 15 * var(--u))); transition: transform 280ms var(--in-out) calc(var(--i) * 90ms); }
+
+.popup {
+  opacity: calc(1 - var(--shut));
+  transform: scale(calc(1 - var(--shut) * 0.1));
+  transition: opacity 220ms ease-out, transform 320ms var(--out);
+}
+
+/* The page behind: our store page, then a checkout opened after the pause */
+.listing { opacity: calc(1 - var(--shop)); }
+.urls { display: grid; }
+.urls > span { grid-area: 1 / 1; }
+.storeUrl { opacity: calc(1 - var(--shop)); }
+.shopUrl { opacity: var(--shop); }
+
+.shop {
+  position: absolute;
+  top: calc(74 * var(--u));
+  left: calc(var(--shop-x) * var(--u));
+  display: grid;
+  gap: calc(14 * var(--u));
+  width: calc(320 * var(--u));
+  opacity: var(--shop);
+}
+
+.shop > b { font-size: calc(24 * var(--u)); font-weight: var(--weight-semibold); letter-spacing: -0.02em; line-height: calc(30 * var(--u)); }
+
+.field { display: grid; gap: calc(6 * var(--u)); color: var(--es-ink-muted); font-size: calc(12.5 * var(--u)); }
+
+.digits {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(44 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid var(--es-line-strong);
+  border-radius: calc(8 * var(--u));
+  color: var(--es-ink);
+  font-family: var(--font-mono);
+  font-size: calc(15 * var(--u));
+}
+
+.digits i { opacity: var(--shop); font-style: normal; }
+.canvas[data-step="checkout"] .digits i { transition-delay: calc(700ms + var(--i) * 220ms); }
+
+.pay {
+  height: calc(42 * var(--u));
+  border-radius: var(--button);
+  background: var(--es-ink);
+  color: var(--bg);
+  font-size: calc(14 * var(--u));
+  font-weight: var(--weight-semibold);
+  line-height: calc(42 * var(--u));
+  text-align: center;
+}
+
+.canvas .unread {
+  display: flex;
+  gap: calc(12 * var(--u));
+  align-items: center;
+  margin-top: calc(6 * var(--u));
+  padding: calc(12 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--brand-emerald-subtle);
+  font-size: calc(13.5 * var(--u));
+  line-height: calc(20 * var(--u));
+  opacity: var(--shop);
+  transform: translateY(calc((1 - var(--shop)) * 8 * var(--u)));
+}
+
+.canvas[data-step="checkout"] .unread { transition-delay: 1500ms; }
+.unread > i { flex: none; width: calc(10 * var(--u)); height: calc(14 * var(--u)); border: solid var(--brand-emerald); border-width: 0 calc(3.5 * var(--u)); }
+.unread b { display: block; font-weight: var(--weight-semibold); }
 
 .srOnly {
   position: absolute;
@@ -622,6 +806,7 @@
     --b-x: 294;
     --c-x: 353;
     --d-x: 332;
+    --shop-x: 30;
   }
 
   .address {

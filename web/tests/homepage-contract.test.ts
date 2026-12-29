@@ -58,6 +58,7 @@ describe("homepage contract", () => {
       ["reviews\\[0\\]\\.stars", (d) => { d.reviews[0].stars = 6; }],
       ["reviews\\[0\\]\\.date", (d) => { d.reviews[0].date = "last week"; }],
       ["betaLink\\.href", (d) => { d.betaLink.href = "//example.com"; }],
+      ["managerSource\\.url", (d) => { d.managerSource.url = "javascript:alert(1)"; }],
       ["manager\\.heading", (d) => { d.manager.heading = " "; }],
     ];
     for (const [where, change] of wrong) {
@@ -69,7 +70,7 @@ describe("homepage contract", () => {
 
   it("asks Drupal editors for exactly the fields the contract reads", () => {
     const always = ["contractVersion", "status", "collection", "title"];
-    expect(drupalHomeKeys()).toHaveLength(18);
+    expect(drupalHomeKeys()).toHaveLength(19);
     expect(drupalHomeKeys().sort()).toEqual(Object.keys(parseHomepageContent(homepage)).filter((k) => !always.includes(k)).sort());
   });
 

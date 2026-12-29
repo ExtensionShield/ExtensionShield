@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Icon } from "@/components/report/Icons";
+import { HeroLoop } from "./HeroLoop";
 import { EXAMPLE_ICON, shortName } from "./exampleTiles";
 import type { ExampleScan } from "./examples";
 import s from "./HeroDemo.module.css";
@@ -15,11 +16,11 @@ import s from "./HeroDemo.module.css";
  * 760 unit wide browser, or a 380 unit wide one below 640px. The places the
  * cursor and the shield go to are listed at the top of the CSS.
  *
- * The sequence is CSS animation, so it starts with the HTML and needs no
+ * This opening is CSS animation, so it starts with the HTML and needs no
  * script, and it moves only transform and opacity (and the closing line). It
- * plays once and rests on the finished picture. It must end within five
- * seconds: anything longer needs a pause button (WCAG 2.2.2). With reduced
- * motion it is a still picture.
+ * plays once, within five seconds, and rests on the finished picture. Then
+ * HeroLoop repeats the everyday part: Privacy, Pause all, checkout, Resume.
+ * With reduced motion it is a still picture.
  */
 
 /** When each part starts, in ms. The cursor's own steps are in the CSS and must meet press, add, open and off. */
@@ -45,14 +46,16 @@ function Logo({ className }: { className?: string }) {
 export function HeroDemo({ scans, note }: { scans: readonly ExampleScan[]; note: string }) {
   const rows = [...scans].sort((a, b) => ORDER[a.tone] - ORDER[b.tone]);
   const off = rows.find((e) => e.tone === "block");
+  // All four can read every site. On its own that is only a note, so an allowed one can too.
+  const reading = rows.filter((e) => e !== off).length;
 
   return (
     <figure className={s.figure}>
-      <div className={s.canvas} aria-hidden="true">
+      <HeroLoop>
         <div className={s.window} style={at(T.window)}>
           <div className={s.toolbar}>
             <span className={s.dots}><i /><i /><i /></span>
-            <span className={s.address}><Icon name="lock" size={11} /><span>chromewebstore.google.com/detail/extension-shield</span></span>
+            <span className={s.address}><Icon name="lock" size={11} /><span className={s.urls}><span className={s.storeUrl}>chromewebstore.google.com/detail/extension-shield</span><span className={s.shopUrl}>shop.example/checkout</span></span></span>
           </div>
           <div className={s.listing} style={at(T.listing)}>
             <Logo className={s.appIcon} />
@@ -65,6 +68,12 @@ export function HeroDemo({ scans, note }: { scans: readonly ExampleScan[]; note:
               <span className={s.after}><Icon name="check" size={15} />Added</span>
             </span>
             <span className={s.bars}><i /><i /><i /><i /><i /></span>
+          </div>
+          <div className={s.shop}>
+            <b>Checkout</b>
+            <span className={s.field}><span>Card number</span><span className={s.digits}>{["••••", "••••", "••••", "1234"].map((d, i) => <i key={i} style={{ "--i": i } as Vars}>{d}</i>)}</span></span>
+            <span className={s.pay}>Pay</span>
+            <p className={s.unread}><i /><span><b>Paused extensions can’t read this page.</b>Less on, less shared.</span></p>
           </div>
           <div className={s.scrim} style={at(T.dialog)} />
         </div>
@@ -95,16 +104,20 @@ export function HeroDemo({ scans, note }: { scans: readonly ExampleScan[]; note:
 
         <div className={s.popup} style={at(T.open)}>
           <p className={s.popupHead}><Logo />ExtensionShield</p>
-          <p className={s.tabs}><span data-on="">Everyday</span><span>Privacy</span><span className={s.pauseAll}><i />Pause all</span></p>
+          <p className={s.tabs}><span className={s.everyday}>Everyday</span><span className={s.privacy}>Privacy</span><span className={s.pauseAll}><span><i />Pause all</span><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z" /></svg>Resume</span></span></p>
+          <p className={`${s.lead} ${s.leadPrivacy}`}><b>{reading} can read every site</b><span>Turn off before you bank or pay.</span></p>
+          <p className={`${s.lead} ${s.leadPaused}`}><b>All paused</b></p>
           <ul>
             {rows.map((e, i) => (
-              <li key={e.id} data-off={e === off || undefined} style={at(T.rows + i * 50, { "--r": `${T.results + i * 110}ms`, "--off": `${T.off}ms` })}>
+              <li key={e.id} data-off={e === off || undefined} style={at(T.rows + i * 50, { "--i": i, "--r": `${T.results + i * 110}ms`, "--off": `${T.off}ms` })}>
+                <div className={s.row}>
                 <span className={s.rowIcon}><Icon name={EXAMPLE_ICON[e.id] ?? "file"} size={16} /></span>
                 <span className={s.rowText}>
                   <span className={s.rowName}>{shortName(e.name)}</span>
                   <span className={s.pill} data-tone={e.tone}>{e.verdictLabel}</span>
                 </span>
                 <span className={s.switch}><i /></span>
+                </div>
               </li>
             ))}
           </ul>
@@ -113,12 +126,16 @@ export function HeroDemo({ scans, note }: { scans: readonly ExampleScan[]; note:
         <svg className={s.cursor} viewBox="0 0 16 22" aria-hidden="true" style={at(T.cursor)}>
           <path d="M1 1v17l4.6-4.2 3 6.6 3.1-1.4-3-6.4H15Z" />
         </svg>
-      </div>
+        <svg className={s.hand} viewBox="0 0 16 22" aria-hidden="true">
+          <path d="M1 1v17l4.6-4.2 3 6.6 3.1-1.4-3-6.4H15Z" />
+        </svg>
+      </HeroLoop>
 
       <figcaption className={s.srOnly}>
         {`${note} ExtensionShield is added to Chrome and opens from the toolbar. It lists the four other extensions in one place, each with a switch and a result. They are made up. `}
         {rows.map((e) => `${shortName(e.name)}: ${e.verdictLabel}. `).join("")}
-        {off && `${shortName(off.name)} is switched off.`}
+        {off && `${shortName(off.name)} is switched off. `}
+        {`Privacy shows the ones that can read every site. Pause all turns every one off, so none can read the checkout page opened next. Resume turns them back on.`}
       </figcaption>
     </figure>
   );

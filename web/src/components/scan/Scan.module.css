@@ -40,6 +40,7 @@
 
 .window {
   padding: clamp(0.85rem, 2.4vw, 1.5rem);
+  border-radius: 10px;
   background: var(--bg);
   box-shadow: 0 1px 2px rgb(23 32 28 / 6%), 0 34px 70px -34px rgb(23 32 28 / 42%);
 }

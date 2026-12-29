@@ -15,7 +15,11 @@
   "manager": {
     "label": "Your extension manager",
     "heading": "On for every day. Off when it’s private.",
-    "text": "Some extensions can read every site you open, even your bank. See which ones, and turn them off when it matters."
+    "text": "About 1 in 8 Chrome extensions could read private details on every page you open. Turn them off when it matters."
+  },
+  "managerSource": {
+    "title": "See the 2024 study",
+    "url": "https://par.nsf.gov/servlets/purl/10497014"
   },
   "verdicts": {
     "label": "Security check",

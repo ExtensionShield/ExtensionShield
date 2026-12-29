@@ -22,7 +22,7 @@ This guide walks you through setup, configuration, and daily commands. For a hig
 
 | Tool      | Version  | Purpose                |
 |-----------|----------|------------------------|
-| Python    | 3.11+    | Backend (FastAPI)      |
+| Python    | 3.11+    | Backend (FastAPI). uv installs it if it's missing |
 | Node.js   | 22 LTS   | Website (Next.js)      |
 | [uv](https://docs.astral.sh/uv/) | latest | Python package manager |
 | Docker    | latest   | Optional, for full-stack run |
@@ -82,7 +82,7 @@ make api                          # Terminal 1: API at http://localhost:8007
 make web                          # Terminal 2: public site at http://localhost:3000
 ```
 
-Open **http://localhost:3000**. The page text is saved in this repository, so you don't need
+Open **http://localhost:3000**, or **http://localhost:3000/scan** to scan an extension. The page text is saved in this repository, so you don't need
 Drupal. `web/.env.local` points the site at the local API. More in the [website guide](../web/README.md).
 </details>
 
@@ -116,6 +116,7 @@ Start the API with `make api`, then:
 curl -s -X POST http://localhost:8007/api/scan/trigger \
   -H 'Content-Type: application/json' \
   -d '{"url": "https://chromewebstore.google.com/detail/example/abcdef"}'
+curl -s http://localhost:8007/api/scan/status/abcdef     # repeat until it says "completed"
 curl -s http://localhost:8007/api/scan/results/abcdef
 ```
 
@@ -214,10 +215,6 @@ Hooks include Black, Pylint, gitleaks, and basic file checks. Run `make secrets-
 
 ## Troubleshooting
 
-**Scan shows "Unknown" results?** An extension can come back as **Unknown** when there isn't enough information to analyze it confidently. Common causes:
+**The report says Needs review because some code couldn't be checked?** Run `make install` again, restart the API and scan again. The report says what was missing.
 
-- **Limited or unavailable metadata** for the extension.
-- **Fetch limitations** while retrieving the extension or its Store listing.
-- **Unsupported extension structure** the scanner can't parse.
-
-Re-run the scan, and open the report's detailed findings to see which signals were available.
+More in the [backend guide](../src/extension_shield/README.md#troubleshooting) and the [website guide](../web/README.md#troubleshooting).

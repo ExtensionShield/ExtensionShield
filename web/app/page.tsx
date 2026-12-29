@@ -64,7 +64,7 @@ export default async function HomePreview() {
       </section>
 
       <PageLine>
-        <CheckViews intro={home.manager} examples={EXAMPLES} note={home.heroNote} />
+        <CheckViews intro={home.manager} source={home.managerSource} examples={EXAMPLES} note={home.heroNote} />
         <Verdicts intro={home.verdicts} examples={EXAMPLES} note={home.heroNote} />
         <OpenSource intro={home.openSource} steps={home.steps} showcase={showcase} />
         <Reviews intro={home.reviewsIntro} rating={home.rating} ratings={home.ratings} reviews={home.reviews} />

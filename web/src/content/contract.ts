@@ -544,6 +544,7 @@ export interface HomepageContent {
   beta: string;
   betaLink: SiteLink;
   manager: SectionIntro;
+  managerSource: WebSource;
   verdicts: SectionIntro;
   openSource: SectionIntro;
   /** "How we improve": always three. */
@@ -566,6 +567,9 @@ export interface SiteLink { label: string; href: string }
 /** How a homepage section opens: a small label, a heading and sometimes a line under it. */
 export interface SectionIntro { label: string; heading: string; text?: string }
 
+/** Where a claim comes from, on another site. */
+export interface WebSource { title: string; url: string }
+
 export interface StoreReview { name: string; date: string; stars: number; text: string }
 
 const fields = (v: unknown) => (v ?? {}) as Record<string, unknown>;
@@ -573,6 +577,11 @@ const fields = (v: unknown) => (v ?? {}) as Record<string, unknown>;
 function siteLink(v: unknown, where: string): SiteLink {
   const o = fields(v);
   return { label: str(o.label, `${where}.label`)!, href: sitePath(o.href, `${where}.href`) };
+}
+
+function webSource(v: unknown, where: string): WebSource {
+  const o = fields(v);
+  return { title: str(o.title, `${where}.title`)!, url: httpUrl(o.url, `${where}.url`) };
 }
 
 function sectionIntro(v: unknown, where: string): SectionIntro {
@@ -626,6 +635,7 @@ export function parseHomepageContent(input: unknown): HomepageContent {
     beta: str(o.beta, "beta")!,
     betaLink: siteLink(o.betaLink, "betaLink"),
     manager: sectionIntro(o.manager, "manager"),
+    managerSource: webSource(o.managerSource, "managerSource"),
     verdicts: sectionIntro(o.verdicts, "verdicts"),
     openSource: sectionIntro(o.openSource, "openSource"),
     steps,

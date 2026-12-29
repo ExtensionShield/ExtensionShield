@@ -132,6 +132,7 @@ final class EditorialModel {
     'beta' => ['beta', 'Line under the first picture', 'string', 'required'],
     'betaLink' => ['beta_link', 'Link after that line', ['link'], 'required'],
     'manager' => ['manager', 'Extension manager', ['intro'], 'required'],
+    'managerSource' => ['manager_source', 'Proof for the extension manager text', ['source'], 'required'],
     'verdicts' => ['verdicts', 'Verdicts', ['intro'], 'required'],
     'openSource' => ['open_source', 'Open source', ['intro'], 'required'],
     'steps' => ['steps', 'How we improve (three steps)', ['step'], 'required', 'many'],

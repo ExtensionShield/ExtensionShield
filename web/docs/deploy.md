@@ -6,9 +6,11 @@ For maintainers. A merge to `master` doesn't update the website by itself.
 
 When a change needs all of them:
 
-1. Drupal, if its module or content types changed ([steps](drupal.md#the-hosted-drupal))
-2. The website
-3. The router, if anything in `edge/` or the redirects changed
+1. Drupal, if its module or content types changed ([steps](drupal.md#the-hosted-drupal)). Fill any new homepage fields.
+2. New pages, published in Drupal. A link to a page that isn't published yet is a 404.
+3. The website
+4. Text in Drupal that describes the new website, such as an answer in the homepage questions
+5. The router, if anything in `edge/` or the redirects changed
 
 ## Website
 
@@ -33,7 +35,7 @@ From `edge/`:
 npx wrangler deploy --env production
 ```
 
-Then, from `web/`, check that every redirect and page answers:
+Then, from `web/`, check the redirects and the removed pages:
 
 ```bash
 npm run check:routes -- https://extensionshield.com

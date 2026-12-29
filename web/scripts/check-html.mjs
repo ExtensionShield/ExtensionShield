@@ -216,9 +216,10 @@ for (const path of [
     hero.indexOf(">Beta<") > hero.indexOf("</figure>") && hero.includes(`href="${homepage.betaLink.href}"`) && decode(hero).includes(homepage.beta));
   check("/ the hero illustration follows the headline: labelled, finished in the HTML, told in text",
     hero.indexOf("</h1>") < hero.indexOf("<figure") && hero.includes(homepage.heroNote) &&
-    /<figure[^>]*><div class="[^"]+" aria-hidden="true">/.test(hero) && !/<button[\s>]/.test(hero) &&
+    /<div [^>]*data-step="everyday" aria-hidden="true">/.test(hero) && !/<button[\s>]/.test(hero) &&
     ["Add “ExtensionShield”?", "Manage your apps, extensions, and themes", "Add extension", "Everyday", "Pause all",
-      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "New tab page is switched off."]
+      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "New tab page is switched off.",
+      "can read every site", "All paused", "Paused extensions can’t read this page."]
       .every((text) => decode(hero).includes(text)));
   check("/ the hero has no background video, video controls, or video artwork",
     !/<video[\s>]|Pause background animation|\/_web\/hero\//.test(html));
@@ -230,7 +231,7 @@ for (const path of [
     /<input(?=[^>]*type="radio")(?=[^>]*name="manage-view")(?=[^>]*value="everyday")(?=[^>]*checked="")[^>]*>/.test(manager) &&
     /<input(?=[^>]*type="radio")(?=[^>]*name="manage-view")(?=[^>]*value="privacy")[^>]*>/.test(manager) &&
     count(manager, /name="manage-view"/g) === 2 && count(manager, /<button[^>]*aria-label="Pause all"/g) === 1 &&
-    [homepage.manager.heading, homepage.manager.text, "New tab page: Blocked", "with made-up extensions", homepage.heroNote]
+    [homepage.manager.heading, homepage.manager.text, homepage.managerSource.title, "New tab page: Blocked", "with made-up extensions", homepage.heroNote]
       .every((text) => decode(manager).includes(text)));
   check("/ links to the sections these two replaced still work",
     ["chrome-extension", "the-problem"].every((id) => manager.includes(`id="${id}"`)));

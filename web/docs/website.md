@@ -1,6 +1,6 @@
-# How the website works
+# How the frontend works
 
-The details behind the [website README](../README.md).
+The details behind the [frontend README](../README.md).
 
 ## Where the text comes from
 
@@ -32,7 +32,7 @@ To run scans on your computer, start the scan API ([Get Started](../../docs/GET_
 
 ## Sign-in
 
-Sign-in uses Supabase, with Google, GitHub, an emailed link or a password. It's off until `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set. Both are public values and are built into the site.
+Sign-in uses Supabase, with Google, an emailed link or a password. It's off until `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set. Both are public values and are built into the site.
 
 - `/auth/sign-in?next=<path>` is the sign-in page. Every provider returns to `/auth/callback`, which must be on Supabase's redirect list.
 - The page to return to is kept in a ten-minute cookie.

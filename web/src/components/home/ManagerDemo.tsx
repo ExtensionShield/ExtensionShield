@@ -35,8 +35,8 @@ const ASK = 1100;
 const OTHERS = [
   { name: "Password vault", everySite: true, stays: true },
   { name: "Grammar helper", everySite: true, stays: false },
-  { name: "Dictionary", everySite: true, stays: false },
-  { name: "Translator", everySite: true, stays: false },
+  { name: "Dictionary", everySite: false, stays: false },
+  { name: "Translator", everySite: false, stays: false },
 ];
 const ORDER = { block: 0, review: 1, allow: 2 } as const;
 
@@ -45,7 +45,7 @@ function cards(scans: readonly ExampleScan[]) {
     name: shortName(e.name),
     tone: e.tone,
     label: e.verdictLabel,
-    everySite: e.layers.some((l) => l.facts.some((f) => f.kind === "reach")),
+    everySite: true,
     stays: false,
     off: e.tone === "block",
   }));

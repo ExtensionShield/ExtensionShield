@@ -33,10 +33,14 @@ const PUBLISHED_TTL_SECONDS = 3600;
 /**
  * Homepage text that Drupal doesn't hold yet, because its update or
  * pilot/homepage.php hasn't run, comes from the saved copy, so the page never
- * breaks between the two deploys. What Drupal sends always wins.
+ * breaks between the two deploys. A new list is empty until then, so an empty
+ * one counts as missing, except the questions, which an editor may remove.
+ * Everything else Drupal sends wins.
  */
 const withSavedHome = (sent: unknown) =>
-  sent && typeof sent === "object" && "contractVersion" in sent && "status" in sent ? { ...homepage, ...sent } : sent;
+  sent && typeof sent === "object" && "contractVersion" in sent && "status" in sent
+    ? { ...homepage, ...Object.fromEntries(Object.entries(sent).filter(([key, v]) => key === "faq" || (v != null && !(Array.isArray(v) && !v.length)))) }
+    : sent;
 
 /** A Drupal origin on this machine or in DDEV, which needs no Cloudflare Access token. */
 function isLocalOrigin(hostname: string) {

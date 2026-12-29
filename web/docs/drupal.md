@@ -2,7 +2,7 @@
 
 Drupal is where editors write the website's text. It's private: visitors never reach it, and it has no public pages of its own. The website reads what's published through a small read-only API.
 
-New here? Do the [two-command setup](../README.md#set-up-drupal) first.
+New here? Do [Chapter 2 of the setup](../README.md#get-started) first.
 
 ## What editors can fill in
 
