@@ -2,7 +2,7 @@
 
 How ExtensionShield came to decide the way it does. Each change links to its code, its reason and its record.
 
-New here? Read [how a verdict is reached](../../src/extension_shield/README.md#how-a-verdict-is-reached) first.
+New here? Read [how a verdict is reached](../../src/README.md#how-a-verdict-is-reached) first.
 
 ## How to trace a verdict
 

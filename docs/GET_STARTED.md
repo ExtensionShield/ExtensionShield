@@ -217,4 +217,4 @@ Hooks include Black, Pylint, gitleaks, and basic file checks. Run `make secrets-
 
 **The report says Needs review because some code couldn't be checked?** Run `make install` again, restart the API and scan again. The report says what was missing.
 
-More in the [backend guide](../src/extension_shield/README.md#troubleshooting) and the [website guide](../web/README.md#troubleshooting).
+More in the [backend guide](../src/README.md#troubleshooting) and the [website guide](../web/README.md#troubleshooting).
