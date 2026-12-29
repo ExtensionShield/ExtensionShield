@@ -43,7 +43,7 @@ A scan runs in fixed, [typed steps](docs/adr/0007-typed-pipeline-and-scan-isolat
 
 ## Where the rules come from
 
-The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns started from [open-source work](docs/NOTICE). I'm testing each one and adding rules of my own.
+The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns came from [ThreatXtension](https://github.com/barvhaim/ThreatXtension). I'm testing each one and adding rules of my own.
 
 Nearly all the Governance rules, and the way evidence becomes a verdict, were built here.
 
@@ -148,8 +148,16 @@ You don't need to write code to help.
 - **Code:** pick an [issue](https://github.com/ExtensionShield/ExtensionShield/issues), add a test or improve a rule. [Contributing](docs/CONTRIBUTING.md) shows you how.
 - **Security problem:** please report it [privately](docs/SECURITY.md).
 
+## Thanks
+
+Congratulations and thank you to the authors of [ThreatXtension](https://github.com/barvhaim/ThreatXtension) for building a useful extension analyzer and sharing it as open source. Their patterns gave our Security check a strong base, and we still use some of their code. We test each pattern, keep what holds up and add our own rules, evidence grading and decision table on top.
+
+ExtensionShield is a separate project, and the ThreatXtension authors don't run or endorse it. The [license notice](docs/NOTICE) lists what we use from their work.
+
+Thank you also to everyone who has helped since.
+
 ## License
 
-The code in this repository is [MIT licensed](LICENSE), so use it, learn from it and build on it. Thanks to everyone whose open-source work it builds on, and to everyone who has helped since.
+The code in this repository is [MIT licensed](LICENSE), so use it, learn from it and build on it.
 
 <sub>Chrome is a trademark of Google LLC. ExtensionShield is an independent project and is not affiliated with Google.</sub>
