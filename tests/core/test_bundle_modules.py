@@ -193,7 +193,7 @@ def package(root, files):
 
 def one_match_each(monkeypatch, *texts):
     """A scan that reports a match on each of the ``texts`` it finds in a file, in bytes as Semgrep does."""
-    def batch(file_paths, extension_dir, config, timeout=0, as_script=frozenset()):
+    def batch(file_paths, extension_dir, config, timeout=0, as_script=frozenset(), jobs=1):
         found = {}
         for path in file_paths:
             with open(path, "rb") as handle:

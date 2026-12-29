@@ -94,7 +94,10 @@ def test_every_run_gets_the_same_arguments(monkeypatch, tmp_path, runs):
 
     assert result["scan_error"] is False and result["flow_coverage"]["error"] is None
     starts = {tuple(part for part in command if not part.endswith(".js")) for command in commands}
-    assert starts == {
+    # How many files a run reads at once is not the same for each (test_semgrep_jobs.py).
+    jobs = {start[start.index("--jobs") + 1] for start in starts}
+    assert all(int(number) > 0 for number in jobs)
+    assert {start[:4] + start[6:] for start in starts} == {
         ("semgrep", "--config", str(rules), "--json", *SEMGREP_TARGET_ARGS)
         for rules in (BUNDLED_RULES_PATH, FLOW_RULES_PATH)
     }

@@ -50,6 +50,7 @@ from extension_shield.core.analyzers.code_inventory import (
     build_inventory,
     relative,
 )
+from extension_shield.utils.cores import usable_cores
 from extension_shield.utils.extension import archive_anomalies
 from extension_shield.utils.log_safety import describe
 
@@ -607,12 +608,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return False
 
     @staticmethod
-    def _invoke_semgrep(semgrep: str, file_paths: List[str], config: str, timeout: int, as_script) -> Dict:
-        """Run Semgrep once over ``file_paths`` and decode its report."""
+    def _invoke_semgrep(
+        semgrep: str, file_paths: List[str], config: str, timeout: int, as_script, jobs: int = 1
+    ) -> Dict:
+        """Run Semgrep once over ``file_paths``, ``jobs`` files at a time, and decode its report."""
         with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
             targets, aliases = JavaScriptAnalyzer._alias_targets(file_paths, alias_dir, as_script)
             result = subprocess.run(
-                [semgrep, "--config", config, "--json", *SEMGREP_TARGET_ARGS, *targets],
+                [semgrep, "--config", config, "--json", "--jobs", str(jobs), *SEMGREP_TARGET_ARGS, *targets],
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -695,6 +698,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         config: str,
         timeout: int = 300,
         as_script=frozenset(),
+        jobs: int = 1,
     ) -> Dict[str, List]:
         """One Semgrep run over a batch: relative path → findings, plus this module's own keys."""
         if not file_paths:
@@ -704,7 +708,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("No Semgrep executable for the batch scan")
             return {ERROR_KEY: [{"detail": "semgrep executable not found"}]}
         try:
-            evidence = JavaScriptAnalyzer._invoke_semgrep(semgrep, file_paths, config, timeout, as_script)
+            evidence = JavaScriptAnalyzer._invoke_semgrep(semgrep, file_paths, config, timeout, as_script, jobs)
         except subprocess.TimeoutExpired:
             logger.error("Semgrep timed out after %ds on %d files", timeout, len(file_paths))
             return {ERROR_KEY: [{"detail": f"batch scan timed out after {timeout}s"}]}
@@ -741,17 +745,20 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         config: str,
         max_workers: int = 4,
         as_script=frozenset(),
+        jobs: int = 1,
     ) -> Dict[str, List]:
-        """Split the files into about ``max_workers`` batches and scan them side by side."""
+        """Split the files into about ``max_workers`` batches and scan them side by side,
+        at most ``jobs`` files at a time in all. The split does not depend on ``jobs``."""
         if not file_paths:
             return {}
         per_file = self.sast_config.get("scanning", {}).get("batch_timeout_per_file_seconds", 10)
         size = max(1, len(file_paths) // max_workers)
         batches = [file_paths[start:start + size] for start in range(0, len(file_paths), size)]
+        side_by_side = min(max_workers, jobs)
         logger.info("Scanning %d files in %d batches", len(file_paths), len(batches))
 
         merged: Dict[str, List] = {}
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        with ThreadPoolExecutor(max_workers=side_by_side) as pool:
             running = {
                 pool.submit(
                     self._run_semgrep_batch_scan,
@@ -760,6 +767,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     config,
                     self._batch_timeout(batch, per_file),
                     as_script,
+                    jobs // side_by_side,
                 ): batch
                 for batch in batches
             }
@@ -823,6 +831,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return "[RISK: LOW] No security findings detected in SAST analysis."
         return None
 
+    def _jobs(self) -> int:
+        """How many files a scan reads at the same time at most: as set, or one per usable core."""
+        asked = self.sast_config.get("scanning", {}).get("semgrep_jobs", 0)
+        return asked if type(asked) is int and asked > 0 else usable_cores()
+
     def _scan(
         self, files: List[str], extension_dir: str, as_script, config: Optional[str] = None
     ) -> Dict[str, List]:
@@ -830,6 +843,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         config = config or self.semgrep_config
         scanning = self.sast_config.get("scanning", {})
         workers = scanning.get("max_parallel_workers", 4)
+        jobs = self._jobs()
         if scanning.get("parallel_enabled", True) and len(files) > workers:
             return self._run_parallel_batch_scans(
                 file_paths=files,
@@ -837,6 +851,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 config=config,
                 max_workers=workers,
                 as_script=as_script,
+                jobs=jobs,
             )
         if scanning.get("batch_enabled", True):
             return self._run_semgrep_batch_scan(
@@ -845,6 +860,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 config=config,
                 timeout=self._batch_timeout(files, scanning.get("batch_timeout_per_file_seconds", 10)),
                 as_script=as_script,
+                jobs=jobs,
             )
         found: Dict[str, List] = {}
         for path in files:
