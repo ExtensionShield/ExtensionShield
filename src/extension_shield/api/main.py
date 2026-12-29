@@ -2333,8 +2333,31 @@ async def vote_community_review_item(body: ReviewQueueVoteRequest, http_request:
 # Bound the number of concurrent heavy scans (CRX download + SAST +
 # LLM) so a burst of user triggers or history rescans cannot exhaust CPU/network
 # shared service limits. Tunable via MAX_CONCURRENT_SCANS (default 3).
-_scan_concurrency = asyncio.Semaphore(int(os.getenv("MAX_CONCURRENT_SCANS", "3")))
+MAX_CONCURRENT_SCANS = int(os.getenv("MAX_CONCURRENT_SCANS", "3"))
+_scan_concurrency = asyncio.Semaphore(MAX_CONCURRENT_SCANS)
+# This many more may wait for their turn. After that a new scan is refused.
+MAX_WAITING_SCANS = int(os.getenv("MAX_WAITING_SCANS", "12"))
 _running_store_scans: Dict[str, str] = {}  # extension ID -> attempt ID
+# Every scan that runs or waits: extension ID -> when it was accepted. It leaves when the
+# scan ends, or by its age if the scan never began.
+_scan_line: Dict[str, datetime] = {}
+_SCAN_LINE_MAX_AGE = timedelta(minutes=30)
+
+
+def _scan_line_is_full() -> bool:
+    oldest = datetime.now(timezone.utc) - _SCAN_LINE_MAX_AGE
+    for extension_id in [key for key, accepted in _scan_line.items() if accepted < oldest]:
+        del _scan_line[extension_id]
+    return len(_scan_line) >= MAX_CONCURRENT_SCANS + MAX_WAITING_SCANS
+
+
+def _refuse_when_the_scan_line_is_full() -> None:
+    """Call this before a new scan is counted."""
+    if _scan_line_is_full():
+        raise HTTPException(
+            status_code=503,
+            detail="Too many scans are waiting right now. Please try again in a few minutes.",
+        )
 
 
 async def _keep_scan_attempt_alive(attempt_id: str) -> None:
@@ -2365,6 +2388,7 @@ async def _run_analysis_workflow_bounded(
             else:
                 await run_analysis_workflow(url, extension_id)
     finally:
+        _scan_line.pop(extension_id, None)
         if heartbeat:
             heartbeat.cancel()
             try:
@@ -2511,7 +2535,14 @@ async def trigger_scan(
                 detail="The previous rescan failed. Try again after the refresh cooldown.",
             )
 
-        if (not stale or suppressed_by_cooldown) and (not force_allowed):
+        # A refresh that nobody asked for waits for a quieter time, if the report can be shown.
+        postponed = (
+            stale
+            and not (scan_request.refresh_coverage or failed_stale or not_served)
+            and _scan_line_is_full()
+        )
+
+        if (not stale or suppressed_by_cooldown or postponed) and (not force_allowed):
             # Bump extension to top of recent scans (for both auth and anonymous users)
             try:
                 db.touch_scan_result(extension_id)
@@ -2630,6 +2661,8 @@ async def trigger_scan(
                 },
             )
 
+    _refuse_when_the_scan_line_is_full()
+
     # Claim before charging the request. Another worker may have won since the lookup.
     attempt_id = uuid.uuid4().hex
     try:
@@ -2660,6 +2693,7 @@ async def trigger_scan(
         _running_store_scans[extension_id] = attempt_id
     scan_status[extension_id] = "running"
     scan_user_ids[extension_id] = getattr(getattr(request, "state", None), "user_id", None)
+    _scan_line[extension_id] = datetime.now(timezone.utc)
     background_tasks.add_task(_run_analysis_workflow_bounded, url, extension_id, attempt_id)
 
     return {
@@ -2755,6 +2789,7 @@ async def upload_and_scan(
                     **limit_status,
                 },
             )
+    _refuse_when_the_scan_line_is_full()
     after_consume = _consume_deep_scan(rate_limit_key)
 
     # Save uploaded file to extensions_storage (use sanitized filename)
@@ -2774,6 +2809,7 @@ async def upload_and_scan(
     # Start background analysis with local file path (private upload: user_id + source for DB)
     scan_user_ids[extension_id] = getattr(getattr(request, "state", None), "user_id", None)
     scan_source[extension_id] = "upload"
+    _scan_line[extension_id] = datetime.now(timezone.utc)
     background_tasks.add_task(_run_analysis_workflow_bounded, str(file_path), extension_id)
 
     return {
