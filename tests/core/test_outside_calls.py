@@ -158,6 +158,7 @@ def test_every_finding_has_the_same_text(tmp_path):
         (tmp_path / "a.js").write_text(f"\n  fetch(`{address}`)")
         found = finding(str(tmp_path / "a.js"), "a.js")
         assert found["start"] == {"line": 2, "col": 3, "offset": 3}
+        assert found["offset_unit"] == "character"
         texts.append((found["check_id"], found["extra"]))
     extra = {key: RULE[key] for key in ("severity", "message", "metadata")}
     assert texts == [(RULE["id"], {**extra, "lines": ""})] * 3

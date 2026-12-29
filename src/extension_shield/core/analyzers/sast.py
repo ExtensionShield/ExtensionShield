@@ -36,7 +36,12 @@ from typing import Dict, List, Optional, Sequence
 import yaml
 from dotenv import load_dotenv
 
-from extension_shield.core.analyzers import BaseAnalyzer, outside_calls, rule_timeouts
+from extension_shield.core.analyzers import (
+    BaseAnalyzer,
+    bundle_modules,
+    outside_calls,
+    rule_timeouts,
+)
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
     SCRIPT_SUFFIXES,
@@ -667,6 +672,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     "path": JavaScriptAnalyzer._get_relative_path(file_path, extension_dir),
                     "start": {"line": line, "col": match.start(), "offset": match.start()},
                     "end": {"line": line, "col": match.end(), "offset": match.end()},
+                    "offset_unit": "character",
                     "extra": {
                         "severity": "ERROR",
                         "message": f"Third-party API call: the extension calls an external domain with fetch: {call[:80]}",
@@ -923,6 +929,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         flow_findings, flow_coverage, flow_timeouts = self._flow_scan(files, extension_dir, as_script)
         if flow_findings:
             flow_coverage["roles"] = _roles(inventory, findings, flow_findings)
+        modules = _bundle_modules(findings, extension_dir)
+        if modules:
+            flow_coverage["bundle_modules"] = modules
         # A script they left out keeps its findings but counts as not analyzed.
         untraced = flow_coverage.get("too_large", [])
         return {
@@ -991,6 +1000,38 @@ def _roles(inventory: CodeInventory, *runs: Dict[str, List]) -> Dict[str, List[s
     ``roles``. The purpose-mismatch gate joins a read and a send in two scripts by it."""
     named = {rel for found in runs for rel, items in found.items() if items}
     return {rel: sorted(inventory.roles.get(rel, {UNSAID})) for rel in sorted(named)}
+
+
+def _bundle_modules(findings_by_file: Dict[str, List], extension_dir: str) -> Dict[str, List]:
+    """For each bundled file with matches in more than one module, each match with the
+    module that holds it, both as [start, end] in bytes. The purpose-mismatch gate counts
+    the modules as files."""
+    held = {}
+    for rel, findings in sorted(findings_by_file.items()):
+        if len(findings) < 2:
+            continue
+        try:
+            with open(os.path.join(extension_dir, rel), "rb") as handle:
+                script = handle.read()
+            modules = bundle_modules.holding(_places_in_bytes(findings, script), script)
+        except Exception as exc:  # the file then counts as one part
+            logger.debug("The modules of a file could not be read: %s", describe(exc))
+            continue
+        if len(set(modules.values())) > 1:
+            held[rel] = [[list(place), list(module)] for place, module in sorted(modules.items())]
+    return held
+
+
+def _places_in_bytes(findings: List[Dict], script: bytes) -> set:
+    """Where the matches start and end, as Semgrep counts, in bytes. The text checks count
+    the characters of the text they read. Theirs are left out, unless both are the same."""
+    alike = script.isascii() and b"\r" not in script
+    places, others = set(), set()
+    for finding in findings:
+        start, end = (finding.get(edge, {}).get("offset") for edge in ("start", "end"))
+        if isinstance(start, int) and isinstance(end, int):
+            (places if alike or "offset_unit" not in finding else others).add((start, end))
+    return places - others
 
 
 def _flow_error(error) -> Optional[str]:

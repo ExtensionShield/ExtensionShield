@@ -14,7 +14,7 @@ from extension_shield.governance.signal_pack import PermissionsSignalPack, SastS
 from extension_shield.governance.signal_pack import SastFindingNormalized
 from extension_shield.scoring import decision_table as dt
 from extension_shield.scoring.decision import OrgPolicy, resolve
-from extension_shield.scoring.gates import GateResult, HardGates, _pm_pairing
+from extension_shield.scoring.gates import GateResult, HardGates, _pm_bundle_modules, _pm_pairing
 from extension_shield.scoring.models import Decision
 
 SUBJECT = "sha256:" + "ab" * 32
@@ -527,3 +527,22 @@ def test_pairing_tells_a_placed_pair_from_an_assumed_one(read, send, expected):
     r = sast(READ, path=read[0], spans=read[1])
     s = sast(SEND, path=send[0], spans=send[1])
     assert _pm_pairing([r], [s]) == expected
+
+
+@pytest.mark.parametrize(
+    "read_path, modules, expected",
+    [
+        ("a.js", [[[10, 20], [0, 25]], [[30, 40], [25, 60]]], None),
+        ("a.js", [[[10, 20], [0, 60]], [[30, 40], [0, 60]]], "located"),
+        ("a.js", [[[10, 20], [0, 60]], [[30, 40], [28, 60]]], "located"),  # one inside the other
+        ("a.js", [[[10, 20], [0, 25]], [[30, 41], [25, 60]]], "located"),  # not this send
+        ("a.js", [[[10, 20], [0, 25]]], "located"),
+        ("a.js", [], "located"),
+        ("", [[[10, 20], [0, 25]], [[30, 40], [25, 60]]], "unplaced"),
+    ],
+)
+def test_two_modules_of_a_bundle_pair_like_two_files(read_path, modules, expected):
+    r = sast(READ, path=read_path, spans=[[10, 20]])
+    s = sast(SEND, path="a.js", spans=[[30, 40]])
+    pack = SastSignalPack(flow_coverage={"ran": True, "bundle_modules": {"a.js": modules}})
+    assert _pm_pairing([r], [s], _pm_bundle_modules(pack)) == expected

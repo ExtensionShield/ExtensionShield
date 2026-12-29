@@ -260,8 +260,10 @@ class SastSignalPack(BaseModel):
             "The data-flow run's own coverage: whether it ran, files given, files it "
             "did not finish or left out, and its error. When it found something, `roles` "
             "says where each script with a finding runs: background, content, page or "
-            "unsaid. None means the scan predates the flow rules. The coverage above "
-            "counts the files it left out as not analyzed."
+            "unsaid. For a bundled script with matches of the bundled rules in more than one "
+            "module, `bundle_modules` says which module holds each match. None means the scan "
+            "predates the flow rules. The coverage above counts the files it left out as not "
+            "analyzed."
         ),
     )
 
