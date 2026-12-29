@@ -45,7 +45,7 @@ A scan runs in fixed, [typed steps](docs/adr/0007-typed-pipeline-and-scan-isolat
 
 The Security check looks for well-known techniques, such as [stealing session cookies](https://attack.mitre.org/techniques/T1539/) and [logging key presses](https://attack.mitre.org/techniques/T1056/001/). Its first patterns came from [ThreatXtension](https://github.com/barvhaim/ThreatXtension), a similar open-source scanner ([what we use from it](docs/NOTICE)). I keep studying open-source work and new research, testing each rule and adding new ones.
 
-Nearly all the Governance rules are our own, and so is the decision table that turns evidence into a verdict.
+Each row below is one check: what it looks for, how we test it and reach a verdict, and what's coming next. Blue started from open-source patterns. Green is our own work, including nearly all the Governance rules.
 
 <p align="center"><a href="docs/rules/register.yaml"><img src="docs/assets/check-parts.svg" width="880" alt="What goes into each check. Three equal rows: Security, Privacy and Governance. The first patterns for Security, and the tracking ID patterns for Privacy, started from open-source patterns. The other blocks were built by ExtensionShield: the privacy policy check, nearly all the Governance rules, tests for every rule, evidence grading, the decision table and the evidence record. Dashed blocks are coming next: runtime checks, network checks and more rules. Each block is a part of the check, not a count of rules." /></a></p>
 
