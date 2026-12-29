@@ -39,6 +39,9 @@ if [ -n "${LLM_FALLBACK_CHAIN:-}" ]; then
 else
   echo "LLM_FALLBACK_CHAIN: not set"
 fi
+# A scan reads at most this many files at the same time, unless semgrep_jobs in sast_config.json says otherwise.
+CORES="$(python -c 'from extension_shield.utils.cores import usable_cores; print(usable_cores())' 2>/dev/null || echo unknown)"
+echo "Processor cores a scan may use: ${CORES}"
 
 has_supabase_db_connection() {
   supabase_host=""
