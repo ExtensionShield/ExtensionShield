@@ -150,7 +150,7 @@ You don't need to write code to help.
 
 ## Thanks
 
-Congratulations and thank you to the authors of [ThreatXtension](https://github.com/barvhaim/ThreatXtension) for building a useful extension analyzer and sharing it as open source. Their patterns gave our Security check a strong base, and we still use some of their code. We test each pattern, keep what holds up and add our own rules, evidence grading and decision table on top.
+Congratulations and thank you to the authors of [ThreatXtension](https://github.com/barvhaim/ThreatXtension) for building a useful extension analyzer and sharing it as open source. Their patterns gave our Security check a strong base, and we still use some of their code. We're testing each pattern, keeping what holds up, and building our own rules, evidence grading and decision table on top.
 
 ExtensionShield is a separate project, and the ThreatXtension authors don't run or endorse it. The [license notice](docs/NOTICE) lists what we use from their work.
 
