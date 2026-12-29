@@ -66,7 +66,29 @@ Nearly all the Governance rules, and the way evidence becomes a verdict, were bu
 
 <p align="center"><a href="docs/rules/register.yaml"><img src="docs/assets/check-parts.svg" width="880" alt="What goes into each check. Three equal rows: Security, Privacy and Governance. The first patterns for Security, and the tracking ID patterns for Privacy, started from open-source patterns. The other blocks were built by ExtensionShield: the privacy policy check, nearly all the Governance rules, tests for every rule, evidence grading, the decision table and the evidence record. Dashed blocks are coming next: runtime checks, network checks and more rules. Each block is a part of the check, not a count of rules." /></a></p>
 
-**Details:** [The full rule list](docs/rules/register.yaml) · [How rules are tested](docs/adr/0008-rules-standard.md)
+## The decisions behind it
+
+I write down the bigger choices with the reasons for them, so you can check my thinking.
+
+| Decision | Status |
+|---|---|
+| [One place decides the verdict](docs/adr/0001-scoring-governance-decision-authority.md) | In use. Its old scoring was replaced |
+| [Evidence decides, not a score](docs/adr/0006-evidence-graded-decision-table.md) | In use |
+| [A scan runs in fixed steps](docs/adr/0007-typed-pipeline-and-scan-isolation.md) | In use. Running scans in sandboxed workers is planned |
+| [What every rule needs](docs/adr/0008-rules-standard.md) | Accepted, except the parts marked as proposed |
+| [What a scan records](docs/adr/0005-scan-evidence-model.md) | Proposed |
+| [Which extensions we test against](docs/adr/0003-scoring-calibration-corpus.md) | Proposed |
+| [Testing with known harmful extensions](docs/adr/0004-controlled-malicious-ingestion.md) | Proposed, on hold |
+| [Who owns each part of the score](docs/adr/0002-scoring-layer-ownership.md) | Replaced, kept as history |
+
+## Find your way
+
+| Part | Where |
+|---|---|
+| The scanner and its API | [`src/extension_shield/`](src/extension_shield) |
+| The rules | [`docs/rules/register.yaml`](docs/rules/register.yaml) |
+| The website, and Drupal for its text | [`web/`](web/README.md) |
+| The Chrome extension | [`packages/extension/src/`](packages/extension/src) |
 
 ## Help out
 
@@ -93,7 +115,7 @@ cp .env.example .env && cp web/.env.example web/.env.local
 uv run uvicorn extension_shield.api.main:app --port 8007
 
 # terminal 2, then open http://localhost:3000
-CONTENT_SOURCE=fixture make web
+make web
 ```
 
 Then paste a Chrome Web Store link to scan it. Scanning your own CRX or ZIP file from the page isn't ready yet. More in [Get Started](docs/GET_STARTED.md).

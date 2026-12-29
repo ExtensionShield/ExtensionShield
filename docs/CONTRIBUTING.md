@@ -43,7 +43,7 @@ By participating, you agree to uphold this code.
 3. **Add the upstream remote:**
 
    ```bash
-   git remote add upstream https://github.com/<org>/ExtensionShield.git
+   git remote add upstream https://github.com/ExtensionShield/ExtensionShield.git
    ```
 </details>
 
@@ -86,8 +86,10 @@ The pinned native Semgrep installer supports x86-64 and ARM64 on macOS and on Li
 cd web
 npm ci
 cp .env.example .env.local
-CONTENT_SOURCE=fixture npm run dev   # http://localhost:3000
+npm run dev   # http://localhost:3000
 ```
+
+The [website guide](../web/README.md) shows where things are and how to set up Drupal.
 </details>
 
 <details>
@@ -131,6 +133,7 @@ ExtensionShield/
 │   ├── llm/                # LLM clients
 │   └── workflow/           # The steps of a scan
 ├── web/                    # Website (Next.js): pages, scanner, reports, edge router
+├── packages/extension/     # The Chrome extension
 ├── tests/                  # Python tests (pytest)
 ├── scripts/                # Utility and deployment scripts
 └── docs/                   # Documentation

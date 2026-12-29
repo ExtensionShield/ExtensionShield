@@ -79,12 +79,11 @@ cp web/.env.example web/.env.local
 
 ```bash
 make api                          # Terminal 1: API at http://localhost:8007
-CONTENT_SOURCE=fixture make web   # Terminal 2: public site at http://localhost:3000
+make web                          # Terminal 2: public site at http://localhost:3000
 ```
 
-`CONTENT_SOURCE=fixture` uses the page content saved in this repository, so no
-content server is needed. `web/.env.local` points the site at the local API. Open it at
-**http://localhost:3000**.
+Open **http://localhost:3000**. The page text is saved in this repository, so you don't need
+Drupal. `web/.env.local` points the site at the local API. More in the [website guide](../web/README.md).
 </details>
 
 ---
