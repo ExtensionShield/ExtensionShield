@@ -134,7 +134,7 @@ def test_the_rules_that_ran_out_of_time_are_stored_and_not_served(api, tmp_path,
         "examples": [{"file": "content.js", "rules": ["slow.marker.rule"]}],
     }
     slow["fixpoint"] = dict(slow)
-    monkeypatch.setattr(sast.rule_timeouts, "record", lambda found: slow)
+    monkeypatch.setattr(sast.rule_timeouts, "record", lambda *_: slow)
     scan_id = _upload(api)
 
     saved = json.loads((tmp_path / f"{scan_id}_results.json").read_text(encoding="utf-8"))

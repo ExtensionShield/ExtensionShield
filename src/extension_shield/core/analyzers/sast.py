@@ -14,6 +14,10 @@ over the same scripts, each up to a size cap. Their findings and their own
 coverage are returned apart (``flow_findings``, ``flow_coverage``), so a flow
 rule that times out on a large file never makes the main scan incomplete.
 
+A file that a rule ran out of time on is read a second time, on its own and with
+more time for each rule. What this finds is added; the file still counts as not
+finished. All second tries of a scan together have a time limit.
+
 ``rule_timeouts`` says which rule ran out of time on which file, apart for the
 two runs. It is a record: coverage, the gates and the verdict do not read it.
 """
@@ -29,9 +33,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import yaml
 from dotenv import load_dotenv
@@ -64,11 +69,19 @@ COVERAGE_EXAMPLE_LIMIT = 20
 INCOMPLETE_KEY = "/incomplete"
 # Key under which a scan returns the rules that ran out of time.
 TIMEOUTS_KEY = "/rule-timeouts"
+# Key under which a scan returns how many files had a second try, and how many of these it finished.
+SECOND_TRY_KEY = "/second-try"
 # Key under which a scan returns why it failed.
 ERROR_KEY = "/error"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
 # a file handed to it is a file it reads. The rules alone decide what it reports.
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
+# The second try reads one file, with more time for each rule, no end after a few that run out,
+# and a limit in MB for its memory.
+SECOND_TRY_ARGS = ("--timeout", "30", "--timeout-threshold", "0", "--max-memory", "1000")
+SECOND_TRIES_AT_ONCE = 2
+# The seconds that all second tries of a scan may add to it (sast_config.json can set it; 0 is none).
+SECOND_TRY_SECONDS = 30
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
 FLOW_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "flow_semgrep_rules.yaml"
@@ -233,6 +246,19 @@ def _not_finished(path: str, kind: str, extension_dir: str) -> Dict[str, str]:
         "file": JavaScriptAnalyzer._get_relative_path(path, extension_dir),
         "reason": f"Semgrep did not finish this file ({kind})",
     }
+
+
+def _place(finding: Dict) -> str:
+    """The rule of a finding, and where in the file it is."""
+    return json.dumps([finding["check_id"], finding.get("start"), finding.get("end")], sort_keys=True)
+
+
+def _add_findings(found: Dict[str, List], more: Dict[str, List]) -> None:
+    """Add the findings of the second tries that the first ones do not have."""
+    for rel, findings in more.items():
+        first = found.get(rel, [])
+        places = {_place(finding) for finding in first}
+        found[rel] = first + [finding for finding in findings if _place(finding) not in places]
 
 
 class JavaScriptAnalyzer(BaseAnalyzer):
@@ -609,13 +635,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
     @staticmethod
     def _invoke_semgrep(
-        semgrep: str, file_paths: List[str], config: str, timeout: int, as_script, jobs: int = 1
+        semgrep: str, file_paths: List[str], config: str, timeout: float, as_script, jobs: int = 1,
+        limits: Sequence[str] = (),
     ) -> Dict:
         """Run Semgrep once over ``file_paths``, ``jobs`` files at a time, and decode its report."""
         with tempfile.TemporaryDirectory(prefix="sast-targets-") as alias_dir:
             targets, aliases = JavaScriptAnalyzer._alias_targets(file_paths, alias_dir, as_script)
             result = subprocess.run(
-                [semgrep, "--config", config, "--json", "--jobs", str(jobs), *SEMGREP_TARGET_ARGS, *targets],
+                [semgrep, "--config", config, "--json", "--jobs", str(jobs), *SEMGREP_TARGET_ARGS, *limits, *targets],
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -836,6 +863,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         asked = self.sast_config.get("scanning", {}).get("semgrep_jobs", 0)
         return asked if type(asked) is int and asked > 0 else usable_cores()
 
+    def _second_try_seconds(self) -> float:
+        """The seconds for all second tries of a scan: as set, or the default when that is no number."""
+        asked = self.sast_config.get("scanning", {}).get("second_try_seconds")
+        return asked if type(asked) in (int, float) else SECOND_TRY_SECONDS
+
     def _scan(
         self, files: List[str], extension_dir: str, as_script, config: Optional[str] = None
     ) -> Dict[str, List]:
@@ -878,6 +910,47 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             for limit, _, rule in (evidence or {}).get("timeouts") or []:
                 found.setdefault(TIMEOUTS_KEY, []).append((limit, rel, rule))
         return found
+
+    def _second_try(
+        self, found: Dict[str, List], files: List[str], extension_dir: str, as_script, config: str, seconds: float
+    ) -> Tuple[Dict[str, List], float]:
+        """Read each file that a rule ran out of time on once more: what each of these
+        second tries finds, and the seconds left.
+
+        The smallest file comes first. A file stays listed as incomplete, also when its
+        second try reads it to the end. One that fails, that needs too much memory, or that
+        the time is up for, finds nothing.
+        """
+        slow = {rel for limit, rel, _ in found.get(TIMEOUTS_KEY, []) if limit == rule_timeouts.TIMEOUT}
+        semgrep = self._resolve_semgrep_executable() if slow and seconds > 0 else None
+        if not semgrep or ERROR_KEY in found:
+            return {}, seconds
+        paths = [path for path in files if self._get_relative_path(path, extension_dir) in slow]
+        paths.sort(key=lambda path: (_file_size(path), path))
+        end = time.monotonic() + seconds
+        started = []
+
+        def read(path: str) -> Optional[Dict]:
+            left = end - time.monotonic()
+            if left <= 0:
+                return None
+            started.append(path)
+            try:
+                evidence = self._invoke_semgrep(semgrep, [path], config, left, as_script, limits=SECOND_TRY_ARGS)
+            except subprocess.TimeoutExpired:
+                return None
+            except Exception as exc:
+                logger.error("The second try of a file failed: %s", describe(exc))
+                return None
+            return None if evidence["scan_error"] else evidence
+
+        with ThreadPoolExecutor(max_workers=min(SECOND_TRIES_AT_ONCE, self._jobs())) as pool:
+            tries = list(pool.map(read, paths))
+        ended = [(self._get_relative_path(path, extension_dir), a) for path, a in zip(paths, tries) if a]
+        finished = [rel for rel, evidence in ended if not evidence["incomplete"]]
+        found[SECOND_TRY_KEY] = [{"files": len(started), "finished": len(finished)}]
+        logger.info("Second try: %d of %d files, %d finished", len(started), len(paths), len(finished))
+        return {rel: evidence["results"] for rel, evidence in ended}, max(0.0, end - time.monotonic())
 
     def analyze(
         self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None
@@ -923,6 +996,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {"sast_findings": {}, "coverage": coverage}
 
         findings = self._scan(files, extension_dir, as_script)
+        more, seconds = self._second_try(
+            findings, files, extension_dir, as_script, self.semgrep_config, self._second_try_seconds()
+        )
 
         # A Semgrep failure is not a clean scan: it is reported, and coverage says so.
         if ERROR_KEY in findings:
@@ -934,7 +1010,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             logger.error("SAST scan error; the scan reports it and its coverage says so")
 
         # Files Semgrep did not finish keep their findings but count as not analyzed.
-        timeouts = findings.pop(TIMEOUTS_KEY, [])
+        timeouts = rule_timeouts.record(findings.pop(TIMEOUTS_KEY, []), findings.pop(SECOND_TRY_KEY, None))
         unfinished = findings.pop(INCOMPLETE_KEY, [])
         unfinished_rel = {item["file"] for item in unfinished}
         analyzed = [path for path in files if self._get_relative_path(path, extension_dir) not in unfinished_rel]
@@ -942,7 +1018,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
         _add_third_party_from_text(findings, files, extension_dir, self._scan_file_for_third_party_api)
         _add_outside_call(findings, files, extension_dir)
-        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(files, extension_dir, as_script)
+        # Last, so that the text checks still find what they find without a second try.
+        _add_findings(findings, more)
+        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(files, extension_dir, as_script, seconds)
         if flow_findings:
             flow_coverage["roles"] = _roles(inventory, findings, flow_findings)
         modules = _bundle_modules(findings, extension_dir)
@@ -960,15 +1038,15 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             ),
             "flow_findings": flow_findings,
             "flow_coverage": flow_coverage,
-            "rule_timeouts": {"code": rule_timeouts.record(timeouts), "flow": flow_timeouts},
+            "rule_timeouts": {"code": timeouts, "flow": flow_timeouts},
         }
 
-    def _flow_scan(self, files: List[str], extension_dir: str, as_script) -> tuple:
+    def _flow_scan(self, files: List[str], extension_dir: str, as_script, seconds: float) -> tuple:
         """The data-flow rules over ``files``: findings per file, their own coverage, and
         their own timeouts (None when they did not run).
 
         A file over the size cap is listed in ``too_large`` and not scanned, which
-        bounds the run's time.
+        bounds the run's time. ``seconds`` is what is left for second tries.
         Kept apart from the main scan: a flow rule that times out or fails is
         recorded here and nowhere else. Only flow rule ids are kept, so findings
         the batch scan adds from file text never enter this result.
@@ -986,9 +1064,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             reason = "every script is over the size cap"
             return {}, {"ran": False, "reason": reason, "too_large": too_large}, None
         found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
+        more, _ = self._second_try(found, files, extension_dir, as_script, str(FLOW_RULES_PATH), seconds)
         error = _flow_error(found.pop(ERROR_KEY, None))
         unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
-        timeouts = rule_timeouts.record(found.pop(TIMEOUTS_KEY, []))
+        timeouts = rule_timeouts.record(found.pop(TIMEOUTS_KEY, []), found.pop(SECOND_TRY_KEY, None))
+        _add_findings(found, more)
         flows = {}
         for rel, items in sorted(found.items()):
             kept = [f for f in items or [] if str(f.get("check_id", "")).startswith(FLOW_RULE_PREFIX)]

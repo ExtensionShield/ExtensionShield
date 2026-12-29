@@ -29,6 +29,9 @@ TRACE, TRACE_2 = sorted(i for i, rule in code_map.code_rules().items() if rule["
 CODE, FLOW = str(BUNDLED_RULES_PATH), str(FLOW_RULES_PATH)
 NONE = {"timeouts": 0, "files": 0, "by_rule": {}, "examples": []}
 NEITHER = {**NONE, "fixpoint": NONE}
+# The stand-in answers the second try as it answered the first.
+def _again(files):
+    return {"second_try": {"files": files, "finished": 0}}
 
 
 def _entry(path, rule_id, kind="Timeout"):
@@ -101,6 +104,7 @@ def test_each_rule_that_ran_out_of_time_is_recorded_with_its_file(monkeypatch, t
         "files": 2,
         "by_rule": {ONE: 1, TWO: 2, THREE: 1},
         "examples": [{"file": "a.js", "rules": [ONE, TWO, THREE]}, {"file": "c.js", "rules": [TWO]}],
+        **_again(2),
     }
     # Coverage says what it said before.
     coverage = result["coverage"]
@@ -138,6 +142,7 @@ def test_the_two_kinds_are_kept_apart(monkeypatch, tmp_path, scanning, prefix):
                     {"file": "c.js", "rules": [TRACE, TRACE_2]},
                 ],
             },
+            **_again(1),
         },
     }
     # Everything else in the result says what it said before.
