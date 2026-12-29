@@ -267,6 +267,9 @@ _PM_SECRET_READ = frozenset({
 })
 # Broad keystroke capture. Dangerous only when corroborated by exfil/storage.
 _PM_KEY_CAPTURE = frozenset({"keylogger"})
+# Typed keys and passwords. A form is not among them: a request is the ordinary
+# way to send one.
+_PM_TYPED = _PM_KEY_CAPTURE | (_PM_SECRET_READ - {"form_serialization"})
 # Covert / external exfiltration of data.
 _PM_EXFIL = frozenset({
     "periodic_beacon", "image_steganography", "base64_encoded_data",
@@ -1121,14 +1124,21 @@ class HardGates:
             f for f in exfil_found if _pm_behavior_suffix(f.check_id) not in _PM_NOT_A_SEND
         ]
         send_rule_ids = [f.check_id for f in exfil_found]
-        if (secret_read or key_capture) and not sends_found and (credentialed_send or suspicious_external):
+        modules = _pm_bundle_modules(sast)
+        typed_found = [
+            f for f in secret_found + key_found if _pm_behavior_suffix(f.check_id) in _PM_TYPED
+        ]
+        # Close to typed keys or a password read, a request always counts as a send.
+        requests_are_sends = (
+            not sends_found or _pm_pairing(typed_found, fallback_send_found, modules) == "located"
+        )
+        if (secret_read or key_capture) and requests_are_sends and (credentialed_send or suspicious_external):
             exfil.extend(sorted(set(credentialed_send + suspicious_external)))
             sends_found.extend(fallback_send_found)
             send_rule_ids.extend(f.check_id for f in fallback_send_found)
 
         # A read and a send pair up only when found close together in one file,
         # and only when the send is a network call, not an encoder or a canvas read.
-        modules = _pm_bundle_modules(sast)
         secret_pairing = (
             _pm_pairing(secret_found, sends_found, modules) if secret_read and sends_found else None
         )
