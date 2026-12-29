@@ -2602,19 +2602,6 @@ async def trigger_scan(
     # Uses rate_limit_key (user_id for authenticated users, IP for anonymous)
     is_anonymous = rate_limit_key.startswith("ip:")
     if not system_refresh and settings.is_prod():
-        # Anonymous per-IP cooldown: a fresh deep scan must be spaced out.
-        cooldown_left = _anon_scan_cooldown_remaining(rate_limit_key)
-        if cooldown_left > 0:
-            raise HTTPException(
-                status_code=429,
-                detail={
-                    "error_code": "SCAN_COOLDOWN",
-                    "message": f"Please wait {cooldown_left}s before scanning another extension. Sign in to remove the wait.",
-                    "is_anonymous": True,
-                    "requires_login": True,
-                    "retry_after_seconds": cooldown_left,
-                },
-            )
         limit_status = _deep_scan_limit_status(rate_limit_key, from_extension)
         if limit_status["remaining"] <= 0:
             limit_num = limit_status.get("limit", 1)
@@ -2627,6 +2614,19 @@ async def trigger_scan(
                     "is_anonymous": is_anonymous,
                     "requires_login": is_anonymous,
                     **limit_status,
+                },
+            )
+        # Anonymous per-IP cooldown: a fresh deep scan must be spaced out.
+        cooldown_left = _anon_scan_cooldown_remaining(rate_limit_key)
+        if cooldown_left > 0:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error_code": "SCAN_COOLDOWN",
+                    "message": f"Please wait {cooldown_left}s before scanning another extension. Sign in to remove the wait.",
+                    "is_anonymous": True,
+                    "requires_login": True,
+                    "retry_after_seconds": cooldown_left,
                 },
             )
 

@@ -136,6 +136,13 @@ def test_the_extension_also_waits_between_two_scans(client, scans, monkeypatch):
     assert scans.await_count == 2
 
 
+def test_nobody_waits_for_a_scan_that_is_not_left(client, monkeypatch):
+    monkeypatch.setattr(main, "ANONYMOUS_SCAN_COOLDOWN_SECONDS", 180)
+    assert _scan(client, "a", WEBSITE).status_code == 200
+    assert _scan(client, "b", WEBSITE).json()["detail"]["error_code"] == "DAILY_DEEP_SCAN_LIMIT"
+    assert _scan(client, "b", EXTENSION).json()["detail"]["error_code"] == "SCAN_COOLDOWN"
+
+
 @pytest.mark.parametrize("headers, limit", [(WEBSITE, 1), (EXTENSION, 3)])
 @pytest.mark.parametrize("served", [True, False])
 def test_a_saved_report_costs_nothing(client, scans, monkeypatch, served, headers, limit):

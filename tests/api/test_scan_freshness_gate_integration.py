@@ -327,14 +327,15 @@ def test_outdated_report_rescan_obeys_normal_limits(client, monkeypatch, tmp_pat
     monkeypatch.setattr(main, "_anon_scan_cooldown_remaining", lambda _key: cooldown)
     key = "ip:fixture"
     monkeypatch.setattr(main, "_get_rate_limit_key", lambda _request: key)
-    main._consume_deep_scan(key)
+    if not cooldown:
+        main._consume_deep_scan(key)
 
     response = client.post("/api/scan/trigger", json={"url": STORE_URL, "refresh_coverage": True})
     assert response.status_code == 429
     assert response.json()["detail"]["error_code"] == (
         "SCAN_COOLDOWN" if cooldown else "DAILY_DEEP_SCAN_LIMIT"
     )
-    assert main._deep_scan_limit_status(key)["used"] == 1
+    assert main._deep_scan_limit_status(key)["used"] == (0 if cooldown else 1)
     assert database.scan_attempts.get_running(EXT_ID) is None
 
 
