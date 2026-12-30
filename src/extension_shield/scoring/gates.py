@@ -284,9 +284,7 @@ _PM_NOT_A_SEND = frozenset({
 # Remote executable code loading — concrete dangerous on its own.
 # `import_scripts` is not here: the only rule with that suffix was the retired
 # `test.import_scripts`, which matched importScripts() of packaged files too.
-_PM_REMOTE_CODE = frozenset({
-    "dynamic_script_loading", "server_list",
-})
+_PM_REMOTE_CODE = frozenset({"dynamic_script_loading"})
 # The reason the remote-code class produces, and the retired rule that used to
 # reach it. Replay uses both to recognise a saved block that no longer stands.
 # Decode-then-run: eval / new Function applied directly to decoded text. The

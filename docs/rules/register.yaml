@@ -784,17 +784,17 @@ rules:
     evidence: pattern
     proves: the list
     needs_network_check: whether they are contacted and what answers
-    today: block
+    today: review
     strongest: note
     claims:
-      governance: {external_code: block}
-      security: {critical_code_pattern: block}
+      security: {unclassified_code_finding.error: review}
     readers:
-      gate_lists: [remote_code]
       labels: [title]
-      tests: [tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_server_list.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.infrastructure.server_list
     twin: matches
+    leftover_rule_only: true
+    changed_in: [2.13.0]
     status: live
 
   - id: tracking.persistent_user_id

@@ -257,7 +257,7 @@ const b = ["https://zyxwvutsrqponmlkjihgf99.example.org/"];
 
 @requires_semgrep
 def test_array_of_two_random_looking_servers_fires(tmp_path):
-    assert (SL, "CRITICAL") in _findings(SERVER_LIST, tmp_path)
+    assert (SL, "ERROR") in _findings(SERVER_LIST, tmp_path)
 
 
 @requires_semgrep

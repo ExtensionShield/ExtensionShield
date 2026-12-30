@@ -553,7 +553,7 @@ rules:
   # array elements and times out on long arrays.
   - id: c2.infrastructure.server_list
     message: 'A hard-coded list of control-server domains: a sign of malware infrastructure.'
-    severity: CRITICAL
+    severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
