@@ -86,8 +86,6 @@
   margin: 1.75rem 0 0;
   color: var(--es-ink-muted);
   font-size: 0.9375rem;
-  text-align: center;
-  text-wrap: balance;
 }
 
 @media (max-width: 600px) {

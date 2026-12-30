@@ -94,15 +94,15 @@
 }
 
 .switch {
-  justify-self: center;
+  justify-self: start;
   margin-top: 0.35rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.25rem 0;
   border: 0;
   background: none;
   color: var(--link);
   font: inherit;
   font-size: var(--font-size-small);
-  text-decoration: underline;
+  font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 
@@ -125,15 +125,9 @@
   margin: 0;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
-  text-align: center;
-}
-
-.notice {
-  text-align: center;
 }
 
 .sent {
-  text-align: center;
   display: grid;
   gap: 0.5rem;
 }

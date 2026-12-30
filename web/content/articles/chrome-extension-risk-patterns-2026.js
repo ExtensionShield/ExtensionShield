@@ -16,7 +16,7 @@ export default {
   "description": "Permission prevalence and host-permission breadth across 57 scanned Chrome extensions, with methodology and limits stated.",
   "category": "Research",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -345,7 +345,7 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, and the core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as credential capture or code loaded from outside the package. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, and the core is open source."
         },
         {
           "type": "list",

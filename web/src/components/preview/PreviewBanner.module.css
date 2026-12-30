@@ -14,5 +14,5 @@
   text-align: center;
 }
 .banner p { margin: 0; }
-.banner a { color: #fffbeb; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+.banner a { color: #fffbeb; font-weight: 700; text-decoration: none; }
 .banner a:focus-visible { outline: 2px solid #fffbeb; outline-offset: 3px; border-radius: 0.25rem; }

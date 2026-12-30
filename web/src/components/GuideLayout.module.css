@@ -1,9 +1,8 @@
-/* An article: the green top, then one column in the middle of the page. */
+/* An article: the green top, then one column. */
 .meta {
   margin: 1.1rem 0 0;
   color: var(--es-ink-muted);
   font-size: var(--font-size-small);
-  text-wrap: balance;
 }
 
 .body {
@@ -12,6 +11,7 @@
   width: var(--reading-width);
   margin-inline: auto;
   padding-top: clamp(2rem, 4vw, 3rem);
+  font-size: 1.0625rem;
 }
 
 .body > * { min-width: 0; }
@@ -45,11 +45,10 @@
 .prose p,
 .prose li { line-height: var(--leading-reading); }
 
-.faq dl { margin: 0; }
-
-.faq dl > div {
-  padding-block: 1.1rem;
-  border-top: 1px solid var(--line);
+.faq dl {
+  display: grid;
+  gap: 1.4rem;
+  margin: 0;
 }
 
 .faq dt {
@@ -73,13 +72,13 @@
 
 .cta {
   margin: 2.25rem 0 0;
-  text-align: center;
 }
 
 .related ul {
+  display: grid;
+  gap: 0.6rem;
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid var(--line);
   list-style: none;
 }
 
@@ -87,17 +86,15 @@
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  padding-block: 0.85rem;
-  border-top: 1px solid var(--line);
+  padding: 0.9rem 1.2rem;
+  border-radius: 0.8rem;
+  background: var(--bg-raised);
   color: var(--text);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
+  font-size: var(--font-size-body);
+  font-weight: var(--weight-semibold);
+  transition: background-color 200ms;
 }
 
-.related a:hover {
-  color: var(--link-hover);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
+.related a:hover { background: #dcebe1; }
 
 .related a > span { color: var(--link); }

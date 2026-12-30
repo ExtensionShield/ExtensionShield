@@ -8,11 +8,11 @@
   "searchTitle": "Free Chrome Extension Scanner — Check Any Extension",
   "description": "Free Chrome extension scanner. Paste a Web Store URL to review permissions, privacy risks, and code findings, and get a verdict (Allow, Needs review, or Block) before you install. No signup.",
   "intro": [
-    "A free extension scanner lets you check what a browser extension can access — and whether it shows risky behavior — before you install it. Paste a Chrome Web Store URL and ExtensionShield returns a risk report in under a minute. No account, no download.",
+    "A free extension scanner lets you check what a browser extension can access — and whether it shows risky behavior — before you install it. Paste a Chrome Web Store URL and ExtensionShield returns a report. You can start without an account or a download.",
     "Most users judge an extension by its star rating. The scan adds evidence from requested permissions, host access, referenced network destinations, suspicious code patterns, obfuscation, and its stated purpose.",
     "The scan is free for any public Chrome Web Store extension. Developers can inspect CRX or ZIP files in the browser or use the CLI to scan a local build."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "what-a-free-extension-scanner-does",
@@ -20,7 +20,7 @@
       "blocks": [
         {
           "type": "p",
-          "text": "An extension scanner inspects the parts of an extension a Chrome Web Store listing does not explain. The listing shows a name, screenshots, a rating, and a short permission warning. It does not show which external servers the extension contacts, whether its code is obfuscated, how its permissions combine, or whether its access is larger than its feature needs."
+          "text": "An extension scanner inspects the parts of an extension a Chrome Web Store listing does not explain. The listing shows a name, screenshots and a rating, and Chrome shows a short permission warning when you install. Neither shows which external servers the code mentions, whether its code is obfuscated, how its permissions combine, or whether its access is larger than its feature needs."
         },
         {
           "type": "p",

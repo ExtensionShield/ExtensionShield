@@ -6,14 +6,14 @@
 .index > header { padding-bottom: calc(clamp(2.25rem, 4.5vw, 3.25rem) + var(--overlap)); }
 
 .below {
-  width: var(--page-width);
+  width: var(--reading-width);
   margin: calc(-1 * var(--overlap)) auto 0;
 }
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -93,12 +93,10 @@
   border-radius: 1.1rem;
   background: var(--bg);
   color: var(--text-muted);
-  text-align: center;
 }
 
 .cta {
-  margin: clamp(2.25rem, 4.5vw, 3.25rem) 0 0;
-  text-align: center;
+  margin: clamp(2rem, 4vw, 2.75rem) 0 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

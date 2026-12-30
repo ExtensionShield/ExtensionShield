@@ -24,15 +24,10 @@
   padding-block: clamp(3rem, 7vw, 5.5rem);
 }
 
-.intro {
-  text-align: center;
-}
-
 .rating {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0.35rem 0.7rem;
   margin-top: 1rem;
   color: var(--es-ink-muted);
@@ -52,8 +47,6 @@
 
 .rating:hover span:last-child {
   color: var(--es-ink);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
 }
 
 /* Add ours, or try one scan first */
@@ -61,7 +54,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 1rem 1.75rem;
   margin-top: clamp(2rem, 4vw, 2.75rem);
 }
@@ -69,10 +61,6 @@
 .scan {
   font-weight: var(--weight-semibold);
   text-decoration: none;
-}
-
-.scan:hover {
-  text-decoration: underline;
 }
 
 .stars {

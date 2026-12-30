@@ -12,8 +12,8 @@ const RESEARCH = [
 export const isResearchTab = (path: string) => RESEARCH.some(([, href]) => href === path);
 
 /**
- * The green top of a page to read: everything centered, so the space left and
- * right is the same. `tab`: the page's own address, when it is one of the four
+ * The green top of a page to read, in the same column as the text under it.
+ * `tab`: the page's own address, when it is one of the four
  * Research pages, which show links to each other.
  */
 export function PageTop({
@@ -48,10 +48,14 @@ export function PageTop({
             </ol>
           </nav>
         )}
-        {image}
-        {kicker && <p className={section.kicker}>{kicker}</p>}
-        <h1>{title}</h1>
-        {children}
+        <div className={image ? styles.withImage : undefined}>
+          {image}
+          <div>
+            {kicker && <p className={section.kicker}>{kicker}</p>}
+            <h1>{title}</h1>
+            {children}
+          </div>
+        </div>
         {tab && (
           <nav className={styles.tabs} aria-label="Research pages">
             {RESEARCH.map(([label, href]) => (

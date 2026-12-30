@@ -440,9 +440,9 @@
 }
 
 .footerBottom a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
 }
 
 @media (max-width: 900px) {

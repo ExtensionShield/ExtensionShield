@@ -16,7 +16,7 @@ export default {
   "description": "A copy-pasteable Chrome extension allowlist policy: risk tiers, permission thresholds, exception expiry, evidence records, and verified enterprise policy JSON.",
   "category": "Enterprise",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -181,11 +181,11 @@ export default {
         },
         {
           "type": "p",
-          "text": "The last row matters. ExtensionShield applies hard gates that force a Block verdict for severe findings such as malware indicators or credential capture; your policy should have an equivalent floor that a favorable business case cannot argue past."
+          "text": "The last row matters. ExtensionShield applies hard gates that force a Block verdict for severe findings such as credential capture or code loaded from outside the package; your policy should have an equivalent floor that a favorable business case cannot argue past."
         },
         {
           "type": "p",
-          "text": "Expect the tier populations to be uneven. In the corpus, the risk-level distribution across the 57 scans is 28 low, 21 medium, 3 high, and 5 rated 'none', the lowest-risk tier. A tiering scheme that routes most of your inventory to the cheapest review is working as intended — the point is that the small elevated population gets the budget it needs."
+          "text": "Expect the tier populations to be uneven. A tiering scheme that routes most of your inventory to the cheapest review is working as intended — the point is that the small elevated population gets the budget it needs."
         }
       ]
     },

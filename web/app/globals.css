@@ -88,9 +88,9 @@
   /* Layout rhythm */
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
   /* One frame for the header, every page and the footer, centered, so their edges line up. */
-  --page-width: min(100% - 2 * var(--gutter), 1040px);
-  /* Text to read, in the middle of the page */
-  --reading-width: min(100% - 2 * var(--gutter), 46rem);
+  --page-width: min(100% - 2 * var(--gutter), 1000px);
+  /* Pages to read: title, cards and text in one column, all from the same left edge */
+  --reading-width: min(100% - 2 * var(--gutter), 48rem);
   /* Above a page's content. Under it only the footer's own margin (--section-space) adds space. */
   --page-top: clamp(1.75rem, 5vw, 4rem);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
@@ -136,10 +136,14 @@ body {
 
 a {
   color: var(--link);
-  text-underline-offset: 0.18em;
+  text-decoration: none;
 }
 a:hover {
   color: var(--link-hover);
+}
+/* No underlines: a link inside text stands out by its weight as well as its colour */
+main :is(p, dd, td, figcaption, .a-list) a {
+  font-weight: var(--weight-semibold);
 }
 :focus-visible {
   outline: 2px solid var(--brand-emerald);
@@ -287,14 +291,14 @@ figcaption {
 .a-code code {
   font-family: inherit;
 }
+/* The label on top, at the left, and the text under it with the box's full width */
 .a-callout {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.9rem;
+  gap: 0.5rem;
   margin: 1.5rem 0;
-  padding: 1rem 1.2rem;
+  padding: 1.25rem 1.35rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 1.1rem;
   background: var(--bg-raised);
 }
 .a-callout-warning {
@@ -307,7 +311,9 @@ figcaption {
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
   color: var(--text-muted);
-  padding-top: 0.25rem;
+}
+.a-callout-warning .a-callout-tag {
+  color: var(--verdict-review-text);
 }
 .a-callout p {
   margin: 0.25rem 0 0;

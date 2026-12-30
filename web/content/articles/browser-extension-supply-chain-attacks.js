@@ -16,7 +16,7 @@ export default {
   "description": "How extension auto-updates, ownership transfers, developer OAuth phishing, and remote config turn installed extensions into a live supply chain risk.",
   "category": "Enterprise",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 9,
   "author": {
     "name": "Stanzin Norzang",
@@ -197,7 +197,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "Risk levels across the full 57: 28 low, 21 medium, 3 high, 5 none. Permission prevalence is the more useful number for supply chain planning, because permissions define what a future malicious update inherits without needing to ask. All figures below are shares of the same 57-scan convenience sample."
+          "text": "Permission prevalence is a useful number for supply chain planning, because permissions define what a future malicious update inherits without needing to ask. All figures below are shares of the same 57-scan convenience sample."
         },
         {
           "type": "table",
@@ -385,7 +385,7 @@ export default {
       "blocks": [
         {
           "type": "p",
-          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. A clean result in one area cannot mask a disqualifying finding in another. How verdicts are decided is published at /research/methodology, and the core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as credential capture or code loaded from outside the package. Every verdict links back to the evidence behind it. A clean result in one area cannot mask a disqualifying finding in another. How verdicts are decided is published at /research/methodology, and the core is open source."
         },
         {
           "type": "p",

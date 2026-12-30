@@ -26,7 +26,6 @@
   font-size: clamp(1.4rem, 1.1rem + 1.4vw, 1.625rem);
   letter-spacing: -0.025em;
   line-height: 1.2;
-  text-align: center;
   text-wrap: balance;
 }
 
@@ -35,6 +34,5 @@
   color: var(--es-ink-muted);
   font-size: 0.9375rem;
   line-height: 1.5;
-  text-align: center;
   text-wrap: balance;
 }

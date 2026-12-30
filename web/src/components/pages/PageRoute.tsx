@@ -68,10 +68,13 @@ export async function PageView({
   anchorAliases,
   toc = false,
   handle,
+  picture,
   extraSections,
   children,
 }: {
   path: string;
+  /** A picture that explains the page, shown above its text. */
+  picture?: ReactNode;
   /** A short name shown under the page title, such as the founder's handle on About. */
   handle?: string;
   /** Sections kept in git and shown after the CMS sections, such as the credits on Open Source. */
@@ -89,7 +92,7 @@ export async function PageView({
   return (
     <>
       <PreviewBanner path={p.path} />
-      <PageBody page={p} structuredData={structuredData} anchorAliases={anchorAliases} toc={toc} handle={handle}>
+      <PageBody page={p} structuredData={structuredData} anchorAliases={anchorAliases} toc={toc} handle={handle} picture={picture}>
         {children}
       </PageBody>
     </>
@@ -103,6 +106,7 @@ export function PageBody({
   anchorAliases = {},
   toc = false,
   handle,
+  picture,
   children,
 }: {
   page: PageContent;
@@ -110,6 +114,7 @@ export function PageBody({
   anchorAliases?: Record<string, string>;
   toc?: boolean;
   handle?: string;
+  picture?: ReactNode;
   children?: ReactNode;
 }) {
   const parents = PARENTS[p.path] ?? [];
@@ -167,6 +172,7 @@ export function PageBody({
         ))}
       </PageTop>
       <div className={styles.body}>
+        {picture}
         {toc && p.sections.length > 1 && <OnThisPage sections={p.sections} />}
         {p.sections.map((s) => (
           <section key={s.id} id={s.id} className={styles.section}>

@@ -16,7 +16,7 @@ export default {
   "description": "A step-by-step pre-release audit for Chrome extensions: unpack a CRX, review the manifest, trace scripts, map network destinations, and pass Web Store review.",
   "category": "Developer",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -411,7 +411,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "The ExtensionShield CLI scans local CRX or ZIP builds before publication; /scan takes a Chrome Web Store URL when you want to look at something already listed. ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
+          "text": "The ExtensionShield CLI scans local CRX or ZIP builds before publication; /scan takes a Chrome Web Store URL when you want to look at something already listed. ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as credential capture or code loaded from outside the package. Every verdict links back to the evidence behind it. How verdicts are decided is published at /research/methodology, worked examples are at /research/case-studies, and the core is open source, so the checks themselves are inspectable."
         },
         {
           "type": "p",
