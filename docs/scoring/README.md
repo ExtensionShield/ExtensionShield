@@ -46,6 +46,7 @@ What a scan reads, checks or saves. The decision version stayed the same.
 
 | Merged | What changed | Change | Read more |
 | --- | --- | --- | --- |
+| 2026-12-30 | A file that a rule ran out of time on is read a second time | [#487](https://github.com/ExtensionShield/ExtensionShield/pull/487) | [Record](2026-12-second-try-diff.md) |
 | 2026-12-29 | A scan reads at most as many files at once as it has cores | [#482](https://github.com/ExtensionShield/ExtensionShield/pull/482) | [Record](2026-12-semgrep-jobs-diff.md) |
 | 2026-12-29 | The modules of a bundle count as separate files | [#481](https://github.com/ExtensionShield/ExtensionShield/pull/481) | [Record](2026-12-bundle-modules-diff.md) |
 | 2026-12-29 | The data-flow rules read every script | [#480](https://github.com/ExtensionShield/ExtensionShield/pull/480) | [Record](2026-12-flow-rules-diff.md) |

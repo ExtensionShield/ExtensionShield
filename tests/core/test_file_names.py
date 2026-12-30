@@ -50,7 +50,7 @@ def _write(root, files):
 def _analyze(monkeypatch, tmp_path, name, runs, *, harmful=False, unfinished=(), error=None):
     """Analyze three declared scripts, one called ``name``, with Semgrep's answers given here."""
 
-    def answer(_semgrep, file_paths, config, _timeout, _as_script, _jobs=1):
+    def answer(_semgrep, file_paths, config, _timeout, _as_script, _jobs=1, limits=()):
         rule = FLOW_RULE if config == str(FLOW_RULES_PATH) else CODE_RULE
         return {
             "results": [
