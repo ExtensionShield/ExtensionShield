@@ -173,7 +173,7 @@
   column-gap: calc(16 * var(--u));
   padding-bottom: calc(24 * var(--u));
   border-bottom: 1px solid var(--es-line);
-  opacity: calc(1 - var(--site));
+  opacity: var(--store);
   transition: opacity 260ms;
 }
 
@@ -198,25 +198,28 @@
 .add > span:first-child { opacity: calc(1 - var(--have)); }
 .add > span:last-child { opacity: var(--have); }
 
-/* The heading: the sections' type, sized to the window it is in */
+/*
+ * The heading, set like the sections': label, heading, one line. It sits under
+ * the store's page, and has the left half to itself once our popup is open.
+ */
 .words {
   position: absolute;
-  top: calc(184 * var(--u));
+  top: calc(168 * var(--u));
   left: calc(32 * var(--u));
-  width: calc(318 * var(--u));
+  width: calc(312 * var(--u));
+  transform: translateY(calc((1 - var(--store)) * -22 * var(--u)));
+  transition: transform 620ms var(--move);
 }
 
-.words h1 { font-size: calc(33 * var(--u)); white-space: nowrap; }
-.words p { margin-top: calc(10 * var(--u)); font-size: calc(17 * var(--u)); line-height: 1.55; text-wrap: balance; }
+.words > p:first-child { margin-bottom: calc(12 * var(--u)); font-size: calc(12 * var(--u)); }
+.words h1 { font-size: calc(44 * var(--u)); line-height: 1.04; }
+.words > p:nth-child(3) { max-width: calc(270 * var(--u)); margin-top: calc(14 * var(--u)); font-size: calc(17 * var(--u)); line-height: 1.5; text-wrap: balance; }
 
-/* What to turn it on for, where the store's page was */
+/* When to turn them off */
 .scene .kinds {
-  position: absolute;
-  top: calc(72 * var(--u));
-  left: calc(32 * var(--u));
   display: flex;
   gap: calc(10 * var(--u));
-  margin: 0;
+  margin: calc(20 * var(--u)) 0 0;
   opacity: var(--site);
   transition: opacity 260ms;
 }
@@ -723,8 +726,9 @@
   }
 
   .window { height: auto; }
-  .words { position: static; width: auto; padding: calc(388 * var(--u)) calc(18 * var(--u)) 1.3rem; }
+  .words { position: static; width: auto; padding: calc(388 * var(--u)) calc(18 * var(--u)) 1.3rem; transform: none; }
   .words h1 { font-size: calc(33 * var(--u)); }
+  .words > p:nth-child(3) { max-width: none; margin-top: calc(8 * var(--u)); }
   .address { max-width: calc(236 * var(--u)); }
   .listing { inset-inline: calc(18 * var(--u)); column-gap: calc(11 * var(--u)); }
   .appIcon { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }

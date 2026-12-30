@@ -18,8 +18,9 @@ import s from "./HeroDemo.module.css";
  * says which step is on, and the CSS what it looks like.
  */
 
-/** What we are, under the heading. */
-const LINE = "A free manager for Chrome extensions, with security built in.";
+/** What we are, above and under the heading, set like the sections below. */
+const LABEL = "Free for Chrome";
+const LINE = "Manage them in one place, with security built in.";
 /** What each step says, and where its line ends in the window, which is 760 by 440. The notes sit level with 230. */
 const NOTES = [
   { id: "add", to: 740, y: 90, title: "Add it to Chrome", text: "Free, without an account." },
@@ -114,13 +115,13 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
               <span className={s.add}><span>Add to Chrome</span><span><Icon name="check" size={15} />Added</span></span>
             </div>
 
-            <p className={s.kinds} aria-hidden="true">
-              {SITES.map((e) => <span key={e.id} data-site={e.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg>{e.tab}</span>)}
-            </p>
-
             <div className={s.words}>
+              <p className={x.kicker}>{LABEL}</p>
               <h1 id="home-title" className={x.title}>{headline}</h1>
               <p className={x.lead}>{LINE}</p>
+              <p className={s.kinds} aria-hidden="true">
+                {SITES.map((e) => <span key={e.id} data-site={e.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg>{e.tab}</span>)}
+              </p>
             </div>
 
             <div className={s.stage} aria-hidden="true">
