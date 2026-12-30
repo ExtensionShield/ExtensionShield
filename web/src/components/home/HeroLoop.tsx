@@ -14,9 +14,9 @@ import s from "./HeroDemo.module.css";
  */
 const STEPS = [
   ["store", 600],
-  ["to-add", 700],
+  ["to-add", 750],
   ["ask", 1200],
-  ["added", 850],
+  ["added", 1500],
   ["tidy", 1900],
   ["checked", 2000],
   ["to-pause", 700],
@@ -47,5 +47,5 @@ export function HeroLoop({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [seen, step]);
 
-  return <div ref={canvas} className={s.window} data-step={STEPS[step]![0]}>{children}</div>;
+  return <div ref={canvas} className={s.scene} data-step={STEPS[step]![0]}>{children}</div>;
 }

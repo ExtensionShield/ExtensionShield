@@ -8,11 +8,11 @@ import x from "./Section.module.css";
 import s from "./HeroDemo.module.css";
 
 /*
- * The homepage's opening, inside one browser window: the page's heading, and
+ * The homepage's opening: one browser window with the page's heading in it, and
  * our extension in use. It is added from the store, the loose extensions fly
  * into its grid, get their results, are paused with one click, and are turned
- * off before a bank and a shop open. At each step a label says what is going
- * on, and its arrow points at the thing itself.
+ * off before a bank and a shop open. A short note beside the window says what
+ * is going on, next to the thing it is about.
  *
  * The popup is drawn after packages/extension: change both together. HeroLoop
  * says which step is on, and the CSS what it looks like.
@@ -20,14 +20,14 @@ import s from "./HeroDemo.module.css";
 
 /** What we are, under the heading. */
 const LINE = "A free manager for Chrome extensions, with security built in.";
-/** What each step says. The arrows' ends are places in the stage, which is 600 by 416. */
-const CALLS = [
-  { id: "add", title: "Add it to Chrome", text: "Free. No account needed.", line: "M-30 215Q-20 215 -20 205V97Q-20 87 -10 87H513Q523 87 523 79V72", head: "m518 77 5-5 5 5" },
-  { id: "everyday", title: "Everyday", text: "All your extensions, in one place.", line: "M-30 215Q-20 215 -20 205V85Q-20 75 -10 75H14", head: "m9 70 5 5-5 5" },
-  { id: "check", title: "Security check", text: "See which ones need a look.", line: "M-30 215H28", head: "m23 210 5 5-5 5" },
-  { id: "pause", title: "Pause all", text: "Turn everything off with one click.", line: "M-30 215Q-20 215 -20 205V115Q-20 105 -10 105H526Q534 105 534 98V96", head: "m529 101 5-5 5 5" },
-  { id: "privacy", title: "Privacy", text: "For banking, shopping and more.", line: "M-30 215Q-20 215 -20 205V115Q-20 105 -10 105H143Q151 105 151 98V96", head: "m146 101 5-5 5 5" },
-  { id: "site", title: "Then bank or shop", text: "What you turned off can’t read the page.", line: "M-30 215Q-20 215 -20 225V346Q-20 356 -10 356H120", head: "m115 351 5 5-5 5" },
+/** What each step says, and where its short arrow ends in the window, which is 760 by 440. */
+const NOTES = [
+  { id: "add", to: 735, y: 90, title: "Add it to Chrome", text: "Free. No account needed." },
+  { id: "tidy", to: 752, y: 197, title: "All in one place", text: "Every extension you have." },
+  { id: "check", to: 714, y: 230, title: "Security check", text: "See which ones need a look." },
+  { id: "pause", to: 737, y: 115, title: "Pause all", text: "Everything off with one click." },
+  { id: "privacy", to: 737, y: 157, title: "Privacy", text: "Turn them off before you bank or shop." },
+  { id: "site", to: 702, y: 342, title: "Bank and shop", text: "What you turned off can’t read the page." },
 ] as const;
 
 /** What Chrome asks before it adds us, as in our manifest. */
@@ -44,22 +44,25 @@ const SITES = [
 
 /** More made-up extensions, so the grid looks like a real browser's. */
 const OTHERS = [
-  { name: "Password vault", everySite: true, stays: true },
-  { name: "Grammar helper", everySite: true, stays: false },
-  { name: "Dictionary", everySite: false, stays: false },
-  { name: "Translator", everySite: false, stays: false },
+  { name: "Password vault", stays: true },
+  { name: "Grammar helper", stays: false },
 ];
 
 /** Where each one lies in the pile, as a part of the popup's size, and its tilt in degrees. */
 const PILE = [
-  [0.11, 0.46, -16], [0.34, 0.41, 10], [0.56, 0.5, -9], [0.82, 0.43, 15],
-  [0.22, 0.76, 12], [0.46, 0.83, -13], [0.7, 0.72, 8], [0.9, 0.8, -10],
+  [0.13, 0.42, -16], [0.46, 0.37, 10], [0.8, 0.44, -9],
+  [0.27, 0.72, 12], [0.58, 0.68, -13], [0.88, 0.76, 9],
 ] as const;
 
 /** The popup shows what needs attention first. */
 const ORDER = { block: 0, review: 1, allow: 2 } as const;
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
+
+const Logo = ({ className }: { className?: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element -- a small static SVG
+  <img className={className} src="/_web/extension-shield-logo.svg" alt="" width={56} height={56} />
+);
 
 /** An extension with a face: awake while it is loose, asleep once it is turned off. */
 function Face({ name, look, asleep }: { name: string; look: number; asleep?: boolean }) {
@@ -83,133 +86,121 @@ function Face({ name, look, asleep }: { name: string; look: number; asleep?: boo
 
 export function HeroDemo({ headline, scans, note }: { headline: string; scans: readonly ExampleScan[]; note: string }) {
   const own = [...scans].sort((a, b) => ORDER[a.tone] - ORDER[b.tone])
-    .map((e) => ({ name: shortName(e.name), tone: e.tone, label: e.verdictLabel, everySite: true, stays: false }));
+    .map((e) => ({ name: shortName(e.name), tone: e.tone, label: e.verdictLabel, stays: false }));
   const allowed = own.find((e) => e.tone === "allow")?.label ?? "Allowed";
   const all = [...own, ...OTHERS.map((e) => ({ ...e, tone: "allow" as const, label: allowed }))];
   // The blocked one is already off when Privacy opens.
-  const reading = all.filter((e) => e.everySite && e.tone !== "block");
+  const reading = all.filter((e) => e.tone !== "block");
   const turnedOff = reading.filter((e) => !e.stays);
-  const everySite = all.filter((e) => e.everySite);
 
   return (
     <figure className={s.figure}>
       <HeroLoop>
-        <div className={s.toolbar} aria-hidden="true">
-          <span className={s.dots}><i /><i /><i /></span>
-          <span className={s.address}><Icon name="lock" size={11} /><span className={s.urls}>
-            <span>chromewebstore.google.com/detail/extension-shield</span>
-            {SITES.map((e) => <span key={e.id} data-site={e.id}>{e.url}</span>)}
-          </span></span>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-          <img className={s.pin} src="/_web/extension-shield-logo.svg" alt="" width={24} height={24} />
-        </div>
+        <div className={s.frame}>
+          <div className={s.window}>
+            <div className={s.toolbar} aria-hidden="true">
+              <span className={s.dots}><i /><i /><i /></span>
+              <span className={s.address}><Icon name="lock" size={11} /><span className={s.urls}>
+                <span>chromewebstore.google.com/detail/extension-shield</span>
+                {SITES.map((e) => <span key={e.id} data-site={e.id}>{e.url}</span>)}
+              </span></span>
+              <Logo className={s.pin} />
+            </div>
 
-        <div className={s.words}>
-          <h1 id="home-title" className={x.title}>{headline}</h1>
-          <p className={x.lead}>{LINE}</p>
-          <ul className={s.calls}>
-            {CALLS.map((c) => (
-              <li key={c.id} data-call={c.id}>
-                <p><b>{c.title}</b><i /></p>
-                <p>{c.text}</p>
-              </li>
-            ))}
-          </ul>
-          <p className={s.kinds} aria-hidden="true">
-            {SITES.map((e) => <span key={e.id} data-site={e.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg>{e.tab}</span>)}
-          </p>
-        </div>
+            <div className={s.listing} aria-hidden="true">
+              <Logo className={s.appIcon} />
+              <span className={s.appName}><strong>ExtensionShield</strong><span>extensionshield.com</span></span>
+              <span className={s.add}><span>Add to Chrome</span><span><Icon name="check" size={15} />Added</span></span>
+            </div>
 
-        <div className={s.stage} aria-hidden="true">
-          <div className={s.store}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-            <img src="/_web/extension-shield-logo.svg" alt="" width={56} height={56} />
-            <p><b>ExtensionShield</b><span>extensionshield.com</span></p>
-            <span className={s.add}><span>Add to Chrome</span><span><Icon name="check" size={15} />Added</span></span>
-          </div>
-
-          <div className={s.page}>
-            {SITES.map((e) => (
-              <div key={e.id} className={s.form} data-site={e.id}>
-                <p className={s.formHead}><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg></span><b>{e.title}</b></p>
-                <p className={s.field}>{e.field}<span>{e.typed.map((d, i) => <i key={i} style={{ "--i": i } as Vars}>{d}</i>)}</span></p>
-                <p className={s.go}>{e.button}</p>
-              </div>
-            ))}
-            <p className={s.asleep}>
-              {turnedOff.map((e) => <Face key={e.name} name={e.name} look={0} asleep />)}
-              <b>{turnedOff.length} off. They can’t read this page.</b>
+            <p className={s.kinds} aria-hidden="true">
+              {SITES.map((e) => <span key={e.id} data-site={e.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg>{e.tab}</span>)}
             </p>
-          </div>
 
-          <div className={s.popup}>
-            <p className={s.head}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-              <img src="/_web/extension-shield-logo.svg" alt="" width={26} height={26} />
-              <b>ExtensionShield</b>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
-              <svg aria-hidden="true" viewBox="0 0 24 24" data-on=""><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19.5 14.200A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.7 9.700Z" /></svg>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 17.500a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5" /></svg>
-            </p>
-            <p className={s.tabs}>
-              <span className={s.everyday}>Everyday</span>
-              <span className={s.privacy}>Privacy</span>
-              <span className={s.pause}>
-                <span><i />Pause all</span>
-                <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.500v13l11-6.500Z" /></svg>Resume</span>
-              </span>
-            </p>
-            <p className={`${s.says} ${s.saysPaused}`}><b>All paused</b></p>
-            <p className={`${s.says} ${s.saysReading}`}><b>{reading.length} can read every site</b><span>Turn off {turnedOff.length}</span></p>
-            <p className={`${s.says} ${s.saysOff}`}><b>{turnedOff.length} off for now</b></p>
-          </div>
+            <div className={s.words}>
+              <h1 id="home-title" className={x.title}>{headline}</h1>
+              <p className={x.lead}>{LINE}</p>
+            </div>
 
-          <ul className={s.grid}>
-            {all.map((e, i) => {
-              const at = Math.max(0, everySite.indexOf(e));
-              const [fx, fy, tilt] = PILE[i]!;
-              return (
-                <li
-                  key={e.name}
-                  data-tone={e.tone}
-                  data-every={e.everySite || undefined}
-                  data-stays={e.stays || undefined}
-                  style={{
-                    "--i": i, "--fx": fx, "--fy": fy, "--tilt": `${tilt}deg`,
-                    "--x": i % 4, "--y": Math.floor(i / 4), "--px": at % 4, "--py": Math.floor(at / 4),
-                    "--sx": i % 3, "--sy": Math.floor(i / 3), "--spx": at % 3, "--spy": Math.floor(at / 3),
-                  } as Vars}
-                >
-                  <div className={s.card}>
-                    <span className={s.switch}><i /></span>
-                    <span className={s.name}>{e.name}</span>
-                    <span className={s.pill} data-tone={e.tone}>{e.label}</span>
-                    {e.stays && <span className={s.stays}>Stays on</span>}
+            <div className={s.stage} aria-hidden="true">
+              <p className={s.bars}><i /><i /><i /><i /><i /></p>
+
+              <div className={s.page}>
+                {SITES.map((e) => (
+                  <div key={e.id} className={s.form} data-site={e.id}>
+                    <p className={s.formHead}><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg></span><b>{e.title}</b></p>
+                    <p className={s.field}>{e.field}<span>{e.typed.map((d, i) => <i key={i} style={{ "--i": i } as Vars}>{d}</i>)}</span></p>
+                    <p className={s.go}>{e.button}</p>
                   </div>
-                  <span className={s.icon}><span><AppIcon name={e.name} /><Face name={e.name} look={i % 3 - 1} /></span></span>
-                </li>
-              );
-            })}
-          </ul>
+                ))}
+                <p className={s.asleep}>
+                  {turnedOff.map((e) => <Face key={e.name} name={e.name} look={0} asleep />)}
+                  <b>{turnedOff.length} off. They can’t read this page.</b>
+                </p>
+              </div>
 
-          <div className={s.dialog}>
-            <p className={s.dialogHead}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-              <img src="/_web/extension-shield-logo.svg" alt="" width={36} height={36} />
-              Add “ExtensionShield”?
-            </p>
-            <p>It can:</p>
-            {PERMISSIONS.map((e) => <p key={e.text} className={s.permission}><Icon name={e.icon} size={14} />{e.text}</p>)}
-            <p className={s.buttons}><span>Cancel</span><span>Add extension</span></p>
+              <div className={s.popup}>
+                <p className={s.head}>
+                  <Logo />
+                  <b>ExtensionShield</b>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" data-on=""><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z" /></svg>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5" /></svg>
+                </p>
+                <p className={s.tabs}>
+                  <span className={s.everyday}>Everyday</span>
+                  <span className={s.privacy}>Privacy</span>
+                  <span className={s.pause}>
+                    <span><i />Pause all</span>
+                    <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z" /></svg>Resume</span>
+                  </span>
+                </p>
+                <p className={`${s.says} ${s.saysPaused}`}><b>All paused</b></p>
+                <p className={`${s.says} ${s.saysReading}`}><b>{reading.length} can read every site</b><span>Turn off {turnedOff.length}</span></p>
+                <p className={`${s.says} ${s.saysOff}`}><b>{turnedOff.length} off for now</b><span>Turn back on</span></p>
+              </div>
+
+              <ul className={s.grid}>
+                {all.map((e, i) => {
+                  const [fx, fy, tilt] = PILE[i]!;
+                  return (
+                    <li
+                      key={e.name}
+                      data-tone={e.tone}
+                      data-stays={e.stays || undefined}
+                      style={{ "--i": i, "--fx": fx, "--fy": fy, "--tilt": `${tilt}deg`, "--col": i % 3, "--row": Math.floor(i / 3) } as Vars}
+                    >
+                      <div className={s.card}>
+                        <span className={s.switch}><i /></span>
+                        <span className={s.name}>{e.name}</span>
+                        <span className={s.pill} data-tone={e.tone}>{e.label}</span>
+                        {e.stays && <span className={s.stays}>Stays on</span>}
+                      </div>
+                      <span className={s.icon}><span><AppIcon name={e.name} /><Face name={e.name} look={i % 3 - 1} /></span></span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className={s.dialog} aria-hidden="true">
+              <p className={s.dialogHead}><Logo />Add “ExtensionShield”?</p>
+              <p>It can:</p>
+              {PERMISSIONS.map((e) => <p key={e.text} className={s.permission}><Icon name={e.icon} size={14} />{e.text}</p>)}
+              <p className={s.buttons}><span>Cancel</span><span>Add extension</span></p>
+            </div>
+
+            <svg className={s.cursor} aria-hidden="true" viewBox="0 0 16 22"><path d="M1 1v17l4.6-4.2 3 6.6 3.1-1.4-3-6.4H15Z" /></svg>
           </div>
-
-          <svg aria-hidden="true" className={s.arrows} viewBox="0 0 600 416">
-            {CALLS.map((c) => <g key={c.id} data-call={c.id}><path d={c.line} pathLength={1} /><path d={c.head} /></g>)}
-          </svg>
-
-          <svg aria-hidden="true" className={s.cursor} viewBox="0 0 16 22"><path d="M1 1v17l4.6-4.2 3 6.6 3.1-1.4-3-6.400H15Z" /></svg>
+          <svg className={s.guard} aria-hidden="true"><rect width="100%" height="100%" pathLength={1} /></svg>
         </div>
+
+        <ul className={s.notes}>
+          {NOTES.map((n) => (
+            <li key={n.id} data-note={n.id} style={{ "--to": n.to, "--at": n.y } as Vars}><i /><b>{n.title}</b><span>{n.text}</span></li>
+          ))}
+        </ul>
       </HeroLoop>
 
       <figcaption className="visually-hidden">

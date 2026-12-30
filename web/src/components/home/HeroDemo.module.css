@@ -1,8 +1,9 @@
 /*
- * The homepage's opening. The words use the site's own type; everything in the
- * stage is placed in units of --u, so it scales as one picture. A step only
- * sets the switches at the top of .window: every part reads those. The
- * switches as they stand are the resting picture: added, tidy and checked.
+ * The homepage's opening. The heading uses the site's own type; everything else
+ * is placed in units of --u, on a window 760 units wide, so it scales as one
+ * picture. A step only sets the switches at the top of .scene: every part reads
+ * those. The switches as they stand are the resting picture: added, tidy and
+ * checked.
  */
 .figure {
   container: hero-demo / inline-size;
@@ -10,32 +11,37 @@
   margin: 0 auto;
 }
 
-.window {
-  --u: min(1px, 100cqi / 1080);
-  --pw: 600;
-  --ph: 416;
-  --pad: 20;
-  --card-w: 131;
-  --card-h: 116;
-  --step-x: 143;
-  --step-y: 128;
-  --top: 120;
-  --icon: 36;
+.scene {
+  --u: min(1px, 100cqi / 760);
+  --win: 760;
+  /* The popup's place, and what is in it */
+  --popup-x: 362;
+  --pw: 384;
+  --ph: 366;
+  --pad: 16;
+  --card-w: 112;
+  --card-h: 106;
+  --step-x: 120;
+  --step-y: 114;
+  --top: 98;
+  --icon: 34;
+  --dialog-x: 380;
   /* Where the cursor presses: Add to Chrome, Add extension, Pause all, Privacy, Turn off */
-  --add-x: 566;
-  --add-y: 56;
-  --yes-x: 450;
-  --yes-y: 266;
-  --a-x: 566;
-  --a-y: 84;
-  --b-x: 172;
-  --b-y: 84;
-  --c-x: 568;
-  --c-y: 134;
+  --add-x: 700;
+  --add-y: 98;
+  --yes-x: 692;
+  --yes-y: 280;
+  --a-x: 712;
+  --a-y: 124;
+  --b-x: 530;
+  --b-y: 124;
+  --c-x: 712;
+  --c-y: 166;
 
   --store: 0;
   --asks: 0;
   --have: 1;
+  --loose: 1;
   --messy: 0;
   --results: 1;
   --paused: 0;
@@ -51,260 +57,144 @@
   --shadow-ink: 23 32 28;
 
   position: relative;
-  display: grid;
-  grid-template: auto 1fr / minmax(0, 1fr) auto;
-  overflow: hidden;
-  border: 2px solid var(--brand-emerald);
-  border-radius: 14px;
-  background: var(--bg);
-  box-shadow:
-    0 1px 2px rgb(var(--shadow-ink) / 6%),
-    0 30px 70px -34px rgb(var(--shadow-ink) / 30%);
+  width: calc(var(--win) * var(--u));
+  margin-inline: auto;
   color: var(--es-ink);
   text-align: left;
 }
 
 /* The steps. Without motion or scripts none of these apply, and the picture rests. */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) { --store: 1; --messy: 1; --results: 0; }
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"]) { --have: 0; --hand: 1; }
-  .window[data-step="store"] { --cx: calc(var(--add-x) - 90); --cy: calc(var(--add-y) + 150); }
-  .window[data-step="to-add"] { --cx: var(--add-x); --cy: var(--add-y); }
-  .window[data-step="ask"] { --asks: 1; --cx: var(--yes-x); --cy: var(--yes-y); }
-  .window[data-step="added"] { --cx: var(--yes-x); --cy: var(--yes-y); }
-  .window[data-step="tidy"] { --results: 0; }
-  .window[data-step="to-pause"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); }
-  .window[data-step="paused"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); --paused: 1; --down: 32; }
-  .window[data-step="to-privacy"] { --hand: 1; --cx: var(--b-x); --cy: var(--b-y); }
-  .window[data-step="privacy"] { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; }
-  .window[data-step="private"] { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; }
-  .window:is([data-step="bank"], [data-step="shop"]) { --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; --site: 1; }
+  .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) { --store: 1; --messy: 1; --results: 0; }
+  .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"]) { --have: 0; --loose: 0; --hand: 1; }
+  .scene[data-step="store"] { --cx: calc(var(--add-x) - 100); --cy: calc(var(--add-y) + 230); }
+  .scene[data-step="to-add"] { --cx: var(--add-x); --cy: var(--add-y); }
+  .scene[data-step="ask"] { --asks: 1; --cx: var(--yes-x); --cy: var(--yes-y); }
+  .scene[data-step="added"] { --cx: var(--yes-x); --cy: var(--yes-y); }
+  .scene[data-step="tidy"] { --results: 0; }
+  .scene[data-step="to-pause"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); }
+  .scene[data-step="paused"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); --paused: 1; --down: 34; }
+  .scene[data-step="to-privacy"] { --hand: 1; --cx: var(--b-x); --cy: var(--b-y); }
+  .scene:is([data-step="privacy"], [data-step="private"]) { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; }
+  .scene:is([data-step="bank"], [data-step="shop"]) { --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; --site: 1; }
 }
 
-.window p,
-.window ul {
+.scene p,
+.scene ul {
   padding: 0;
   list-style: none;
 }
 
-/* The browser */
+.frame { position: relative; }
+
+/* The browser, on our store page */
+.window {
+  position: relative;
+  height: calc(440 * var(--u));
+  overflow: hidden;
+  border: 1px solid var(--es-line);
+  border-radius: calc(14 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow-ink) / 6%),
+    0 calc(30 * var(--u)) calc(70 * var(--u)) calc(-34 * var(--u)) rgb(var(--shadow-ink) / 30%);
+}
+
+/* A line drawn around the browser once we are in it */
+.guard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.guard rect {
+  rx: calc(14 * var(--u));
+  fill: none;
+  stroke: var(--brand-emerald);
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--have));
+  transition: stroke-dashoffset 900ms var(--move) calc(var(--have) * 300ms);
+}
+
 .toolbar {
   position: relative;
   z-index: 1;
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
-  gap: 16px;
-  height: 40px;
-  padding: 0 16px;
+  gap: calc(16 * var(--u));
+  height: calc(40 * var(--u));
+  padding: 0 calc(16 * var(--u));
   border-bottom: 1px solid var(--es-line);
   background: var(--es-surface-muted);
 }
 
 /* Our icon flies here from the store's button */
 .toolbar .pin {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
   margin-left: auto;
   opacity: var(--have);
-  transform: translate(calc((1 - var(--have)) * -62 * var(--u)), calc((1 - var(--have)) * var(--fly, 72) * var(--u))) scale(calc(1.5 - 0.5 * var(--have)));
+  transform: translate(calc((1 - var(--have)) * -66 * var(--u)), calc((1 - var(--have)) * 70 * var(--u))) scale(calc(1.5 - 0.5 * var(--have)));
   transition: opacity 160ms, transform 720ms var(--move);
 }
 
-.window:is([data-step="store"], [data-step="to-add"]) .pin { transition: opacity 160ms; }
+.scene:is([data-step="store"], [data-step="to-add"]) .pin { transition: opacity 160ms; }
 
-.dots { display: flex; flex: none; gap: 6px; }
-.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--es-line-strong); }
+.dots { display: flex; flex: none; gap: calc(6 * var(--u)); }
+.dots i { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: var(--es-line-strong); }
 
 .address {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6 * var(--u));
   min-width: 0;
-  height: 24px;
-  padding: 0 12px;
+  height: calc(24 * var(--u));
+  padding: 0 calc(12 * var(--u));
   border: 1px solid var(--es-line);
   border-radius: 999px;
   background: var(--bg);
   color: var(--es-ink-subtle);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: calc(11 * var(--u));
 }
 
-.address svg { flex: none; }
+.address svg { flex: none; width: calc(11 * var(--u)); height: calc(11 * var(--u)); }
 .urls { display: grid; min-width: 0; }
 .urls > span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 200ms; }
 .urls > span:first-child { opacity: calc(1 - var(--site)); }
 .urls > [data-site] { opacity: 0; }
 
-/* The heading, and what is going on */
-.words {
-  position: relative;
-  padding: calc(44 * var(--u)) 0 0 clamp(1.25rem, 3.4cqi, 2.4rem);
-}
-
-.words p { text-wrap: balance; }
-
-/* Level with the arrows' start, 215 units down the stage */
-.window .calls {
+.listing {
   position: absolute;
-  top: calc(227 * var(--u) - 0.95rem);
-  right: calc(30 * var(--u));
-  left: clamp(1.25rem, 3.4cqi, 2.4rem);
+  inset: calc(62 * var(--u)) calc(32 * var(--u)) auto;
   display: grid;
-  margin: 0;
-}
-
-.calls li {
-  grid-area: 1 / 1;
-  opacity: 0;
-  transition: opacity 220ms;
-}
-
-.calls p { margin: 0; color: var(--es-ink-muted); font-size: 1rem; line-height: 1.5; }
-
-.calls p:first-child {
-  display: flex;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 0.75rem;
-  color: var(--es-ink);
-  font-size: 1.3125rem;
-  letter-spacing: -0.02em;
-  line-height: 1.9rem;
-  white-space: nowrap;
-}
-
-.calls b { font-weight: var(--weight-semibold); }
-
-/* The arrow's first stretch; .arrows takes over where it ends */
-.calls i {
-  flex: 1;
-  height: 2px;
-  background: var(--brand-emerald);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  transition: transform 260ms ease-in;
-}
-
-.arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.stage .arrows path { stroke: var(--brand-emerald); stroke-width: 2; }
-.stage .arrows path:first-child { stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt; }
-.arrows path:last-child { opacity: 0; }
-.arrows g { opacity: 0; transition: opacity 160ms; }
-
-/* The picture at rest shows the check */
-.window [data-call="check"] { opacity: 1; }
-.window [data-call="check"] i { transform: none; }
-.window [data-call="check"] path:first-child { stroke-dashoffset: 0; }
-.window [data-call="check"] path:last-child { opacity: 1; }
-
-@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:not([data-step="checked"]) [data-call="check"] { opacity: 0; }
-  .window:not([data-step="checked"]) [data-call="check"] i { transform: scaleX(0); }
-  .window:not([data-step="checked"]) [data-call="check"] path:first-child { stroke-dashoffset: 1; }
-  .window:not([data-step="checked"]) [data-call="check"] path:last-child { opacity: 0; }
-
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"],
-  .window[data-step="tidy"] [data-call="everyday"],
-  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"],
-  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"],
-  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] { opacity: 1; }
-
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] i,
-  .window[data-step="tidy"] [data-call="everyday"] i,
-  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] i,
-  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] i,
-  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] i { transform: none; }
-
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] path:first-child,
-  .window[data-step="tidy"] [data-call="everyday"] path:first-child,
-  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] path:first-child,
-  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] path:first-child,
-  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] path:first-child,
-  .window[data-step="checked"] [data-call="check"] path:first-child { stroke-dashoffset: 0; transition: stroke-dashoffset 420ms ease-out 240ms; }
-
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] path:last-child,
-  .window[data-step="tidy"] [data-call="everyday"] path:last-child,
-  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] path:last-child,
-  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] path:last-child,
-  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] path:last-child,
-  .window[data-step="checked"] [data-call="check"] path:last-child { opacity: 1; transition: opacity 120ms 600ms; }
-}
-
-/* What to turn it on for */
-.window .kinds {
-  position: absolute;
-  top: calc(227 * var(--u) + 3.4rem);
-  left: clamp(1.25rem, 3.4cqi, 2.4rem);
-  display: flex;
-  gap: 0.6rem;
-  margin: 0;
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 240ms, transform 420ms var(--move);
-}
-
-.kinds span {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.85rem 0.35rem 0.6rem;
-  border-radius: 10px;
-  background: var(--es-surface-muted);
-  font-size: 0.9375rem;
-  font-weight: var(--weight-semibold);
-  transition: background-color 240ms, color 240ms;
-}
-
-.kinds svg { width: 22px; height: 22px; fill: none; stroke: var(--brand-emerald); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke 240ms; }
-
-.window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .kinds { opacity: 1; transform: none; }
-
-.window[data-step="bank"] .kinds [data-site="bank"],
-.window[data-step="shop"] .kinds [data-site="shop"] { background: var(--brand-emerald); color: var(--brand-on-emerald); }
-
-.window[data-step="bank"] .kinds [data-site="bank"] svg,
-.window[data-step="shop"] .kinds [data-site="shop"] svg { stroke: currentcolor; }
-
-/* The store page, our popup and the private pages all fill the same frame */
-.stage {
-  position: relative;
-  width: calc(var(--pw) * var(--u));
-  height: calc(var(--ph) * var(--u));
-  margin: calc(12 * var(--u)) calc(16 * var(--u)) calc(30 * var(--u)) 0;
-  font-size: calc(13 * var(--u));
-  line-height: 1.3;
-}
-
-.stage p,
-.stage ul { margin: 0; }
-
-.stage svg { fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-
-.store {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: calc(14 * var(--u));
-  height: calc(100 * var(--u));
-  padding: 0 calc(var(--pad) * var(--u));
+  column-gap: calc(16 * var(--u));
+  padding-bottom: calc(24 * var(--u));
   border-bottom: 1px solid var(--es-line);
-  opacity: var(--store);
+  opacity: calc(1 - var(--site));
   transition: opacity 260ms;
 }
 
-.store img { width: calc(52 * var(--u)); height: calc(52 * var(--u)); padding: calc(4 * var(--u)); border-radius: calc(13 * var(--u)); background: var(--brand-emerald-subtle); }
-.store b { display: block; font-size: calc(18 * var(--u)); letter-spacing: -0.01em; }
-.store p span { color: var(--es-ink-muted); }
+.appIcon { width: calc(56 * var(--u)); height: calc(56 * var(--u)); border-radius: calc(14 * var(--u)); background: var(--brand-emerald-subtle); }
+.appName { display: grid; gap: calc(3 * var(--u)); }
+.appName strong { font-size: calc(19 * var(--u)); font-weight: var(--weight-semibold); line-height: calc(24 * var(--u)); letter-spacing: -0.01em; }
+.appName span { color: var(--es-ink-muted); font-size: calc(13 * var(--u)); line-height: 1.35; }
 
 .add {
   display: grid;
-  width: calc(114 * var(--u));
-  margin-left: auto;
-  border-radius: calc(9 * var(--u));
+  width: calc(130 * var(--u));
+  border-radius: calc(10 * var(--u));
   background: var(--brand-emerald);
   color: var(--brand-on-emerald);
+  font-size: calc(13.5 * var(--u));
   font-weight: var(--weight-semibold);
-  line-height: calc(34 * var(--u));
+  line-height: calc(36 * var(--u));
   text-align: center;
 }
 
@@ -312,27 +202,106 @@
 .add > span:first-child { opacity: calc(1 - var(--have)); }
 .add > span:last-child { opacity: var(--have); }
 
-.dialog {
-  --dialog-w: 364;
-
+/* The heading, in the same type as the sections' */
+.words {
   position: absolute;
-  top: calc(96 * var(--u));
-  left: calc((var(--pw) - var(--dialog-w)) / 2 * var(--u));
-  width: calc(var(--dialog-w) * var(--u));
-  height: calc(178 * var(--u));
+  top: calc(168 * var(--u));
+  left: calc(32 * var(--u));
+  width: calc(312 * var(--u));
+}
+
+.words p { text-wrap: balance; }
+
+/* What to turn it on for, where the store's page was */
+.scene .kinds {
+  position: absolute;
+  top: calc(72 * var(--u));
+  left: calc(32 * var(--u));
+  display: flex;
+  gap: calc(10 * var(--u));
+  margin: 0;
+  opacity: var(--site);
+  transition: opacity 260ms;
+}
+
+.kinds span {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(40 * var(--u));
+  padding: 0 calc(16 * var(--u)) 0 calc(11 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: var(--es-surface-muted);
+  font-size: calc(15 * var(--u));
+  font-weight: var(--weight-semibold);
+  transition: background-color 240ms, color 240ms;
+}
+
+.kinds svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.scene[data-step="bank"] .kinds [data-site="bank"],
+.scene[data-step="shop"] .kinds [data-site="shop"] { background: var(--brand-emerald); color: var(--brand-on-emerald); }
+
+/* The right half: the store page's lines, then our popup, then the private pages */
+.stage {
+  position: absolute;
+  top: calc(46 * var(--u));
+  left: calc(var(--popup-x) * var(--u));
+  width: calc(var(--pw) * var(--u));
+  height: calc(var(--ph) * var(--u));
+  font-size: calc(13 * var(--u));
+  line-height: 1.3;
+}
+
+.stage p,
+.stage ul,
+.dialog p { margin: 0; }
+
+.stage svg,
+.dialog svg,
+.cursor { fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.bars {
+  position: absolute;
+  inset: calc(126 * var(--u)) calc(18 * var(--u)) auto calc(24 * var(--u));
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+
+.bars i {
+  height: calc(8 * var(--u));
+  border-radius: 99px;
+  background: var(--es-line);
+  transform: scaleX(calc(1 - var(--loose)));
+  transform-origin: 100% 50%;
+  transition: transform 420ms var(--move);
+}
+
+.bars i:nth-child(2) { width: 92%; }
+.bars i:nth-child(3) { width: 97%; }
+.bars i:nth-child(4) { width: 78%; }
+.bars i:nth-child(5) { width: 54%; }
+
+/* Chrome's install prompt, for our extension */
+.dialog {
+  position: absolute;
+  top: calc(124 * var(--u));
+  left: calc(var(--dialog-x) * var(--u));
+  width: calc(352 * var(--u));
+  height: calc(176 * var(--u));
   padding: calc(16 * var(--u));
   border: 1px solid var(--es-line);
-  border-radius: calc(12 * var(--u));
+  border-radius: calc(10 * var(--u));
   background: var(--bg);
   box-shadow:
     0 0 0 calc(900 * var(--u)) rgb(var(--shadow-ink) / 6%),
-    0 calc(28 * var(--u)) calc(56 * var(--u)) calc(-18 * var(--u)) rgb(var(--shadow-ink) / 45%);
+    0 calc(32 * var(--u)) calc(64 * var(--u)) calc(-24 * var(--u)) rgb(var(--shadow-ink) / 42%);
   opacity: var(--asks);
   transform: scale(calc(0.94 + 0.06 * var(--asks)));
   transition: opacity 200ms, transform 320ms var(--land);
 }
 
-.dialog > p { font-size: calc(12.5 * var(--u)); line-height: calc(22 * var(--u)); }
+.dialog > p { font-size: calc(12 * var(--u)); line-height: calc(21 * var(--u)); }
 .dialog .dialogHead { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-bottom: calc(6 * var(--u)); font-size: calc(16 * var(--u)); font-weight: var(--weight-semibold); }
 .dialogHead img { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
 .permission { display: flex; align-items: center; gap: calc(8 * var(--u)); white-space: nowrap; }
@@ -353,8 +322,8 @@
 
 .form {
   position: absolute;
-  inset: calc(34 * var(--u)) calc(130 * var(--u)) auto;
-  padding: calc(24 * var(--u));
+  inset: calc(22 * var(--u)) calc(28 * var(--u)) auto;
+  padding: calc(20 * var(--u));
   border-radius: calc(14 * var(--u));
   background: var(--bg);
   box-shadow: 0 calc(24 * var(--u)) calc(48 * var(--u)) calc(-26 * var(--u)) rgb(var(--shadow-ink) / 40%);
@@ -363,8 +332,8 @@
   transition: opacity 260ms, transform 460ms var(--move);
 }
 
-.window[data-step="bank"] :is(.form, .urls > span)[data-site="bank"],
-.window[data-step="shop"] :is(.form, .urls > span)[data-site="shop"] { opacity: 1; transform: none; }
+.scene[data-step="bank"] :is(.form, .urls > span)[data-site="bank"],
+.scene[data-step="shop"] :is(.form, .urls > span)[data-site="shop"] { opacity: 1; transform: none; }
 
 .formHead { display: flex; align-items: center; gap: calc(12 * var(--u)); }
 .formHead span { display: grid; place-items: center; width: calc(46 * var(--u)); height: calc(46 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--brand-emerald-subtle); color: var(--brand-emerald); }
@@ -389,20 +358,20 @@
 
 .field i { font-style: normal; opacity: 0; }
 
-.window[data-step="bank"] [data-site="bank"] .field i,
-.window[data-step="shop"] [data-site="shop"] .field i { opacity: 1; transition: opacity 80ms calc(500ms + var(--i) * 240ms); }
+.scene[data-step="bank"] [data-site="bank"] .field i,
+.scene[data-step="shop"] [data-site="shop"] .field i { opacity: 1; transition: opacity 80ms calc(500ms + var(--i) * 240ms); }
 
 .go { border-radius: calc(9 * var(--u)); background: var(--es-ink); color: var(--bg); font-size: calc(14 * var(--u)); font-weight: var(--weight-semibold); line-height: calc(42 * var(--u)); text-align: center; }
 
 .asleep {
   position: absolute;
-  inset: calc(336 * var(--u)) calc(100 * var(--u)) auto calc(130 * var(--u));
+  inset: calc(278 * var(--u)) calc(16 * var(--u)) auto calc(28 * var(--u));
   display: flex;
   align-items: center;
-  gap: calc(8 * var(--u));
+  gap: calc(6 * var(--u));
 }
 
-.asleep svg { flex: none; width: calc(40 * var(--u)); height: calc(40 * var(--u)); stroke: none; }
+.asleep svg { flex: none; width: calc(36 * var(--u)); height: calc(36 * var(--u)); stroke: none; }
 .asleep b { margin-left: calc(6 * var(--u)); font-size: calc(14 * var(--u)); text-wrap: balance; }
 
 /* Our popup, and the extensions over it */
@@ -423,7 +392,7 @@
 
 .head {
   position: absolute;
-  inset: calc(14 * var(--u)) calc(16 * var(--u)) auto;
+  inset: calc(12 * var(--u)) calc(var(--pad) * var(--u)) auto;
   display: flex;
   align-items: center;
   gap: calc(4 * var(--u));
@@ -437,7 +406,7 @@
 
 .tabs {
   position: absolute;
-  inset: calc(58 * var(--u)) calc(var(--pad) * var(--u)) auto;
+  inset: calc(52 * var(--u)) calc(var(--pad) * var(--u)) auto;
   display: flex;
   gap: calc(8 * var(--u));
 }
@@ -461,17 +430,17 @@
 .stage .pause svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentcolor; stroke: none; }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:is([data-step="paused"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .everyday { background: var(--es-surface-muted); color: inherit; }
-  .window[data-step="paused"] .pause,
-  .window:is([data-step="privacy"], [data-step="private"]) .privacy { background: var(--es-ink); color: var(--bg); }
-  .window[data-step="paused"] .saysPaused,
-  .window[data-step="privacy"] .saysReading,
-  .window[data-step="private"] .saysOff { opacity: 1; transform: none; transition-delay: 200ms; }
+  .scene:is([data-step="paused"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .everyday { background: var(--es-surface-muted); color: inherit; }
+  .scene[data-step="paused"] .pause,
+  .scene:is([data-step="privacy"], [data-step="private"]) .privacy { background: var(--es-ink); color: var(--bg); }
+  .scene[data-step="paused"] .saysPaused,
+  .scene[data-step="privacy"] .saysReading,
+  .scene[data-step="private"] .saysOff { opacity: 1; transform: none; transition-delay: 200ms; }
 }
 
 .says {
   position: absolute;
-  inset: calc(114 * var(--u)) calc(var(--pad) * var(--u)) auto;
+  inset: calc(94 * var(--u)) calc(var(--pad) * var(--u)) auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -492,13 +461,13 @@
   line-height: calc(34 * var(--u));
 }
 
+.saysOff span { background: none; box-shadow: inset 0 0 0 1px var(--es-line); color: inherit; }
+
 .grid { opacity: calc(1 - var(--site)); transition: opacity 240ms; }
 
 /* The extensions. A card stays in its place in the grid; in the pile only its icon is there, bigger and somewhere else. */
 .grid li {
   --on: calc(1 - var(--paused));
-  --col: var(--x);
-  --row: var(--y);
   position: absolute;
   top: calc(var(--top) * var(--u));
   left: calc(var(--pad) * var(--u));
@@ -511,9 +480,7 @@
 .grid li[data-tone="block"] { --on: calc((1 - var(--paused)) * (1 - var(--results))); }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li { --col: var(--px); --row: var(--py); }
-  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-every]) { opacity: 0; }
-  .window:is([data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-stays]) { --on: 0; }
+  .scene:is([data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-stays]) { --on: 0; }
 }
 
 .card {
@@ -528,19 +495,19 @@
 
 .icon {
   position: absolute;
-  top: calc(13 * var(--u));
-  left: calc(13 * var(--u));
+  top: calc(11 * var(--u));
+  left: calc(11 * var(--u));
   width: calc(var(--icon) * var(--u));
   height: calc(var(--icon) * var(--u));
-  opacity: calc(0.5 + 0.5 * var(--on));
+  opacity: calc(var(--loose) * (0.5 + 0.5 * var(--on)));
   filter: grayscale(calc(1 - var(--on)));
   transform:
     translate(
-      calc(var(--messy) * (var(--fx) * var(--pw) - var(--pad) - var(--col) * var(--step-x) - 13 - var(--icon) / 2) * var(--u)),
-      calc(var(--messy) * (var(--fy) * var(--ph) - var(--top) - var(--row) * var(--step-y) - 13 - var(--icon) / 2) * var(--u))
+      calc(var(--messy) * (var(--fx) * var(--pw) - var(--pad) - var(--col) * var(--step-x) - 11 - var(--icon) / 2) * var(--u)),
+      calc(var(--messy) * (var(--fy) * var(--ph) - var(--top) - var(--row) * var(--step-y) - 11 - var(--icon) / 2) * var(--u))
     )
     rotate(calc(var(--messy) * var(--tilt)))
-    scale(calc(1 + var(--messy) * var(--big, 1.5)));
+    scale(calc((1 + var(--messy) * 0.55) * (0.4 + 0.6 * var(--loose))));
   transition: transform 760ms var(--land) calc(var(--i) * 45ms), opacity 260ms calc(var(--i) * 30ms), filter 260ms calc(var(--i) * 30ms);
 }
 
@@ -549,13 +516,15 @@
 .icon .face { opacity: var(--messy); transition: opacity 260ms calc((1 - var(--messy)) * (380ms + var(--i) * 45ms)); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .icon > span { animation: fidget 900ms ease-in-out calc(var(--i) * -190ms) infinite alternate; }
+  .scene:is([data-step="ask"], [data-step="added"]) .icon > span { animation: fidget 900ms ease-in-out calc(var(--i) * -190ms) infinite alternate; }
 }
 
 .name {
   position: absolute;
-  bottom: calc(36 * var(--u));
-  left: calc(13 * var(--u));
+  bottom: calc(33 * var(--u));
+  left: calc(11 * var(--u));
+  font-size: calc(12 * var(--u));
+  letter-spacing: -0.015em;
   font-weight: var(--weight-semibold);
   white-space: nowrap;
   opacity: calc(0.6 + 0.4 * var(--on));
@@ -565,8 +534,8 @@
 .pill,
 .stays {
   position: absolute;
-  bottom: calc(11 * var(--u));
-  left: calc(12 * var(--u));
+  bottom: calc(10 * var(--u));
+  left: calc(10 * var(--u));
   white-space: nowrap;
 }
 
@@ -598,8 +567,8 @@
 /* Green lies over grey, so a switch only fades and slides. */
 .switch {
   position: absolute;
-  top: calc(13 * var(--u));
-  right: calc(12 * var(--u));
+  top: calc(12 * var(--u));
+  right: calc(10 * var(--u));
   width: calc(36 * var(--u));
   height: calc(21 * var(--u));
   overflow: hidden;
@@ -628,7 +597,7 @@
   transition: transform 320ms var(--move) calc(var(--i) * 30ms);
 }
 
-.stage .cursor {
+.cursor {
   position: absolute;
   top: 0;
   left: 0;
@@ -643,9 +612,9 @@
 }
 
 /* Two names for one press, so that one can follow the other */
-.window:is([data-step="ask"], [data-step="paused"], [data-step="privacy"]) .cursor path { animation: press 260ms var(--move); }
-.window:is([data-step="added"], [data-step="private"]) .cursor path { animation: press-again 260ms var(--move); }
-.window:is([data-step="ask"], [data-step="privacy"]) .cursor { transition-delay: 260ms; }
+.scene:is([data-step="ask"], [data-step="paused"], [data-step="privacy"]) .cursor path { animation: press 260ms var(--move); }
+.scene:is([data-step="added"], [data-step="private"]) .cursor path { animation: press-again 260ms var(--move); }
+.scene:is([data-step="ask"], [data-step="privacy"]) .cursor { transition-delay: 260ms; }
 
 @keyframes press {
   45% { transform: scale(0.84); }
@@ -660,81 +629,121 @@
   to { transform: translateY(3%) rotate(3deg); }
 }
 
-/* Narrower: the words above, the picture below. The thing itself is ringed, as there is no room for an arrow. */
-@container hero-demo (max-width: 1039px) {
-  .window {
-    --u: min(1.1px, (100cqi - 2.5rem) / 600);
-    --fly: 230;
+/* What is going on, beside the window and level with the thing it is about */
+.scene .notes { margin: 0; }
 
-    grid-template: auto auto auto / minmax(0, 1fr);
-  }
-
-  .words { padding: 1.4rem 1.25rem 0; }
-  .window .calls { position: static; margin-top: 1rem; }
-  .calls p:first-child { font-size: 1.125rem; line-height: 1.6; }
-  .calls i { display: none; }
-  .window .kinds { inset: auto 1.25rem 0.1rem auto; }
-  .arrows { display: none; }
-  .stage { justify-self: center; margin: 0.9rem 0 1.25rem; }
-
-  .add, .everyday, .pause, .privacy, .pill { outline: 2px solid transparent; outline-offset: 3px; }
-
-  .window:is([data-step="store"], [data-step="to-add"]) .add,
-  .window[data-step="tidy"] .everyday,
-  .window[data-step="checked"] .pill[data-tone="block"],
-  .window[data-step="to-pause"] .pause,
-  .window[data-step="to-privacy"] .privacy { outline-color: var(--brand-emerald); }
+.notes li {
+  opacity: 0;
+  transition: opacity 200ms;
 }
 
-/* Phones: three in a row, and room for six */
-@container hero-demo (max-width: 599px) {
-  .window {
-    --u: min(1.2px, (100cqi - 1.5rem) / 340);
-    --pw: 340;
-    --ph: 396;
-    --pad: 12;
-    --card-w: 100;
-    --card-h: 112;
-    --step-x: 108;
-    --step-y: 120;
-    --icon: 34;
-    --big: 1;
-    --add-x: 318;
-    --yes-x: 312;
-    --a-x: 318;
-    --b-x: 156;
-    --c-x: 318;
+.notes b { display: block; font-size: 1.1875rem; font-weight: var(--weight-semibold); letter-spacing: -0.02em; line-height: 1.8rem; }
+.notes span { display: block; color: var(--es-ink-soft); font-size: 0.9375rem; line-height: 1.5; text-wrap: balance; }
+.notes [data-note="check"] { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .scene .notes li { opacity: 0; }
+
+  .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .notes [data-note="add"],
+  .scene[data-step="tidy"] .notes [data-note="tidy"],
+  .scene:is([data-step="to-pause"], [data-step="paused"]) .notes [data-note="pause"],
+  .scene:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .notes [data-note="privacy"],
+  .scene:is([data-step="bank"], [data-step="shop"]) .notes [data-note="site"],
+  .scene[data-step="checked"] .notes [data-note="check"] { opacity: 1; transition-delay: 160ms; }
+}
+
+@media (min-width: 1240px) {
+  .notes li {
+    position: absolute;
+    top: calc(var(--at) * var(--u) - 0.9rem);
+    left: calc((var(--win) + 48) * var(--u));
+    width: 11.5rem;
   }
 
-  .toolbar { gap: 10px; padding-inline: 12px; }
-  .words { padding-inline: 1rem; }
-  .window .kinds { display: none; }
-  .dialog { --dialog-w: 324; }
-  .dialog > p { font-size: calc(11.25 * var(--u)); }
-  .dialog .dialogHead { font-size: calc(15 * var(--u)); }
-  .store { gap: calc(9 * var(--u)); }
-  .store img { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
-  .store b { font-size: calc(15 * var(--u)); }
-  .add { width: calc(106 * var(--u)); }
+  /* The short arrow, from the note to the thing */
+  .notes i {
+    position: absolute;
+    top: calc(0.9rem - 1px);
+    left: calc((var(--to) - var(--win) - 48) * var(--u));
+    width: calc((var(--win) + 38 - var(--to)) * var(--u));
+    height: 2px;
+    background: var(--brand-emerald);
+    transition: clip-path 320ms var(--move) 260ms;
+  }
+
+  .notes i::before {
+    position: absolute;
+    top: -3px;
+    left: 1px;
+    width: 8px;
+    height: 8px;
+    border: solid var(--brand-emerald);
+    border-width: 0 0 2px 2px;
+    box-sizing: border-box;
+    transform: rotate(45deg);
+    content: "";
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .notes i { clip-path: inset(-8px 0 -8px 100%); }
+
+    .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-note="add"] i,
+    .scene[data-step="tidy"] [data-note="tidy"] i,
+    .scene:is([data-step="to-pause"], [data-step="paused"]) [data-note="pause"] i,
+    .scene:is([data-step="privacy"], [data-step="private"]) [data-note="privacy"] i,
+    .scene:is([data-step="bank"], [data-step="shop"]) [data-note="site"] i,
+    .scene[data-step="checked"] [data-note="check"] i { clip-path: inset(-8px 0 -8px -8px); }
+  }
+}
+
+/* No room beside it: the note goes under the window, and the thing itself is ringed */
+@media (max-width: 1239px) {
+  .scene .notes { display: grid; margin-top: 1.4rem; text-align: center; }
+  .notes li { grid-area: 1 / 1; }
+  .notes i { display: none; }
+
+  .scene:is([data-step="store"], [data-step="to-add"]) .add,
+  .scene[data-step="checked"] .pill[data-tone="review"],
+  .scene[data-step="to-pause"] .pause,
+  .scene[data-step="to-privacy"] .privacy { outline: 2px solid var(--brand-emerald); outline-offset: 3px; }
+  .scene[data-step="checked"] .pill[data-tone="review"] { outline-offset: 0; }
+}
+
+/* Phones: the popup takes the width, and the heading goes under it */
+@container hero-demo (max-width: 639px) {
+  .scene {
+    --u: min(1.1px, 100cqi / 380);
+    --win: 380;
+    --popup-x: 12;
+    --pw: 356;
+    --pad: 12;
+    --card-w: 106;
+    --step-x: 113;
+    --dialog-x: 14;
+    --add-x: 338;
+    --yes-x: 326;
+    --a-x: 338;
+    --b-x: 176;
+    --c-x: 338;
+  }
+
+  .window { height: auto; }
+  .words { position: static; width: auto; padding: calc(388 * var(--u)) calc(18 * var(--u)) 1.4rem; }
+  .address { max-width: calc(236 * var(--u)); }
+  .listing { inset-inline: calc(18 * var(--u)); column-gap: calc(11 * var(--u)); }
+  .appIcon { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+  .appName strong { font-size: calc(16 * var(--u)); }
+  .add { width: calc(120 * var(--u)); }
+  .bars { inset-inline: calc(6 * var(--u)); }
+  .scene .kinds { display: none; }
   .form { inset-inline: calc(20 * var(--u)); }
   .asleep { inset-inline: calc(20 * var(--u)) calc(8 * var(--u)); }
-  .asleep svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
-  .asleep b { font-size: calc(13 * var(--u)); }
-  .stage { font-size: calc(12 * var(--u)); }
-  .card .name { left: calc(9 * var(--u)); font-size: calc(11 * var(--u)); letter-spacing: -0.025em; }
-  .pill, .stays { left: calc(8 * var(--u)); }
-  .pill { padding-inline: calc(6 * var(--u)); font-size: calc(11 * var(--u)); }
-  .switch { right: calc(8 * var(--u)); }
-  .icon { left: calc(9 * var(--u)); }
-  .grid li { --col: var(--sx); --row: var(--sy); }
-  .grid li:nth-child(n + 7) { visibility: hidden; }
-
-  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li { --col: var(--spx); --row: var(--spy); }
+  .name { left: calc(9 * var(--u)); font-size: calc(11.5 * var(--u)); letter-spacing: -0.025em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .window *,
-  .window *::before {
+  .scene *,
+  .scene *::before {
     animation: none !important;
     transition: none !important;
   }
