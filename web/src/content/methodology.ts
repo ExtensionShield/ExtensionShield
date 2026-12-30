@@ -11,7 +11,7 @@ import type { PageContent } from "./contract";
 import { CREDITS } from "./credits";
 import { HOW_VERDICTS_WORK } from "./verdict-notice";
 
-export const DECISION_VERSION = "2.11.0";
+export const DECISION_VERSION = "2.12.0";
 
 export type Verdict = "ALLOW" | "NEEDS_REVIEW" | "BLOCK";
 

@@ -595,7 +595,7 @@ rules:
 
   - id: c2.infrastructure.fallback_loop
     message: Tries a list of servers in turn until one answers, which keeps a control channel alive.
-    severity: CRITICAL
+    severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
