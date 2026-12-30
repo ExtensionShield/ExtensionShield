@@ -17,6 +17,7 @@ from extension_shield.core.analyzers.sast import (
     BUNDLED_RULES_PATH,
     FLOW_RULES_PATH,
     SECOND_TRY_ARGS,
+    SECOND_TRY_MEMORY_MB,
     SECOND_TRY_SECONDS,
     SEMGREP_TARGET_ARGS,
     THIRD_PARTY_RULE,
@@ -64,7 +65,7 @@ class Semgrep:
 
     def run(self, command, timeout, **_):
         config, targets = command[2], [part for part in command if part.endswith(".js")]
-        again = command[6 + len(SEMGREP_TARGET_ARGS):-len(targets)] == list(SECOND_TRY_ARGS)
+        again = command[6 + len(SEMGREP_TARGET_ARGS):-len(targets) - 2] == list(SECOND_TRY_ARGS)
         says = (self.second if again else self.first) if self.config in (config, None) else {}
         if again:
             self.second_tries.append((command, timeout))
@@ -201,7 +202,7 @@ def test_a_second_try_reads_one_file_and_the_smallest_first(monkeypatch, tmp_pat
 
     commands = [command for command, _ in semgrep.second_tries]
     assert [Path(command[-1]).name for command in commands] == ["small.js", "m0.js", "big.js"]
-    limits = ["--timeout", "30", "--timeout-threshold", "0", "--max-memory", "1000"]
+    limits = ["--timeout", "30", "--timeout-threshold", "0", "--max-memory", "3000"]
     start = ["semgrep", "--config", config, "--json", "--jobs", "1", *SEMGREP_TARGET_ARGS, *limits]
     assert [command[:-1] for command in commands] == [start] * 3
 
@@ -258,6 +259,20 @@ def test_a_setting_that_is_no_number_gives_the_default(monkeypatch, tmp_path, se
     assert _seen(result, CODE)[:2] == ([0, 1], ["slow.js"])
     assert 0 < semgrep.second_tries[0][1] <= SECOND_TRY_SECONDS
     assert JavaScriptAnalyzer().sast_config["scanning"]["second_try_seconds"] == SECOND_TRY_SECONDS > 0
+
+
+@pytest.mark.parametrize(
+    "setting, limit",
+    [({"second_try_memory_mb": 1500}, 1500)]
+    + [({"second_try_memory_mb": said}, SECOND_TRY_MEMORY_MB) for said in (0, -1, None, "2000", 2000.5, True, [2000])]
+    + [({}, SECOND_TRY_MEMORY_MB)],
+    ids=repr,
+)
+def test_the_settings_can_set_the_memory_limit(monkeypatch, tmp_path, setting, limit):
+    semgrep = Semgrep(monkeypatch, None, {"slow.js": ([], [0])})
+    _analyze(tmp_path, {"slow.js": "1;"}, **setting)
+    assert [command[-3:-1] for command, _ in semgrep.second_tries] == [["--max-memory", str(limit)]] * 2
+    assert JavaScriptAnalyzer().sast_config["scanning"]["second_try_memory_mb"] == SECOND_TRY_MEMORY_MB > 0
 
 
 @requires_semgrep

@@ -76,12 +76,13 @@ ERROR_KEY = "/error"
 # Semgrep skips targets over 1 MB unless told otherwise; 0 removes that limit so
 # a file handed to it is a file it reads. The rules alone decide what it reports.
 SEMGREP_TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
-# The second try reads one file, with more time for each rule, no end after a few that run out,
-# and a limit in MB for its memory.
-SECOND_TRY_ARGS = ("--timeout", "30", "--timeout-threshold", "0", "--max-memory", "1000")
+# The second try reads one file, with more time for each rule and no end after a few that run out.
+SECOND_TRY_ARGS = ("--timeout", "30", "--timeout-threshold", "0")
 SECOND_TRIES_AT_ONCE = 2
-# The seconds that all second tries of a scan may add to it (sast_config.json can set it; 0 is none).
+# sast_config.json can set both: the seconds that all second tries of a scan may add to it
+# (0 is none), and the memory in MB at which Semgrep gives up on the file.
 SECOND_TRY_SECONDS = 30
+SECOND_TRY_MEMORY_MB = 3000
 BUNDLED_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "custom_semgrep_rules.yaml"
 SETTINGS_PATH = Path(__file__).parent.parent.parent / "config" / "sast_config.json"
 FLOW_RULES_PATH = Path(__file__).parent.parent.parent / "config" / "flow_semgrep_rules.yaml"
@@ -868,6 +869,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         asked = self.sast_config.get("scanning", {}).get("second_try_seconds")
         return asked if type(asked) in (int, float) else SECOND_TRY_SECONDS
 
+    def _second_try_memory_mb(self) -> int:
+        """The memory limit of one second try: as set, or the default when that is no number above 0."""
+        asked = self.sast_config.get("scanning", {}).get("second_try_memory_mb")
+        return asked if type(asked) is int and asked > 0 else SECOND_TRY_MEMORY_MB
+
     def _scan(
         self, files: List[str], extension_dir: str, as_script, config: Optional[str] = None
     ) -> Dict[str, List]:
@@ -927,6 +933,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {}, seconds
         paths = [path for path in files if self._get_relative_path(path, extension_dir) in slow]
         paths.sort(key=lambda path: (_file_size(path), path))
+        limits = (*SECOND_TRY_ARGS, "--max-memory", str(self._second_try_memory_mb()))
         end = time.monotonic() + seconds
         started = []
 
@@ -936,7 +943,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 return None
             started.append(path)
             try:
-                evidence = self._invoke_semgrep(semgrep, [path], config, left, as_script, limits=SECOND_TRY_ARGS)
+                evidence = self._invoke_semgrep(semgrep, [path], config, left, as_script, limits=limits)
             except subprocess.TimeoutExpired:
                 return None
             except Exception as exc:
