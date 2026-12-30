@@ -192,7 +192,7 @@ rules:
     area: security
     question: Does it post to a payment address?
     sources: [attack-T1657]
-    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a POST whose address has a payment word
     needs_network_check: the request and its body
