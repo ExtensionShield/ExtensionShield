@@ -81,7 +81,7 @@
 .search { margin-top: clamp(1.4rem, 3.4vw, 2rem); }
 
 .upload {
-  margin: 0.9rem 0 0;
+  margin: 1.5rem 0 0;
   color: var(--es-ink-muted);
   font-size: 0.9375rem;
 }
