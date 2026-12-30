@@ -1,6 +1,6 @@
 /* The frame the homepage's sections share. */
 .section {
-  width: min(100% - 2 * var(--gutter), 1040px);
+  width: var(--page-width);
   margin-inline: auto;
   padding-block: clamp(3rem, 7vw, 5.5rem) clamp(2rem, 5vw, 3.5rem);
   scroll-margin-top: var(--header-height);

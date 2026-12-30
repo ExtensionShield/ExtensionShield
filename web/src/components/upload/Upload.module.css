@@ -1,47 +1,71 @@
 /* /scan/upload: open a CRX or ZIP in the browser. */
-.hero {
+.band {
+  padding: clamp(2.5rem, 5.5vw, 4.25rem) 0 calc(clamp(2rem, 4vw, 3rem) + var(--overlap));
+  background: #dcebe1;
+  transition: background-color 200ms;
+  --overlap: 7rem;
+}
+
+.band[data-dragging] { background: color-mix(in srgb, #dcebe1 88%, var(--brand-emerald)); }
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1.5rem 3rem;
+  width: var(--page-width);
+  margin-inline: auto;
+}
+
+.head h1 { font-size: clamp(2.125rem, 1.35rem + 2.7vw, 3.5rem); }
+
+.labels {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 1.25rem 2rem;
-  padding: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.875rem;
-  background: var(--bg);
+  gap: 0.5rem 0.9rem;
+  margin: 0 0 0.9rem;
 }
 
-.hero[data-dragging] {
-  border-color: var(--brand-emerald);
-  background: var(--brand-emerald-subtle);
-}
+.labels > :first-child { margin: 0; }
 
-.title {
-  margin: 0 0 0.4rem;
-  color: var(--es-ink);
-  font-size: var(--font-size-section);
-  letter-spacing: -0.02em;
-}
-
-.lead {
-  margin: 0;
-  color: var(--text-muted);
+/* Like "Beta" on the homepage */
+.beta {
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  background: var(--es-ink);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-semibold);
 }
 
 .actions {
   display: flex;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 1rem 0.6rem;
+  max-width: 19rem;
 }
+
+.link {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-size: 0.9375rem;
+  text-align: right;
+}
+
+.link a { color: var(--es-ink); }
 
 .primary,
 .ghost {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
-  padding: 0 1.1rem;
-  border-radius: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0 1.4rem;
+  border-radius: 12px;
   font: inherit;
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   text-decoration: none;
   cursor: pointer;
 }
@@ -57,7 +81,7 @@
 }
 
 .ghost {
-  border: 1px solid var(--line-strong);
+  border: 0;
   background: var(--bg);
   color: var(--text);
 }
@@ -68,25 +92,28 @@
 }
 
 .error {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
   color: #991b1b;
   font-size: var(--font-size-small);
 }
 
 .notice {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--text-muted);
   font-size: var(--font-size-small);
 }
 
+/* The viewer, half on the green and half on white */
 .workspace {
-  margin-top: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.875rem;
+  position: relative;
+  width: var(--page-width);
+  margin: -7rem auto 0;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--bg);
+  box-shadow: 0 0 0 1px var(--es-line), 0 30px 60px -36px rgb(23 32 28 / 45%);
 }
 
 .topbar {
@@ -96,8 +123,9 @@
   justify-content: space-between;
   gap: 0.5rem 1rem;
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-subtle);
+  min-height: 4rem;
+  padding-inline: 1.15rem;
+  border-bottom: 1px solid var(--es-line);
 }
 
 .topbar strong {
@@ -135,15 +163,18 @@
 }
 
 .body {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
-  min-height: 28rem;
+  min-height: 34rem;
 }
 
-@media (max-width: 720px) {
-  .body {
-    grid-template-columns: 1fr;
-  }
+/* While the archive opens, each row appears as its file lands on it. */
+.body[data-landing] .row { animation: land 260ms linear var(--land, 1900ms) both; }
+.body[data-landing] .editor { animation: land 500ms linear 1900ms both; }
+
+@keyframes land {
+  from { opacity: 0; }
 }
 
 .explorer {
@@ -163,7 +194,7 @@
 }
 
 .tree {
-  max-height: 32rem;
+  max-height: 34rem;
   overflow: auto;
   padding-bottom: 0.5rem;
 }
@@ -183,6 +214,12 @@
   font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
+}
+
+.row > span:not(.chevron, .dirtyDot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row:hover {
@@ -267,7 +304,7 @@
   display: flex;
   flex: 1;
   min-height: 26rem;
-  background: #fffdfa;
+  background: var(--bg);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.5rem;
@@ -276,10 +313,10 @@
 .gutter {
   flex: none;
   min-width: 3rem;
-  max-height: 32rem;
+  max-height: 34rem;
   overflow: hidden;
   padding: 1rem 0.6rem 1rem 0;
-  color: #6b7280;
+  color: var(--es-ink-subtle);
   text-align: right;
   user-select: none;
 }
@@ -290,13 +327,13 @@
 
 .text {
   flex: 1;
-  max-height: 32rem;
+  max-height: 34rem;
   padding: 1rem;
   border: 0;
   outline: none;
   resize: none;
   background: transparent;
-  color: #111827;
+  color: var(--es-ink);
   font: inherit;
   line-height: inherit;
   white-space: pre;
@@ -335,6 +372,33 @@
   font-size: var(--font-size-small);
 }
 
+/* A picture, on small checks so its clear parts show */
+.picture {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+}
+
+.picture img {
+  max-width: 100%;
+  max-height: 18rem;
+  border-radius: 10px;
+  background: repeating-conic-gradient(var(--es-surface-muted) 0 25%, var(--bg) 0 50%) 0 0 / 16px 16px;
+}
+
+.start {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 24rem;
+  padding-block: 2.5rem;
+}
+
 .dropzone {
   display: grid;
   place-content: center;
@@ -356,7 +420,13 @@
   background: var(--brand-emerald-subtle);
 }
 
-.footnote {
-  margin: 1.5rem 0 0;
-  font-size: var(--font-size-small);
+@media (max-width: 720px) {
+  .band { --overlap: 5rem; }
+  .workspace { margin-top: -5rem; }
+  .head { grid-template-columns: minmax(0, 1fr); }
+  .actions { justify-content: flex-start; max-width: none; }
+  .link { text-align: left; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .explorer { border-right: 0; border-bottom: 1px solid var(--es-line); }
+  .tree { max-height: 15.5rem; }
 }

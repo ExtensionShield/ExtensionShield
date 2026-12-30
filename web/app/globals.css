@@ -59,6 +59,7 @@
   /* Type scale: desktop sizes match the live Vite homepage (H1 48, H2 34, H3 17, body 16, label 12) */
   --font-size-display: clamp(2.125rem, 1.6rem + 2vw, 3rem);
   --font-size-section: clamp(1.625rem, 1.35rem + 1vw, 2.125rem);
+  --font-size-reading-heading: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem);
   --font-size-subheading: 1.0625rem;
   --font-size-lead: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
   --font-size-body: 1rem;
@@ -85,10 +86,13 @@
   --tracking-label: 0.04em;
 
   /* Layout rhythm */
-  --container: 1200px;
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
-  /* The frame of every page but the homepage, centered. The header and footer keep --container. */
-  --page-width: min(100% - 2 * var(--gutter), 1100px);
+  /* One frame for the header, every page and the footer, centered, so their edges line up. */
+  --page-width: min(100% - 2 * var(--gutter), 1000px);
+  /* Pages to read: title, cards and text in one column, all from the same left edge */
+  --reading-width: min(100% - 2 * var(--gutter), 48rem);
+  /* Above a page's content. Under it only the footer's own margin (--section-space) adds space. */
+  --page-top: clamp(1.75rem, 5vw, 4rem);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
   --space-2: 0.5rem;
   --space-3: 1rem;
@@ -132,10 +136,14 @@ body {
 
 a {
   color: var(--link);
-  text-underline-offset: 0.18em;
+  text-decoration: none;
 }
 a:hover {
   color: var(--link-hover);
+}
+/* No underlines: a link inside text stands out by its weight as well as its colour */
+main :is(p, dd, td, figcaption, .a-list) a {
+  font-weight: var(--weight-semibold);
 }
 :focus-visible {
   outline: 2px solid var(--brand-emerald);
@@ -242,6 +250,10 @@ b {
   padding: 0.6rem 0.8rem;
   border-bottom: 1px solid var(--line);
 }
+/* A short last column, such as a verdict, stays on one line */
+.a-table tr > :nth-child(3):last-child {
+  min-width: 7.5rem;
+}
 .a-table tbody tr:last-child > * {
   border-bottom: 0;
 }
@@ -279,14 +291,14 @@ figcaption {
 .a-code code {
   font-family: inherit;
 }
+/* The label on top, at the left, and the text under it with the box's full width */
 .a-callout {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.9rem;
+  gap: 0.5rem;
   margin: 1.5rem 0;
-  padding: 1rem 1.2rem;
+  padding: 1.25rem 1.35rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 1.1rem;
   background: var(--bg-raised);
 }
 .a-callout-warning {
@@ -299,7 +311,9 @@ figcaption {
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
   color: var(--text-muted);
-  padding-top: 0.25rem;
+}
+.a-callout-warning .a-callout-tag {
+  color: var(--verdict-review-text);
 }
 .a-callout p {
   margin: 0.25rem 0 0;
@@ -310,6 +324,10 @@ figcaption {
   gap: 1rem;
   margin: 1.5rem 0;
   overflow-wrap: break-word;
+}
+/* Four numbers: two and two */
+.a-stats:has(> div:nth-child(4):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 .a-stats div {
   padding: 1rem;

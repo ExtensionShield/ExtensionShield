@@ -6,7 +6,7 @@
 }
 
 .heroText {
-  width: min(100% - 2 * var(--gutter), 1040px);
+  width: var(--page-width);
   margin: 0 auto clamp(1.75rem, 3vw, 2.25rem);
   text-align: center;
 }
@@ -44,9 +44,9 @@
 
 /* Questions and further reading */
 .questions {
-  width: min(100% - 2 * var(--gutter), 1040px);
+  width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(3rem, 7vw, 5.5rem) clamp(2.5rem, 6vw, 4.5rem);
+  padding-top: clamp(3rem, 7vw, 5.5rem);
   scroll-margin-top: var(--header-height);
 }
 

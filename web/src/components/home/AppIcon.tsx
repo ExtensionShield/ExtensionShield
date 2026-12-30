@@ -1,5 +1,5 @@
 /** The made-up extensions' own icons, as they look in a browser. Never a real extension's mark. */
-const FILL: Record<string, string> = {
+export const FILL: Record<string, string> = {
   "PDF tool": "#e5484d",
   "Tab manager": "#0091ff",
   "New tab page": "#5b5bd6",

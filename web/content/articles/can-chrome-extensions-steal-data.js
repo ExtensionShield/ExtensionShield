@@ -16,7 +16,7 @@ export default {
   "description": "Yes, within the permissions they hold. A technical breakdown of the extension data-theft chain, cookie and session token exposure, and what it does not mean.",
   "category": "Security",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 8,
   "author": {
     "name": "Stanzin Norzang",
@@ -393,7 +393,7 @@ export default {
             "Read the install prompt as a scope statement. \"Read and change all your data on all websites\" is accurate, and it is the permission that matters most.",
             "Note that some capabilities show no install warning at all — Chrome documents no warning for activeTab, and lists none for the cookies or webRequest permissions. The absence of a scary prompt is not an absence of capability.",
             "Remove extensions you have stopped using. A dormant extension keeps its permissions and keeps auto-updating.",
-            "Do not treat a high star rating as a security signal — in our corpus it carries essentially none."
+            "Do not treat a high star rating as a security signal. It does not show what an extension can reach."
           ]
         },
         {
@@ -402,7 +402,7 @@ export default {
         },
         {
           "type": "p",
-          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology, and the core is open source. You can check the reasoning rather than take the result on faith."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as credential capture or code loaded from outside the package. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology, and the core is open source. You can check the reasoning rather than take the result on faith."
         }
       ]
     }

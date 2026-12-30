@@ -6,95 +6,98 @@
   --block: #b91c1c;
   width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(1.75rem, 5vw, 4rem);
+  padding-top: var(--page-top);
 }
 
-/* /scan: our extension's window on the homepage's green, with the field, a scan it started, and the reports. */
+/* /scan: the heading and the field on the homepage's green, with a sample report beside them. */
 .band {
   --block: #b91c1c;
-  padding-block: clamp(2.25rem, 4.6vw, 4rem) clamp(2.5rem, 6vw, 5rem);
-  background: radial-gradient(rgb(23 32 28 / 10%) 1px, transparent 1.2px) center top / 20px 20px #dcebe1;
+  /* The corners open wider than a tablet for a moment */
+  overflow-x: clip;
+  background: #dcebe1;
 }
 
-.frame {
+/* As wide as the recent scans under it, so their edges line up */
+.open {
+  display: grid;
+  grid-template: 1fr auto auto 1fr / minmax(0, 1fr) 22rem;
+  column-gap: clamp(2.5rem, 8vw, 7rem);
   width: var(--page-width);
   margin-inline: auto;
+  padding-block: clamp(3.25rem, 7vw, 5.5rem);
 }
 
-.heading {
-  margin: 0 0 clamp(1.75rem, 3.4vw, 2.75rem);
-  color: var(--es-ink);
-  font-size: clamp(min(2.125rem, 9.4vw), 1.1rem + 2.4vw, 3rem);
-  line-height: 1.1;
-  letter-spacing: -0.032em;
-  text-align: center;
-  text-wrap: balance;
-}
+.words { grid-area: 2 / 1; }
+.words h1 { font-size: clamp(2.125rem, 1.35rem + 2.7vw, 3.5rem); }
+.words > p:last-child { max-width: 27rem; text-wrap: balance; }
 
-/* What the check is about, in our green */
-.heading span {
-  /* Kept together, so a narrow screen starts its second line here */
-  display: inline-block;
-  color: var(--brand-emerald);
-}
-
-.window {
-  padding: clamp(0.85rem, 2.4vw, 1.5rem);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: 0 1px 2px rgb(23 32 28 / 6%), 0 34px 70px -34px rgb(23 32 28 / 42%);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.75rem;
+.search {
+  grid-area: 3 / 1;
+  margin-top: clamp(1.6rem, 3vw, 2.25rem);
 }
 
 .upload {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3.25rem;
-  padding-inline: 1.1rem;
-  border-radius: 12px;
-  background: var(--es-surface-muted);
-  color: var(--es-ink);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
+  margin: 1.5rem 0 0;
+  color: var(--es-ink-muted);
+  font-size: 0.9375rem;
 }
 
-.upload:hover {
-  background: #dcebe1;
-  color: var(--es-ink);
+/* Our green is too light for small text on this background */
+.upload a { color: var(--es-ink); }
+
+.beside {
+  display: grid;
+  grid-area: 1 / 2 / -1 / 3;
+  align-items: center;
 }
 
 /* The scan someone started */
-.window > div:not(.recent) > section {
+.beside[data-scan] > div { margin-block: 0; }
+
+.beside section {
   max-width: none;
   margin: 0;
+  padding: 1.5rem;
   border: 0;
   border-radius: 1.1rem;
-  background: var(--es-surface);
+  background: var(--bg);
+  box-shadow: 0 18px 34px -22px rgb(23 32 28 / 45%);
 }
 
-.recent {
-  margin-top: 1.5rem;
-  scroll-margin-top: 1.5rem;
+@media (max-width: 860px) {
+  .open { grid-template: auto / minmax(0, 1fr); padding-block: clamp(2.25rem, 7vw, 3.5rem); }
+  .words, .search, .beside { grid-area: auto; }
+  .beside:not([data-scan]) { display: none; }
+  .beside[data-scan] { margin-top: 2.5rem; }
 }
 
+/* The latest reports, on white under it */
+.below {
+  width: var(--page-width);
+  margin-inline: auto;
+  padding-top: clamp(2.25rem, 5vw, 3.75rem);
+}
+
+.recent { scroll-margin-top: calc(var(--header-height) + 1.5rem); }
 .recent:empty { display: none; }
 
 /* Where to go with the extensions someone already has */
 .manage {
-  margin: 1.25rem 0 0;
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--es-line);
+  margin: 1.75rem 0 0;
   color: var(--es-ink-muted);
   font-size: 0.9375rem;
-  text-align: center;
-  text-wrap: balance;
+}
+
+@media (max-width: 600px) {
+  .subject { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .subject > :last-child { animation: focus 700ms var(--ease) 250ms both; }
+}
+
+@keyframes focus {
+  from { opacity: 0; transform: scale(1.25); }
 }
 
 .wrong {

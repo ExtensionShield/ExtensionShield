@@ -3,21 +3,24 @@
 import type JSZip from "jszip";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { browserClient } from "@/auth/browser";
+import x from "@/components/home/Section.module.css";
 import {
   ACCEPTED_TYPES,
   buildTree,
   exportName,
   exportZip,
+  fetchOurBuild,
   formatFileSize,
   freeName,
+  isImage,
   isSupportedBuild,
   MAX_UPLOAD_MB,
   newTextFile,
   openBuild,
+  OUR_BUILD,
   pickInitialFile,
+  readImage,
   readText,
-  sampleContents,
-  sampleWorkspace,
   sortFiles,
   TooLarge,
   type ArchiveFile,
@@ -25,6 +28,7 @@ import {
   type Workspace,
 } from "@/upload/archive";
 import { CodeEditor } from "./CodeEditor";
+import { Opening } from "./Opening";
 import s from "./Upload.module.css";
 
 // Per-file state is keyed by the entry's zipPath in a Map or Set, never a plain
@@ -40,7 +44,7 @@ const without = (set: ReadonlySet<string>, key: string) => {
 const SIGN_IN = "/auth/sign-in?next=%2Fscan%2Fupload";
 
 const typeLabel = (file: ArchiveFile | null) =>
-  !file ? "No file selected" : !file.isText ? "Binary" : file.source === "created" ? "New file" : file.extension ? file.extension.toUpperCase() : "Text";
+  !file ? "No file selected" : !file.isText ? file.extension.toUpperCase() || "Binary" : file.source === "created" ? "New file" : file.extension ? file.extension.toUpperCase() : "Text";
 
 function Tree({
   node,
@@ -94,6 +98,7 @@ function Tree({
     <button
       type="button"
       className={s.row}
+      data-file={node.path}
       data-active={node.id === selected || undefined}
       aria-current={node.id === selected ? "true" : undefined}
       style={{ paddingLeft: `${1.4 + depth * 0.9}rem` }}
@@ -108,7 +113,7 @@ function Tree({
 
 /**
  * Open a CRX or ZIP and read or edit its files, all in this browser: nothing
- * is uploaded. Signed-out visitors see a sample extension, read-only.
+ * is uploaded. Signed-out visitors look around in our own extension, read-only.
  */
 export function UploadWorkspace() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -127,32 +132,14 @@ export function UploadWorkspace() {
   const [parsing, setParsing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [dragging, setDragging] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    const settle = (yes: boolean) => {
-      if (!live) return;
-      setSignedIn(yes);
-      if (yes) return;
-      // Signed out: the sample extension, read-only.
-      const sample = sampleWorkspace();
-      setWorkspace(sample);
-      setContents(sampleContents());
-      setSelected(pickInitialFile(sample.files)?.zipPath ?? "");
-    };
-    const supabase = browserClient();
-    (supabase ? supabase.auth.getSession() : Promise.resolve(null)).then(
-      (res) => settle(Boolean(res?.data.session)),
-      () => settle(false),
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+  /** Our own extension is the one open. */
+  const [ours, setOurs] = useState(true);
+  /** The archive is shown opening, over the viewer. */
+  const [opening, setOpening] = useState(true);
 
   const file = useMemo(() => workspace?.files.find((f) => f.zipPath === selected) ?? null, [selected, workspace]);
   const fileError = file ? (fileErrors.get(file.zipPath) ?? "") : "";
-  const loadingFile = Boolean(file?.isText && !contents.has(file.zipPath) && !fileError);
+  const loadingFile = Boolean(file && (file.isText || isImage(file)) && !contents.has(file.zipPath) && !fileError);
   const editable = signedIn === true;
   const edited = dirty.size;
   const modified = edited > 0 || saved.size > 0;
@@ -160,6 +147,7 @@ export function UploadWorkspace() {
   const clear = useCallback(() => {
     zipRef.current = null;
     setWorkspace(null);
+    setOpening(false);
     setSelected("");
     setCollapsed(new Set());
     setContents(new Map());
@@ -170,7 +158,7 @@ export function UploadWorkspace() {
     setFileErrors(new Map());
   }, []);
 
-  const open = useCallback(async (picked: File | undefined) => {
+  const open = useCallback(async (picked: File | undefined, own = false) => {
     if (!picked) return;
     if (!isSupportedBuild(picked)) return setError(`Upload a CRX or ZIP file up to ${MAX_UPLOAD_MB} MB.`);
     setParsing(true);
@@ -186,6 +174,8 @@ export function UploadWorkspace() {
       setDirty(new Set());
       setSaved(new Set());
       setSelected(pickInitialFile(next.files)?.zipPath ?? "");
+      setOurs(own);
+      setOpening(true);
     } catch (e) {
       clear();
       setError(e instanceof Error ? e.message : "Could not parse this archive.");
@@ -194,22 +184,51 @@ export function UploadWorkspace() {
     }
   }, [clear]);
 
-  // Read the selected text file from the archive the first time it is opened.
+  const openOurs = useCallback(async () => {
+    try {
+      await open(await fetchOurBuild(), true);
+    } catch (e) {
+      setOpening(false);
+      setError(e instanceof Error ? e.message : "Our extension didn’t load. Please try again.");
+    }
+  }, [open]);
+
+  useEffect(() => {
+    let live = true;
+    const settle = (yes: boolean) => {
+      if (!live) return;
+      setSignedIn(yes);
+      if (yes) setOpening(false);
+      else void openOurs();
+    };
+    const supabase = browserClient();
+    (supabase ? supabase.auth.getSession() : Promise.resolve(null)).then(
+      (res) => settle(Boolean(res?.data.session)),
+      () => settle(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [openOurs]);
+
+  // Read the selected text file or picture from the archive the first time it is opened.
   useEffect(() => {
     if (!loadingFile || !file) return;
     const { zipPath } = file;
     let cancelled = false;
     const entry = zipRef.current?.file(zipPath);
-    (entry ? readText(entry) : Promise.resolve("")).then(
+    (entry ? (file.isText ? readText(entry) : readImage(entry)) : Promise.resolve("")).then(
       (text) => !cancelled && setContents((c) => withKey(c, zipPath, text)),
       (e: unknown) =>
         !cancelled &&
-        setFileErrors((m) => withKey(m, zipPath, e instanceof TooLarge ? e.message : "This file could not be read as text.")),
+        setFileErrors((m) => withKey(m, zipPath, e instanceof TooLarge ? e.message : "This file could not be read.")),
     );
     return () => {
       cancelled = true;
     };
   }, [loadingFile, file]);
+
+  const endOpening = useCallback(() => setOpening(false), []);
 
   const edit = (next: string) => {
     if (!selected || !editable) return;
@@ -282,167 +301,181 @@ export function UploadWorkspace() {
       }
     : {};
 
-  const sample = signedIn === false;
+  const guest = signedIn === false;
+  const waiting = signedIn === null || (guest && !workspace && !error);
 
   return (
     <>
-      <section className={s.hero} data-dragging={dragging || undefined} aria-label="Extension archive inspector" {...dragProps}>
-        <div>
-          <h1 className={s.title}>{sample ? "Sign in to open a private CRX or ZIP build" : "Open a private CRX or ZIP build"}</h1>
-          <p className={s.lead}>
-            {sample
-              ? "Opening an archive keeps its files on your device. Below is a sample extension to show how it works."
-              : "Choose a build to inspect its files in this browser. Nothing is uploaded."}
-          </p>
-        </div>
-        <div className={s.actions}>
-          {sample ? (
-            <a className={s.primary} href={SIGN_IN}>
-              Sign in to open a build
-            </a>
-          ) : (
-            <>
-              <input
-                ref={input}
-                type="file"
-                accept={ACCEPTED_TYPES.join(",")}
-                className="visually-hidden"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={(e) => {
-                  void open(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-                disabled={parsing || signedIn === null}
-              />
-              <button type="button" className={s.primary} onClick={() => input.current?.click()} disabled={parsing || signedIn === null}>
-                {parsing ? "Opening build…" : workspace ? "Replace build" : "Choose CRX or ZIP"}
-              </button>
-              {workspace && (
-                <button type="button" className={s.ghost} onClick={clear}>
-                  Clear
+      <div className={s.band} data-dragging={dragging || undefined} {...dragProps}>
+        <div className={s.head}>
+          <div>
+            <p className={s.labels}>
+              <span className={x.kicker}>File viewer</span>
+              <span className={s.beta}>Work in progress</span>
+            </p>
+            <h1 className={x.title}>See what’s inside.</h1>
+            <p className={x.lead}>Open a CRX or ZIP and read its files. They stay on your device.</p>
+          </div>
+          <div className={s.actions}>
+            {guest ? (
+              <a className={s.primary} href={SIGN_IN}>Sign in to open yours</a>
+            ) : (
+              <>
+                <input
+                  ref={input}
+                  type="file"
+                  accept={ACCEPTED_TYPES.join(",")}
+                  className="visually-hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(e) => {
+                    void open(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                  disabled={parsing || signedIn === null}
+                />
+                <button type="button" className={s.primary} onClick={() => input.current?.click()} disabled={parsing || signedIn === null}>
+                  {parsing ? "Opening…" : workspace ? "Open another" : "Choose CRX or ZIP"}
                 </button>
-              )}
-            </>
+                {workspace && (
+                  <button type="button" className={s.ghost} onClick={clear}>
+                    Close
+                  </button>
+                )}
+              </>
+            )}
+            <p className={s.link}>Have a store link? <a href="/scan">Scan it</a></p>
+          </div>
+          {error && (
+            <p className={s.error} role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className={s.notice} role="status">
+              {notice}
+            </p>
           )}
         </div>
-        {error && (
-          <p className={s.error} role="alert">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className={s.notice} role="status">
-            {notice}
-          </p>
-        )}
-      </section>
+      </div>
 
-      {signedIn !== null && (
-        <section className={s.workspace} aria-label="Build files">
-          <div className={s.topbar}>
-            <div>
-              <span className={s.eyebrow}>{sample ? "Sample" : "File workspace"}</span>
-              <strong>{workspace?.fileName ?? "No build loaded"}</strong>
-            </div>
-            <div className={s.meta}>
-              {workspace
-                ? `${workspace.archiveKind} · ${workspace.files.length} files · ${formatFileSize(workspace.fileSize)}`
-                : "Drop a CRX or ZIP to begin"}
-              {edited > 0 && <span>{edited} edited</span>}
-              {modified && (
-                <button type="button" className={s.small} onClick={download} disabled={exporting}>
-                  {exporting ? "Exporting…" : "Export ZIP"}
-                </button>
-              )}
-            </div>
+      <section className={s.workspace} aria-label="Extension files">
+        <div className={s.topbar}>
+          <div>
+            <span className={s.eyebrow}>{(workspace && ours) || waiting ? "Our own extension" : "Your files"}</span>
+            <strong>{workspace?.fileName ?? (waiting ? OUR_BUILD : "Nothing open yet")}</strong>
           </div>
+          <div className={s.meta}>
+            {workspace
+              ? `${workspace.archiveKind} · ${workspace.files.length} files · ${formatFileSize(workspace.fileSize)}`
+              : null}
+            {edited > 0 && <span>{edited} edited</span>}
+            {modified && (
+              <button type="button" className={s.small} onClick={download} disabled={exporting}>
+                {exporting ? "Exporting…" : "Export ZIP"}
+              </button>
+            )}
+          </div>
+        </div>
 
-          {workspace ? (
-            <div className={s.body}>
-              <aside className={s.explorer} aria-label="Files">
-                <div className={s.explorerHead}>
-                  <span>Files</span>
-                  {editable && (
-                    <button type="button" className={s.small} onClick={create}>
-                      New file
-                    </button>
-                  )}
-                </div>
-                <div className={s.tree}>
-                  {workspace.tree.children.map((node) => (
-                    <Tree
-                      key={node.type === "file" ? node.id : `${node.path}/`}
-                      node={node}
-                      depth={0}
-                      collapsed={collapsed}
-                      selected={selected}
-                      dirty={dirty}
-                      onToggle={(path) => setCollapsed((c) => (c.has(path) ? without(c, path) : withItem(c, path)))}
-                      onSelect={setSelected}
-                    />
-                  ))}
-                </div>
-              </aside>
-
-              <div className={s.editor}>
-                <div className={s.editorHead}>
-                  <span className={s.crumbs}>
-                    {(file?.path || "Select a file").split("/").filter(Boolean).map((part, i, all) => (
-                      <Fragment key={`${part}-${i}`}>
-                        {i > 0 && <span aria-hidden="true"> / </span>}
-                        <span data-last={i === all.length - 1 || undefined}>{part}</span>
-                      </Fragment>
-                    ))}
-                  </span>
-                  <span className={s.chips}>
-                    {file && dirty.has(file.zipPath) && (
-                      <>
-                        <span className={s.chip} data-tone="review">Edited</span>
-                        <button type="button" className={s.small} onClick={save}>
-                          Save
-                        </button>
-                      </>
-                    )}
-                    {file && saved.has(file.zipPath) && !dirty.has(file.zipPath) && <span className={s.chip} data-tone="allow">Saved</span>}
-                    <span className={s.chip}>{typeLabel(file)}</span>
-                    {file?.isText && <span className={s.chip}>{editable ? "Editable" : "Read-only"}</span>}
-                  </span>
-                </div>
-                {file?.isText ? (
-                  <CodeEditor
-                    value={contents.get(file.zipPath) ?? ""}
-                    onChange={edit}
-                    readOnly={!editable || loadingFile}
-                    label={`Contents of ${file.path}`}
-                  />
-                ) : file ? (
-                  <div className={s.empty}>
-                    <h2>Binary file</h2>
-                    <p>{file.path} is not shown here. Text files can be opened and edited.</p>
-                    <span>{formatFileSize(file.size)}</span>
-                  </div>
-                ) : (
-                  <div className={s.empty}>
-                    <h2>Select a file</h2>
-                    <p>Choose a file from the list to inspect its contents.</p>
-                  </div>
-                )}
-                {(loadingFile || fileError) && (
-                  <p className={s.status} role={fileError ? "alert" : "status"}>
-                    {fileError || "Loading file…"}
-                  </p>
+        {workspace || waiting ? (
+          <div className={s.body}>
+            <aside className={s.explorer} aria-label="Files">
+              <div className={s.explorerHead}>
+                <span>Files</span>
+                {editable && (
+                  <button type="button" className={s.small} onClick={create}>
+                    New file
+                  </button>
                 )}
               </div>
+              <div className={s.tree} data-tree="">
+                {workspace?.tree.children.map((node) => (
+                  <Tree
+                    key={node.type === "file" ? node.id : `${node.path}/`}
+                    node={node}
+                    depth={0}
+                    collapsed={collapsed}
+                    selected={selected}
+                    dirty={dirty}
+                    onToggle={(path) => setCollapsed((c) => (c.has(path) ? without(c, path) : withItem(c, path)))}
+                    onSelect={setSelected}
+                  />
+                ))}
+              </div>
+            </aside>
+
+            <div className={s.editor}>
+              <div className={s.editorHead}>
+                <span className={s.crumbs}>
+                  {(file?.path || "Select a file").split("/").filter(Boolean).map((part, i, all) => (
+                    <Fragment key={`${part}-${i}`}>
+                      {i > 0 && <span aria-hidden="true"> / </span>}
+                      <span data-last={i === all.length - 1 || undefined}>{part}</span>
+                    </Fragment>
+                  ))}
+                </span>
+                <span className={s.chips}>
+                  {file && dirty.has(file.zipPath) && (
+                    <>
+                      <span className={s.chip} data-tone="review">Edited</span>
+                      <button type="button" className={s.small} onClick={save}>
+                        Save
+                      </button>
+                    </>
+                  )}
+                  {file && saved.has(file.zipPath) && !dirty.has(file.zipPath) && <span className={s.chip} data-tone="allow">Saved</span>}
+                  <span className={s.chip}>{typeLabel(file)}</span>
+                  {file?.isText && <span className={s.chip}>{editable ? "Editable" : "Read-only"}</span>}
+                </span>
+              </div>
+              {file?.isText ? (
+                <CodeEditor
+                  value={contents.get(file.zipPath) ?? ""}
+                  onChange={edit}
+                  readOnly={!editable || loadingFile}
+                  label={`Contents of ${file.path}`}
+                />
+              ) : file && isImage(file) ? (
+                <div className={s.picture}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {contents.get(file.zipPath) && <img src={contents.get(file.zipPath)} alt={file.path} />}
+                  <span>{formatFileSize(file.size)}</span>
+                </div>
+              ) : file ? (
+                <div className={s.empty}>
+                  <h2>Not a text file</h2>
+                  <p>{file.path} can’t be shown here.</p>
+                  <span>{formatFileSize(file.size)}</span>
+                </div>
+              ) : (
+                <div className={s.empty}>
+                  <h2>Select a file</h2>
+                  <p>Choose a file from the list to inspect its contents.</p>
+                </div>
+              )}
+              {!opening && (loadingFile || fileError) && (
+                <p className={s.status} role={fileError ? "alert" : "status"}>
+                  {fileError || "Loading file…"}
+                </p>
+              )}
             </div>
-          ) : (
-            <button type="button" className={s.dropzone} data-dragging={dragging || undefined} onClick={() => input.current?.click()} {...dragProps}>
-              <strong>{parsing ? "Opening archive" : "Drop a CRX or ZIP here"}</strong>
-              <span>or choose a file to inspect the extension&rsquo;s source tree</span>
+            {opening && <Opening key={ours ? "ours" : workspace?.id} name={workspace?.fileName ?? OUR_BUILD} ours={ours} ready={Boolean(workspace)} onDone={endOpening} />}
+          </div>
+        ) : (
+          <div className={s.start}>
+            {!guest && (
+              <button type="button" className={s.dropzone} data-dragging={dragging || undefined} onClick={() => input.current?.click()} {...dragProps}>
+                <strong>{parsing ? "Opening…" : "Drop a CRX or ZIP here"}</strong>
+                <span>or click to choose one</span>
+              </button>
+            )}
+            <button type="button" className={s.small} onClick={() => void openOurs()} disabled={parsing}>
+              Look inside ours
             </button>
-          )}
-        </section>
-      )}
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -1,9 +1,33 @@
-# Extension / Web UI (MIT — Public)
+# The ExtensionShield Chrome extension
 
-The scanner web UI is part of the open core. Canonical source:
+One place for all your extensions: turn them on or off, pause all of them, and see what each one can access.
 
-- **`../../web/`** — the website (Next.js): trigger a scan, upload a CRX/ZIP, view the report. No proprietary logic or secrets in the browser bundle; sign-in is off unless its Supabase settings are set, and cloud-only API routes return 501 outside cloud mode.
+It's plain HTML, CSS and JavaScript, so there is nothing to build.
 
-In OSS mode the UI works without sign-in; cloud-only features (history, karma, review queue, the Careers form) are hidden or disabled and the API returns HTTP 501 for those routes.
+## Try it
 
-See [OPEN_CORE_BOUNDARIES.md](../../docs/OPEN_CORE_BOUNDARIES.md).
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Press **Load unpacked** and choose [`packages/extension/src`](src).
+3. After a change, press the reload arrow on its card.
+
+## Find your way
+
+| File | What it does |
+| --- | --- |
+| [`src/popup.html`](src/popup.html), [`popup.css`](src/popup.css), [`popup.js`](src/popup.js) | The window you see |
+| [`src/background.js`](src/background.js) | Asks for results and scans, and sets the number on the icon |
+| [`src/scan-decision.js`](src/scan-decision.js) | Reads the verdict from a report. It never decides one |
+| [`src/manifest.json`](src/manifest.json) | Permissions |
+
+## What it asks for and sends
+
+- **To manage your extensions:** Chrome asks you first. It's used to list them and turn them on or off.
+- **What it sends:** the IDs of your extensions, and the names and store links you look up, go to extensionshield.com. It doesn't read the pages you visit.
+
+## Test it
+
+```bash
+cd tests/extension
+npm ci
+npm test
+```

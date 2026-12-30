@@ -10,7 +10,7 @@
   "description": "What the December 2024 reporting on PayPal's Honey extension established, what remains disputed, and what it means for judging extensions by their ratings.",
   "category": "Affiliate Practices",
   "datePublished": "2025-03-11",
-  "dateModified": "2026-07-30",
+  "dateModified": "2026-12-30",
   "readingTimeMinutes": 2,
   "keyFindings": [],
   "sections": [
@@ -70,7 +70,7 @@
             },
             {
               "title": "Merchant Control Over Coupons",
-              "text": "Honey's own merchant documentation stated that partners “have control over the coupon codes made available to Honey members.” Edelman argued this sits awkwardly against a consumer promise to find every working code—a mechanism confirmed by the vendor itself, rather than an allegation."
+              "text": "Honey's business FAQ says that “Merchants have control over the content hosted on the Honey platform.” Edelman reported that a merchant who joins and pays commissions can limit which coupons Honey shows, which sits awkwardly against a consumer promise to find the best codes."
             },
             {
               "title": "Disputed by the Industry",
@@ -90,7 +90,7 @@
       "blocks": [
         {
           "type": "p",
-          "text": "MegaLag's 23-minute video, published 21 December 2024, drew over six million views within two days. Creators alleged diverted commissions, and litigation followed. Honey continues to operate under PayPal; its Chrome Web Store listing remains active and still carries a rating above 4.5 stars."
+          "text": "MegaLag's 23-minute video, published 21 December 2024, drew over six million views within two days. Creators alleged diverted commissions, and litigation followed. Honey continues to operate under PayPal; its Chrome Web Store listing remains active. In December 2026 it showed about 11 million users and a rating of 2.2 out of 5."
         }
       ]
     },
@@ -101,7 +101,7 @@
         {
           "type": "list",
           "items": [
-            "Ratings measure whether a feature worked. Honey held a high rating throughout, because the coupon feature did function. A rating cannot express a dispute about where a commission went.",
+            "Ratings measure whether a feature worked. Honey's rating was high before the reporting and is low after it. The stars followed the news; they did not warn anyone. A rating cannot express a dispute about where a commission went.",
             "Free products have a revenue model. Worth understanding what it is before granting an extension access to checkout pages.",
             "Permissions matter. “Read and change all your data on all websites” is what makes checkout-time behavior possible at all. It is a capability worth reviewing—on any extension, not just this one.",
             "Behavior is not always visible in the package. The conduct at issue here was a checkout-time affiliate cookie write. That is a useful reminder of what static review does and does not cover."

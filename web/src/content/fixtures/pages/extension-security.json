@@ -10,7 +10,7 @@
   "intro": [
     "ExtensionShield is an open-source scanner that provides evidence for pre-install risk assessments and extension policy decisions."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "why-browser-extension-security-needs-a-platform",
@@ -45,7 +45,7 @@
                         "Security:"
                       ]
                     },
-                    " SAST findings, suspicious APIs, obfuscation, vulnerable patterns, malware and threat-intel signals."
+                    " code analysis (SAST) findings, suspicious APIs, obfuscation and risky code patterns."
                   ]
                 },
                 {
@@ -69,7 +69,7 @@
                         "Governance:"
                       ]
                     },
-                    " policy alignment, permission justification, developer reputation signals, audit evidence, and allow/block workflow context."
+                    " policy alignment, permission justification, publisher information and the evidence behind each finding."
                   ]
                 }
               ]

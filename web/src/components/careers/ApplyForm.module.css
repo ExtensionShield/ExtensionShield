@@ -2,8 +2,6 @@
 .form {
   display: grid;
   gap: 1rem;
-  max-width: 36rem;
-  margin-top: 2rem;
 }
 
 .row {

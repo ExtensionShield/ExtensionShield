@@ -1,4 +1,4 @@
-/* Shared header and footer. The header is a full-bleed band with a 1200px content column. */
+/* Shared header and footer. Both keep the page's frame, so all left and right edges line up. */
 
 .headerBand {
   position: sticky;
@@ -10,7 +10,7 @@
 }
 
 .header {
-  width: min(100% - 2 * var(--gutter), var(--container));
+  width: var(--page-width);
   margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -37,6 +37,8 @@
 
 .brand img {
   display: block;
+  /* The shield fills the middle half of its picture: start it on the page's edge */
+  margin-left: -7px;
 }
 
 /* Navigation: disclosure menus on wide screens, one "Menu" panel below 900px. */
@@ -252,69 +254,26 @@
 }
 
 /*
- * Footer: the current site's footer (extensionshield.com) with its sizes,
- * spacing and colors, without the copyright line. The colors are that site's
- * warm grays, kept here so the footer matches it exactly.
+ * Footer: plain, no lines or pattern. Its margin is the one space between any
+ * page's content and the footer, so pages end without padding of their own.
  */
 .footer {
-  --footer-ink: #24221e;
-  --footer-ink-soft: #2f2c25;
-  --footer-muted: #49463f;
-  --footer-line: rgb(73 70 63 / 22%);
-  --footer-raised: #fbf9f5;
-
-  position: relative;
-  z-index: 1;
   margin-top: var(--section-space);
-  padding: clamp(2rem, 4vw, 3.25rem) clamp(0.75rem, 5vw, 2.5rem) 2rem;
-  overflow: hidden;
-  background-image: radial-gradient(circle, rgb(73 70 63 / 8%) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* A hairline that turns green in the middle, and a faint green glow at the bottom. */
-.footer::before {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 100%;
-  max-width: var(--container);
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, var(--footer-line) 15%, var(--brand-emerald) 50%, var(--footer-line) 85%, transparent 100%);
-  opacity: 0.85;
-  transform: translateX(-50%);
-  content: "";
-}
-
-.footer::after {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 80%;
-  max-width: 600px;
-  height: 120px;
-  background: radial-gradient(ellipse 80% 100% at 50% 100%, color-mix(in srgb, var(--brand-emerald) 8%, transparent) 0%, transparent 70%);
-  transform: translateX(-50%);
-  content: "";
-  pointer-events: none;
+  padding-block: clamp(2.5rem, 5vw, 4rem) 2.5rem;
+  background: var(--es-surface-muted);
 }
 
 .footerInner {
-  position: relative;
-  z-index: 1;
-  box-sizing: border-box;
-  max-width: var(--container);
-  margin: 0 auto;
-  padding: 0 4rem;
+  width: var(--page-width);
+  margin-inline: auto;
 }
 
 .footerGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2rem 2.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2.5rem clamp(2.5rem, 8vw, 7rem);
   align-items: start;
-  max-width: 1040px;
-  margin: 0 auto clamp(2rem, 4vw, 3rem);
+  margin-bottom: clamp(2.25rem, 4vw, 3.25rem);
 }
 
 .footerBrandCol {
@@ -341,6 +300,7 @@
   flex-shrink: 0;
   width: 40px;
   height: 40px;
+  margin-inline: -10px -8px;
   transition: transform 0.2s ease;
 }
 
@@ -349,7 +309,7 @@
 }
 
 .footerName {
-  color: var(--footer-ink);
+  color: var(--es-ink);
   font-size: 1.25rem;
   font-weight: var(--weight-semibold);
   line-height: 1.6;
@@ -366,7 +326,7 @@
 
 .footerAbout {
   margin: 0 0 1rem;
-  color: var(--footer-muted);
+  color: var(--es-ink-muted);
   font-size: 0.875rem;
   font-weight: var(--weight-medium);
   line-height: 1.6;
@@ -384,10 +344,10 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--footer-line);
+  border: 1px solid var(--es-line);
   border-radius: 8px;
-  background: var(--footer-raised);
-  color: var(--footer-ink-soft);
+  background: var(--bg);
+  color: var(--es-ink-soft);
   font-size: 0.8125rem;
   font-weight: var(--weight-semibold);
   line-height: 1.6;
@@ -396,8 +356,8 @@
 }
 
 .socialLink:hover {
-  border-color: color-mix(in srgb, var(--brand-emerald) 35%, var(--footer-line));
-  color: var(--footer-ink);
+  border-color: color-mix(in srgb, var(--brand-emerald) 35%, var(--es-line));
+  color: var(--es-ink);
 }
 
 .socialLink > svg {
@@ -411,8 +371,8 @@
   gap: 0.2rem;
   margin-left: 0.15rem;
   padding-left: 0.5rem;
-  border-left: 1px solid var(--footer-line);
-  color: var(--footer-muted);
+  border-left: 1px solid var(--es-line);
+  color: var(--es-ink-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -420,21 +380,15 @@
   width: 12px;
   height: 12px;
   fill: none;
-  stroke: #f59e0b;
+  stroke: var(--verdict-review-text);
   stroke-width: 1.4;
   stroke-linejoin: round;
 }
 
-.footerLinks {
-  display: flex;
-  justify-content: center;
-  min-width: 0;
-}
-
 .footerGroups {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 150px));
-  gap: 0.75rem 2.5rem;
+  grid-template-columns: repeat(3, auto);
+  gap: 2rem clamp(2rem, 4.5vw, 4rem);
 }
 
 .footerGroup {
@@ -446,12 +400,12 @@
 
 .footerGroup h2 {
   margin: 0 0 0.25rem;
-  color: var(--footer-muted);
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-bold);
+  color: var(--es-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: var(--weight-regular);
   line-height: 1.6;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -466,7 +420,7 @@
 
 .footerGroup a {
   display: inline-block;
-  color: var(--footer-ink-soft);
+  color: var(--es-ink-soft);
   font-size: 0.875rem;
   font-weight: var(--weight-medium);
   line-height: 1.6;
@@ -478,38 +432,17 @@
   color: var(--brand-emerald);
 }
 
-.footerBottom {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  text-align: center;
-}
-
-.footerAccent {
-  width: 60px;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--brand-emerald), transparent);
-  opacity: 0.9;
-}
-
 .footerBottom p {
-  max-width: 620px;
-  margin: 0 auto;
-  color: var(--footer-muted);
-  font-size: 0.75rem;
-  font-weight: var(--weight-medium);
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-size: 0.8125rem;
   line-height: 1.55;
-  opacity: 0.8;
 }
 
 .footerBottom a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
 }
 
 @media (max-width: 900px) {
@@ -616,48 +549,10 @@
 }
 
 @media (max-width: 900px) {
-  .footerGrid {
-    grid-template-columns: 1fr;
-    gap: 2.5rem;
-    margin-bottom: 2rem;
-  }
-}
-
-@media (max-width: 768px) {
-  .footerInner {
-    padding: 0 0.75rem;
-  }
-}
-
-@media (max-width: 760px) {
-  .footerGroups {
-    grid-template-columns: 1fr;
-    gap: 1.25rem;
-  }
+  .footerGrid { grid-template-columns: minmax(0, 1fr); }
+  .footerGroups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {
-  .footer {
-    padding: 3rem 1rem 4rem;
-  }
-
-  /* A smaller mark in the same 40px slot, as there. */
-  .footerLogo {
-    width: 32px;
-    height: 32px;
-    margin: 4px;
-  }
-
-  .footerName {
-    font-size: 1.0625rem;
-  }
-
-  .footerTagline {
-    font-size: 0.875rem;
-  }
-
-  .footerAbout,
-  .footerGroup a {
-    font-size: 0.8125rem;
-  }
+  .footerGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

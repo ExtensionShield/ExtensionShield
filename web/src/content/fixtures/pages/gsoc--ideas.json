@@ -12,7 +12,7 @@
     "ExtensionShield scans Chrome extensions for risky behavior—security, privacy, and governance signals—then lets the community report, review, and recommend extensions. This shared visibility helps catch issues earlier and makes risk more transparent.",
     "We're open source because transparency matters. These projects help build that vision."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "project-ideas",
@@ -39,7 +39,7 @@
             },
             {
               "title": "Community Reporting & Review System",
-              "text": "Build the community feedback layer that lets users report risky behavior, review extensions, and recommend safe alternatives. This creates a feedback loop where real-world reports improve our automated detection over time.",
+              "text": "Build the community feedback layer that lets users report risky behavior, review extensions, and recommend alternatives that ask for less. This creates a feedback loop where real-world reports improve our automated detection over time.",
               "tag": "Medium",
               "chips": [
                 "React",

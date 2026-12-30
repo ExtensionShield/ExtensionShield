@@ -9,7 +9,7 @@
   "intro": [
     "ExtensionShield (\"we,\" \"our,\" or \"us\") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard information when you use our extension security scanning service (the \"Service\")."
   ],
-  "dateModified": "2026-02-07",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "information-we-collect",
@@ -55,6 +55,44 @@
         {
           "type": "p",
           "text": "The browser archive inspector processes files on your device. If you submit an extension archive through the scan API, we process it to provide the requested analysis and protect the Service."
+        }
+      ]
+    },
+    {
+      "id": "the-extensionshield-browser-extension",
+      "heading": "The ExtensionShield browser extension",
+      "blocks": [
+        {
+          "type": "p",
+          "text": "If you allow it, the extension reads the list of extensions installed in your browser, so you can manage them. Chrome asks for your permission first."
+        },
+        {
+          "type": "p",
+          "text": "To show results, it sends the IDs of those extensions to extensionshield.com. Extensions you loaded from your own computer are not looked up. When you search in the extension, the name or Chrome Web Store link you enter is sent too."
+        },
+        {
+          "type": "p",
+          "text": "Our server receives your IP address, as any website does. We use it for the daily scan limit and in server logs."
+        },
+        {
+          "type": "p",
+          "text": "The extension does not read the pages you visit, your browsing history or anything you type on websites."
+        },
+        {
+          "type": "p",
+          "text": "Your settings and earlier results are stored in your browser and are deleted when you remove the extension."
+        },
+        {
+          "type": "p",
+          "text": "When you scan a store extension, its report is public. The report does not show who asked for it."
+        },
+        {
+          "type": "p",
+          "text": "We do not sell this data or use it for advertising."
+        },
+        {
+          "type": "p",
+          "text": "The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements."
         }
       ]
     },

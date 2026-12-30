@@ -1,35 +1,31 @@
 /* /community: tabs, the review queue and the call to review. */
 .tabs {
   display: flex;
-  gap: 0.25rem;
-  margin: 2rem 0 1.5rem;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .tabs a {
-  padding: 0.6rem 1rem;
-  border-bottom: 2px solid transparent;
-  color: var(--text-muted);
-  text-decoration: none;
-  font-weight: var(--weight-medium);
+  padding-inline: 1.15rem;
+  border-radius: 0.7rem;
+  background: #dcebe1;
+  color: var(--es-ink);
+  font-size: var(--font-size-body);
+  font-weight: var(--weight-semibold);
+  line-height: 2.75rem;
+  transition: background-color 200ms;
 }
 
+.tabs a:hover { background: #c9dfd1; }
+
 .tabs a[aria-current="page"] {
-  border-bottom-color: var(--brand-emerald);
-  color: var(--text);
+  background: var(--es-ink);
+  color: var(--bg);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
-  gap: 2rem;
-  align-items: start;
-}
-
-@media (max-width: 860px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
+  gap: 1.5rem;
 }
 
 .panel {

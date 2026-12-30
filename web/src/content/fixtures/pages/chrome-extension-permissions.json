@@ -8,9 +8,9 @@
   "searchTitle": "Chrome Extension Permissions Explained | What to Allow",
   "description": "Understand Chrome extension permissions: which are risky, red flags to watch, and how to review before you install. Plus a free scanner to check any extension.",
   "intro": [
-    "Extensions declare what they can access in the Chrome Web Store and in the browser. Here’s what common permissions mean, which ones are red flags, and how to review them before you install."
+    "Extensions declare what they can access, and Chrome tells you some of it when you install. Here’s what common permissions mean, which ones are red flags, and how to review them first."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "common-permissions-and-what-they-allow",
@@ -28,10 +28,10 @@
                     {
                       "tag": "strong",
                       "children": [
-                        "Read and change your data on all websites"
+                        "Read and change all your data on all websites"
                       ]
                     },
-                    " — The broadest access. The extension can read and modify pages you visit, including form data and content. Needed for ad blockers and productivity tools; also used by trackers and malware."
+                    " — The broadest access. The extension can read and change the pages you visit, including what you type into forms. Ad blockers and password managers need it; harmful extensions use it too."
                   ]
                 },
                 {
@@ -43,7 +43,7 @@
                         "Read your browsing history"
                       ]
                     },
-                    " — Can see which sites you’ve visited. Often used for analytics or “recommendations”; can be a privacy risk."
+                    " — Can see the addresses and titles of your open tabs, or the pages you visit. Common in tab managers."
                   ]
                 },
                 {
@@ -55,7 +55,7 @@
                         "Manage your downloads"
                       ]
                     },
-                    " — Can add, remove, or read downloaded files. Necessary for download managers; risky if the extension is malicious."
+                    " — Can start, see and remove downloads. A download manager needs it."
                   ]
                 },
                 {
@@ -64,10 +64,10 @@
                     {
                       "tag": "strong",
                       "children": [
-                        "Access your tabs and browsing activity"
+                        "Read data you copy and paste"
                       ]
                     },
-                    " — Can see open tabs and sometimes tab content. Common in tab managers and note-taking extensions."
+                    " — Can read your clipboard, which may hold passwords. A clipboard manager needs it."
                   ]
                 },
                 {
@@ -76,10 +76,10 @@
                     {
                       "tag": "strong",
                       "children": [
-                        "Read and change data you copy and paste"
+                        "Manage your apps, extensions, and themes"
                       ]
                     },
-                    " — Clipboard access. Useful for clipboard managers; dangerous if the extension exfiltrates data."
+                    " — Can see your other extensions and turn them off. An extension manager needs it."
                   ]
                 },
                 {
@@ -88,10 +88,10 @@
                     {
                       "tag": "strong",
                       "children": [
-                        "Storage"
+                        "No warning at all"
                       ]
                     },
-                    " — Local storage and sometimes sync. Usually lower risk but can hold sensitive data."
+                    " — Chrome shows no warning for some permissions, such as storage and cookies. A short prompt does not mean little access."
                   ]
                 }
               ]
@@ -160,14 +160,14 @@
                 {
                   "tag": "li",
                   "children": [
-                    "On the Chrome Web Store listing, scroll to ",
+                    "On the Chrome Web Store page, click ",
                     {
                       "tag": "strong",
                       "children": [
-                        "Permissions"
+                        "Add to Chrome"
                       ]
                     },
-                    ". Expand the list and read each one."
+                    ". Chrome lists what the extension can do. Nothing is installed until you confirm, so you can still press Cancel."
                   ]
                 },
                 {
@@ -179,7 +179,7 @@
                 {
                   "tag": "li",
                   "children": [
-                    "Use a scanner like ExtensionShield to see not only permissions but also which domains the extension can contact, plus code-quality and threat signals. One report gives you evidence before you install."
+                    "Use a scanner like ExtensionShield to see the permissions, the domains named in the code and the code findings in one report, before you install."
                   ]
                 }
               ]

@@ -10,7 +10,7 @@
   "intro": [
     "“Safe” means the extension only gets the access it needs, doesn’t talk to shady domains, and hasn’t been caught doing something bad. Here’s how to check before you install—and how ExtensionShield helps."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "checklist",
@@ -31,7 +31,7 @@
                         "Check permissions."
                       ]
                     },
-                    " On the Chrome Web Store page, look at what the extension can do. Access to “all your data on all websites” or “read and change your data” is a big deal—make sure it matches what the extension claims to do."
+                    " Click “Add to Chrome” and read the list Chrome shows. Nothing is installed until you confirm, so you can still press Cancel. “Read and change all your data on all websites” is a big deal. Make sure it matches what the extension claims to do."
                   ]
                 },
                 {
@@ -81,7 +81,7 @@
         },
         {
           "type": "p",
-          "text": "Paste a Chrome Web Store URL on our scanner page. You’ll get a verdict (Allow, Needs review, or Block), a permission breakdown, and a list of domains the extension can contact—typically in well under a minute."
+          "text": "Paste a Chrome Web Store URL on our scanner page. You’ll get a verdict (Allow, Needs review, or Block), a permission breakdown, and the domains named in the extension’s code."
         }
       ]
     },
@@ -120,7 +120,7 @@
                         "Network domains"
                       ]
                     },
-                    " — Which servers the extension can talk to, so you can spot data leaving your browser."
+                    " — Which servers the extension’s code names, so you can ask why they are there."
                   ]
                 },
                 {
@@ -132,7 +132,7 @@
                         "Code quality"
                       ]
                     },
-                    " — Static analysis (SAST) to flag suspicious patterns, obfuscation, and known bad behavior."
+                    " — Static analysis (SAST) to flag suspicious patterns and obfuscation."
                   ]
                 },
                 {
@@ -175,14 +175,14 @@
       "blocks": [
         {
           "type": "p",
-          "text": "See how risky behavior shows up in real extensions we’ve analyzed."
+          "text": "See what published research found in real extensions."
         },
         {
           "type": "cards",
           "items": [
             {
               "title": "Honey",
-              "text": "Reported affiliate attribution practices on a 17M-user extension. Why star ratings aren’t enough.",
+              "text": "Reported affiliate practices of a coupon extension that had about 17 million users in 2019. Why star ratings aren’t enough.",
               "href": "/research/case-studies/honey"
             },
             {

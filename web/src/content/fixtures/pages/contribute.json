@@ -10,7 +10,7 @@
   "intro": [
     "Help build a safer web. Scan extensions, report threats, help others—every contribution matters, no coding required."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "ways-to-contribute",
@@ -38,7 +38,7 @@
             },
             {
               "title": "Share & recommend",
-              "text": "Tell others about ExtensionShield. Recommend safe alternatives when you find risky extensions.",
+              "text": "Tell others about ExtensionShield. Recommend alternatives that ask for less.",
               "href": "/research"
             }
           ]

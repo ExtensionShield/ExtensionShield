@@ -1,5 +1,6 @@
 /* A real extension, three checks, one verdict: dashed outlines on a dotted canvas that fill in. */
 .figure {
+  container-type: inline-size;
   margin: 0;
 }
 
@@ -262,6 +263,21 @@
   from { opacity: 1; transform: scaleX(0); }
   85% { opacity: 1; transform: none; }
   to { opacity: 0; transform: none; }
+}
+
+/* Side by side in a narrower column, as on How We Decide: the checks keep the room */
+@media (min-width: 901px) {
+  @container (max-width: 860px) {
+    .canvas {
+      grid-template-columns: 11.25rem minmax(0, 1fr) 8.5rem;
+      column-gap: 2rem;
+      padding: 2rem 1.25rem;
+    }
+
+    .source { padding: 1.1rem 0.85rem; }
+    .head strong { font-size: 1rem; }
+    .head strong + span { font-size: 0.875rem; }
+  }
 }
 
 /* Stacked: links run down the gutters */

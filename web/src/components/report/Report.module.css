@@ -16,7 +16,7 @@
 
   width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(1.25rem, 3vw, 2rem) clamp(3rem, 6vw, 5rem);
+  padding-top: clamp(1.25rem, 3vw, 2rem);
   color: var(--text-body);
 }
 
@@ -1199,11 +1199,10 @@ details[open] > summary .chevron {
 /* Unavailable */
 .unavailable {
   display: grid;
-  justify-items: center;
+  justify-items: start;
   gap: 1rem;
   max-width: 40rem;
-  margin: 1rem auto;
-  text-align: center;
+  margin: 1rem 0;
 }
 
 .unavailable img {
@@ -1218,7 +1217,6 @@ details[open] > summary .chevron {
 .actionsCenter {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
   gap: 0.75rem 1.5rem;
 }

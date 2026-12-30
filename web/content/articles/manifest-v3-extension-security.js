@@ -16,7 +16,7 @@ export default {
   "description": "A technical account of what Manifest V3 changed in Chrome extension security, what it left untouched, and how to review an MV3 manifest properly.",
   "category": "Technical",
   "datePublished": "2026-04-01",
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "readingTime": 9,
   "author": {
     "name": "Stanzin Norzang",
@@ -412,7 +412,7 @@ export default {
           "type": "callout",
           "variant": "note",
           "title": "Where this fits in ExtensionShield",
-          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as malware indicators or credential capture. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
+          "text": "ExtensionShield reads the packaged build, its manifest and its listing, and turns that evidence into a verdict: Allow, Needs review or Block. Hard gates force Block for severe findings such as credential capture or code loaded from outside the package. Every verdict links back to the evidence behind it. /scan takes a Chrome Web Store URL for a pre-install review; the CLI scans a local CRX or ZIP. How verdicts are decided is published at /research/methodology and published case studies are at /research/case-studies. The core is open source."
         }
       ]
     }

@@ -1,8 +1,7 @@
 .page {
-  width: min(100% - 2 * var(--gutter), 40rem);
+  width: var(--reading-width);
   margin-inline: auto;
-  padding-block: clamp(4rem, 14vh, 9rem);
-  text-align: center;
+  padding-block: clamp(4rem, 14vh, 9rem) clamp(0rem, 6vh, 4rem);
 }
 
 .code {
@@ -26,7 +25,6 @@
 .links {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
   gap: 0.75rem 1.5rem;
   margin-top: 2rem;

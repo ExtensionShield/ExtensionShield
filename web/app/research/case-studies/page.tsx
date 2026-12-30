@@ -8,9 +8,10 @@ const copy: IndexCopy = {
   title: "Chrome Extension Case Studies | Sourced Extension Research",
   description:
     "Sourced write-ups of documented extension conduct: the contested reporting on PayPal's Honey affiliate practices, and the ad blocker clones found injecting ads. Editorial summaries, not scan results.",
+  eyebrow: "Case studies",
   heading: "Chrome Extension Security Case Studies",
   intro:
-    "Sourced write-ups of extension conduct documented by third parties. Two studies: the contested December 2024 reporting on PayPal's Honey affiliate practices, and the ad-blocker clones AdGuard and Imperva found injecting ads. Each states what its sources establish and what remains disputed. These are editorial summaries, not ExtensionShield scan results.",
+    "Sourced write-ups of what third parties documented: what the sources establish, and what is still disputed. Editorial summaries, not scan results.",
 };
 
 const CARDS: CardCopy = {
@@ -44,7 +45,7 @@ export default async function CaseStudiesIndexPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemList) }} />
-      <ArticleIndex collection="case-study" copy={copy} crumbs={[{ label: "Research", href: "/research" }]} cards={CARDS} />
+      <ArticleIndex collection="case-study" copy={copy} cards={CARDS} />
     </>
   );
 }

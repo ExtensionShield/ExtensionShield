@@ -1,948 +1,1681 @@
-/* ExtensionShield – popup
+/* ExtensionShield popup
  *
- * Data flow
- *   1. chrome.management.getAll()          → list of installed extensions
- *   2. POST /api/scan/batch-results        → one request for every ID (≤50 per call)
- *   3. Unscanned IDs are handed to the service worker (background.js), which
- *      triggers scans one at a time under the API's 6/min limit and writes
- *      progress to chrome.storage.local ("es_scan_<id>").
- *   4. The popup listens to chrome.storage.onChanged and updates rows live —
- *      the user can close the popup and results will be there on reopen.
+ * What runs where
+ *   - On/off, pause, Privacy mode and Remove use chrome.management. Nothing
+ *     about them leaves the browser.
+ *   - Verdicts come from POST /api/scan/batch-results with the installed IDs.
+ *   - A new scan starts only when the user asks for one. The service worker
+ *     (background.js) runs it, so it continues after the popup closes, and
+ *     writes progress to chrome.storage.local ("es_scan_<rev>_<id>").
  */
-(function () {
+(() => {
   'use strict';
 
-  /* ── Config ── */
-  var API = 'https://extensionshield.com';
-  var BATCH_LIMIT = 50;
-  var CACHE_TTL = 6 * 3600 * 1000;
-  var THEME_KEY = 'es:theme';
-  var SCAN_KEY_PREFIX = 'es_scan_' + ScanDecision.storageRevision + '_';
-  var SELF_ID = chrome.runtime.id;
+  const API = 'https://extensionshield.com';
+  const BATCH_LIMIT = 50;
+  const CACHE_TTL = 6 * 3600 * 1000;
+  const FRESH_TTL = 60 * 60 * 1000;           // younger than this, a result is not asked for again
+  const RECHECK_TTL = 60 * 1000;              // "not scanned" and "rescan needed" can change any minute, for example on the website
+  const PROGRESS_TTL = 10 * 60 * 1000;
+  const SCAN_KEY_PREFIX = 'es_scan_' + ScanDecision.storageRevision + '_';
+  const SITE_SCAN_TTL = 15 * 60 * 1000;       // after "Sign in to scan more", the website may finish a scan any moment
+  const SITE_SCAN_EVERY = 10 * 1000;          // so an open popup asks this often
+  const LAYOUT_KEY = 'es:layout';
+  const MODE_KEY = 'es:mode';                 // { name, before: ids that were on, from }
+  const KEEP_KEY = 'es:privacy-keep';         // ids that stay on in Privacy mode
+  const REFUSED_KEY = 'es:refused';           // { id: version } that Chrome could not turn on
+  const PAUSE_SEEN_KEY = 'es:pause-seen';
+  const PRIVACY_SEEN_KEY = 'es:privacy-seen';
+  const QUEUE_KEY = 'es:queue';               // both written by background.js
+  const BATCH_KEY = 'es:batch';
+  const SITE_SCAN_KEY = 'es:site-scan';       // { id, t }: they went to the website to scan
+  const SELF_ID = chrome.runtime.id;
 
-  /* ── DOM ── */
-  var $ = function (id) { return document.getElementById(id); };
-  var app = $('app');
-  var rowsEl = $('rows');
-  var summaryEl = $('summary');
-  var statusText = $('statusText');
-  var errorBar = $('errorBar');
-  var errorText = $('errorText');
-  var errorRetry = $('errorRetry');
-  var emptyState = $('emptyState');
-  var filterEmpty = $('filterEmpty');
-  var onboarding = $('onboarding');
-  var onboardingError = $('onboardingError');
-  var grantBtn = $('grantBtn');
-  var skipToUrlBtn = $('skipToUrlBtn');
-  var emptyToUrlBtn = $('emptyToUrlBtn');
-  var rescanBtn = $('rescanBtn');
-  var themeToggle = $('themeToggle');
-  var footerMeta = $('footerMeta');
-  var toastEl = $('toast');
-  var tabExtensions = $('tabExtensions');
-  var tabScanUrl = $('tabScanUrl');
-  var paneExtensions = $('paneExtensions');
-  var paneScanUrl = $('paneScanUrl');
-  var scanForm = $('scanForm');
-  var scanUrlInput = $('scanUrlInput');
-  var scanUrlSubmit = $('scanUrlSubmit');
-  var scanUrlMessage = $('scanUrlMessage');
-  var scanSearchContainer = $('scanSearchContainer');
-  var scanResultRows = $('scanResultRows');
-  var scanHint = $('scanHint');
+  const $ = (id) => document.getElementById(id);
+  const app = $('app');
+  const rowsEl = $('rows');
+  const headline = $('headline');
+  const input = $('scanUrlInput');
 
-  /* ── State ── */
-  var state = {
-    exts: [],          // chrome.management.ExtensionInfo[]
-    rows: {},          // id → row model
-    filter: 'all',
+  const state = {
+    rows: {},                                 // installed extensions by id
+    siteRows: {},                             // extensions looked up on the site
+    limits: null,                             // { limit, left, resets, rescans } for today, null when unknown
+    queue: [],                                // still to scan, the current one first
+    batch: [],                                // the same run with the finished ones
     hasPermission: false,
-    lastCheckedAt: null
+    layout: 'list',
+    mode: { name: 'everyday' },               // what is turned off
+    tab: 'everyday',                          // what is shown
+    keep: new Set(),
+    refused: {},
+    switching: false,
+    view: 'loading',
+    reportId: null,
+    reportFrom: 'home',
   };
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Theme
-     ═══════════════════════════════════════════════════════════════════════ */
-  function applyTheme(theme) {
-    var isDark = theme === 'dark';
-    document.documentElement.classList.toggle('dark', isDark);
-    if (themeToggle) themeToggle.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
-  }
-  function initTheme() {
-    chrome.storage.local.get([THEME_KEY], function (r) {
-      var stored = r && r[THEME_KEY];
-      if (stored === 'dark' || stored === 'light') return applyTheme(stored);
-      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      applyTheme(prefersDark ? 'dark' : 'light');
-    });
-  }
-  if (themeToggle) {
-    themeToggle.addEventListener('click', function () {
-      var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
-      var o = {}; o[THEME_KEY] = next;
-      chrome.storage.local.set(o);
-      applyTheme(next);
-    });
-  }
-
-  /* ═══════════════════════════════════════════════════════════════════════
-     Tabs
-     ═══════════════════════════════════════════════════════════════════════ */
-  var tabs = [tabExtensions, tabScanUrl];
-  var panes = [paneExtensions, paneScanUrl];
-
-  function switchTab(name, focus) {
-    for (var i = 0; i < tabs.length; i++) {
-      var on = tabs[i].getAttribute('data-tab') === name;
-      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
-      tabs[i].tabIndex = on ? 0 : -1;
-      panes[i].classList.toggle('is-active', on);
-      panes[i].hidden = !on;
-      if (on && focus) tabs[i].focus();
-    }
-    if (name === 'scanurl' && scanUrlInput && !focus) scanUrlInput.focus();
-  }
-  tabs.forEach(function (tab, i) {
-    tab.addEventListener('click', function () { switchTab(tab.getAttribute('data-tab')); });
-    tab.addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      e.preventDefault();
-      var next = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
-      switchTab(tabs[next].getAttribute('data-tab'), true);
-    });
-  });
-  if (skipToUrlBtn) skipToUrlBtn.addEventListener('click', function () { switchTab('scanurl'); });
-  if (emptyToUrlBtn) emptyToUrlBtn.addEventListener('click', function () { switchTab('scanurl'); });
-
-  /* ═══════════════════════════════════════════════════════════════════════
-     Helpers
-     ═══════════════════════════════════════════════════════════════════════ */
-  function esc(s) {
-    var d = document.createElement('div');
-    d.textContent = s == null ? '' : String(s);
-    return d.innerHTML;
-  }
+  /* ═════════ Small helpers ═════════ */
 
   function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
   }
 
-  var toastTimer = null;
-  function toast(msg) {
-    if (!toastEl) return;
-    toastEl.textContent = msg;
-    toastEl.hidden = false;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svg(size, box, shapes) {
+    const node = document.createElementNS(SVG_NS, 'svg');
+    node.setAttribute('viewBox', `0 0 ${box} ${box}`);
+    node.setAttribute('width', size);
+    node.setAttribute('height', size);
+    node.setAttribute('aria-hidden', 'true');
+    for (const [tag, attrs] of shapes) {
+      const shape = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) shape.setAttribute(k, v);
+      node.appendChild(shape);
+    }
+    return node;
+  }
+  function icon(d, size) {
+    const node = svg(size, 24, [['path', { d }]]);
+    node.setAttribute('class', 'i');
+    return node;
+  }
+
+  let toastTimer = null;
+  function toast(message) {
+    $('toast').hidden = false;                 // first, or screen readers miss the text
+    $('toast').textContent = message;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2600);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; $('toast').textContent = ''; }, 5000);
   }
 
-  function relTime(ts) {
-    if (!ts) return '';
-    var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
-    if (s < 45) return 'just now';
-    if (s < 3600) return Math.round(s / 60) + ' min ago';
-    if (s < 86400) return Math.round(s / 3600) + ' h ago';
-    return Math.round(s / 86400) + ' d ago';
-  }
+  const save = (key, value) => chrome.storage.local.set({ [key]: value });
 
-  function getIconUrl(ext) {
-    var icons = ext && ext.icons;
-    if (!icons || !icons.length) return null;
-    var best = null;
-    for (var i = 0; i < icons.length; i++) {
-      var ic = icons[i];
-      if (!ic || !ic.url) continue;
-      if (!best || Math.abs((ic.size || 0) - 32) < Math.abs((best.size || 0) - 32)) best = ic;
-    }
-    return best ? best.url : null;
-  }
+  /* ═════════ Verdicts (ScanDecision in scan-decision.js; tests/extension) ═════════
+     Labels come from the served verdict and assessments. Nothing reads a score. */
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Verdict and assessments (ScanDecision in scan-decision.js; covered by
-     tests/extension). The pill is the served verdict and the three marks are
-     the served assessments. Nothing here reads a score.
-     ═══════════════════════════════════════════════════════════════════════ */
-  var VERDICT_VIEW = {
-    BLOCK: { bucket: 'high', label: 'Blocked', cls: 'r-high' },
-    NEEDS_REVIEW: { bucket: 'med', label: 'Review', cls: 'r-med' },
-    ALLOW: { bucket: 'safe', label: 'Allowed', cls: 'r-safe' }
+  const VERDICTS = {
+    BLOCK: { label: 'Blocked', cls: 'blocked' },
+    NEEDS_REVIEW: { label: 'Needs review', cls: 'review' },
+    ALLOW: { label: 'Allowed', cls: 'allowed' },
   };
-  var COVERAGE_LABEL = { full: 'Code analysis ran', partial: 'Partial coverage', limited: 'Limited coverage' };
 
-  function verdictOf(row) {
-    return row && row.decision && VERDICT_VIEW[row.decision.verdict] ? row.decision.verdict : null;
+  const STATUS = {
+    checking: ['Checking…', 'Looking it up on extensionshield.com.'],
+    queued: ['Waiting', 'You can close this window. The scan keeps going.'],
+    scanning: ['Scanning…', 'This can take a few minutes. You can close this window.'],
+    not_found: ['Not checked yet', 'We haven’t scanned this one.'],
+    failed: ['Couldn’t scan', 'The last scan didn’t finish.'],
+    error: ['Couldn’t scan', 'Something went wrong. Try again.'],
+    timeout: ['Couldn’t scan', 'The scan took longer than expected.'],
+    limit: ['Scan limit reached', 'Try again later.'],
+    offline: ['Couldn’t check now', 'Can’t connect. Check your internet and try again.'],
+    unavailable: ['Couldn’t check now', 'We’re down right now. We’ll be back soon.'],
+    busy: ['Couldn’t check now', 'We’re busy right now. Try again in a minute.'],
+    unconfirmed: ['Couldn’t check now', 'We couldn’t confirm the saved result.'],
+    local: ['Not from the store', 'This one was loaded from your computer, so there is no store version to check.'],
+  };
+  const CAN_SCAN = new Set(['not_found', 'failed', 'error', 'timeout']);
+  const NO_CONNECTION = new Set(['offline', 'unavailable', 'busy', 'unconfirmed']);
+  const IN_PROGRESS = new Set(['checking', 'queued', 'scanning']);
+
+  const verdictOf = (row) => (row && row.decision && VERDICTS[row.decision.verdict] ? row.decision.verdict : null);
+  const caveatOf = (row) => ScanDecision.versionCaveat(row.scannedVersion, row.version);
+
+  const OLDER = 'Older result';
+
+  /** { text, cls } under the name. A result for another version never gets a verdict colour. */
+  function labelOf(row) {
+    if (row.status === 'scanning') return { text: STATUS.scanning[0], cls: 'busy' };
+    // The limit is about today, not about this one. The box above the list explains it.
+    if (row.status === 'limit') return { text: STATUS.not_found[0], cls: 'plain' };
+    if (row.status !== 'ok') return { text: (STATUS[row.status] || STATUS.error)[0], cls: 'plain' };
+    const verdict = verdictOf(row);
+    if (!verdict) return { text: 'No verdict', cls: 'plain' };
+    // A block is never hidden behind another label.
+    if (needsRescan(row) && verdict !== 'BLOCK') return { text: OLDER, cls: 'plain' };
+    if (!caveatOf(row)) return { text: VERDICTS[verdict].label, cls: VERDICTS[verdict].cls };
+    const age = !row.scannedVersion ? 'version unknown' : isOutdated(row) ? 'older' : 'newer';
+    return { text: `${VERDICTS[verdict].label} · ${age}`, cls: 'plain' };
   }
 
-  function caveatOf(row) {
-    return ScanDecision.versionCaveat(row.scannedVersion, row.version);
+  const isOutdated = (row) => row.status === 'ok' && ScanDecision.isOutdated(row.scannedVersion, row.version);
+  /** For an older version than the installed one, or the server itself asks for a new scan. */
+  const needsRescan = (row) => isOutdated(row) || (row.status === 'ok' && row.decision?.authority === 'rescan_required');
+
+  function needsLook(row) {
+    const verdict = row.status === 'ok' ? verdictOf(row) : null;
+    return verdict === 'BLOCK' || verdict === 'NEEDS_REVIEW';
   }
 
-  /** Filter and sort bucket. A scan of another version is never shown as a verdict colour. */
-  function riskBucket(row) {
-    if (row.status !== 'ok') return 'unk';
-    var v = verdictOf(row);
-    if (!v || caveatOf(row)) return 'unk';
-    return VERDICT_VIEW[v].bucket;
-  }
-
-  function assessmentSignal(a) {
-    if (!a) return { level: 'unknown', label: 'Unavailable' };
-    if (a.level === 'none') {
-      if (a.coverage === 'complete') return { level: 'ok', label: 'Nothing found' };
-      return { level: 'unknown', label: a.coverage === 'partial' ? 'Partly analyzed' : 'Not analyzed' };
+  /** What the report says under the verdict. The sentences are the website's. */
+  function sentenceOf(row) {
+    const verdict = verdictOf(row);
+    if (!verdict) return 'We don’t have a public verdict for this one.';
+    // The server's own words: "Rescan needed: this report was made before …"
+    const asked = row.decision.authority === 'rescan_required' && row.decision.reasons[0]?.match(/^Rescan needed: (.)(.*)$/);
+    if (asked && verdict !== 'BLOCK') return asked[1].toUpperCase() + asked[2];
+    const caveat = caveatOf(row);
+    if (isOutdated(row) && verdict !== 'BLOCK') return `Version ${row.scannedVersion} was marked ${VERDICTS[verdict].label}. You have ${row.version}.`;
+    if (caveat) {
+      return row.scannedVersion
+        ? `This result is for version ${row.scannedVersion}. You have ${row.version}.`
+        : `We don’t know which version this result is for. You have ${row.version}.`;
     }
-    if (a.level === 'note') return { level: 'ok', label: 'Note' };
-    if (a.level === 'concern') return { level: 'warn', label: 'Concern' };
-    return { level: 'high', label: 'Violation' };
-  }
-
-  function extractName(p) {
-    return (p && (p.extension_name ||
-      (p.metadata && (p.metadata.title || p.metadata.name)) ||
-      (p.manifest && p.manifest.name))) || null;
-  }
-
-  function slugify(name) {
-    return String(name).toLowerCase()
-      .replace(/[:\-–—_/\\|]+/g, '-')
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
-
-  function extractReportUrl(p, extId) {
-    var slug = p && (p.slug || p.extension_slug);
-    if (!slug || typeof slug !== 'string' || !slug.trim()) {
-      var extName = extractName(p);
-      if (extName) slug = slugify(extName);
+    if (verdict === 'BLOCK') return 'A finding blocks this extension on its own.';
+    if (row.decision.authority === 'rescan_required') return 'This result comes from an older scanner version, so it needs review.';
+    if (verdict === 'ALLOW') return 'Nothing that needs review was found in the checks performed.';
+    const checks = Object.values(row.assessments || {});
+    if (checks.length && !checks.some((c) => c.level === 'concern' || c.level === 'violation')
+      && checks.some((c) => c.coverage !== 'complete')) {
+      return 'This scan couldn’t confirm full coverage, so it needs review.';
     }
-    var id = (slug && typeof slug === 'string' && slug.trim()) ? slug : extId;
-    return API + '/scan/results/' + encodeURIComponent(id);
+    return 'Some findings need a human review.';
   }
 
-  function progressUrl(extId) {
-    return API + '/scan/progress/' + encodeURIComponent(extId);
+  const QUESTIONS = [
+    ['security', 'What could the code do?'],
+    ['privacy', 'What can it access?'],
+    ['governance', 'Does it match what the developer says?'],
+  ];
+
+  /** "Nothing found" is only claimed for a dimension that was fully analyzed. */
+  function answerOf(assessment) {
+    if (assessment.level === 'none') {
+      if (assessment.coverage === 'complete') return ['Nothing found', 's-ok'];
+      return [assessment.coverage === 'partial' ? 'Partly analyzed' : 'Not analyzed', ''];
+    }
+    if (assessment.level === 'note') return ['Note', ''];
+    if (assessment.level === 'concern') return ['Concern', 's-warn'];
+    return ['Violation', 's-high'];
   }
 
-  /** Build a row model from an API payload. `base` carries local metadata. */
-  function rowFromPayload(p, base) {
-    return rowFromProjection(ScanDecision.read(p), base, extractName(p), extractReportUrl(p, base.id));
+  /* ═════════ Row models ═════════ */
+
+  const extractName = (p) => (p && (p.extension_name
+    || (p.metadata && (p.metadata.title || p.metadata.name))
+    || (p.manifest && p.manifest.name))) || null;
+
+  const reportUrl = (id) => API + '/scan/results/' + encodeURIComponent(id);
+
+  /** The result part of a row, from an API payload. This is also what the cache keeps. */
+  function resultFromPayload(payload) {
+    const status = String(payload.status || '').toLowerCase();
+    const result = resultFromProjection(ScanDecision.read(payload));
+    // The API also gives a failed scan a verdict ("rescan needed"), but there is no report behind it.
+    if ((status === 'failed' || status === 'error') && verdictOf(result) !== 'BLOCK') result.status = 'failed';
+    return result;
   }
 
-  /** Build a row from a decision projection (ScanDecision.read), as the service worker stores it. */
-  function rowFromProjection(projection, base, name, url) {
-    var a = projection.assessments || {};
+  function resultFromProjection(p) {
     return {
-      id: base.id,
-      name: base.name || name || base.id,
-      version: base.version || '',
-      enabled: base.enabled !== false,
-      iconUrl: base.iconUrl || null,
-      decision: projection.decision,
-      coverage: projection.coverage,
-      scannedVersion: projection.scannedVersion,
-      assessments: projection.assessments,
-      signals: {
-        security: assessmentSignal(a.security),
-        privacy: assessmentSignal(a.privacy),
-        governance: assessmentSignal(a.governance)
-      },
-      findings: projection.findings,
-      url: url || API + '/scan/results/' + encodeURIComponent(base.id),
       status: 'ok',
-      checkedAt: Date.now()
+      decision: p.decision,
+      coverage: p.coverage,
+      scannedVersion: p.scannedVersion,
+      assessments: p.assessments,
     };
   }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Storage: result cache + background scan records
-     ═══════════════════════════════════════════════════════════════════════ */
-  function cacheKey(id, ver) { return 'es:' + ScanDecision.storageRevision + ':' + id + ':' + (ver || ''); }
+  function iconUrlOf(ext) {
+    const icons = (ext.icons || []).filter((i) => i && i.url).sort((a, b) => a.size - b.size);
+    const best = icons.find((i) => i.size >= 96) || icons[icons.length - 1];
+    // Chrome serves a grey icon for an extension that is off. The popup greys it itself.
+    return best ? best.url.replace(/[?&]grayscale=true$/, '') : null;
+  }
 
-  function readCache(exts) {
-    return new Promise(function (resolve) {
-      var keys = exts.map(function (e) { return cacheKey(e.id, e.version); });
-      chrome.storage.local.get(keys, function (r) {
-        var out = {};
-        if (chrome.runtime.lastError || !r) return resolve(out);
-        exts.forEach(function (e) {
-          var hit = r[cacheKey(e.id, e.version)];
-          if (hit && hit.t && Date.now() - hit.t < CACHE_TTL && ScanDecision.hasDecisionProjection(hit.d)) out[e.id] = hit.d;
-        });
-        resolve(out);
-      });
-    });
+  /** The part of a row that Chrome knows. */
+  function localPart(ext) {
+    return {
+      id: ext.id,
+      name: ext.name || ext.id,
+      version: ext.version || '',
+      enabled: !!ext.enabled,
+      locked: ext.enabled ? ext.mayDisable === false : ext.mayEnable === false,
+      removable: ext.mayDisable !== false,
+      iconUrl: iconUrlOf(ext),
+      optionsUrl: ext.optionsUrl || null,
+      fromStore: isFromStore(ext),
+      installed: true,
+    };
+  }
+
+  const isLocalCopy = (ext) => ext.installType === 'development';
+  const isFromStore = (ext) => !isLocalCopy(ext) && (!ext.updateUrl || ext.updateUrl.startsWith('https://clients2.google.com/'));
+
+  /* ═════════ Extensions whose files are gone ═════════
+     Chrome doesn't say that an extension is damaged. It does draw its own default
+     icon when it can't find the icon file, so that is compared here. */
+
+  async function pixels(url) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 16, 16);
+    return ctx.getImageData(0, 0, 16, 16).data;
+  }
+
+  async function filesMissing(ext) {
+    const icons = (ext.icons || []).filter((i) => i && i.url);
+    if (ext.enabled || !icons.length || isLocalCopy(ext)) return false;
+    // A size the extension doesn't have always gives the default icon.
+    const other = [128, 64, 48, 32, 256].find((size) => !icons.some((i) => i.size === size));
+    if (!other) return false;
+    try {
+      const plain = await pixels(icons[0].url.replace(/\/\d+\/0(?=\?|$)/, `/${other}/0`));
+      const all = await Promise.all(icons.map((i) => pixels(i.url)));
+      return all.every((own) => own.reduce((sum, v, i) => sum + Math.abs(v - plain[i]), 0) / own.length < 6);
+    } catch {
+      return false;
+    }
+  }
+
+  /* ═════════ Which extensions can read every site ═════════
+     Chrome's own permission warnings also cover page scripts and debugger
+     access, which hostPermissions leaves out. The warning text is translated,
+     so it is compared with the warning Chrome gives for a sample manifest. */
+
+  const EVERY_SITE = /^(?:<all_urls>|(?:\*|https?):\/\/\*(?:\.[a-z]{2,})?\/)/i;
+  let everySiteWarnings = null;
+
+  function sampleWarnings() {
+    everySiteWarnings ??= chrome.management.getPermissionWarningsByManifest(JSON.stringify({
+      manifest_version: 3, name: 'sample', version: '1', host_permissions: ['<all_urls>'],
+    })).catch(() => []);
+    return everySiteWarnings;
+  }
+
+  /** What Chrome says an extension can do, in Chrome's own words. */
+  async function accessOf(ext) {
+    const [sample, permissions, missing] = await Promise.all([
+      sampleWarnings(), chrome.management.getPermissionWarningsById(ext.id).catch(() => null), filesMissing(ext),
+    ]);
+    const everySite = (ext.hostPermissions || []).some((h) => EVERY_SITE.test(h))
+      || (permissions || []).some((w) => sample.includes(w));
+    return { everySite, permissions, missing };
+  }
+
+  /* ═════════ Storage and API ═════════ */
+
+  const cacheKey = (row) => `es:${ScanDecision.storageRevision}:${row.id}:${row.version}`;
+
+  const scansOnSite = () => Date.now() - (state.siteScan?.t || 0) < SITE_SCAN_TTL;
+  function goesToSite(id) {
+    state.siteScan = { id, t: Date.now() };
+    save(SITE_SCAN_KEY, state.siteScan);
+    watchSite();
+  }
+  $('scanSignIn').addEventListener('click', () => goesToSite(null));
+
+  /** The website can't tell the extension that a scan is done, so an open popup asks for a while. */
+  let siteTimer;
+  function watchSite() {
+    clearTimeout(siteTimer);
+    if (scansOnSite()) siteTimer = setTimeout(() => { askSite(); watchSite(); }, SITE_SCAN_EVERY);
+  }
+  function askSite() {
+    if (state.queue.length || state.switching) return;
+    const rows = Object.values(state.rows).filter(maybeScannedOnSite);
+    if (rows.length) lookUp(rows, loadCount, true);
+  }
+  const maybeScannedOnSite = (row) => row.status === 'not_found' || row.status === 'limit' || (row.id === state.siteScan?.id && needsRescan(row));
+
+  async function readCache(rows) {
+    const found = await chrome.storage.local.get(rows.map(cacheKey));
+    const out = {};
+    for (const row of rows) {
+      const hit = found[cacheKey(row)];
+      if (hit?.none) {
+        if (Date.now() - hit.t < FRESH_TTL) out[row.id] = { result: { status: 'not_found', asked: hit.t }, fresh: !scansOnSite() && Date.now() - hit.t < RECHECK_TTL, none: hit.t };
+      } else if (hit && hit.t && Date.now() - hit.t < CACHE_TTL && ScanDecision.hasDecisionProjection(hit.d)) {
+        out[row.id] = { result: { ...resultFromProjection(hit.d), asked: hit.t }, fresh: Date.now() - hit.t < FRESH_TTL };
+      }
+    }
+    return out;
   }
 
   function writeCache(row) {
-    var o = {}; o[cacheKey(row.id, row.version)] = { t: Date.now(), d: row };
-    chrome.storage.local.set(o);
+    row.asked = Date.now();
+    save(cacheKey(row), { t: Date.now(), ...(row.status === 'not_found' ? { none: true } : { d: resultFromProjection(row) }) });
   }
 
-  function clearCache(exts) {
-    return new Promise(function (resolve) {
-      var keys = exts.map(function (e) { return cacheKey(e.id, e.version); });
-      chrome.storage.local.remove(keys, function () { resolve(); });
-    });
+  async function readScanRecords(ids) {
+    const found = await chrome.storage.local.get(ids.map((id) => SCAN_KEY_PREFIX + id));
+    return Object.fromEntries(ids.map((id) => [id, found[SCAN_KEY_PREFIX + id]]));
   }
 
-  function readScanRecords(ids) {
-    return new Promise(function (resolve) {
-      chrome.storage.local.get(ids.map(function (id) { return SCAN_KEY_PREFIX + id; }), function (r) {
-        var out = {};
-        if (chrome.runtime.lastError || !r) return resolve(out);
-        ids.forEach(function (id) { if (r[SCAN_KEY_PREFIX + id]) out[id] = r[SCAN_KEY_PREFIX + id]; });
-        resolve(out);
-      });
-    });
-  }
+  /** One request to the site. A server that never answers counts as down, not as "Checking…" forever. */
+  const ask15s = (path, options) => fetch(API + path, { signal: AbortSignal.timeout(15000), ...options });
+  const refusalOf = (res) => ({ _st: res.status === 429 ? 'busy' : 'unavailable' });
+  /** No answer in time, or an error page instead of data: we are down. Anything else: no connection. */
+  const failureOf = (e) => ({ _st: ['TimeoutError', 'SyntaxError'].includes(e?.name) ? 'unavailable' : 'offline' });
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     API
-     ═══════════════════════════════════════════════════════════════════════ */
-  function fetchBatchResults(ids) {
-    var chunks = [];
-    for (var i = 0; i < ids.length; i += BATCH_LIMIT) chunks.push(ids.slice(i, i + BATCH_LIMIT));
-    return Promise.all(chunks.map(function (chunk) {
-      return fetch(API + '/api/scan/batch-results', {
+  async function fetchBatchResults(ids) {
+    const parts = [];
+    for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+      parts.push(ask15s('/api/scan/batch-results', {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ extension_ids: chunk })
-      }).then(function (res) {
-        if (res.status === 503) return { _st: 'unavailable' };
-        if (!res.ok) return { _st: 'error' };
-        return res.json();
-      });
-    })).then(function (parts) {
-      var merged = {};
-      for (var j = 0; j < parts.length; j++) {
-        if (parts[j] && parts[j]._st) return parts[j];
-        Object.keys(parts[j] || {}).forEach(function (k) { merged[k] = parts[j][k]; });
-      }
-      return merged;
-    });
+        body: JSON.stringify({ extension_ids: ids.slice(i, i + BATCH_LIMIT) }),
+      }).then((res) => {
+        if (res.ok) return res.json();
+        return refusalOf(res);
+      }));
+    }
+    try {
+      const done = await Promise.all(parts);
+      return done.find((p) => p._st) || Object.assign({}, ...done);
+    } catch (e) {
+      return failureOf(e);
+    }
   }
 
-  function fetchResults(extId) {
-    return fetch(API + '/api/scan/results/' + encodeURIComponent(extId), {
-      headers: { 'X-Prefer-Soft-NotFound': 'true' }
-    }).then(function (res) {
+  async function fetchResults(id) {
+    try {
+      const res = await ask15s('/api/scan/results/' + encodeURIComponent(id), {
+        headers: { 'X-Prefer-Soft-NotFound': 'true' },
+      });
       if (res.status === 404) return { _st: 'not_found' };
-      if (res.status === 503) return { _st: 'unavailable' };
-      if (!res.ok) return { _st: 'error' };
-      return res.json().then(function (j) {
-        if (j && j._st === 'not_found') return { _st: 'not_found' };
-        j._st = 'ok';
-        return j;
-      });
-    }).catch(function () { return { _st: 'offline' }; });
+      if (!res.ok) return refusalOf(res);
+      return await res.json();
+    } catch (e) {
+      return failureOf(e);
+    }
   }
 
-  function searchScans(query) {
-    return fetch(API + '/api/recent?limit=6&search=' + encodeURIComponent(query))
-      .then(function (res) { return res.ok ? res.json() : { recent: [] }; })
-      .then(function (body) {
-        if (Array.isArray(body)) return body;
-        return (body && Array.isArray(body.recent)) ? body.recent : [];
-      })
-      .catch(function () { return null; });
+  /** How many new scans are left today. Asking is free and starts nothing. */
+  async function readScansLeft() {
+    const res = await ask15s('/api/limits/deep-scan', { cache: 'no-store', headers: { 'X-ES-Client': 'extension' } }).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) : null;
+    const left = body?.remaining;
+    state.limits = Number.isInteger(left) && left >= 0
+      ? { left, limit: body.limit, resets: Date.parse(body.reset_at) } : { left: null };
+    // The server says so once it can scan an older result again.
+    state.limits.rescans = body?.rescans === true;
+    render();
+  }
+  const scansLeft = () => state.limits?.left ?? null;
+  function askScansLeft() {
+    const row = reportRow();
+    if (state.view === 'report' && !state.limits && row && (row.status === 'not_found' || needsRescan(row))) readScansLeft();
   }
 
-  function sendToBackground(msg) {
-    return new Promise(function (resolve) {
-      try {
-        chrome.runtime.sendMessage(msg, function (res) {
-          if (chrome.runtime.lastError) return resolve(null);
-          resolve(res);
-        });
-      } catch (e) { resolve(null); }
-    });
+  async function searchScans(query) {
+    try {
+      const res = await ask15s('/api/recent?limit=6&search=' + encodeURIComponent(query));
+      if (!res.ok) return refusalOf(res);
+      const body = await res.json();
+      return Array.isArray(body) ? body : (body.recent || []);
+    } catch (e) {
+      return failureOf(e);
+    }
   }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Rendering
-     ═══════════════════════════════════════════════════════════════════════ */
-  var SORT_RANK = { high: 0, med: 1, unk: 2, safe: 3 };
+  const sendToBackground = (message) => chrome.runtime.sendMessage(message).catch(() => null);
 
-  function sortedRows() {
-    var list = Object.keys(state.rows).map(function (id) { return state.rows[id]; });
-    list.sort(function (a, b) {
-      var ra = SORT_RANK[riskBucket(a)], rb = SORT_RANK[riskBucket(b)];
-      if (ra !== rb) return ra - rb;
-      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
-      return String(a.name).localeCompare(String(b.name));
-    });
-    return list;
+  /* ═════════ Views ═════════ */
+
+  function show(view) {
+    state.view = view;
+    app.setAttribute('data-view', view);
+    for (const id of ['onboarding', 'home', 'search', 'report']) $(id).hidden = id !== view;
+    $('topBar').hidden = view === 'search' || view === 'report';
+    $('viewSwitch').hidden = view !== 'home';
+    closeMenu();
   }
 
-  function pillFor(row) {
-    var pill;
-    if (row.status === 'ok') {
-      var v = verdictOf(row);
-      var caveat = caveatOf(row);
-      pill = el('span', 'risk-pill ' + (v && !caveat ? VERDICT_VIEW[v].cls : 'r-unk'));
-      pill.appendChild(el('span', 'risk-label', v ? VERDICT_VIEW[v].label : 'No verdict'));
-      pill.title = [
-        v ? null : 'No public verdict for this extension',
-        caveat,
-        row.coverage && COVERAGE_LABEL[row.coverage.level],
-        row.coverage && row.coverage.incomplete ? 'Stored decision evidence is incomplete' : null
-      ].filter(Boolean).join(' · ');
-      return pill;
-    }
-    if (row.status === 'unconfirmed') {
-      // A saved Allowed that could not be re-checked is never shown as Allowed.
-      pill = el('span', 'risk-pill r-unk', 'Allowed · Unconfirmed');
-      pill.title = 'Could not confirm the saved decision with ExtensionShield';
-      return pill;
-    }
-    if (row.status === 'checking' || row.status === 'scanning') {
-      pill = el('span', 'risk-pill r-scanning');
-      pill.appendChild(el('span', 'pill-spinner'));
-      pill.appendChild(el('span', null, row.status === 'checking' ? 'Checking' : 'Scanning'));
-      pill.title = row.status === 'scanning' ? 'Scan running on extensionshield.com — usually under a minute' : '';
-      return pill;
-    }
-    if (row.status === 'queued') {
-      pill = el('span', 'risk-pill r-unk', 'Queued');
-      pill.title = STATUS_HINTS.queued;
-      return pill;
-    }
-    if (row.status === 'offline' || row.status === 'unavailable') {
-      // Service-level problem: the banner owns the single Retry action.
-      pill = el('span', 'risk-pill r-unk', 'Unavailable');
-      pill.title = STATUS_HINTS[row.status];
-      return pill;
-    }
-    // Recoverable per-extension states render as a button so the user can act.
-    var label = row.status === 'not_found' ? 'Scan' : 'Retry';
-    pill = el('button', 'risk-pill r-action', label);
-    pill.type = 'button';
-    pill.title = STATUS_HINTS[row.status] || STATUS_HINTS.error;
-    pill.setAttribute('aria-label', label + ' scan for ' + (row.name || row.id) + ' — ' + pill.title);
-    pill.addEventListener('click', function (e) {
-      e.preventDefault(); e.stopPropagation();
-      requestScan([row.id]);
-    });
-    return pill;
+  /* ═════════ Rows: one look, painted in place so switches can animate ═════════ */
+
+  const siteIcon = (id) => API + '/api/scan/icon/' + encodeURIComponent(id);
+
+  function iconNode(row) {
+    const letter = () => {
+      const node = el('span', 'ext-icon ext-letter', String(row.name || '?').trim().charAt(0).toUpperCase());
+      node.setAttribute('aria-hidden', 'true');
+      return node;
+    };
+    // Its own icon file may be gone too, so ask our site for the one it scanned.
+    const src = needsRepair(row) ? (row.fromStore ? siteIcon(row.id) : null) : row.iconUrl;
+    if (!src) return letter();
+    const img = el('img', 'ext-icon');
+    img.loading = 'lazy';                      // nothing is asked for while the group is closed
+    img.src = src;
+    img.alt = '';
+    img.addEventListener('error', () => img.replaceWith(letter()));
+    return img;
   }
 
-  var STATUS_HINTS = {
-    queued: 'Waiting for a scan slot (6 scans per minute)',
-    rate_limited: 'Scan limit reached — retry in a minute',
-    timeout: 'The scan took longer than expected',
-    unavailable: 'extensionshield.com is temporarily unavailable',
-    offline: 'Could not reach extensionshield.com',
-    error: 'Something went wrong while scanning',
-    not_found: 'Not scanned yet',
-    unconfirmed: 'Could not confirm the saved decision with ExtensionShield'
-  };
-
-  function signalsFor(row) {
-    var wrap = el('span', 'signals');
-    var s = row.signals || {};
-    var parts = [['Security', s.security], ['Privacy', s.privacy], ['Governance', s.governance]];
-    var titles = [];
-    parts.forEach(function (p) {
-      var sig = p[1] || { level: 'unknown', label: '—' };
-      var bar = el('span', 'signal sig-' + sig.level);
-      wrap.appendChild(bar);
-      titles.push(p[0] + ': ' + sig.label);
-    });
-    wrap.title = titles.join(' · ');
-    wrap.setAttribute('aria-label', titles.join(', '));
-    return wrap;
+  function switchNode(row) {
+    const node = el('button', 'switch');
+    node.type = 'button';
+    node.setAttribute('role', 'switch');
+    node.addEventListener('click', () => toggle(row.id));
+    return node;
   }
 
-  function buildRow(row, opts) {
-    opts = opts || {};
-    var clickable = row.status === 'ok' || row.status === 'scanning';
-    var href = row.status === 'ok' ? row.url : progressUrl(row.id);
-    var node = el(clickable ? 'a' : 'div', 'ext-row');
-    node.setAttribute('data-id', row.id);
-    if (clickable) {
-      node.href = href;
-      node.target = '_blank';
-      node.rel = 'noopener noreferrer';
-      node.title = row.status === 'ok' ? 'Open full report for ' + row.name : 'Open scan progress';
+  function repairNode(row) {
+    const node = el('span', 'repair-btn');
+    const repair = el('button', null, 'Repair');
+    repair.type = 'button';
+    repair.dataset.focus = 'switch';
+    repair.setAttribute('aria-label', `Repair ${row.name} on Chrome’s page`);
+    repair.title = 'Open Chrome’s page to repair it';
+    repair.addEventListener('click', () => openChromePage(row.id));
+    node.append(repair);
+    if (row.fromStore) {
+      const store = el('a');
+      store.href = 'https://chromewebstore.google.com/detail/' + encodeURIComponent(row.id);
+      store.target = '_blank';
+      store.rel = 'noopener noreferrer';
+      store.dataset.focus = 'store';
+      store.setAttribute('aria-label', `${row.name} in the Chrome Web Store`);
+      store.title = 'Open the Chrome Web Store';
+      store.append(icon('M8 16 16.5 7.5M9.5 7.5h7v7', 15));
+      node.append(store);
     }
-    if (row.enabled === false) node.classList.add('is-off');
+    return node;
+  }
 
-    if (row.iconUrl) {
-      var img = el('img', 'ext-icon');
-      img.src = row.iconUrl; img.alt = ''; img.width = 24; img.height = 24;
-      img.addEventListener('error', function () {
-        var ph = el('span', 'ext-icon-placeholder', String(row.name || row.id || '?').charAt(0));
-        ph.setAttribute('aria-hidden', 'true');
-        img.replaceWith(ph);
-      });
-      node.appendChild(img);
-    } else {
-      var ph = el('span', 'ext-icon-placeholder', String(row.name || row.id || '?').charAt(0));
-      ph.setAttribute('aria-hidden', 'true');
-      node.appendChild(ph);
+  function paintSwitch(node, row) {
+    node.setAttribute('aria-checked', String(row.enabled));
+    node.setAttribute('aria-label', row.name);
+    node.disabled = row.locked;
+    node.title = row.locked ? `Chrome doesn’t let you turn this one ${row.enabled ? 'off' : 'on'}` : '';
+  }
+
+  const onPrivacyTab = () => state.tab === 'privacy' && state.mode.name !== 'paused';
+  /** How many Privacy mode is keeping off right now. */
+  const privacyOff = () => (state.mode.name !== 'privacy' ? 0
+    : Object.values(state.rows).filter((r) => r.everySite && !r.enabled && state.mode.before.includes(r.id)).length);
+
+  /** Privacy mode leaves this one on: the user keeps it, or Chrome doesn't let it be turned off. */
+  const staysOn = (row) => row.enabled && (row.locked || state.keep.has(row.id));
+
+  function sublineOf(row) {
+    // Everything on the Privacy tab can read every site, so only the exceptions say something.
+    if (onPrivacyTab() && state.view !== 'search') return { text: staysOn(row) ? 'Stays on' : '', cls: 'access' };
+    return labelOf(row);
+  }
+
+  function buildRow(row) {
+    const li = el('li');
+    const node = el('div', 'ext-row');
+    node.dataset.id = row.id;
+    const main = el('button', 'row-main');
+    main.type = 'button';
+    const text = el('span', 'row-text');
+    text.append(el('span', 'row-name'), el('span', 'verdict'));
+    main.append(iconNode(row), text);
+    main.addEventListener('click', () => openReport(row.id));
+    node.append(main);
+    if (row.installed) {
+      node.append(needsRepair(row) ? repairNode(row) : switchNode(row));
+      li.dataset.repair = String(needsRepair(row));
+      node.addEventListener('contextmenu', (e) => openMenu(e, row.id));
     }
-
-    var main = el('div', 'ext-main');
-    var nameRow = el('div', 'ext-name-row');
-    var displayName = row.name || row.id;
-    var name = el('span', 'ext-name', displayName);
-    name.title = displayName;
-    nameRow.appendChild(name);
-    if (row.enabled === false) nameRow.appendChild(el('span', 'ext-tag', 'off'));
-    main.appendChild(nameRow);
-
-    var sub = el('div', 'ext-sub');
-    if (row.status === 'ok') {
-      sub.appendChild(signalsFor(row));
-      if (row.findings != null) {
-        sub.appendChild(el('span', 'findings', row.findings + ' finding' + (row.findings === 1 ? '' : 's')));
-      }
-    } else if (STATUS_HINTS[row.status] && row.status !== 'queued') {
-      sub.appendChild(el('span', 'ext-hint', STATUS_HINTS[row.status]));
-    } else if (row.version && !opts.hideVersion) {
-      sub.appendChild(el('span', null, 'v' + row.version));
-    }
-    if (sub.childNodes.length) main.appendChild(sub);
-    node.appendChild(main);
-
-    node.appendChild(pillFor(row));
-
-    if (clickable) {
-      var chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      chev.setAttribute('viewBox', '0 0 24 24');
-      chev.setAttribute('width', '14'); chev.setAttribute('height', '14');
-      chev.setAttribute('fill', 'none'); chev.setAttribute('stroke', 'currentColor');
-      chev.setAttribute('stroke-width', '2'); chev.setAttribute('stroke-linecap', 'round'); chev.setAttribute('stroke-linejoin', 'round');
-      chev.setAttribute('aria-hidden', 'true');
-      chev.classList.add('row-chevron');
-      chev.innerHTML = '<path d="M9 18l6-6-6-6"/>';
-      node.appendChild(chev);
-    }
-
-    var li = el('li');
-    li.appendChild(node);
+    li.append(node);
+    paintRow(li, row);
     return li;
   }
 
+  function paintRow(li, row) {
+    const node = li.firstChild;
+    const name = node.querySelector('.row-name');
+    const sub = node.querySelector('.verdict');
+    const line = sublineOf(row);
+    name.textContent = row.name;
+    name.title = row.name;
+    sub.textContent = line.text;
+    sub.hidden = !line.text;
+    sub.className = 'verdict v-' + line.cls;
+    sub.title = row.status === 'ok' && caveatOf(row) ? sentenceOf(row) : '';
+    node.classList.toggle('is-off', row.enabled === false);
+    const sw = node.querySelector('.switch');
+    if (sw) paintSwitch(sw, row);
+  }
+
+  function rank(row) {
+    if (onPrivacyTab()) return 0;
+    const { cls } = labelOf(row);
+    if (cls === 'blocked' || (row.status === 'ok' && verdictOf(row) === 'BLOCK')) return 0;
+    if (cls === 'review') return 1;
+    if (needsLook(row) || needsRescan(row)) return 2;
+    if (row.status === 'scanning') return 2.1;
+    if (row.status === 'queued') return 2.2;
+    return cls === 'allowed' ? 4 : 3;
+  }
+
+  const sortedRows = () => Object.values(state.rows)
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+
+  // It is the last thing on the page, so what opens would be out of sight.
+  $('repair').addEventListener('toggle', () => { if ($('repair').open) $('repair').scrollIntoView?.({ block: 'nearest' }); });
+
+  const listNodes = new Map();               // id → li
+  function renderList() {
+    for (const [id, li] of listNodes) {
+      if (!state.rows[id]) { li.remove(); listNodes.delete(id); }
+    }
+    const place = (list, rows) => rows.forEach((row, i) => {
+      let li = listNodes.get(row.id);
+      if (li && li.dataset.repair === String(needsRepair(row))) paintRow(li, row);
+      else {
+        li?.remove();
+        li = buildRow(row);
+        listNodes.set(row.id, li);
+      }
+      if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
+    });
+    const only = onPrivacyTab();
+    const rows = sortedRows();
+    const broken = rows.filter(needsRepair);
+    const shown = rows.filter((r) => !needsRepair(r) && (!only || r.everySite));
+    place(rowsEl, shown);
+    while (rowsEl.children.length > shown.length) rowsEl.lastElementChild.remove();
+    rowsEl.classList.toggle('is-access', only);
+    rowsEl.setAttribute('aria-label', only ? 'Extensions that can read every site' : 'Installed extensions');
+    place($('repairRows'), broken);
+    $('repair').hidden = !broken.length;
+    $('repairTitle').textContent = broken.length === 1 ? '1 needs repair' : `${broken.length} need repair`;
+  }
+
+  function headlineText(rows) {
+    if (state.mode.name === 'paused') {
+      const on = rows.filter((r) => r.enabled).length;
+      return on ? `Paused, ${on} on` : 'All paused';
+    }
+    if (onPrivacyTab()) {
+      if (privacyOff()) return `${privacyOff()} off for now`;
+      return `${rows.filter((r) => r.everySite && r.enabled).length || 'None'} can read every site`;
+    }
+    if (privacyOff()) return 'Privacy mode is on';
+    const look = rows.filter(needsLook).length;
+    if (look) return look === 1 ? '1 needs a look' : `${look} need a look`;
+    if (rows.some((r) => r.status === 'checking')) return 'Checking…';
+    const open = rows.filter((r) => r.status !== 'local' && labelOf(r).cls !== 'allowed');
+    if (!open.length) return rows.length ? 'Nothing needs a look' : 'Your extensions';
+    if (open.every((r) => NO_CONNECTION.has(r.status))) return 'Can’t check right now';
+    return `${open.length} without a result`;
+  }
+
+  function modeNote(rows) {
+    const off = privacyOff();
+    // A page that is already open keeps running an extension's script until it is reloaded.
+    if (onPrivacyTab() && off) return 'Reload pages you had open.';
+    if (off) return `${off} off for now`;
+    return onPrivacyTab() && rows.some((r) => r.everySite && r.enabled) ? 'Turn off before you bank or pay.' : '';
+  }
+
   function render() {
-    var list = sortedRows();
-    var counts = { all: list.length, high: 0, med: 0, safe: 0, unk: 0 };
-    list.forEach(function (r) { counts[riskBucket(r)]++; });
+    const rows = Object.values(state.rows);
+    const { name } = state.mode;
+    const text = headlineText(rows);
+    if (headline.textContent !== text) headline.textContent = text;
+    const paused = name === 'paused';
+    const off = privacyOff();
+    $('lead').classList.toggle('is-quiet', !paused && !off && !onPrivacyTab());
+    const choices = privacyChoices();
+    const count = choices.filter((r) => r.enabled && !state.keep.has(r.id)).length;
+    $('chooseBtn').hidden = !onPrivacyTab() || !choices.length;
+    const bulk = $('bulkBtn');
+    bulk.hidden = !off && $('chooseBtn').hidden;
+    bulk.textContent = off ? 'Turn back on' : count ? `Turn off ${count}` : 'Turn off';
+    bulk.disabled = !off && !count;
+    bulk.classList.toggle('is-main', !off);
+    const note = modeNote(rows);
+    $('modeNote').textContent = note;
+    $('modeNote').hidden = !note;
 
-    $('cntAll').textContent = counts.all;
-    $('cntHigh').textContent = counts.high;
-    $('cntMed').textContent = counts.med;
-    $('cntSafe').textContent = counts.safe;
-    $('cntUnk').textContent = counts.unk;
-    var chipNames = { all: 'all extensions', high: 'blocked', med: 'need review', safe: 'allowed', unk: 'pending or without a verdict' };
-    document.querySelectorAll('.count[data-filter]').forEach(function (b) {
-      var f = b.getAttribute('data-filter');
-      b.setAttribute('aria-label', 'Show ' + counts[f] + ' ' + chipNames[f]);
-      b.setAttribute('aria-pressed', state.filter === f ? 'true' : 'false');
-    });
+    const pause = $('pauseBtn');
+    pause.classList.toggle('is-paused', paused);
+    $('pauseText').textContent = paused ? 'Resume' : 'Pause all';
+    $('everydayBtn').setAttribute('aria-pressed', String(!paused && !onPrivacyTab()));
+    $('privacyBtn').setAttribute('aria-pressed', String(onPrivacyTab()));
+    for (const id of ['pauseBtn', 'everydayBtn', 'privacyBtn']) $(id).disabled = !rows.length;
 
-    var visible = 0;
-    rowsEl.innerHTML = '';
-    var frag = document.createDocumentFragment();
-    list.forEach(function (r) {
-      var li = buildRow(r);
-      if (state.filter !== 'all' && riskBucket(r) !== state.filter) li.classList.add('is-hidden');
-      else visible++;
-      frag.appendChild(li);
-    });
-    rowsEl.appendChild(frag);
+    $('viewList').setAttribute('aria-pressed', String(state.layout === 'list'));
+    $('viewGrid').setAttribute('aria-pressed', String(state.layout === 'grid'));
+    $('emptyState').hidden = rows.length !== 0;
+    renderScanBox();
+    renderList();
+    if (state.view === 'report') renderReport();
+    if (state.view === 'search') renderMatches();
+  }
 
-    emptyState.hidden = list.length !== 0;
-    filterEmpty.hidden = !(list.length !== 0 && visible === 0);
-    summaryEl.hidden = list.length === 0;
-    if (rescanBtn) rescanBtn.hidden = !state.hasPermission;
+  /** We asked for a scan, but the site was busy or out of reach. */
+  const wasMissed = (row) => !!row.missed && NO_CONNECTION.has(row.status);
+  /** In our list, in the store, and never scanned. */
+  const unscanned = () => sortedRows().filter((r) => (r.status === 'not_found' || r.status === 'limit' || wasMissed(r)) && r.fromStore && !needsRepair(r));
+  /** "5:00 PM", or "5:00 PM tomorrow". The daily limit resets within 24 hours. */
+  function timeOf(t) {
+    const time = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return new Date(t).toDateString() === new Date().toDateString() ? time : `${time} tomorrow`;
+  }
 
-    var pending = list.filter(function (r) { return r.status === 'scanning' || r.status === 'queued' || r.status === 'checking'; }).length;
-    if (pending > 0) {
-      var scanning = list.filter(function (r) { return r.status === 'scanning'; }).length;
-      statusText.innerHTML = '<span class="spinner" aria-hidden="true"></span>' +
-        (scanning ? 'Scanning ' + scanning + ' of ' + pending + ' — you can close this window' : 'Checking ' + pending + '…');
-    } else if (state.lastCheckedAt) {
-      statusText.textContent = 'Checked ' + relTime(state.lastCheckedAt);
-    } else {
-      statusText.textContent = '';
+  /** One box above the list. It never covers the list, also not while a scan runs. */
+  function renderScanBox() {
+    const open = unscanned();
+    const [now] = state.queue;
+    const box = $('scanBox');
+    box.hidden = state.mode.name !== 'everyday' || onPrivacyTab() || !(now || (open.length && $('errorBar').hidden));
+    if (box.hidden) return;
+    const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+    const [row] = now ? rowsWithId(now) : [];
+    const total = Math.max(state.batch.length, state.queue.length);
+    const done = total - state.queue.length;
+    const left = scansLeft();
+    let title = open.length === 1 ? `${open[0].name} is not checked yet` : `${open.length} not checked yet`;
+    let note;
+    if (now) {
+      const waiting = row?.status === 'queued' && row.message;
+      if (waiting) title = done ? `${done} of ${total} done` : 'Waiting to scan';
+      else title = total > 1 ? `Scanning ${done + 1} of ${total}` : `Scanning ${row?.name || '1 extension'}`;
+      note = waiting || 'You can close this window. It keeps going.';
+    } else if (left !== 0 && open.some(wasMissed)) {
+      note = STATUS[open.find(wasMissed).status][1];
+    } else if (!state.limits) note = 'Checking how many you can scan today…';
+    else if (left === null) note = open.length === 1 ? 'Open it to scan it.' : 'Open one to scan it.';
+    else if (left >= open.length) note = open.length === 1 ? 'You can scan it now.' : 'You can scan all of them today.';
+    else if (left) note = `You can scan ${left} today. You choose which.`;
+    else {
+      const used = `${state.limits.limit === 1 ? '1 scan' : `${state.limits.limit} scans`} used today.`;
+      // Without a time, the server's own words when it refused a scan.
+      note = state.limits.resets > Date.now() ? `${used} More after ${timeOf(state.limits.resets)}.` : open.find((r) => r.said)?.said || used;
+    }
+    set('scanTitle', title);
+    set('scanNote', note);
+    $('scanChoose').hidden = !!now || !left;
+    $('scanSignIn').hidden = !!now || left !== 0;
+    const steps = $('scanSteps');
+    steps.hidden = !now;
+    if (now && steps.dataset.at !== `${done}/${total}`) {
+      steps.dataset.at = `${done}/${total}`;
+      steps.replaceChildren(...Array.from({ length: Math.min(total, 20) }, (_, i) => el('i', i < done ? 'is-done' : i === done ? 'is-now' : '')));
     }
   }
 
-  document.querySelectorAll('.count[data-filter]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      state.filter = btn.getAttribute('data-filter');
-      document.querySelectorAll('.count[data-filter]').forEach(function (b) {
-        b.classList.toggle('is-active', b === btn);
-        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-      });
-      render();
+  async function chooseScans() {
+    const list = unscanned();
+    const max = Math.min(scansLeft() || 0, list.length);
+    if (!max) return;
+    const { resets } = state.limits;
+    const ids = await ask({
+      title: max === list.length ? 'Choose what to scan' : `Choose ${max === 1 ? '1' : `up to ${max}`} to scan`,
+      text: max < list.length && resets > Date.now() ? `You can scan more after ${timeOf(resets)}.` : 'They are scanned one at a time.',
+      ok: 'Scan',
+      scan: list,
+      max,
     });
+    if (ids && ids.length) requestScans(ids);
+  }
+  $('scanChoose').addEventListener('click', chooseScans);
+
+  /** The grid is a wider window with the same rows drawn as cards (popup.css). */
+  function setLayout(layout) {
+    state.layout = layout;
+    document.documentElement.classList.toggle('is-wide', layout === 'grid');
+    localStorage.setItem(LAYOUT_KEY, layout);
+  }
+  function chooseLayout(layout) {
+    setLayout(layout);
+    render();
+  }
+  $('viewList').addEventListener('click', () => chooseLayout('list'));
+  $('viewGrid').addEventListener('click', () => chooseLayout('grid'));
+
+  /** What went wrong in bold, then what still works. */
+  const TROUBLE = {
+    offline: ['Can’t connect', 'Check your internet. Switches still work.'],
+    unavailable: ['We’re down right now', 'We’ll be back soon. Switches still work.'],
+    busy: ['We’re busy right now', 'Try again in a minute. Switches still work.'],
+  };
+  function showError(title = '', note = '') {
+    $('errorTitle').textContent = title;
+    $('errorText').textContent = note;
+    $('errorBar').hidden = !title;
+  }
+  $('errorRetry').addEventListener('click', () => load());
+  window.addEventListener('online', () => { if (!$('errorBar').hidden) load(); });
+
+  /* ═════════ On, off and remove ═════════ */
+
+  async function setEnabled(id, on) {
+    try {
+      await chrome.management.setEnabled(id, on);
+      // Chrome can refuse without an error, for example when the files are damaged.
+      return (await chrome.management.get(id)).enabled === on;
+    } catch {
+      return false;
+    }
+  }
+
+  const inFlight = new Set();
+  async function toggle(id) {
+    const row = state.rows[id];
+    if (!row || inFlight.has(id) || state.switching) return;
+    if (row.locked) return toast(`Chrome doesn’t let you turn ${row.name} ${row.enabled ? 'off' : 'on'}.`);
+    const on = !row.enabled;
+    inFlight.add(id);
+    row.enabled = on;
+    render();
+    const ok = await setEnabled(id, on);
+    inFlight.delete(id);
+    if (!ok) {
+      row.enabled = !on;
+      if (on) explainStillOff(row); else toast(`${row.name} is still on.`);
+    } else if (state.mode.name === 'privacy' && row.everySite) {
+      // The choice made in Privacy mode is remembered for next time.
+      if (on) state.keep.add(id); else state.keep.delete(id);
+      save(KEEP_KEY, [...state.keep]);
+    } else if (!on && state.mode.name === 'privacy' && (state.mode.before || []).includes(id)) {
+      // Turned off by hand in Privacy mode, so leaving the mode doesn't turn it back on.
+      state.mode.before = state.mode.before.filter((x) => x !== id);
+      save(MODE_KEY, state.mode);
+    }
+    render();
+  }
+
+  /** Off, and Chrome can't turn it on: it needs Chrome's Repair. */
+  const needsRepair = (row) => !!row.installed && !row.enabled && (row.missing || state.refused[row.id] === row.version);
+  const openChromePage = (id) => chrome.tabs.create({ url: 'chrome://extensions/?id=' + id });
+
+  function setRefused(id, version) {
+    if ((state.refused[id] || null) === version) return;
+    if (version) state.refused[id] = version; else delete state.refused[id];
+    save(REFUSED_KEY, state.refused);
+  }
+
+  /** Chrome doesn't say why it refused. Damaged files are the usual cause, and only
+      Chrome's own page can repair them. */
+  async function explainStillOff(row) {
+    const ext = await chrome.management.get(row.id).catch(() => null);
+    if (!ext || ext.disabledReason === 'permissions_increase') return toast(`${row.name} is still off.`);
+    setRefused(row.id, row.version);
+    $('repair').open = true;                   // it moves there, so show where it went
+    render();
+    const answer = await ask({
+      title: `Chrome couldn’t turn on ${row.name}`,
+      // Chrome's own words, so both places say the same.
+      text: 'This extension may have been corrupted. If Chrome’s page for it shows Repair, press it.',
+      ok: 'Open Chrome’s page',
+    });
+    if (answer) return openChromePage(row.id);
+    if (state.view === 'home') $('repairRows').querySelector(`[data-id="${row.id}"] .repair-btn button`)?.focus();
+  }
+
+  async function remove(id) {
+    try {
+      await chrome.management.uninstall(id, { showConfirmDialog: true });
+    } catch {
+      return;                                // the user cancelled Chrome's own question
+    }
+    forget(id);
+  }
+
+  function forget(id) {
+    if (!state.rows[id]) return;
+    delete state.rows[id];
+    setRefused(id, null);
+    if (state.view === 'report' && state.reportId === id) closeReport();
+    render();
+  }
+
+  /* ═════════ Modes ═════════
+     Everyday is whatever is on. Pausing or Privacy first saves what was on, so
+     going back restores exactly that, also after the popup or Chrome closes. */
+
+  async function enterMode(name) {
+    // Privacy can be applied again, with another choice.
+    if (state.switching || (state.mode.name === name && name !== 'privacy')) return;
+    state.switching = true;
+    try {
+      const exts = await getInstalled();
+      exts.forEach(mergeLocal);
+      await readAccess(exts);
+      const rows = Object.values(state.rows);
+      const before = state.mode.before || rows.filter((r) => r.enabled).map((r) => r.id);
+      const staysOff = (row) => name === 'paused' || (name === 'privacy' && row.everySite && !state.keep.has(row.id));
+
+      const turnOff = name === 'everyday' ? [] : rows.filter((r) => r.enabled && !r.locked && staysOff(r));
+      const turnOn = rows.filter((r) => !r.enabled && !r.locked && before.includes(r.id) && !staysOff(r));
+      const next = name === 'everyday' ? { name } : { name, before };
+      if (name === 'paused') next.from = state.mode.name;
+
+      // Saved before anything is turned off, and cleared only after everything is back on.
+      if (name !== 'everyday') await save(MODE_KEY, next);
+      state.mode = next;
+      turnOff.forEach((r) => { r.enabled = false; });
+      turnOn.forEach((r) => { r.enabled = true; });
+      render();
+
+      const stuck = [];
+      await Promise.all([...turnOff, ...turnOn].map(async (r) => {
+        const on = r.enabled;
+        if (!(await setEnabled(r.id, on))) { stuck.push(r); r.enabled = !on; }
+      }));
+      if (name === 'everyday') await save(MODE_KEY, next);
+      if (stuck.length) {
+        toast(stuck.length === 1 ? `${stuck[0].name} is still ${stuck[0].enabled ? 'on' : 'off'}.`
+          : `${stuck.length} extensions didn’t change.`);
+      }
+    } finally {
+      state.switching = false;
+      render();
+    }
+  }
+
+  async function pauseOrResume() {
+    if (state.mode.name === 'paused') return enterMode(state.mode.from === 'privacy' ? 'privacy' : 'everyday');
+    const seen = await chrome.storage.local.get(PAUSE_SEEN_KEY);
+    if (!seen[PAUSE_SEEN_KEY]) {
+      const ok = await ask({
+        title: 'Pause all extensions?',
+        text: 'This also turns off ad blockers and password managers. ExtensionShield stays on.',
+        ok: 'Pause all',
+      });
+      if (!ok) return;
+      save(PAUSE_SEEN_KEY, true);
+    }
+    return enterMode('paused');
+  }
+
+  /** What Privacy mode can turn off: anything that reads every site and is on, or was before. */
+  const privacyChoices = () => sortedRows().filter((r) => r.everySite && !r.locked
+    && (r.enabled || (state.mode.before || []).includes(r.id)));
+
+  async function choosePrivacy() {
+    const exts = await getInstalled();
+    exts.forEach(mergeLocal);
+    await readAccess(exts);
+    const turnOff = privacyChoices();
+    if (!turnOff.length) return render();
+    const ok = await ask({
+      title: 'Choose what to turn off',
+      text: 'These can read every site you open. We advise turning them off before you bank or pay.',
+      ok: 'Turn off',
+      turnOff,
+    });
+    if (!ok) return;
+    save(PRIVACY_SEEN_KEY, true);
+    save(KEEP_KEY, [...state.keep]);
+    return enterMode('privacy');
+  }
+
+  async function turnOffOrBackOn() {
+    if (privacyOff()) return enterMode('everyday');
+    // The first time it shows what it will do. After that the choice is reused.
+    const seen = await chrome.storage.local.get(PRIVACY_SEEN_KEY);
+    return seen[PRIVACY_SEEN_KEY] ? enterMode('privacy') : choosePrivacy();
+  }
+
+  /** Everyday and Privacy only change what is shown. Only the buttons inside turn things on or off. */
+  function openTab(tab) {
+    state.tab = tab;
+    $('listScroll').scrollTop = 0;
+    return state.mode.name === 'paused' ? pauseOrResume() : render();
+  }
+
+  $('pauseBtn').addEventListener('click', pauseOrResume);
+  $('privacyBtn').addEventListener('click', () => openTab('privacy'));
+  $('everydayBtn').addEventListener('click', () => openTab('everyday'));
+  $('chooseBtn').addEventListener('click', choosePrivacy);
+  $('bulkBtn').addEventListener('click', turnOffOrBackOn);
+
+  const tickBoxes = () => [...$('sheetList').querySelectorAll('input')];
+  function countTicks() {
+    const boxes = tickBoxes();
+    const ticked = boxes.filter((b) => b.checked).length;
+    const { max } = $('sheet');
+    if (max) {
+      boxes.forEach((b) => { b.disabled = max > 1 && ticked >= max && !b.checked; });
+      $('sheetOk').textContent = ticked ? `Scan ${ticked}` : 'Scan';
+      $('sheetOk').disabled = !ticked;
+      return;
+    }
+    $('allBox').checked = ticked === boxes.length;
+    $('allBox').indeterminate = ticked > 0 && ticked < boxes.length;
+    $('sheetOk').textContent = ticked ? `Turn off ${ticked}` : 'Turn off';
+    $('sheetOk').disabled = !ticked;
+  }
+  $('sheetList').addEventListener('change', (e) => {
+    // With one scan left, another tick moves the choice.
+    if ($('sheet').max === 1 && e.target.checked) tickBoxes().forEach((b) => { b.checked = b === e.target; });
+    countTicks();
+  });
+  $('allBox').addEventListener('change', () => {
+    tickBoxes().forEach((b) => { b.checked = $('allBox').checked; });
+    countTicks();
   });
 
-  function showError(msg, retry) {
-    errorText.textContent = msg;
-    errorRetry.hidden = !retry;
-    errorBar.hidden = false;
+  /** A question at the bottom of the popup. Resolves to true when the user agrees,
+      or to the ticked ids when it asks what to scan. */
+  function ask({ title, text, ok, turnOff, scan, max }) {
+    const sheet = $('sheet');
+    const choices = turnOff || scan;
+    sheet.max = scan ? max : 0;
+    const list = $('sheetList');
+    $('sheetTitle').textContent = title;
+    $('sheetText').textContent = text;
+    $('sheetOk').textContent = ok;
+    $('sheetOk').disabled = false;
+    $('sheetAll').hidden = !turnOff;
+    list.hidden = !choices;
+    list.replaceChildren(...(choices || []).map((row) => {
+      const li = el('li');
+      const label = el('label');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = row.id;
+      box.checked = !!turnOff && !state.keep.has(row.id);
+      label.append(iconNode(row), el('span', 'row-name', row.name), box);
+      li.append(label);
+      return li;
+    }));
+    if (choices) countTicks();
+    return new Promise((resolve) => {
+      sheet.returnValue = '';
+      sheet.onclose = () => {
+        const agreed = sheet.returnValue === 'ok';
+        if (agreed && turnOff) {
+          for (const box of tickBoxes()) {
+            if (box.checked) state.keep.delete(box.value); else state.keep.add(box.value);
+          }
+        }
+        resolve(agreed && scan ? tickBoxes().filter((b) => b.checked).map((b) => b.value) : agreed);
+      };
+      sheet.showModal();
+      list.scrollTop = 0;
+      (scan ? tickBoxes()[0] : $('sheetOk')).focus();
+    });
   }
-  function hideError() { errorBar.hidden = true; }
-  errorRetry.addEventListener('click', function () { loadExtensions(false); });
+  $('sheetOk').addEventListener('click', () => $('sheet').close('ok'));
+  $('sheetCancel').addEventListener('click', () => $('sheet').close(''));
+  $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').close(''); });
 
-  function setView(v) { app.setAttribute('data-view', v); }
+  /* ═════════ Menu (right-click, or the dots in the report) ═════════ */
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Scan orchestration
-     ═══════════════════════════════════════════════════════════════════════ */
-  function applyScanRecord(id, rec) {
-    var row = state.rows[id];
-    if (!row || !rec) return;
-    if (rec.state === 'ok' && rec.projection && ScanDecision.hasDecisionProjection(rec.projection)) {
-      state.rows[id] = rowFromProjection(rec.projection, row, rec.name, rec.url);
-      writeCache(state.rows[id]);
-    } else if (rec.state && rec.state !== 'ok') {
-      // queued | scanning | rate_limited | error | timeout | unavailable | not_found
-      row.status = rec.state;
+  let menuOpener = null;
+  function openMenu(event, id) {
+    event.preventDefault();
+    const row = state.rows[id];
+    if (!row) return;
+    const menu = $('menu');
+    const item = (label, run) => {
+      const b = el('button', null, label);
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', () => { closeMenu(); run(); });
+      return b;
+    };
+    menu.replaceChildren();
+    if (state.view !== 'report') {
+      const line = labelOf(row);
+      menu.append(el('strong', null, row.name), el('small', 'verdict v-' + line.cls, line.text));
+      menu.append(item('See why', () => openReport(id)));
+    }
+    if (row.optionsUrl && row.enabled) menu.append(item('Options', () => chrome.tabs.create({ url: row.optionsUrl })));
+    if (row.removable) menu.append(item('Remove', () => remove(id)));
+    if (!menu.querySelector('button')) return;
+
+    menuOpener = document.activeElement;
+    menu.hidden = false;
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX || box.left;     // 0 when opened from the keyboard
+    const y = event.clientY || box.bottom;
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+    menu.querySelector('button').focus();
+  }
+
+  function closeMenu() {
+    if ($('menu').hidden) return;
+    $('menu').hidden = true;
+    if (menuOpener && menuOpener.isConnected) menuOpener.focus();
+  }
+
+  document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (!$('menu').hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const items = [...$('menu').querySelectorAll('button')];
+      const at = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+      items[(at + items.length) % items.length].focus();
+    } else if (!$('menu').hidden && e.key === 'Tab') {
+      closeMenu();
+    } else if (e.key === 'Escape' && !$('sheet').open) {
+      // Escape goes one step back before it closes the popup.
+      if (!$('menu').hidden) { e.preventDefault(); closeMenu(); }
+      else if (state.view === 'report') { e.preventDefault(); closeReport(); }
+      else if (state.view === 'search') { e.preventDefault(); closeSearch(); }
+    }
+  });
+
+  /* ═════════ Mini report ═════════ */
+
+  const reportRow = () => state.rows[state.reportId] || state.siteRows[state.reportId];
+
+  function openReport(id) {
+    if (state.view !== 'report') state.reportFrom = state.view;
+    state.reportId = id;
+    show('report');
+    renderReport();
+    $('report').querySelector('[data-focus="back"]').focus();
+    const row = reportRow();
+    // A name search returns the verdict without the three answers.
+    if (!row.installed && row.status === 'ok' && !row.assessments) refreshSiteRow(id);
+    // Somebody may have scanned it on the website since we last asked.
+    if (row.installed && (row.status === 'not_found' || row.status === 'limit' || (row.status === 'ok' && needsRescan(row)))
+      && (scansOnSite() || Date.now() - (row.asked || 0) > RECHECK_TTL)) lookUp([row], loadCount, true);
+    askScansLeft();
+  }
+
+  function closeReport() {
+    const id = state.reportId;
+    $('report').replaceChildren();   // the next one starts with its sections closed
+    if (state.reportFrom === 'search') {
+      show('search');
+      renderMatches();
+      input.focus();
+      return;
+    }
+    show('home');
+    render();
+    rowsEl.querySelector(`[data-id="${id}"] .row-main`)?.focus();
+  }
+
+  const RING = ['circle', { cx: 33, cy: 33, r: 29, 'stroke-width': 4, 'stroke-dasharray': '52.7 8', transform: 'rotate(-86 33 33)', class: 'ring' }];
+  const SHIELD = ['path', { d: 'M33 19l12 4v9c0 8-5 13-12 16-7-3-12-8-12-16v-9z', 'stroke-width': 2.4 }];
+  const SHIELD_MARK = {
+    allowed: 'm27 33 4.5 4.5L39.5 29',
+    review: 'M33 27v8M33 40v.2',
+    blocked: 'm28.5 28.5 9 9m0-9-9 9',
+    plain: 'M28 33h10',
+  };
+
+  /** Tell screen readers when the open report changes, such as a scan that finishes. */
+  let announced = {};
+  function announceReport(id, text) {
+    if (announced.id === id && announced.text !== text) $('reportStatus').textContent = text;
+    else if (announced.id !== id) $('reportStatus').textContent = '';
+    announced = { id, text };
+  }
+
+  /** Words such as "re-checked" are not split at the end of a line. */
+  const keepWords = (text) => text.replace(/(\w)-(?=\w)/g, '$1-\u2060');
+
+  function renderReport() {
+    const row = reportRow();
+    if (!row) return closeReport();
+    const root = $('report');
+    const focused = root.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    const opened = [...root.querySelectorAll('details[open]')].map((d) => d.dataset.key);
+    const { text, cls } = labelOf(row);
+    announceReport(row.id, row.notice ? `${text}. ${row.notice.text}` : text);
+    const parts = [];
+
+    const bar = el('div', 'report-bar' + (row.enabled === false ? ' is-off' : ''));
+    const back = el('button', 'icon-btn');
+    back.type = 'button';
+    back.dataset.focus = 'back';
+    back.setAttribute('aria-label', 'Back');
+    back.title = 'Back';
+    back.append(icon('m14.5 6-6 6 6 6', 19));
+    back.addEventListener('click', closeReport);
+    const name = el('h1', null, row.name);
+    name.id = 'reportName';
+    name.title = row.name;
+    bar.append(back, iconNode(row), name);
+    if (row.installed) {
+      if (row.removable || (row.optionsUrl && row.enabled)) {
+        const more = el('button', 'icon-btn');
+        more.type = 'button';
+        more.dataset.focus = 'more';
+        more.setAttribute('aria-label', 'More');
+        more.setAttribute('aria-haspopup', 'menu');
+        more.title = 'More';
+        more.append(icon('M6 12h.01M12 12h.01M18 12h.01', 19));
+        more.firstChild.style.strokeWidth = 2.6;
+        more.addEventListener('click', (e) => openMenu(e, row.id));
+        bar.append(more);
+      }
+      if (needsRepair(row)) bar.append(repairNode(row));
+      else {
+        const sw = switchNode(row);
+        sw.dataset.focus = 'switch';
+        paintSwitch(sw, row);
+        bar.append(sw);
+      }
+    }
+    parts.push(bar);
+
+    const card = el('div', `card card-${cls}` + (IN_PROGRESS.has(row.status) ? ' is-busy' : ''));
+    const words = el('div');
+    // A result for another version is grey, and the text below says which version it is for.
+    const verdict = row.status === 'ok' && text !== OLDER ? verdictOf(row) : null;
+    words.append(
+      el('h2', null, verdict ? VERDICTS[verdict].label : text),
+      el('p', null, keepWords(row.status === 'ok' ? sentenceOf(row) : (row.message || (STATUS[row.status] || STATUS.error)[1]))),
+    );
+    if (needsRescan(row) && caveatOf(row) && row.scannedVersion && !sentenceOf(row).includes(row.scannedVersion)) {
+      const line = el('p', 'card-versions');
+      line.append(el('span', null, `Scanned ${row.scannedVersion}.`), ' ', el('span', null, `You have ${row.version}.`));
+      words.append(line);
+    }
+    card.append(svg(58, 66, [RING, SHIELD, ['path', { d: SHIELD_MARK[cls], 'stroke-width': 3 }]]), words);
+    parts.push(card);
+    if (needsRepair(row)) parts.push(el('p', 'report-note', 'Its files may be missing or damaged. Repair it in Chrome' + (row.fromStore ? ', or get it again from the store.' : '.')));
+
+    if (row.status === 'ok' && row.assessments) {
+      const list = el('dl', 'questions');
+      for (const [key, question] of QUESTIONS) {
+        const [answer, tone] = answerOf(row.assessments[key]);
+        const line = el('div');
+        line.append(el('dt', null, question), el('dd', caveatOf(row) ? '' : tone, answer));
+        list.append(line);
+      }
+      parts.push(list);
+    }
+
+    // The server's reasons, word for word. An old report it could not check again has none to show.
+    const found = row.status === 'ok' && ['BLOCK', 'NEEDS_REVIEW'].includes(verdictOf(row)) && row.decision.authority !== 'rescan_required'
+      ? row.decision.reasons : [];
+    const sections = el('div', 'sections');
+    if (found.length) {
+      sections.append(sectionNode('found', caveatOf(row) && row.scannedVersion ? `What we found in ${row.scannedVersion}` : 'What we found', found, opened));
+    }
+    if (row.permissions) sections.append(sectionNode('permissions', 'Permissions listed by Chrome', row.permissions, opened));
+    if (sections.childElementCount) parts.push(sections);
+
+    const foot = reportFoot(row);
+    if (foot) parts.push(foot);
+    root.replaceChildren(...parts);
+    if (focused) {
+      const next = root.querySelector(`[data-focus="${focused}"]`) || (focused === 'rescan' && root.querySelector('[data-focus="main"]'));
+      (next || back).focus();
     }
   }
 
-  function requestScan(ids) {
-    ids.forEach(function (id) { if (state.rows[id]) state.rows[id].status = 'queued'; });
-    render();
-    sendToBackground({ action: 'queueScans', extensionIds: ids }).then(function (res) {
-      if (!res || res.error) {
-        ids.forEach(function (id) { if (state.rows[id]) state.rows[id].status = 'error'; });
-        render();
-        toast('Could not start the scan');
-      }
-    });
+  /** Long text stays behind one line until it is opened. */
+  function sectionNode(key, title, items, opened) {
+    if (!items.length) {
+      const line = el('div', 'section-line');
+      line.append(el('h3', null, title), el('span', 'count', 'None'));
+      return line;
+    }
+    const box = el('details');
+    box.dataset.key = key;
+    box.open = opened.includes(key);
+    const line = el('summary', 'section-line');
+    line.dataset.focus = key;
+    const chevron = icon('m7 10 5 5 5-5', 18);
+    chevron.classList.add('chevron');
+    line.append(el('h3', null, title), el('span', 'count', String(items.length)), chevron);
+    const list = el('ul');
+    list.append(...items.map((text) => el('li', null, text)));
+    box.append(line, list);
+    return box;
   }
 
-  if (chrome.storage.onChanged) chrome.storage.onChanged.addListener(function (changes, area) {
+  function reportFoot(row) {
+    const foot = el('div', 'report-foot');
+    const button = (label, run) => {
+      const b = el('button', 'btn', label);
+      b.type = 'button';
+      b.style.width = '100%';
+      b.dataset.focus = 'main';
+      b.addEventListener('click', run);
+      return b;
+    };
+    const link = (label, href) => {
+      const a = el('a', 'btn', label);
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.dataset.focus = 'main';
+      a.title = 'Opens on extensionshield.com';
+      a.append(icon('M8 16 16.5 7.5M9.5 7.5h7v7', 17));
+      return a;
+    };
+    const signIn = () => {
+      const a = link('Sign in to scan more', `${API}/auth/sign-in?next=${encodeURIComponent('/scan?url=' + row.id)}`);
+      a.addEventListener('click', () => goesToSite(row.id));
+      return a;
+    };
+    // A new scan counts toward the daily limit. Redoing an old or failed one doesn't.
+    const counted = row.status === 'not_found' && !row.freeScan;
+    if (row.status === 'ok') {
+      const report = link('See the full report', reportUrl(row.id));
+      if (!needsRescan(row)) {
+        foot.append(report, el('p', null, 'Opens on extensionshield.com'));
+        return foot;
+      }
+      if (row.notice) {
+        const notice = el('p', 'notice');
+        notice.append(icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8v.01', 18), el('span', null, row.notice.text));
+        foot.append(notice);
+      }
+      const actions = el('div', 'foot-actions');
+      actions.append(report);
+      if (row.notice?.limit) actions.append(signIn());
+      else if (state.limits?.rescans && (!row.notice || row.notice.retry)) {
+        const rescan = button(row.notice ? 'Try again' : 'Rescan', () => requestScan(row.id));
+        rescan.dataset.focus = 'rescan';
+        rescan.prepend(icon('M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15', 17));
+        actions.append(rescan);
+      }
+      if (actions.childElementCount > 1) report.classList.add('btn-quiet');   // one main button at a time
+      foot.append(actions);
+    } else if (counted && scansLeft() === 0) {
+      foot.append(signIn(), el('p', null, 'No new scans left today. Opens on extensionshield.com'));
+    } else if (CAN_SCAN.has(row.status)) {
+      foot.append(button(row.status === 'not_found' ? 'Scan now' : 'Try again', () => requestScan(row.id)));
+      if (counted && scansLeft()) foot.append(el('p', null, `${scansLeft()} new ${scansLeft() === 1 ? 'scan' : 'scans'} left today`));
+    } else if (row.status === 'limit') {
+      foot.append(signIn(), el('p', null, 'Opens on extensionshield.com'));
+    } else if (NO_CONNECTION.has(row.status)) {
+      foot.append(button('Try again', () => (wasMissed(row) ? requestScan(row.id) : row.installed ? load() : refreshSiteRow(row.id))));
+    } else {
+      return null;
+    }
+    return foot;
+  }
+
+  /* ═════════ Scans (only when asked for) ═════════ */
+
+  const rowsWithId = (id) => [state.rows[id], state.siteRows[id]].filter(Boolean);
+
+  const requestScan = (id) => requestScans([id]);
+  async function requestScans(ids) {
+    ids.flatMap(rowsWithId).forEach((r) => { r.status = 'queued'; r.message = null; r.notice = null; });
+    // Shown at once. The worker's own list follows through storage.
+    const added = ids.filter((id) => !state.queue.includes(id));
+    state.batch = (state.queue.length ? state.batch : []).concat(added);
+    state.queue = state.queue.concat(added);
+    render();
+    const res = await sendToBackground({ action: 'queueScans', extensionIds: ids });
+    if (!res || res.error) {
+      ids.forEach((id) => applyScanRecord(id, { state: 'error' }));
+      state.queue = state.queue.filter((id) => !added.includes(id));
+      render();
+    }
+  }
+
+  function limitText(until) {
+    if (!(until > Date.now())) return null;
+    return `Sign in on extensionshield.com to scan more, or try again after ${timeOf(until)}.`;
+  }
+
+  const RESCAN_FAILED = {
+    limit: STATUS.limit.join('. '),
+    timeout: 'The rescan is taking longer than expected.',
+    offline: STATUS.offline[1],
+    unavailable: STATUS.unavailable[1],
+    busy: STATUS.busy[1],
+  };
+
+  /** A rescan that fails must not hide the result we already had. It stays, with a line that says what happened. */
+  function keepOldResult(row) {
+    if (!row.decision || !needsRescan({ ...row, status: 'ok' })) return;
+    const text = row.message || RESCAN_FAILED[row.status] || 'The rescan didn’t finish.';
+    // Trying again doesn't help when the server gave a reason.
+    row.notice = { text, retry: !row.message && row.status !== 'limit', limit: row.status === 'limit' };
+    row.status = 'ok';
+    row.message = null;
+  }
+
+  function applyScanRecord(id, rec) {
+    if (!rec) return;
+    for (const row of rowsWithId(id)) {
+      if (rec.state === 'ok' && ScanDecision.hasDecisionProjection(rec.projection)) {
+        Object.assign(row, resultFromProjection(rec.projection), { message: null });
+        // Asked for a new scan, got the saved one. The server may say why.
+        row.notice = needsRescan(row) ? { text: rec.note || 'No newer result yet. Try again later.' } : null;
+        if (row.installed) writeCache(row);
+        else if (rec.name) row.name = rec.name;
+      } else if (rec.state && rec.state !== 'ok') {
+        row.status = rec.state;
+        row.missed = NO_CONNECTION.has(rec.state);
+        row.said = rec.state === 'limit' ? rec.message : null;
+        row.message = (rec.state === 'limit' && limitText(rec.until)) || rec.message || null;
+        if (!IN_PROGRESS.has(rec.state)) keepOldResult(row);
+      }
+    }
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    var touched = false;
-    Object.keys(changes).forEach(function (k) {
-      if (k.indexOf(SCAN_KEY_PREFIX) !== 0) return;
-      var id = k.slice(SCAN_KEY_PREFIX.length);
-      if (!state.rows[id]) return;
-      applyScanRecord(id, changes[k].newValue);
+    let touched = false;
+    if (changes[QUEUE_KEY]) {
+      state.queue = changes[QUEUE_KEY].newValue || [];
+      if (changes[BATCH_KEY]) state.batch = changes[BATCH_KEY].newValue || [];
       touched = true;
-    });
+      if (!state.queue.length && unscanned().length) readScansLeft();
+    }
+    for (const [key, change] of Object.entries(changes)) {
+      if (!key.startsWith(SCAN_KEY_PREFIX)) continue;
+      applyScanRecord(key.slice(SCAN_KEY_PREFIX.length), change.newValue);
+      touched = true;
+    }
     if (touched) render();
   });
 
-  function getInstalled() {
-    return new Promise(function (resolve, reject) {
-      chrome.management.getAll(function (all) {
-        if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message || 'management unavailable'));
-        var out = [];
-        (all || []).forEach(function (e) {
-          if (e && e.type === 'extension' && e.id !== SELF_ID) out.push(e);
-        });
-        resolve(out);
-      });
-    });
+  /* ═════════ Load ═════════ */
+
+  async function getInstalled() {
+    const all = await chrome.management.getAll();
+    return all.filter((e) => e.type === 'extension' && e.id !== SELF_ID);
   }
 
-  function loadExtensions(force) {
-    hideError();
-    setView('list');
-    if (rescanBtn) rescanBtn.classList.add('is-busy');
+  function mergeLocal(ext) {
+    const known = state.rows[ext.id];
+    const local = localPart(ext);
+    if (local.enabled || state.refused[ext.id] !== local.version) setRefused(ext.id, null);
+    if (known && known.version === local.version) Object.assign(known, local);
+    else state.rows[ext.id] = Object.assign({ status: isLocalCopy(ext) ? 'local' : 'checking' }, local);
+  }
 
-    return getInstalled().then(function (exts) {
-      state.exts = exts;
-      state.rows = {};
-      exts.forEach(function (e) {
-        state.rows[e.id] = {
-          id: e.id, name: e.name || e.id, version: e.version || '', enabled: !!e.enabled,
-          iconUrl: getIconUrl(e), decision: null, signals: null, findings: null,
-          url: progressUrl(e.id), status: 'checking'
-        };
-      });
+  const readAccess = (exts) => Promise.all(exts.map(async (ext) => {
+    const access = await accessOf(ext);
+    if (state.rows[ext.id]) Object.assign(state.rows[ext.id], access);
+  }));
+
+  let loadCount = 0;
+  async function load() {
+    const turn = ++loadCount;
+    showError();
+    let exts;
+    try {
+      exts = await getInstalled();
+    } catch {
+      show('home');
+      showError('Chrome didn’t share the list of extensions.');
+      return;
+    }
+    if (turn !== loadCount) return;
+    state.rows = {};
+    exts.forEach(mergeLocal);
+    Object.keys(state.refused).forEach((id) => { if (!state.rows[id]) setRefused(id, null); });
+    if (state.view !== 'report' && state.view !== 'search') show('home');
+    // Usually a few milliseconds, so nothing moves after the list appears.
+    const access = readAccess(exts);
+    await Promise.race([access, new Promise((done) => { setTimeout(done, 200); })]);
+    if (turn !== loadCount) return;
+    render();
+    access.then(render);
+    await lookUp(Object.values(state.rows), turn);
+  }
+
+  /** Fill in the verdicts for these rows: saved ones first, then the server's. */
+  async function lookUp(rows, turn = loadCount, again = false) {
+    const known = rows.filter((r) => r.status !== 'local');
+    const cached = await readCache(known);
+    for (const row of known) {
+      if (!cached[row.id]) continue;
+      const { result, fresh } = cached[row.id];
+      // An older saved Allowed waits for the server. Needs review and Blocked show at once.
+      const waits = !fresh && verdictOf(result) === 'ALLOW';
+      Object.assign(row, result, waits ? { status: 'checking' } : null);
+    }
+    let records = await readScanRecords(known.map((r) => r.id));
+    // A new scan of an older result may still be running.
+    const showRescan = (row) => {
+      const rec = records[row.id];
+      if (needsRescan(row) && rec && IN_PROGRESS.has(rec.state) && isCurrent(row.id, rec)) applyScanRecord(row.id, rec);
+    };
+    known.forEach(showRescan);
+    for (const row of known) {
+      const rec = records[row.id];
+      const { none } = cached[row.id] || {};
+      // Not scanned when we last asked. The worker may have done it since.
+      if (none && rec && (isCurrent(row.id, rec) || (rec.t > none && !IN_PROGRESS.has(rec.state) && rec.state !== 'limit'))) applyScanRecord(row.id, rec);
+      if (none && row.status === 'ok') cached[row.id].fresh = true;
+    }
+    render();
+    const early = unscanned().length > 0 && !state.queue.length;
+    if (early && !again) readScansLeft();
+    const wanted = known.filter((r) => again || !cached[r.id]?.fresh || (scansOnSite() && maybeScannedOnSite(r)));
+    if (!wanted.length) return;
+    const ids = wanted.map((r) => r.id);
+
+    const batch = await fetchBatchResults(ids);
+    records = await readScanRecords(ids);
+    if (turn !== loadCount) return;
+    if (batch._st) {
+      if (again) return;
+      for (const row of wanted) {
+        if (row.status === 'checking') row.status = verdictOf(row) === 'ALLOW' ? 'unconfirmed' : batch._st;
+      }
+      showError(...TROUBLE[batch._st]);
       render();
-      if (!exts.length) { if (rescanBtn) rescanBtn.classList.remove('is-busy'); return; }
+      return;
+    }
 
-      var ids = exts.map(function (e) { return e.id; });
-      var pre = force ? clearCache(exts).then(function () { return {}; }) : readCache(exts);
-
-      return pre.then(function (cached) {
-        Object.keys(cached).forEach(function (id) {
-          if (!state.rows[id]) return;
-          // A cached Allowed waits for the fresh batch; Review and Blocked show at once.
-          var status = verdictOf(cached[id]) === 'ALLOW' ? 'checking' : 'ok';
-          state.rows[id] = Object.assign({}, cached[id], { enabled: state.rows[id].enabled, iconUrl: state.rows[id].iconUrl || cached[id].iconUrl, status: status });
-        });
-        if (Object.keys(cached).length) render();
-
-        return Promise.all([fetchBatchResults(ids).catch(function () { return { _st: 'offline' }; }), readScanRecords(ids)]);
-      }).then(function (res) {
-        var batch = res[0], records = res[1];
-        var needScan = [];
-
-        if (batch && batch._st) {
-          // Whole batch failed: keep whatever we had, surface a banner.
-          var anyOk = Object.keys(state.rows).some(function (id) { return state.rows[id].status === 'ok'; });
-          Object.keys(state.rows).forEach(function (id) {
-            var r = state.rows[id];
-            if (r.status !== 'checking') return;
-            r.status = verdictOf(r) === 'ALLOW' ? 'unconfirmed' : batch._st;
-          });
-          showError(batch._st === 'offline' ? "Can't reach extensionshield.com. Check your connection."
-            : batch._st === 'unavailable' ? 'extensionshield.com is temporarily unavailable.'
-            : 'Could not load scan results.', true);
-          if (anyOk) state.lastCheckedAt = Date.now();
-          render();
-          return;
-        }
-
-        ids.forEach(function (id) {
-          var p = batch[id];
-          var row = state.rows[id];
-          if (p && !p._st) {
-            p._st = 'ok';
-            state.rows[id] = rowFromPayload(p, row);
-            writeCache(state.rows[id]);
-          } else if (p && p._st === 'not_found') {
-            var rec = records[id];
-            if (rec && rec.state && rec.state !== 'ok' && rec.state !== 'not_found' && Date.now() - (rec.t || 0) < 10 * 60 * 1000) {
-              row.status = rec.state;              // background is already on it
-            } else {
-              row.status = 'queued';
-              needScan.push(id);
-            }
-          } else if (p && p._st) {
-            row.status = p._st;
-          } else if (row.status === 'checking') {
-            row.status = 'error';
-          }
-        });
-
-        state.lastCheckedAt = Date.now();
-        render();
-        if (needScan.length) requestScan(needScan);
-      });
-    }).catch(function (err) {
-      showError('Cannot read installed extensions: ' + (err && err.message ? err.message : 'unknown error'), true);
-    }).then(function () {
-      if (rescanBtn) rescanBtn.classList.remove('is-busy');
-    });
+    for (const row of wanted) {
+      const payload = batch[row.id];
+      if (!payload) row.status = 'error';
+      else if (payload._st) {
+        row.status = payload._st === 'not_found' ? 'not_found' : 'unavailable';
+        if (row.status === 'not_found') writeCache(row);
+      } else {
+        Object.assign(row, resultFromPayload(payload));
+        if (row.status === 'ok') writeCache(row);
+      }
+      const rec = records[row.id];
+      if (row.status !== 'ok' && rec && isCurrent(row.id, rec)) applyScanRecord(row.id, rec);
+      showRescan(row);
+    }
+    render();
+    sendToBackground({ action: 'refreshBadge' });
+    if (!early && unscanned().length && !state.queue.length) readScansLeft();
   }
 
-  if (rescanBtn) {
-    rescanBtn.addEventListener('click', function () {
-      toast('Refreshing results…');
-      loadExtensions(true);
-    });
+  /** A stored scan record still describes what is happening. */
+  function isCurrent(id, rec) {
+    if (rec.state === 'limit') return Date.now() < rec.until;
+    return IN_PROGRESS.has(rec.state) && (state.queue.includes(id) || Date.now() - rec.t < PROGRESS_TTL);
   }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     First run: management permission
-     ═══════════════════════════════════════════════════════════════════════ */
-  function hasManagement() {
-    return new Promise(function (resolve) {
-      chrome.permissions.contains({ permissions: ['management'] }, function (ok) { resolve(!!ok); });
-    });
-  }
+  /* ═════════ First run ═════════ */
 
-  function showOnboarding() {
-    setView('onboarding');
-    onboarding.hidden = false;
-    summaryEl.hidden = true;
-    rowsEl.innerHTML = '';
-    emptyState.hidden = true;
-    filterEmpty.hidden = true;
-    if (rescanBtn) rescanBtn.hidden = true;
-  }
+  $('grantBtn').addEventListener('click', async () => {
+    $('onboardingError').hidden = true;
+    const granted = await chrome.permissions.request({ permissions: ['management'] }).catch(() => false);
+    if (!granted) {
+      $('onboardingError').textContent = 'Chrome didn’t allow it. You can try again.';
+      $('onboardingError').hidden = false;
+      $('skipToSearchBtn').hidden = false;
+      return;
+    }
+    state.hasPermission = true;
+    watchInstalled();
+    load();
+  });
+  $('skipToSearchBtn').addEventListener('click', () => openSearch());
+  $('emptyToSearchBtn').addEventListener('click', () => openSearch());
 
-  if (grantBtn) {
-    grantBtn.addEventListener('click', function () {
-      onboardingError.hidden = true;
-      grantBtn.disabled = true;
-      chrome.permissions.request({ permissions: ['management'] }, function (granted) {
-        grantBtn.disabled = false;
-        if (chrome.runtime.lastError || !granted) {
-          onboardingError.textContent = 'Permission not granted. You can still check any extension by URL.';
-          onboardingError.hidden = false;
-          return;
-        }
-        state.hasPermission = true;
-        onboarding.hidden = true;
-        sendToBackground({ action: 'permissionGranted' });
-        loadExtensions(false);
-      });
-    });
-  }
+  /* ═════════ Search ═════════ */
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Check a URL / name
-     ═══════════════════════════════════════════════════════════════════════ */
-  function extractExtensionIdFromInput(value) {
-    var s = (value || '').trim();
-    if (!s) return null;
-    var m = s.match(/chromewebstore\.google\.com\/detail\/(?:[^/]+\/)?([a-p]{32})/i);
-    if (m) return m[1].toLowerCase();
-    m = s.match(/chrome\.google\.com\/webstore\/detail\/(?:[^/]+\/)?([a-p]{32})/i);
-    if (m) return m[1].toLowerCase();
-    if (/^[a-p]{32}$/i.test(s)) return s.toLowerCase();
-    m = s.match(/\b([a-p]{32})\b/i);
+  function extractExtensionId(value) {
+    const m = value.match(/(?:^|[^a-z])([a-p]{32})(?![a-z])/i);
     return m ? m[1].toLowerCase() : null;
   }
 
-  function setScanMessage(msg, type) {
-    scanUrlMessage.textContent = msg || '';
-    scanUrlMessage.className = 'scan-message' + (type ? ' ' + type : '');
+  /** The name in a store link ("/detail/cookie-cleaner/<id>"), until the site gives the real one. */
+  function nameFromLink(value) {
+    const m = value.match(/\/detail\/([^/?#]{2,})\/[a-p]{32}/i);
+    if (!m) return 'This extension';
+    let words = m[1];
+    try { words = decodeURIComponent(words); } catch { /* keep it as typed */ }
+    words = words.replace(/-+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
-  function setScanBusy(busy) {
-    scanSearchContainer.classList.toggle('is-busy', !!busy);
-    scanUrlSubmit.disabled = !!busy;
-    scanUrlSubmit.innerHTML = busy
-      ? '<span class="spinner" aria-hidden="true"></span>'
-      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>';
+  /** `quiet` text is only for screen readers, when the screen already shows what to do. */
+  function setMessage(text, quiet) {
+    $('scanUrlMessage').textContent = text || '';
+    $('scanUrlMessage').classList.toggle('is-quiet', !!quiet);
   }
 
-  function showScanRows(rows) {
-    scanResultRows.innerHTML = '';
-    rows.forEach(function (r) { scanResultRows.appendChild(buildRow(r, { hideVersion: true })); });
-    scanResultRows.hidden = rows.length === 0;
-    scanHint.hidden = rows.length !== 0;
+  function openSearch() {
+    show('search');
+    renderMatches();
+    input.focus();
+    input.select();
+  }
+  function closeSearch() {
+    if (!state.hasPermission) return show('onboarding');
+    show('home');
+    render();
+    $('searchBtn').focus();
+  }
+  $('searchBtn').addEventListener('click', openSearch);
+  $('searchBack').addEventListener('click', closeSearch);
+
+  /** Your own extensions match while you type. Nothing is sent until you ask for it. */
+  function renderMatches() {
+    const query = input.value.trim();
+    const id = extractExtensionId(query);
+    const own = query ? sortedRows().filter((r) => (id ? r.id === id : r.name.toLowerCase().includes(query.toLowerCase()))) : [];
+    const box = $('ownMatches');
+    const same = own.length === box.children.length && own.every((r, i) => box.children[i].firstChild.dataset.id === r.id
+      && box.children[i].dataset.repair === String(needsRepair(r)));
+    if (same) own.forEach((r, i) => paintRow(box.children[i], r));
+    else box.replaceChildren(...own.map(buildRow));
+    box.hidden = !own.length;
+    $('lookupBtn').hidden = !query || (id && own.length > 0);
+    $('lookupText').textContent = id ? 'Check this extension' : `Look up “${query}” on extensionshield.com`;
+    $('searchHint').hidden = !!query;
+    for (const li of $('scanResultRows').children) {
+      const row = state.siteRows[li.firstChild.dataset.id];
+      if (row) paintRow(li, row);
+    }
   }
 
-  var urlPoll = null;
-  function pollUntilDone(extId, base) {
-    var attempts = 0;
-    clearInterval(urlPoll);
-    urlPoll = setInterval(function () {
-      attempts++;
-      if (attempts > 40) {
-        clearInterval(urlPoll);
-        showScanRows([Object.assign({}, base, { status: 'timeout' })]);
-        setScanMessage('The scan is taking longer than usual. Open it on the site to keep watching.', 'error');
-        return;
-      }
-      fetch(API + '/api/scan/status/' + encodeURIComponent(extId))
-        .then(function (res) { return res.ok ? res.json() : {}; })
-        .then(function (st) {
-          if (st.status === 'completed' || st.scanned) {
-            clearInterval(urlPoll);
-            return fetchResults(extId).then(function (p) {
-              if (p._st === 'ok') {
-                var row = rowFromPayload(p, base);
-                row.iconUrl = API + '/api/scan/icon/' + encodeURIComponent(extId);
-                showScanRows([row]);
-                setScanMessage('Scan complete. Click the result to see every finding.', 'success');
-              }
-            });
-          }
-          if (st.status === 'error' || st.status === 'failed') {
-            clearInterval(urlPoll);
-            showScanRows([Object.assign({}, base, { status: 'error' })]);
-            setScanMessage('The scan failed. Try again or open it on the site.', 'error');
-          }
-        }).catch(function () {});
-    }, 3000);
+  let searchTurn = 0;
+  function clearSiteResults() {
+    searchTurn++;
+    setMessage('');
+    $('scanResultRows').replaceChildren();
+    $('scanResultRows').hidden = true;
+    $('storeLink').hidden = true;
+  }
+  input.addEventListener('input', () => { clearSiteResults(); renderMatches(); });
+
+  function siteRow(id, name) {
+    return { id, name: name || id, version: '', iconUrl: siteIcon(id), status: 'checking' };
   }
 
-  function checkById(extId, rawUrl) {
-    var base = { id: extId, name: '', version: '', enabled: true, iconUrl: null };
-    setScanBusy(true);
-    setScanMessage('Looking up ' + extId + '…');
-    showScanRows([Object.assign({}, base, { status: 'checking' })]);
+  async function refreshSiteRow(id) {
+    const row = state.siteRows[id];
+    if (row.status !== 'ok') { row.status = 'checking'; renderReport(); }
+    const payload = await fetchResults(id);
+    if (payload._st) {
+      if (row.status !== 'ok') row.status = payload._st;
+      row.freeScan = payload.rescan_needed === true;
+    } else {
+      Object.assign(row, resultFromPayload(payload));
+      row.name = extractName(payload) || row.name;
+    }
+    const rec = (await readScanRecords([id]))[id];
+    if (row.status !== 'ok' && rec && isCurrent(id, rec)) applyScanRecord(id, rec);
+    render();
+    askScansLeft();
+  }
 
-    fetchResults(extId).then(function (p) {
-      if (p._st === 'ok') {
-        var row = rowFromPayload(p, base);
-        row.iconUrl = API + '/api/scan/icon/' + encodeURIComponent(extId);
-        showScanRows([row]);
-        setScanMessage('', '');
-        setScanBusy(false);
-        return;
-      }
-      if (p._st === 'not_found') {
-        setScanMessage('Not scanned yet — starting a scan. Most finish in under a minute.');
-        showScanRows([Object.assign({}, base, { status: 'scanning' })]);
-        var body = { url: (rawUrl && /chromewebstore\.google\.com\/detail\//i.test(rawUrl)) ? rawUrl : 'https://chromewebstore.google.com/detail/x/' + extId };
-        return fetch(API + '/api/scan/trigger', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        }).then(function (res) {
-          if (res.status === 429) {
-            showScanRows([Object.assign({}, base, { status: 'rate_limited' })]);
-            setScanMessage('Scan limit reached. Try again in a minute.', 'error');
-            setScanBusy(false);
-            return;
-          }
-          if (!res.ok) throw new Error('trigger failed');
-          return res.json().then(function (t) {
-            setScanBusy(false);
-            if (t.status === 'completed' || t.already_scanned) return checkById(extId, rawUrl);
-            pollUntilDone(extId, base);
-          });
-        }).catch(function () {
-          setScanBusy(false);
-          showScanRows([Object.assign({}, base, { status: 'error' })]);
-          setScanMessage('Could not start the scan. Try it on extensionshield.com.', 'error');
-        });
-      }
-      setScanBusy(false);
-      showScanRows([Object.assign({}, base, { status: p._st === 'offline' ? 'offline' : 'unavailable' })]);
-      setScanMessage(p._st === 'offline' ? "Can't reach extensionshield.com. Check your connection." : 'extensionshield.com is temporarily unavailable.', 'error');
+  function checkById(id, link) {
+    if (state.rows[id]) return openReport(id);
+    state.siteRows[id] = siteRow(id, nameFromLink(link));
+    openReport(id);
+    refreshSiteRow(id);
+  }
+
+  async function checkByName(query) {
+    clearSiteResults();
+    const turn = searchTurn;
+    setMessage('Searching…');
+    const found = await searchScans(query);
+    if (turn !== searchTurn) return;
+    if (found._st) return setMessage(STATUS[found._st][1]);
+    const rows = found.filter((s) => s.extension_id || s.id).map((s) => {
+      const id = s.extension_id || s.id;
+      return Object.assign(siteRow(id, extractName(s)), resultFromPayload(s));
     });
-  }
-
-  function checkByName(query) {
-    setScanBusy(true);
-    setScanMessage('Searching scanned extensions for “' + query + '”…');
-    searchScans(query).then(function (list) {
-      setScanBusy(false);
-      if (list === null) { setScanMessage("Can't reach extensionshield.com. Check your connection.", 'error'); return; }
-      if (!list.length) {
-        showScanRows([]);
-        setScanMessage('No scanned extension matches that name. Paste the Web Store link to scan it.', 'error');
-        return;
-      }
-      var rows = list.map(function (s) {
-        var id = s.extension_id || s.id;
-        var row = rowFromPayload(s, { id: id, name: s.extension_name || id, enabled: true, iconUrl: id ? API + '/api/scan/icon/' + encodeURIComponent(id) : null });
-        return row;
-      });
-      showScanRows(rows);
-      setScanMessage(rows.length + ' match' + (rows.length === 1 ? '' : 'es') + ' in our scan database', 'success');
-    });
-  }
-
-  scanForm.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var raw = (scanUrlInput.value || '').trim();
-    if (!raw) { setScanMessage('Paste a Chrome Web Store link, an extension ID, or a name.', 'error'); scanUrlInput.focus(); return; }
-    clearInterval(urlPoll);
-    var extId = extractExtensionIdFromInput(raw);
-    if (extId) return checkById(extId, raw);
-    if (/^https?:\/\//i.test(raw) || /\.[a-z]{2,}\//i.test(raw)) {
-      setScanMessage('That does not look like a Chrome Web Store link. It should contain a 32-letter extension ID.', 'error');
+    if (!rows.length) {
+      setMessage('No match on extensionshield.com.', true);
+      $('storeLink').href = 'https://chromewebstore.google.com/search/' + encodeURIComponent(query);
+      $('storeLink').hidden = false;
+      $('lookupBtn').hidden = true;
       return;
     }
-    checkByName(raw);
-  });
+    rows.forEach((r) => { state.siteRows[r.id] = r; });
+    setMessage('On extensionshield.com');
+    $('scanResultRows').replaceChildren(...rows.map(buildRow));
+    $('scanResultRows').hidden = false;
+  }
 
-  /* ═══════════════════════════════════════════════════════════════════════
-     Boot
-     ═══════════════════════════════════════════════════════════════════════ */
-  initTheme();
-  try {
-    var manifest = chrome.runtime.getManifest && chrome.runtime.getManifest();
-    if (manifest && manifest.version && footerMeta) footerMeta.textContent = 'v' + manifest.version;
-  } catch (e) { /* not fatal */ }
+  function lookUpInput() {
+    const query = input.value.trim();
+    if (!query) return;
+    const id = extractExtensionId(query);
+    if (id) return checkById(id, query);
+    if (/^https?:\/\//i.test(query)) return setMessage('That isn’t a Chrome Web Store extension link.');
+    checkByName(query);
+  }
+  $('scanForm').addEventListener('submit', (e) => { e.preventDefault(); lookUpInput(); });
+  $('lookupBtn').addEventListener('click', lookUpInput);
 
-  hasManagement().then(function (ok) {
-    state.hasPermission = ok;
-    if (!ok) return showOnboarding();
-    onboarding.hidden = true;
-    return loadExtensions(false);
-  });
+  /* ═════════ Changes made outside the popup ═════════ */
+
+  let watching = false;
+  function watchInstalled() {
+    if (watching || !chrome.management) return;
+    watching = true;
+    const sync = (ext) => {
+      if (ext.type !== 'extension' || ext.id === SELF_ID || state.switching || inFlight.has(ext.id)) return;
+      const isNew = !state.rows[ext.id] || state.rows[ext.id].version !== ext.version;
+      mergeLocal(ext);
+      render();
+      if (isNew) {
+        readAccess([ext]).then(render);
+        lookUp([state.rows[ext.id]]);
+      }
+    };
+    chrome.management.onEnabled.addListener(sync);
+    chrome.management.onDisabled.addListener(sync);
+    chrome.management.onInstalled.addListener(sync);
+    chrome.management.onUninstalled.addListener(forget);
+  }
+
+  /* ═════════ Start ═════════ */
+
+  // Read at once, not from chrome.storage, so the popup opens at its final size.
+  setLayout(localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list');
+
+  (async () => {
+    const [saved, allowed] = await Promise.all([
+      chrome.storage.local.get([MODE_KEY, KEEP_KEY, REFUSED_KEY, QUEUE_KEY, BATCH_KEY, SITE_SCAN_KEY]),
+      chrome.permissions.contains({ permissions: ['management'] }),
+    ]);
+    if (saved[MODE_KEY] && saved[MODE_KEY].name) state.mode = saved[MODE_KEY];
+    if (state.mode.name === 'privacy') state.tab = 'privacy';
+    state.keep = new Set(saved[KEEP_KEY] || []);
+    state.refused = saved[REFUSED_KEY] || {};
+    state.queue = saved[QUEUE_KEY] || [];
+    state.batch = saved[BATCH_KEY] || [];
+    state.siteScan = saved[SITE_SCAN_KEY];
+    // Chrome may have stopped the worker. Any message starts it, and it goes on where it was.
+    if (state.queue.length) sendToBackground({ action: 'refreshBadge' });
+    state.hasPermission = allowed;
+    if (!allowed) return show('onboarding');
+    watchInstalled();
+    watchSite();
+    await load();
+  })();
 })();

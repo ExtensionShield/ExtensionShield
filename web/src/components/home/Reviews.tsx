@@ -22,7 +22,7 @@ export function Reviews({ intro, rating, ratings, reviews }: { intro: HomepageCo
   return (
     <section id="reviews" className={s.band} aria-labelledby="reviews-heading">
       <div className={s.inner}>
-        <header className={s.intro}>
+        <header>
           <SectionHead id="reviews-heading" intro={intro} />
           <a className={s.rating} href={L.reviewsUrl} rel="noopener noreferrer">
             <strong>{rating.toFixed(1)}</strong>

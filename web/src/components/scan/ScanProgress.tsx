@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { scanState, startScan } from "@/scan/client";
+import { DOWN, scanState, startScan } from "@/scan/client";
 import styles from "./Scan.module.css";
 
 /**
@@ -13,6 +13,8 @@ import styles from "./Scan.module.css";
  */
 const POLL_MS = 3000;
 const GIVE_UP_MS = 10 * 60 * 1000;
+/** A restart of the API takes a minute or two. After that the page says that we are down. */
+const DOWN_AFTER_MS = 2 * 60 * 1000;
 
 type View =
   | { kind: "starting" }
@@ -40,6 +42,7 @@ export function ScanProgress({ id, start }: { id: string; start: boolean }) {
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let downSince: number | null = null;
     const controller = new AbortController();
     const finish = () => {
       setView({ kind: "done" });
@@ -58,6 +61,8 @@ export function ScanProgress({ id, start }: { id: string; start: boolean }) {
         if (stop) return;
         if (state.kind === "completed") return finish();
         if (state.kind === "failed") return setView({ kind: "stopped", message: state.message, retry: true });
+        downSince = state.kind === "down" ? (downSince ?? Date.now()) : null;
+        if (downSince && Date.now() - downSince > DOWN_AFTER_MS) return setView({ kind: "stopped", message: DOWN, retry: true });
         // "unknown": the API has no running scan, so the report may already be there.
         if (state.kind === "unknown" && !start) return finish();
       } catch {

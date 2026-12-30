@@ -9,7 +9,7 @@
   "intro": [
     "Understand key terms and concepts related to Chrome extension security, risk assessment, and governance."
   ],
-  "dateModified": "2026-12-12",
+  "dateModified": "2026-12-30",
   "sections": [
     {
       "id": "extension-permissions",
@@ -293,7 +293,7 @@
       "blocks": [
         {
           "type": "p",
-          "text": "Privacy signals are indicators that suggest how an extension handles user privacy. These include data collection practices, tracking-related capability, third-party destinations referenced in code, and compliance with privacy regulations like GDPR or CCPA."
+          "text": "Privacy signals are indicators that suggest how an extension handles user privacy. These include data collection practices, tracking-related capability, third-party destinations referenced in code, and how clearly the listing and privacy policy explain the use of data."
         },
         {
           "type": "rich",
