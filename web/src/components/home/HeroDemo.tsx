@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Icon } from "@/components/report/Icons";
-import { AppIcon, FILL } from "./AppIcon";
+import { AppIcon } from "./AppIcon";
+import { Face } from "./Face";
 import { HeroLoop } from "./HeroLoop";
 import { shortName } from "./exampleTiles";
 import type { ExampleScan } from "./examples";
@@ -69,26 +70,6 @@ const Logo = ({ className }: { className?: string }) => (
   <img className={className} src="/_web/extension-shield-logo.svg" alt="" width={56} height={56} />
 );
 
-/** An extension with a face: awake while it is loose, asleep while it is paused. */
-function Face({ name, look, asleep }: { name: string; look: number; asleep?: boolean }) {
-  if (asleep) {
-    return (
-      <svg aria-hidden="true" viewBox="0 0 40 40">
-        <rect width="40" height="40" rx="10" fill="#8b9691" />
-        <path d="M9.5 17.5q4 3.6 8 0m5 0q4 3.6 8 0M17 27h6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg aria-hidden="true" className={s.face} viewBox="0 0 40 40">
-      <rect width="40" height="40" rx="10" fill={FILL[name]} />
-      <circle cx="13.5" cy="17" r="5" fill="#fff" /><circle cx="26.5" cy="17" r="5" fill="#fff" />
-      <circle cx={13.5 + look * 1.8} cy="17.6" r="2.5" fill="#17201c" /><circle cx={26.5 + look * 1.8} cy="17.6" r="2.5" fill="#17201c" />
-      <path d="M15.5 27q4.5 3.6 9 0" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export function HeroDemo({ headline, scans, note }: { headline: string; scans: readonly ExampleScan[]; note: string }) {
   const own = [...scans].sort((a, b) => ORDER[a.tone] - ORDER[b.tone])
     .map((e) => ({ name: shortName(e.name), tone: e.tone, label: e.verdictLabel }));
@@ -136,7 +117,7 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
                   </div>
                 ))}
                 <p className={s.asleep}>
-                  {all.map((e, i) => <span key={e.name} style={{ "--i": i } as Vars}><Face name={e.name} look={0} asleep /></span>)}
+                  {all.map((e, i) => <span key={e.name} style={{ "--i": i } as Vars}><Face name={e.name} asleep /></span>)}
                 </p>
               </div>
 
@@ -174,7 +155,7 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
                         <span className={s.name}>{e.name}</span>
                         <span className={s.pill} data-tone={e.tone}>{e.label}</span>
                       </div>
-                      <span className={s.icon}><span><AppIcon name={e.name} /><Face name={e.name} look={i % 3 - 1} /></span></span>
+                      <span className={s.icon}><span><AppIcon name={e.name} /><Face name={e.name} look={i % 3 - 1} className={s.face} /></span></span>
                     </li>
                   );
                 })}
