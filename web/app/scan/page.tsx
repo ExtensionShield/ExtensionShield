@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Face } from "@/components/home/Face";
 import { ScanBox } from "@/components/home/ScanBox";
 import x from "@/components/home/Section.module.css";
-import { Icon } from "@/components/report/Icons";
 import { EXTENSION_LISTING } from "@/lib/site";
 import { RecentScans, RecentScansLoading, recentPage } from "@/components/scan/RecentScans";
-import { ScanCorners, ScanFrame } from "@/components/scan/ScanFrame";
+import { SampleReport } from "@/components/scan/SampleReport";
+import { ScanFrame } from "@/components/scan/ScanFrame";
 import { ScanProgress } from "@/components/scan/ScanProgress";
 import { VerdictNotice } from "@/components/scan/VerdictNotice";
 import styles from "@/components/scan/Scan.module.css";
@@ -41,34 +40,31 @@ export default async function ScanPage({ searchParams }: Props) {
     <>
       <VerdictNotice />
       <div className={styles.band}>
-        <div className={styles.window}>
-          <p className={styles.browser} aria-hidden="true">
-            <i /><i /><i /><span><Icon name="lock" size={11} />extensionshield.com/scan</span>
-          </p>
-          <div className={styles.inside}>
-            <div className={styles.words}>
-              <p className={x.kicker}>Extension scanner</p>
-              <h1 className={x.title}>Check before you install.</h1>
-              <p className={x.lead}>See what a Chrome extension can access and what its code could do.</p>
-            </div>
-            <div className={styles.subject} aria-hidden="true"><Face name="Tab manager" /><ScanCorners /></div>
-            <div className={styles.search}>
-              <ScanBox
-                key={`field-${url}`}
-                label="Chrome Web Store link, extension ID or name"
-                placeholder="Paste a link or type a name"
-                submitLabel="Scan"
-                initialValue={url}
-                search
-              />
-              {url && id === undefined && (
-                <p className={styles.wrong} role="alert">
-                  That is not a Chrome Web Store link or extension ID. Paste the link from the extension’s store page.
-                </p>
-              )}
-              <p className={styles.upload}>Have a file? <a href="/scan/upload">Open a CRX or ZIP</a></p>
-            </div>
-            {id && <div className={styles.started}><ScanFrame key={id}><ScanProgress id={id} start /></ScanFrame></div>}
+        <div className={styles.open}>
+          <div className={styles.words}>
+            <p className={x.kicker}>Extension scanner</p>
+            <h1 className={x.title}>Check before you install.</h1>
+            <p className={x.lead}>See what a Chrome extension can access and what its code could do.</p>
+          </div>
+          <div className={styles.search}>
+            <ScanBox
+              key={`field-${url}`}
+              label="Chrome Web Store link, extension ID or name"
+              placeholder="Paste a link or type a name"
+              submitLabel="Scan"
+              initialValue={url}
+              search
+            />
+            {url && id === undefined && (
+              <p className={styles.wrong} role="alert">
+                That is not a Chrome Web Store link or extension ID. Paste the link from the extension’s store page.
+              </p>
+            )}
+            <p className={styles.upload}>Have a file? <a href="/scan/upload">Open a CRX or ZIP</a></p>
+          </div>
+          {/* A sample report, until a real scan takes its place */}
+          <div className={styles.beside} data-scan={id ? "" : undefined}>
+            {id ? <ScanFrame key={id}><ScanProgress id={id} start /></ScanFrame> : <SampleReport />}
           </div>
         </div>
       </div>

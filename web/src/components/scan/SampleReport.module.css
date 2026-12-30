@@ -1,0 +1,62 @@
+/* One report card, larger than in the list, in the scan corners. */
+.card {
+  --out: 0.9rem;
+  position: relative;
+  padding: 1.35rem 1.35rem 0.6rem;
+  border-radius: 0.9rem;
+  background: var(--bg);
+  box-shadow: 0 18px 34px -22px rgb(23 32 28 / 45%);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding-bottom: 1rem;
+}
+
+.icon { flex: none; width: 2.75rem; height: 2.75rem; }
+
+.name {
+  flex: 1;
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.verdict { display: flex; }
+
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--es-line);
+  color: var(--es-ink-muted);
+  font-size: 0.9375rem;
+}
+
+.mark { display: flex; }
+
+/* Once: the corners find it, each check gets its mark, then the verdict. */
+@media (prefers-reduced-motion: no-preference) {
+  .card > :last-child { animation: find 700ms var(--ease) 250ms both; }
+  .mark { animation: pop 360ms var(--ease) calc(900ms + var(--i) * 420ms) both; }
+  .verdict { animation: pop 420ms var(--ease) 2250ms both; }
+}
+
+@keyframes find {
+  from { opacity: 0; transform: scale(1.12, 1.18); }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.4); }
+}
