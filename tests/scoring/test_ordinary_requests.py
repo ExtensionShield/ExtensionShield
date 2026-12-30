@@ -12,7 +12,10 @@ from tests.api.test_table_replay_decoupled import _served
 from tests.rules import crafted_scan
 from tests.scoring.test_evidence_bundles import _state
 
-RULES = ("c2.exfiltration.url_and_userid", "c2.infrastructure.fallback_loop")
+RULES = (
+    "c2.exfiltration.url_and_userid", "c2.infrastructure.fallback_loop",
+    "banking.auto_transfer.silent_payment",
+)
 READ, CLOSE, FAR = 100, 300, 50_000
 
 

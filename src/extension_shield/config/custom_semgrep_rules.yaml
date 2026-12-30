@@ -70,7 +70,7 @@ rules:
 
   - id: banking.auto_transfer.silent_payment
     message: A payment or transfer may be started without the user confirming it.
-    severity: CRITICAL
+    severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: transaction-abuse

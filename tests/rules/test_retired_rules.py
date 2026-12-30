@@ -100,12 +100,12 @@ def test_a_replay_with_a_retired_code_rule_matches_a_fresh_scan_without_it(monke
 
 
 def test_a_saved_block_from_a_retired_rule_stays_until_the_rescan(monkeypatch):
-    code = analyzer_output([raw_finding("banking.auto_transfer.silent_payment", prefix=PREFIX)])
+    code = analyzer_output([raw_finding("c2.exfiltration.decoded_code_execution", prefix=PREFIX)])
     outcome = scan(javascript=code)
     assert outcome.verdict == "BLOCK"
     report = _saved(outcome, code)
     monkeypatch.setattr(
-        retired, "RETIRED_CODE_RULES", frozenset({"banking.auto_transfer.silent_payment"}),
+        retired, "RETIRED_CODE_RULES", frozenset({"c2.exfiltration.decoded_code_execution"}),
     )
     refresh_governance_decision(report)
     assert report["governance_bundle"]["decision"]["final_verdict"] == "BLOCK"

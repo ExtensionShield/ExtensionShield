@@ -302,17 +302,17 @@ def is_retired_remote_code_rule(check_id: str) -> bool:
 # Standalone high-confidence malicious behaviors — concrete on their own.
 _PM_STANDALONE_DANGEROUS = frozenset({
     "clipboard_hijack",    # crypto-clipper: read clipboard + replace address
-    "silent_payment",      # automated money transfer
     "cookie_exfiltration", # matches any document.cookie read; no send is checked
 })
 # Credentialed / generic send channels: benign for a first-party or disclosed
 # backend (REVIEW on their own), but the exfiltration vector when the extension
 # ALSO reads secrets or captures keystrokes. A request with an address and a user
 # id counts like the others: saving a page for later sends the same. So does one
-# that tries servers in turn, as a client with spare servers does.
+# that tries servers in turn, as a client with spare servers does, and one to a
+# payment address, as a shop's own checkout sends.
 _PM_CREDENTIALED_SEND = frozenset({
     "fetch_credentials_include", "external_api_calls", "websocket_connection",
-    "url_and_userid", "fallback_loop",
+    "url_and_userid", "fallback_loop", "silent_payment",
 })
 # Suspicious external destinations (hardcoded DGA-looking / C2-style domains).
 _PM_SUSPICIOUS_EXTERNAL = frozenset({"random_domain_pattern"})
