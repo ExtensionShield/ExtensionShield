@@ -218,7 +218,7 @@ for (const path of [
     hero.indexOf("<figure") < hero.indexOf("</h1>") && hero.includes(homepage.heroNote) &&
     /<div [^>]*data-step="store">/.test(hero) && !/<button[\s>]/.test(hero) &&
     ["Add “ExtensionShield”?", "Manage your apps, extensions, and themes", "All in one place", "Security check", "Everyday", "Pause all",
-      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "can read every site", "All paused", "They can’t read this page."]
+      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "All paused", "Your bank", "Checkout", "Back to how you had it."]
       .every((text) => decode(hero).includes(text)));
   check("/ the hero has no background video, video controls, or video artwork",
     !/<video[\s>]|Pause background animation|\/_web\/hero\//.test(html));

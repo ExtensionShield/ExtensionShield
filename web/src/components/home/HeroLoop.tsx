@@ -5,8 +5,8 @@ import s from "./HeroDemo.module.css";
 
 /**
  * Runs the hero picture: ExtensionShield is added from the store, the loose
- * extensions fly into its grid, get checked, are paused, and are turned off
- * before a bank and a shop open. Each step is only a value in data-step;
+ * extensions fly into its grid, get checked, are paused while a bank and a shop
+ * are open, and are turned back on. Each step is only a value in data-step;
  * HeroDemo.module.css says what it looks like.
  *
  * It waits while the picture is off screen. With reduced motion or without
@@ -16,16 +16,15 @@ const STEPS = [
   ["store", 600],
   ["to-add", 750],
   ["ask", 1200],
-  ["added", 1500],
-  ["tidy", 1900],
-  ["checked", 2000],
+  ["added", 1400],
+  ["tidy", 1800],
+  ["checked", 1900],
   ["to-pause", 700],
-  ["paused", 1400],
-  ["to-privacy", 1000],
-  ["privacy", 1100],
-  ["private", 1000],
-  ["bank", 2000],
-  ["shop", 2400],
+  ["paused", 1300],
+  ["bank", 2500],
+  ["shop", 2500],
+  ["to-resume", 1000],
+  ["resumed", 1600],
 ] as const;
 
 export function HeroLoop({ children }: { children: ReactNode }) {

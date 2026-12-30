@@ -10,9 +10,9 @@ import s from "./HeroDemo.module.css";
 /*
  * The homepage's opening: one browser window with the page's heading in it, and
  * our extension in use. It is added from the store, the loose extensions fly
- * into its grid, get their results, are paused with one click, and are turned
- * off before a bank and a shop open. A short note beside the window says what
- * is going on, next to the thing it is about.
+ * into its grid, get their results, are paused with one click while a bank and
+ * a shop are open, and are turned back on. A short note beside the window says
+ * what is going on. A line like the one down the page joins it to the thing.
  *
  * The popup is drawn after packages/extension: change both together. HeroLoop
  * says which step is on, and the CSS what it looks like.
@@ -20,15 +20,22 @@ import s from "./HeroDemo.module.css";
 
 /** What we are, under the heading. */
 const LINE = "A free manager for Chrome extensions, with security built in.";
-/** What each step says, and where its short arrow ends in the window, which is 760 by 440. */
+/** What each step says, and where its line ends in the window, which is 760 by 440. The notes sit level with 230. */
 const NOTES = [
-  { id: "add", to: 735, y: 90, title: "Add it to Chrome", text: "Free. No account needed." },
-  { id: "tidy", to: 752, y: 197, title: "All in one place", text: "Every extension you have." },
-  { id: "check", to: 714, y: 230, title: "Security check", text: "See which ones need a look." },
-  { id: "pause", to: 737, y: 115, title: "Pause all", text: "Everything off with one click." },
-  { id: "privacy", to: 737, y: 157, title: "Privacy", text: "Turn them off before you bank or shop." },
-  { id: "site", to: 702, y: 342, title: "Bank and shop", text: "What you turned off can’t read the page." },
+  { id: "add", to: 740, y: 90, title: "Add it to Chrome", text: "Free, without an account." },
+  { id: "tidy", to: 746, y: 230, title: "All in one place", text: "Every extension you have." },
+  { id: "check", to: 718, y: 230, title: "Security check", text: "See which ones need a look." },
+  { id: "pause", to: 740, y: 115, title: "Pause all", text: "Everything off with one click." },
+  { id: "site", to: 732, y: 344, title: "Bank and shop", text: "With your extensions asleep." },
+  { id: "resume", to: 740, y: 115, title: "Resume", text: "Back to how you had it." },
 ] as const;
+
+/** From the note to the thing, turning the corners like the page's line. */
+const line = (to: number, y: number) => {
+  if (y === 230) return `M806 230H${to}`;
+  const turn = y < 230 ? -12 : 12;
+  return `M806 230H796Q784 230 784 ${230 + turn}V${y - turn}Q784 ${y} 772 ${y}H${to}`;
+};
 
 /** What Chrome asks before it adds us, as in our manifest. */
 const PERMISSIONS = [
@@ -38,15 +45,12 @@ const PERMISSIONS = [
 
 /** The two private pages, opened once the extensions are off. */
 const SITES = [
-  { id: "bank", tab: "Banking", icon: "M3.5 20h17M5.5 17V10m4.3 7V10m4.4 7V10m4.3 7V10M3.5 8 12 3.5 20.5 8Z", url: "bank.example", title: "Your bank", field: "Password", typed: ["••••", "••••"], button: "Sign in" },
-  { id: "shop", tab: "Shopping", icon: "M6 8.5h12l1 12H5ZM9 11V7a3 3 0 0 1 6 0v4", url: "shop.example/checkout", title: "Checkout", field: "Card number", typed: ["••••", "••••", "••••", "1234"], button: "Pay" },
+  { id: "bank", tab: "Banking", icon: "M3.5 20h17M5.5 17V10m4.3 7V10m4.4 7V10m4.3 7V10M3.5 8 12 3.5 20.5 8Z", url: "bank.example", title: "Your bank", field: "Password", typed: ["••••", "••••"], button: "Sign in", done: "Signed in" },
+  { id: "shop", tab: "Shopping", icon: "M6 8.5h12l1 12H5ZM9 11V7a3 3 0 0 1 6 0v4", url: "shop.example/checkout", title: "Checkout", field: "Card number", typed: ["••••", "••••", "••••", "1234"], button: "Pay", done: "Paid" },
 ] as const;
 
 /** More made-up extensions, so the grid looks like a real browser's. */
-const OTHERS = [
-  { name: "Password vault", stays: true },
-  { name: "Grammar helper", stays: false },
-];
+const OTHERS = ["Password vault", "Grammar helper"];
 
 /** Where each one lies in the pile, as a part of the popup's size, and its tilt in degrees. */
 const PILE = [
@@ -64,7 +68,7 @@ const Logo = ({ className }: { className?: string }) => (
   <img className={className} src="/_web/extension-shield-logo.svg" alt="" width={56} height={56} />
 );
 
-/** An extension with a face: awake while it is loose, asleep once it is turned off. */
+/** An extension with a face: awake while it is loose, asleep while it is paused. */
 function Face({ name, look, asleep }: { name: string; look: number; asleep?: boolean }) {
   if (asleep) {
     return (
@@ -86,12 +90,9 @@ function Face({ name, look, asleep }: { name: string; look: number; asleep?: boo
 
 export function HeroDemo({ headline, scans, note }: { headline: string; scans: readonly ExampleScan[]; note: string }) {
   const own = [...scans].sort((a, b) => ORDER[a.tone] - ORDER[b.tone])
-    .map((e) => ({ name: shortName(e.name), tone: e.tone, label: e.verdictLabel, stays: false }));
+    .map((e) => ({ name: shortName(e.name), tone: e.tone, label: e.verdictLabel }));
   const allowed = own.find((e) => e.tone === "allow")?.label ?? "Allowed";
-  const all = [...own, ...OTHERS.map((e) => ({ ...e, tone: "allow" as const, label: allowed }))];
-  // The blocked one is already off when Privacy opens.
-  const reading = all.filter((e) => e.tone !== "block");
-  const turnedOff = reading.filter((e) => !e.stays);
+  const all = [...own, ...OTHERS.map((name) => ({ name, tone: "allow" as const, label: allowed }))];
 
   return (
     <figure className={s.figure}>
@@ -130,12 +131,11 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
                   <div key={e.id} className={s.form} data-site={e.id}>
                     <p className={s.formHead}><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg></span><b>{e.title}</b></p>
                     <p className={s.field}>{e.field}<span>{e.typed.map((d, i) => <i key={i} style={{ "--i": i } as Vars}>{d}</i>)}</span></p>
-                    <p className={s.go}>{e.button}</p>
+                    <p className={s.go}><span>{e.button}</span><span><Icon name="check" size={15} />{e.done}</span></p>
                   </div>
                 ))}
                 <p className={s.asleep}>
-                  {turnedOff.map((e) => <Face key={e.name} name={e.name} look={0} asleep />)}
-                  <b>{turnedOff.length} off. They can’t read this page.</b>
+                  {all.map((e, i) => <span key={e.name} style={{ "--i": i } as Vars}><Face name={e.name} look={0} asleep /></span>)}
                 </p>
               </div>
 
@@ -156,9 +156,7 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
                     <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z" /></svg>Resume</span>
                   </span>
                 </p>
-                <p className={`${s.says} ${s.saysPaused}`}><b>All paused</b></p>
-                <p className={`${s.says} ${s.saysReading}`}><b>{reading.length} can read every site</b><span>Turn off {turnedOff.length}</span></p>
-                <p className={`${s.says} ${s.saysOff}`}><b>{turnedOff.length} off for now</b><span>Turn back on</span></p>
+                <p className={s.says}><b>All paused</b></p>
               </div>
 
               <ul className={s.grid}>
@@ -168,14 +166,12 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
                     <li
                       key={e.name}
                       data-tone={e.tone}
-                      data-stays={e.stays || undefined}
-                      style={{ "--i": i, "--fx": fx, "--fy": fy, "--tilt": `${tilt}deg`, "--col": i % 3, "--row": Math.floor(i / 3) } as Vars}
+                        style={{ "--i": i, "--fx": fx, "--fy": fy, "--tilt": `${tilt}deg`, "--col": i % 3, "--row": Math.floor(i / 3) } as Vars}
                     >
                       <div className={s.card}>
                         <span className={s.switch}><i /></span>
                         <span className={s.name}>{e.name}</span>
                         <span className={s.pill} data-tone={e.tone}>{e.label}</span>
-                        {e.stays && <span className={s.stays}>Stays on</span>}
                       </div>
                       <span className={s.icon}><span><AppIcon name={e.name} /><Face name={e.name} look={i % 3 - 1} /></span></span>
                     </li>
@@ -196,17 +192,23 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
           <svg className={s.guard} aria-hidden="true"><rect width="100%" height="100%" pathLength={1} /></svg>
         </div>
 
-        <ul className={s.notes}>
+        <svg className={s.lines} viewBox="0 0 760 440" aria-hidden="true">
           {NOTES.map((n) => (
-            <li key={n.id} data-note={n.id} style={{ "--to": n.to, "--at": n.y } as Vars}><i /><b>{n.title}</b><span>{n.text}</span></li>
+            <g key={n.id} data-note={n.id}>
+              <path d={line(n.to, n.y)} pathLength={1} />
+              <g><circle cx={n.to} cy={n.y} r="6.5" /><circle cx={n.to} cy={n.y} r="5" /><circle cx={n.to} cy={n.y} r="3" /></g>
+            </g>
           ))}
+        </svg>
+        <ul className={s.notes}>
+          {NOTES.map((n) => <li key={n.id} data-note={n.id}><b>{n.title}</b><span>{n.text}</span></li>)}
         </ul>
       </HeroLoop>
 
       <figcaption className="visually-hidden">
         {`${note} ExtensionShield is added to Chrome, and the other extensions are sorted into its window, each with a switch and a result. They are made up. `}
         {all.map((e) => `${e.name}: ${e.label}. `).join("")}
-        {`Pause all turns every one off with one click. Privacy shows the ones that can read every site and turns off all but the one you keep, before a bank and a shop are opened.`}
+        {`Pause all turns every one off with one click while a bank and a shop are open. Resume turns them back on.`}
       </figcaption>
     </figure>
   );

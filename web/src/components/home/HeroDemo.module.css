@@ -26,17 +26,15 @@
   --top: 98;
   --icon: 34;
   --dialog-x: 380;
-  /* Where the cursor presses: Add to Chrome, Add extension, Pause all, Privacy, Turn off */
+  /* Where the cursor presses: Add to Chrome, Add extension, Pause all, Sign in and Pay */
   --add-x: 700;
   --add-y: 98;
   --yes-x: 692;
   --yes-y: 280;
   --a-x: 712;
   --a-y: 124;
-  --b-x: 530;
-  --b-y: 124;
-  --c-x: 712;
-  --c-y: 166;
+  --b-x: 606;
+  --b-y: 264;
 
   --store: 0;
   --asks: 0;
@@ -45,7 +43,6 @@
   --messy: 0;
   --results: 1;
   --paused: 0;
-  --private: 0;
   --down: 0;
   --site: 0;
   --cx: calc(var(--a-x) - 60);
@@ -73,10 +70,9 @@
   .scene[data-step="added"] { --cx: var(--yes-x); --cy: var(--yes-y); }
   .scene[data-step="tidy"] { --results: 0; }
   .scene[data-step="to-pause"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); }
-  .scene[data-step="paused"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); --paused: 1; --down: 34; }
-  .scene[data-step="to-privacy"] { --hand: 1; --cx: var(--b-x); --cy: var(--b-y); }
-  .scene:is([data-step="privacy"], [data-step="private"]) { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; }
-  .scene:is([data-step="bank"], [data-step="shop"]) { --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; --site: 1; }
+  .scene:is([data-step="paused"], [data-step="to-resume"]) { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); --paused: 1; --down: 34; }
+  .scene:is([data-step="bank"], [data-step="shop"]) { --hand: 1; --cx: var(--b-x); --cy: var(--b-y); --paused: 1; --down: 34; --site: 1; }
+  .scene[data-step="resumed"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); }
 }
 
 .scene p,
@@ -142,7 +138,7 @@
   transition: opacity 160ms, transform 720ms var(--move);
 }
 
-.scene:is([data-step="store"], [data-step="to-add"]) .pin { transition: opacity 160ms; }
+.scene:is([data-step="store"], [data-step="to-add"]) .pin { transition: opacity 160ms, transform 0ms 160ms; }
 
 .dots { display: flex; flex: none; gap: calc(6 * var(--u)); }
 .dots i { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: var(--es-line-strong); }
@@ -202,15 +198,16 @@
 .add > span:first-child { opacity: calc(1 - var(--have)); }
 .add > span:last-child { opacity: var(--have); }
 
-/* The heading, in the same type as the sections' */
+/* The heading: the sections' type, sized to the window it is in */
 .words {
   position: absolute;
-  top: calc(168 * var(--u));
+  top: calc(184 * var(--u));
   left: calc(32 * var(--u));
-  width: calc(312 * var(--u));
+  width: calc(318 * var(--u));
 }
 
-.words p { text-wrap: balance; }
+.words h1 { font-size: calc(33 * var(--u)); white-space: nowrap; }
+.words p { margin-top: calc(10 * var(--u)); font-size: calc(17 * var(--u)); line-height: 1.55; text-wrap: balance; }
 
 /* What to turn it on for, where the store's page was */
 .scene .kinds {
@@ -359,20 +356,29 @@
 .field i { font-style: normal; opacity: 0; }
 
 .scene[data-step="bank"] [data-site="bank"] .field i,
-.scene[data-step="shop"] [data-site="shop"] .field i { opacity: 1; transition: opacity 80ms calc(500ms + var(--i) * 240ms); }
+.scene[data-step="shop"] [data-site="shop"] .field i { opacity: 1; transition: opacity 80ms calc(420ms + var(--i) * 230ms); }
 
-.go { border-radius: calc(9 * var(--u)); background: var(--es-ink); color: var(--bg); font-size: calc(14 * var(--u)); font-weight: var(--weight-semibold); line-height: calc(42 * var(--u)); text-align: center; }
+.go { position: relative; height: calc(42 * var(--u)); overflow: hidden; border-radius: calc(9 * var(--u)); background: var(--es-ink); color: var(--bg); font-size: calc(14 * var(--u)); font-weight: var(--weight-semibold); }
+.go span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(7 * var(--u)); }
+.go span:last-child { background: var(--brand-emerald); color: var(--brand-on-emerald); opacity: 0; }
 
+.scene[data-step="bank"] [data-site="bank"] .go span:last-child,
+.scene[data-step="shop"] [data-site="shop"] .go span:last-child { opacity: 1; transition: opacity 180ms 1700ms; }
+
+/* Every extension, asleep until Resume */
 .asleep {
   position: absolute;
-  inset: calc(278 * var(--u)) calc(16 * var(--u)) auto calc(28 * var(--u));
+  inset: calc(276 * var(--u)) calc(28 * var(--u)) auto;
   display: flex;
-  align-items: center;
-  gap: calc(6 * var(--u));
+  justify-content: space-between;
 }
 
-.asleep svg { flex: none; width: calc(36 * var(--u)); height: calc(36 * var(--u)); stroke: none; }
-.asleep b { margin-left: calc(6 * var(--u)); font-size: calc(14 * var(--u)); text-wrap: balance; }
+.asleep span { width: calc(44 * var(--u)); height: calc(44 * var(--u)); opacity: var(--site); transform: translateY(calc((1 - var(--site)) * 14 * var(--u))); transition: opacity 260ms calc(var(--i) * 50ms), transform 520ms var(--land) calc(var(--i) * 50ms); }
+.asleep svg { display: block; width: 100%; height: 100%; stroke: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .asleep svg { transform-origin: 50% 100%; animation: breathe 1300ms ease-in-out calc(var(--i) * -210ms) infinite alternate; }
+}
 
 /* Our popup, and the extensions over it */
 .popup {
@@ -430,12 +436,9 @@
 .stage .pause svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentcolor; stroke: none; }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .scene:is([data-step="paused"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .everyday { background: var(--es-surface-muted); color: inherit; }
-  .scene[data-step="paused"] .pause,
-  .scene:is([data-step="privacy"], [data-step="private"]) .privacy { background: var(--es-ink); color: var(--bg); }
-  .scene[data-step="paused"] .saysPaused,
-  .scene[data-step="privacy"] .saysReading,
-  .scene[data-step="private"] .saysOff { opacity: 1; transform: none; transition-delay: 200ms; }
+  .scene:is([data-step="paused"], [data-step="bank"], [data-step="shop"], [data-step="to-resume"]) .everyday { background: var(--es-surface-muted); color: inherit; }
+  .scene:is([data-step="paused"], [data-step="bank"], [data-step="shop"], [data-step="to-resume"]) .pause { background: var(--es-ink); color: var(--bg); }
+  .scene:is([data-step="paused"], [data-step="to-resume"]) .says { opacity: 1; transform: none; transition-delay: 200ms; }
 }
 
 .says {
@@ -450,18 +453,6 @@
   transform: translateY(calc(6 * var(--u)));
   transition: opacity 240ms, transform 420ms var(--move);
 }
-
-.says span {
-  padding: 0 calc(14 * var(--u));
-  border-radius: calc(9 * var(--u));
-  background: var(--brand-emerald);
-  color: var(--brand-on-emerald);
-  font-size: calc(13 * var(--u));
-  font-weight: var(--weight-semibold);
-  line-height: calc(34 * var(--u));
-}
-
-.saysOff span { background: none; box-shadow: inset 0 0 0 1px var(--es-line); color: inherit; }
 
 .grid { opacity: calc(1 - var(--site)); transition: opacity 240ms; }
 
@@ -478,10 +469,6 @@
 }
 
 .grid li[data-tone="block"] { --on: calc((1 - var(--paused)) * (1 - var(--results))); }
-
-@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .scene:is([data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-stays]) { --on: 0; }
-}
 
 .card {
   position: absolute;
@@ -531,15 +518,11 @@
   transition: opacity 260ms calc(var(--i) * 30ms);
 }
 
-.pill,
-.stays {
+.pill {
   position: absolute;
   bottom: calc(10 * var(--u));
   left: calc(10 * var(--u));
   white-space: nowrap;
-}
-
-.pill {
   padding: calc(1 * var(--u)) calc(7 * var(--u));
   border-radius: calc(6 * var(--u));
   background: var(--label-review-bg);
@@ -547,7 +530,7 @@
   font-size: calc(11.5 * var(--u));
   font-weight: var(--weight-semibold);
   line-height: calc(18 * var(--u));
-  opacity: calc(var(--results) * (1 - var(--private)));
+  opacity: var(--results);
   transform: scale(calc(0.7 + 0.3 * var(--results)));
   transform-origin: 0 50%;
   transition: opacity 220ms calc(var(--results) * var(--i) * 70ms), transform 420ms var(--land) calc(var(--results) * var(--i) * 70ms);
@@ -555,14 +538,6 @@
 
 .pill[data-tone="allow"] { background: var(--label-allow-bg); color: var(--brand-emerald); }
 .pill[data-tone="block"] { background: var(--label-block-bg); color: var(--verdict-block-text); }
-
-.stays {
-  color: var(--es-ink-muted);
-  font-size: calc(12 * var(--u));
-  line-height: calc(20 * var(--u));
-  opacity: var(--private);
-  transition: opacity 260ms calc(var(--private) * 180ms);
-}
 
 /* Green lies over grey, so a switch only fades and slides. */
 .switch {
@@ -612,9 +587,12 @@
 }
 
 /* Two names for one press, so that one can follow the other */
-.scene:is([data-step="ask"], [data-step="paused"], [data-step="privacy"]) .cursor path { animation: press 260ms var(--move); }
-.scene:is([data-step="added"], [data-step="private"]) .cursor path { animation: press-again 260ms var(--move); }
-.scene:is([data-step="ask"], [data-step="privacy"]) .cursor { transition-delay: 260ms; }
+.scene:is([data-step="ask"], [data-step="paused"], [data-step="resumed"]) .cursor path { animation: press 260ms var(--move); }
+.scene[data-step="added"] .cursor path { animation: press-again 260ms var(--move); }
+.scene[data-step="bank"] .cursor path { animation: press 260ms var(--move) 1580ms; }
+.scene[data-step="shop"] .cursor path { animation: press-again 260ms var(--move) 1580ms; }
+.scene[data-step="ask"] .cursor { transition-delay: 260ms; }
+.scene[data-step="bank"] .cursor { transition: transform 700ms var(--move) 760ms, opacity 240ms; }
 
 @keyframes press {
   45% { transform: scale(0.84); }
@@ -624,17 +602,21 @@
   45% { transform: scale(0.84); }
 }
 
+@keyframes breathe {
+  to { transform: scaleY(0.95); }
+}
+
 @keyframes fidget {
   from { transform: translateY(-3%) rotate(-3deg); }
   to { transform: translateY(3%) rotate(3deg); }
 }
 
-/* What is going on, beside the window and level with the thing it is about */
+/* What is going on, beside the window */
 .scene .notes { margin: 0; }
 
 .notes li {
   opacity: 0;
-  transition: opacity 200ms;
+  transition: opacity 180ms;
 }
 
 .notes b { display: block; font-size: 1.1875rem; font-weight: var(--weight-semibold); letter-spacing: -0.02em; line-height: 1.8rem; }
@@ -646,53 +628,69 @@
 
   .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .notes [data-note="add"],
   .scene[data-step="tidy"] .notes [data-note="tidy"],
+  .scene[data-step="checked"] .notes [data-note="check"],
   .scene:is([data-step="to-pause"], [data-step="paused"]) .notes [data-note="pause"],
-  .scene:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .notes [data-note="privacy"],
   .scene:is([data-step="bank"], [data-step="shop"]) .notes [data-note="site"],
-  .scene[data-step="checked"] .notes [data-note="check"] { opacity: 1; transition-delay: 160ms; }
+  .scene:is([data-step="to-resume"], [data-step="resumed"]) .notes [data-note="resume"] { opacity: 1; transition-delay: 140ms; }
 }
+
+/* The line from the note to the thing, drawn like the one down the page, with the same diamond and dot */
+.lines { display: none; }
 
 @media (min-width: 1240px) {
   .notes li {
     position: absolute;
-    top: calc(var(--at) * var(--u) - 0.9rem);
-    left: calc((var(--win) + 48) * var(--u));
-    width: 11.5rem;
+    top: calc(230 * var(--u) - 0.9rem);
+    left: calc((var(--win) + 66) * var(--u));
+    width: 10.5rem;
   }
 
-  /* The short arrow, from the note to the thing */
-  .notes i {
+  .notes li::before {
     position: absolute;
-    top: calc(0.9rem - 1px);
-    left: calc((var(--to) - var(--win) - 48) * var(--u));
-    width: calc((var(--win) + 38 - var(--to)) * var(--u));
-    height: 2px;
+    top: 0.65rem;
+    left: -0.95rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 1px;
     background: var(--brand-emerald);
-    transition: clip-path 320ms var(--move) 260ms;
-  }
-
-  .notes i::before {
-    position: absolute;
-    top: -3px;
-    left: 1px;
-    width: 8px;
-    height: 8px;
-    border: solid var(--brand-emerald);
-    border-width: 0 0 2px 2px;
-    box-sizing: border-box;
     transform: rotate(45deg);
     content: "";
   }
 
-  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-    .notes i { clip-path: inset(-8px 0 -8px 100%); }
+  .lines {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: calc(440 * var(--u));
+    overflow: visible;
+    pointer-events: none;
+  }
 
-    .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-note="add"] i,
-    .scene[data-step="tidy"] [data-note="tidy"] i,
-    .scene:is([data-step="to-pause"], [data-step="paused"]) [data-note="pause"] i,
-    .scene:is([data-step="privacy"], [data-step="private"]) [data-note="privacy"] i,
-    .scene:is([data-step="bank"], [data-step="shop"]) [data-note="site"] i,
-    .scene[data-step="checked"] [data-note="check"] i { clip-path: inset(-8px 0 -8px -8px); }
+  .lines path { fill: none; stroke: var(--brand-emerald); stroke-width: 2; stroke-dasharray: 1; }
+  .lines g g { transform-box: fill-box; transform-origin: 50% 50%; }
+  .lines circle { fill: var(--brand-emerald); }
+  .lines circle:nth-child(2) { fill: var(--bg); }
+  .lines > g:not([data-note="check"]) { visibility: hidden; }
+
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    .lines > g:not([data-note="check"]) { visibility: visible; }
+    .lines path { stroke-dashoffset: 1; opacity: 0; transition: opacity 160ms, stroke-dashoffset 0ms 160ms; }
+    .lines g g { opacity: 0; transform: scale(0.3); transition: opacity 160ms; }
+
+    .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .lines [data-note="add"] path,
+    .scene[data-step="tidy"] .lines [data-note="tidy"] path,
+    .scene[data-step="checked"] .lines [data-note="check"] path,
+    .scene:is([data-step="to-pause"], [data-step="paused"]) .lines [data-note="pause"] path,
+    .scene:is([data-step="bank"], [data-step="shop"]) .lines [data-note="site"] path,
+    .scene:is([data-step="to-resume"], [data-step="resumed"]) .lines [data-note="resume"] path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 520ms var(--move) 160ms; }
+
+    .scene:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .lines [data-note="add"] g,
+    .scene[data-step="tidy"] .lines [data-note="tidy"] g,
+    .scene[data-step="checked"] .lines [data-note="check"] g,
+    .scene:is([data-step="to-pause"], [data-step="paused"]) .lines [data-note="pause"] g,
+    .scene:is([data-step="bank"], [data-step="shop"]) .lines [data-note="site"] g,
+    .scene:is([data-step="to-resume"], [data-step="resumed"]) .lines [data-note="resume"] g { opacity: 1; transform: none; transition: opacity 120ms 600ms, transform 320ms var(--land) 600ms; }
   }
 }
 
@@ -700,12 +698,10 @@
 @media (max-width: 1239px) {
   .scene .notes { display: grid; margin-top: 1.4rem; text-align: center; }
   .notes li { grid-area: 1 / 1; }
-  .notes i { display: none; }
 
   .scene:is([data-step="store"], [data-step="to-add"]) .add,
   .scene[data-step="checked"] .pill[data-tone="review"],
-  .scene[data-step="to-pause"] .pause,
-  .scene[data-step="to-privacy"] .privacy { outline: 2px solid var(--brand-emerald); outline-offset: 3px; }
+  .scene:is([data-step="to-pause"], [data-step="to-resume"]) .pause { outline: 2px solid var(--brand-emerald); outline-offset: 3px; }
   .scene[data-step="checked"] .pill[data-tone="review"] { outline-offset: 0; }
 }
 
@@ -723,12 +719,12 @@
     --add-x: 338;
     --yes-x: 326;
     --a-x: 338;
-    --b-x: 176;
-    --c-x: 338;
+    --b-x: 238;
   }
 
   .window { height: auto; }
-  .words { position: static; width: auto; padding: calc(388 * var(--u)) calc(18 * var(--u)) 1.4rem; }
+  .words { position: static; width: auto; padding: calc(388 * var(--u)) calc(18 * var(--u)) 1.3rem; }
+  .words h1 { font-size: calc(33 * var(--u)); }
   .address { max-width: calc(236 * var(--u)); }
   .listing { inset-inline: calc(18 * var(--u)); column-gap: calc(11 * var(--u)); }
   .appIcon { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
@@ -737,7 +733,7 @@
   .bars { inset-inline: calc(6 * var(--u)); }
   .scene .kinds { display: none; }
   .form { inset-inline: calc(20 * var(--u)); }
-  .asleep { inset-inline: calc(20 * var(--u)) calc(8 * var(--u)); }
+  .asleep { inset-inline: calc(20 * var(--u)); }
   .name { left: calc(9 * var(--u)); font-size: calc(11.5 * var(--u)); letter-spacing: -0.025em; }
 }
 
