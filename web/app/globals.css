@@ -59,6 +59,7 @@
   /* Type scale: desktop sizes match the live Vite homepage (H1 48, H2 34, H3 17, body 16, label 12) */
   --font-size-display: clamp(2.125rem, 1.6rem + 2vw, 3rem);
   --font-size-section: clamp(1.625rem, 1.35rem + 1vw, 2.125rem);
+  --font-size-reading-heading: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem);
   --font-size-subheading: 1.0625rem;
   --font-size-lead: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
   --font-size-body: 1rem;
@@ -87,7 +88,9 @@
   /* Layout rhythm */
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
   /* One frame for the header, every page and the footer, centered, so their edges line up. */
-  --page-width: min(100% - 2 * var(--gutter), 1100px);
+  --page-width: min(100% - 2 * var(--gutter), 1040px);
+  /* Text to read, in the middle of the page */
+  --reading-width: min(100% - 2 * var(--gutter), 46rem);
   /* Above a page's content. Under it only the footer's own margin (--section-space) adds space. */
   --page-top: clamp(1.75rem, 5vw, 4rem);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
@@ -243,6 +246,10 @@ b {
   padding: 0.6rem 0.8rem;
   border-bottom: 1px solid var(--line);
 }
+/* A short last column, such as a verdict, stays on one line */
+.a-table tr > :nth-child(3):last-child {
+  min-width: 7.5rem;
+}
 .a-table tbody tr:last-child > * {
   border-bottom: 0;
 }
@@ -311,6 +318,10 @@ figcaption {
   gap: 1rem;
   margin: 1.5rem 0;
   overflow-wrap: break-word;
+}
+/* Four numbers: two and two */
+.a-stats:has(> div:nth-child(4):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 .a-stats div {
   padding: 1rem;

@@ -2,7 +2,8 @@
 .tabs {
   display: flex;
   gap: 0.25rem;
-  margin: 2rem 0 1.5rem;
+  justify-content: center;
+  margin: 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -21,15 +22,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
-  gap: 2rem;
-  align-items: start;
-}
-
-@media (max-width: 860px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
+  gap: 1.5rem;
 }
 
 .panel {

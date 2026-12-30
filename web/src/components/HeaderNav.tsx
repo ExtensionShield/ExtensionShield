@@ -36,7 +36,7 @@ const NAV: Item[] = [
   {
     label: "Research",
     links: [
-      { icon: "chart", label: "Findings", description: "Original research from our scan corpus", href: "/research" },
+      { icon: "chart", label: "Findings", description: "What our own scans show", href: "/research" },
       { icon: "scroll", label: "Case Studies", description: "Real-world analysis", href: "/research/case-studies" },
       { icon: "list", label: "How We Decide", description: "How a verdict is decided", href: "/research/methodology" },
       { icon: "book", label: "Guides", description: "Extension security reference", href: "/guides" },

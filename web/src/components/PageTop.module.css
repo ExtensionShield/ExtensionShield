@@ -1,0 +1,132 @@
+/* The homepage's green, with everything in the middle. */
+.band {
+  padding-block: clamp(2.5rem, 5.5vw, 4.25rem);
+  background: #dcebe1;
+  text-align: center;
+}
+
+.inner {
+  width: min(100% - 2 * var(--gutter), 50rem);
+  margin-inline: auto;
+}
+
+.band h1 {
+  margin: 0;
+  font-size: clamp(2.125rem, 1.35rem + 2.7vw, 3.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  overflow-wrap: break-word;
+}
+
+.band[data-article] h1 {
+  font-size: clamp(1.95rem, 1.4rem + 2vw, 2.875rem);
+  line-height: 1.1;
+}
+
+/* Our green is too light for small text on this background */
+.band a { color: var(--es-ink); }
+
+.crumbs {
+  margin-bottom: 1.4rem;
+  font-size: 0.9375rem;
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs li + li::before {
+  margin-right: 0.4rem;
+  color: var(--es-ink-subtle);
+  content: "/";
+}
+
+/* The pages of Research, like the two buttons on the homepage */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: clamp(1.6rem, 3vw, 2.1rem);
+}
+
+.tabs a {
+  padding-inline: 1.15rem;
+  border-radius: 0.7rem;
+  background: rgb(255 255 255 / 60%);
+  font-weight: var(--weight-semibold);
+  line-height: 2.75rem;
+  text-decoration: none;
+  transition: background-color 200ms;
+}
+
+.tabs a:hover { background: var(--bg); }
+
+.tabs a[aria-current="page"] {
+  background: var(--es-ink);
+  color: var(--bg);
+}
+
+@media (max-width: 560px) {
+  /* Two by two */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; }
+  .tabs a { padding-inline: 0.5rem; }
+}
+
+.toc {
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+}
+
+.toc summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.95rem 1.35rem;
+  border-radius: 1.1rem;
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+
+.toc summary::-webkit-details-marker { display: none; }
+
+.toc summary:focus-visible {
+  border-radius: 1.1rem;
+  outline-offset: -2px;
+}
+
+.toc summary svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  transition: rotate 200ms var(--ease);
+}
+
+.toc details[open] summary svg { rotate: 180deg; }
+
+.toc ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.1rem 1.35rem 1.25rem;
+  font-size: var(--font-size-small);
+  line-height: var(--leading-ui);
+  list-style: none;
+}
+
+.toc a { color: var(--text-muted); text-decoration: none; }
+
+.toc a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
