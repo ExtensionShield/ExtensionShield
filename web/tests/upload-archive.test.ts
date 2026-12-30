@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
@@ -16,10 +17,13 @@ import {
   pickInitialFile,
   readBounded,
   readText,
-  sampleWorkspace,
   TooLarge,
   zipPayload,
   type ArchiveFile,
+  OUR_BUILD,
+  isImage,
+  openBuild,
+  readImage,
 } from "@/upload/archive";
 
 const u32 = (n: number) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
@@ -83,7 +87,6 @@ describe("files", () => {
   });
 
   it("opens manifest.json first", () => {
-    expect(pickInitialFile(sampleWorkspace().files)?.path).toBe("manifest.json");
   });
 
   it("names new files and exports", () => {
@@ -154,5 +157,24 @@ describe("hostile archives", () => {
     const ids = tree.children.flatMap((c) => (c.type === "file" ? [c.id] : []));
     expect(new Set(ids).size).toBe(4);
     expect(freeName([...files, { path: "new_file.js", zipPath: "/new_file.js" } as ArchiveFile])).toBe("new_file_2.js");
+  });
+});
+
+describe("our own extension, shown on /scan/upload", () => {
+  it("opens with the same reader as anyone's build, starting at its manifest", async () => {
+    const bytes = readFileSync(new URL(`../public/_web/${OUR_BUILD}`, import.meta.url));
+    const { zip, workspace } = await openBuild(new File([new Uint8Array(bytes)], OUR_BUILD));
+    const first = pickInitialFile(workspace.files)!;
+    expect(first.path).toBe("manifest.json");
+    const manifest = JSON.parse(await readText(zip.file(first.zipPath)!));
+    expect(OUR_BUILD).toBe(`ExtensionShield-${manifest.version}.zip`);
+    expect(manifest.key).toBeUndefined();
+    const icon = workspace.files.find((f) => f.path === "icons/128.png")!;
+    expect(isImage(icon)).toBe(true);
+    expect(await readImage(zip.file(icon.zipPath)!)).toMatch(/^data:image\/png;base64,iVBOR/);
+  });
+
+  it("says plainly when a file is not an archive", async () => {
+    await expect(openBuild(new File(["not a zip"], "broken.zip"))).rejects.toThrow("broken.zip couldn’t be opened");
   });
 });

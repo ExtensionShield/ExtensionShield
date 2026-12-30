@@ -217,6 +217,17 @@ export function readBounded(entry: JSZip.JSZipObject, max: number): Promise<Uint
   });
 }
 
+const IMAGES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon" };
+export const isImage = (file: ArchiveFile) => !file.isText && file.extension in IMAGES && file.size <= MAX_TEXT_BYTES;
+
+/** A picture as a data: address, which the page's strict policy allows. */
+export async function readImage(entry: JSZip.JSZipObject): Promise<string> {
+  const bytes = await readBounded(entry, MAX_TEXT_BYTES);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return `data:${IMAGES[fileExtension(entry.name)]};base64,${btoa(binary)}`;
+}
+
 /** A text file's contents, read with the same limit as the editor. */
 export async function readText(entry: JSZip.JSZipObject): Promise<string> {
   return new TextDecoder("utf-8").decode(await readBounded(entry, MAX_TEXT_BYTES));
@@ -224,7 +235,9 @@ export async function readText(entry: JSZip.JSZipObject): Promise<string> {
 
 export async function openBuild(file: File): Promise<{ zip: JSZip; workspace: Workspace }> {
   const { archiveKind, buffer } = zipPayload(await file.arrayBuffer(), file.name);
-  const zip = await JSZip.loadAsync(buffer);
+  const zip = await JSZip.loadAsync(buffer).catch(() => {
+    throw new Error(`${file.name} couldn’t be opened. It may be damaged, or not a CRX or ZIP.`);
+  });
   const files = archiveFiles(zip);
   if (!files.length) throw new Error("No files were found in this archive.");
   return {
@@ -289,72 +302,15 @@ export async function exportZip(
 
 export const exportName = (name: string) => name.replace(/\.(crx|zip)$/i, "") + "-edited.zip";
 
-/** The sample extension shown to signed-out visitors (read-only). */
-const SAMPLE_FILES: Record<string, string> = {
-  "manifest.json": JSON.stringify(
-    {
-      manifest_version: 3,
-      name: "Coupon Helper",
-      version: "2.1.0",
-      description: "Find and apply coupon codes.",
-      permissions: ["storage", "activeTab"],
-      host_permissions: ["*://*/*"],
-      background: { service_worker: "background/service_worker.js" },
-      content_scripts: [{ matches: ["*://*/*"], js: ["content/content_script.js"] }],
-      action: { default_popup: "popup/popup.html" },
-    },
-    null,
-    2,
-  ),
-  "background/service_worker.js": `// Listen for messages from content scripts
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === 'FETCH_DATA') {
-    fetch(message.url, {
-      method: 'GET',
-      headers: {
-        'Authorization': message.token,
-        'Content-Type': 'application/json'
-      }
-    })
-    .then(res => res.json())
-    .then(data => sendResponse({ success: true, data }))
-    .catch(err => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
-});
+/**
+ * Our own extension, exactly as submitted to the Chrome Web Store, to look
+ * around in. For a new version: put its package in public/_web, change the name
+ * here and delete the old file.
+ */
+export const OUR_BUILD = "ExtensionShield-1.2.0.zip";
 
-function storeToken(token) {
-  chrome.storage.local.set({ authToken: token }, () => {
-    console.log('Token stored');
-  });
-}`,
-  "content/content_script.js":
-    "// Content script\nconst observer = new MutationObserver(() => {});\nobserver.observe(document.body, { childList: true, subtree: true });\n",
-  "popup/popup.html":
-    '<!DOCTYPE html>\n<html>\n<head><link rel="stylesheet" href="styles.css"></head>\n<body><div id="app"></div><script src="popup.js"></script></body>\n</html>\n',
-  "popup/popup.js": "document.addEventListener('DOMContentLoaded', () => {\n  console.log('popup loaded');\n});\n",
-  "popup/styles.css": "#app { width: 280px; padding: 16px; font-family: system-ui, sans-serif; }\nh1 { font-size: 15px; margin: 0; }\n",
-};
-
-export const sampleContents = () => new Map(Object.entries(SAMPLE_FILES));
-
-export function sampleWorkspace(): Workspace {
-  const files = sortFiles(
-    Object.entries(SAMPLE_FILES).map(([path, text]) => ({
-      path,
-      zipPath: path,
-      extension: fileExtension(path),
-      size: text.length,
-      isText: true,
-      source: "archive" as const,
-    })),
-  );
-  return {
-    id: "sample",
-    fileName: "sample-extension.zip",
-    fileSize: files.reduce((n, f) => n + f.size, 0),
-    archiveKind: "ZIP",
-    files,
-    tree: buildTree(files),
-  };
+export async function fetchOurBuild(): Promise<File> {
+  const res = await fetch(`/_web/${OUR_BUILD}`);
+  if (!res.ok) throw new Error("Our extension didn’t load. Please try again.");
+  return new File([await res.arrayBuffer()], OUR_BUILD, { type: "application/zip", lastModified: 0 });
 }

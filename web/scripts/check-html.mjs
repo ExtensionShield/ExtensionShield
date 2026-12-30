@@ -577,6 +577,12 @@ for (const path of ["/open-source", "/research/methodology"]) {
       !/<meta name="robots" content="noindex/.test(html) && /<meta name="robots" content="noindex/.test(second) &&
       /href="\/scan\/results\/[a-p]{32}"/.test(second));
   }
+  const { html: viewer } = await get("/scan/upload");
+  const build = viewer.match(/ExtensionShield-[\d.]+\.zip/)?.[0];
+  const file = await fetch(`${BASE}/_web/${build}`);
+  check("/scan/upload: one h1, marked as work in progress, and our own extension is there to open",
+    count(viewer, /<h1[\s>]/g) === 1 && viewer.includes("Work in progress") && file.ok &&
+    Buffer.from(await file.arrayBuffer()).subarray(0, 2).toString() === "PK", build);
   const started = await get("/scan?url=abcdefghijklmnopabcdefghijklmnop");
   check("/scan?url=…: noindex, canonical stays /scan",
     /<meta name="robots" content="noindex/.test(started.html) && attr(started.html, /<link rel="canonical" href="([^"]+)"/) === `${SITE}/scan`);
