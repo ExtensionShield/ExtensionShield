@@ -580,7 +580,7 @@ rules:
 
   - id: c2.exfiltration.url_and_userid
     message: 'Sends the visited URL together with a user id to an external server: browsing is being watched.'
-    severity: CRITICAL
+    severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication

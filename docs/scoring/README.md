@@ -17,6 +17,7 @@ Newest first. The version is [`DECISION_VERSION`](../../src/extension_shield/gov
 
 | Version | Policy | What changed | Merged | Change | Read more |
 | --- | --- | --- | --- | --- | --- |
+| 2.11.0 | 3 | A request with an address and a user id gives Needs review | 2026-12-31 | [#491](https://github.com/ExtensionShield/ExtensionShield/pull/491) | [Record](2026-12-address-request-diff.md) |
 | 2.10.0 | 3 | A request close to typed keys counts as a send | 2026-12-29 | [#483](https://github.com/ExtensionShield/ExtensionShield/pull/483) | [Record](2026-12-requests-near-typed-keys-diff.md) |
 | 2.9.0 | 3 | The count of read scripts comes from both runs | 2026-12-28 | [#478](https://github.com/ExtensionShield/ExtensionShield/pull/478) | [Record](2026-12-flow-rules-diff.md) |
 | 2.8.0 | 3 | A new rule on trial follows a typed password into a request | 2026-12-27 | [#470](https://github.com/ExtensionShield/ExtensionShield/pull/470) | [Record](2026-12-flow-rules-diff.md), [ADR 0008](../adr/0008-rules-standard.md) |

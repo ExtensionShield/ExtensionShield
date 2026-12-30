@@ -14,8 +14,8 @@ exceptions:
      proposed_change: "A match alone gives Needs review first, and a note once a traced flow can decide."}
   - {rule: banking.auto_transfer.silent_payment, today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule is lowered to Needs review. Lowering it to a note then needs another owner decision."}
-  - {rule: c2.exfiltration.url_and_userid, today: block, allowed: note, review_by: '2027-03-31',
-     proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
+  - {rule: c2.exfiltration.url_and_userid, today: review, allowed: note, review_by: '2027-03-31',
+     proposed_change: "The rule is lowered to a note, if the owner decides so."}
   - {rule: c2.infrastructure.fallback_loop, today: block, allowed: note, review_by: '2027-03-31',
      proposed_change: "The rule is lowered to Needs review first. Lowering it to a note then needs another owner decision."}
   - {rule: c2.infrastructure.server_list, today: block, allowed: note, review_by: '2027-03-31',
