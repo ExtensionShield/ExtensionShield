@@ -4,22 +4,28 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import s from "./HeroDemo.module.css";
 
 /**
- * Runs the hero picture: a pile of extensions, tidied into our popup, checked,
- * paused, and turned off before banking. Each step is only a value in
- * data-step; HeroDemo.module.css says what it looks like.
+ * Runs the hero picture: ExtensionShield is added from the store, the loose
+ * extensions fly into its grid, get checked, are paused, and are turned off
+ * before a bank and a shop open. Each step is only a value in data-step;
+ * HeroDemo.module.css says what it looks like.
  *
  * It waits while the picture is off screen. With reduced motion or without
  * JavaScript there is no loop: the picture rests on the checked grid.
  */
 const STEPS = [
-  ["messy", 1500],
-  ["tidy", 2100],
-  ["checked", 2300],
-  ["to-pause", 650],
-  ["paused", 1700],
-  ["to-privacy", 800],
-  ["privacy", 1000],
-  ["private", 2500],
+  ["store", 600],
+  ["to-add", 700],
+  ["ask", 1200],
+  ["added", 850],
+  ["tidy", 1900],
+  ["checked", 2000],
+  ["to-pause", 700],
+  ["paused", 1400],
+  ["to-privacy", 1000],
+  ["privacy", 1100],
+  ["private", 1000],
+  ["bank", 2000],
+  ["shop", 2400],
 ] as const;
 
 export function HeroLoop({ children }: { children: ReactNode }) {

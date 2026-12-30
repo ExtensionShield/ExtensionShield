@@ -8,11 +8,11 @@ import x from "./Section.module.css";
 import s from "./HeroDemo.module.css";
 
 /*
- * The homepage's opening, inside one browser window: the page's heading, what
- * the extension does in four short lines, and the extension doing it. A pile
- * of made-up extensions flies into our popup's grid, gets its results, is
- * paused with one click, and is turned off before banking. The line that is
- * being shown reaches over to the popup.
+ * The homepage's opening, inside one browser window: the page's heading, and
+ * our extension in use. It is added from the store, the loose extensions fly
+ * into its grid, get their results, are paused with one click, and are turned
+ * off before a bank and a shop open. At each step a label says what is going
+ * on, and its arrow points at the thing itself.
  *
  * The popup is drawn after packages/extension: change both together. HeroLoop
  * says which step is on, and the CSS what it looks like.
@@ -20,8 +20,27 @@ import s from "./HeroDemo.module.css";
 
 /** What we are, under the heading. */
 const LINE = "A free manager for Chrome extensions, with security built in.";
-/** What the popup shows, one line for each step. */
-const DOES = ["See them all in one place", "Know which need a look", "Pause all with one click", "Turn off before you bank"] as const;
+/** What each step says. The arrows' ends are places in the stage, which is 600 by 416. */
+const CALLS = [
+  { id: "add", title: "Add it to Chrome", text: "Free. No account needed.", line: "M-30 215Q-20 215 -20 205V97Q-20 87 -10 87H513Q523 87 523 79V72", head: "m518 77 5-5 5 5" },
+  { id: "everyday", title: "Everyday", text: "All your extensions, in one place.", line: "M-30 215Q-20 215 -20 205V85Q-20 75 -10 75H14", head: "m9 70 5 5-5 5" },
+  { id: "check", title: "Security check", text: "See which ones need a look.", line: "M-30 215H28", head: "m23 210 5 5-5 5" },
+  { id: "pause", title: "Pause all", text: "Turn everything off with one click.", line: "M-30 215Q-20 215 -20 205V115Q-20 105 -10 105H526Q534 105 534 98V96", head: "m529 101 5-5 5 5" },
+  { id: "privacy", title: "Privacy", text: "For banking, shopping and more.", line: "M-30 215Q-20 215 -20 205V115Q-20 105 -10 105H143Q151 105 151 98V96", head: "m146 101 5-5 5 5" },
+  { id: "site", title: "Then bank or shop", text: "What you turned off can’t read the page.", line: "M-30 215Q-20 215 -20 225V346Q-20 356 -10 356H120", head: "m115 351 5 5-5 5" },
+] as const;
+
+/** What Chrome asks before it adds us, as in our manifest. */
+const PERMISSIONS = [
+  { icon: "list", text: "Manage your apps, extensions, and themes" },
+  { icon: "network", text: "Read and change your data on extensionshield.com" },
+] as const;
+
+/** The two private pages, opened once the extensions are off. */
+const SITES = [
+  { id: "bank", tab: "Banking", icon: "M3.5 20h17M5.5 17V10m4.3 7V10m4.4 7V10m4.3 7V10M3.5 8 12 3.5 20.5 8Z", url: "bank.example", title: "Your bank", field: "Password", typed: ["••••", "••••"], button: "Sign in" },
+  { id: "shop", tab: "Shopping", icon: "M6 8.5h12l1 12H5ZM9 11V7a3 3 0 0 1 6 0v4", url: "shop.example/checkout", title: "Checkout", field: "Card number", typed: ["••••", "••••", "••••", "1234"], button: "Pay" },
+] as const;
 
 /** More made-up extensions, so the grid looks like a real browser's. */
 const OTHERS = [
@@ -33,8 +52,8 @@ const OTHERS = [
 
 /** Where each one lies in the pile, as a part of the popup's size, and its tilt in degrees. */
 const PILE = [
-  [0.18, 0.26, -16], [0.46, 0.19, 10], [0.6, 0.41, -9], [0.86, 0.22, 15],
-  [0.3, 0.54, 12], [0.52, 0.74, -13], [0.76, 0.66, 8], [0.17, 0.82, -10],
+  [0.11, 0.46, -16], [0.34, 0.41, 10], [0.56, 0.5, -9], [0.82, 0.43, 15],
+  [0.22, 0.76, 12], [0.46, 0.83, -13], [0.7, 0.72, 8], [0.9, 0.8, -10],
 ] as const;
 
 /** The popup shows what needs attention first. */
@@ -42,8 +61,16 @@ const ORDER = { block: 0, review: 1, allow: 2 } as const;
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
-/** An extension with a face, while it is still loose in the pile. */
-function Face({ name, look }: { name: string; look: number }) {
+/** An extension with a face: awake while it is loose, asleep once it is turned off. */
+function Face({ name, look, asleep }: { name: string; look: number; asleep?: boolean }) {
+  if (asleep) {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="10" fill="#8b9691" />
+        <path d="M9.5 17.5q4 3.6 8 0m5 0q4 3.6 8 0M17 27h6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
   return (
     <svg aria-hidden="true" className={s.face} viewBox="0 0 40 40">
       <rect width="40" height="40" rx="10" fill={FILL[name]} />
@@ -69,20 +96,52 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
       <HeroLoop>
         <div className={s.toolbar} aria-hidden="true">
           <span className={s.dots}><i /><i /><i /></span>
-          <span className={s.address}><Icon name="lock" size={11} />extensionshield.com</span>
+          <span className={s.address}><Icon name="lock" size={11} /><span className={s.urls}>
+            <span>chromewebstore.google.com/detail/extension-shield</span>
+            {SITES.map((e) => <span key={e.id} data-site={e.id}>{e.url}</span>)}
+          </span></span>
           {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-          <img src="/_web/extension-shield-logo.svg" alt="" width={24} height={24} />
+          <img className={s.pin} src="/_web/extension-shield-logo.svg" alt="" width={24} height={24} />
         </div>
 
         <div className={s.words}>
           <h1 id="home-title" className={x.title}>{headline}</h1>
           <p className={x.lead}>{LINE}</p>
-          <ul className={s.does}>
-            {DOES.map((text) => <li key={text}><span>{text}</span><i /></li>)}
+          <ul className={s.calls}>
+            {CALLS.map((c) => (
+              <li key={c.id} data-call={c.id}>
+                <p><b>{c.title}</b><i /></p>
+                <p>{c.text}</p>
+              </li>
+            ))}
           </ul>
+          <p className={s.kinds} aria-hidden="true">
+            {SITES.map((e) => <span key={e.id} data-site={e.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg>{e.tab}</span>)}
+          </p>
         </div>
 
         <div className={s.stage} aria-hidden="true">
+          <div className={s.store}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
+            <img src="/_web/extension-shield-logo.svg" alt="" width={56} height={56} />
+            <p><b>ExtensionShield</b><span>extensionshield.com</span></p>
+            <span className={s.add}><span>Add to Chrome</span><span><Icon name="check" size={15} />Added</span></span>
+          </div>
+
+          <div className={s.page}>
+            {SITES.map((e) => (
+              <div key={e.id} className={s.form} data-site={e.id}>
+                <p className={s.formHead}><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d={e.icon} /></svg></span><b>{e.title}</b></p>
+                <p className={s.field}>{e.field}<span>{e.typed.map((d, i) => <i key={i} style={{ "--i": i } as Vars}>{d}</i>)}</span></p>
+                <p className={s.go}>{e.button}</p>
+              </div>
+            ))}
+            <p className={s.asleep}>
+              {turnedOff.map((e) => <Face key={e.name} name={e.name} look={0} asleep />)}
+              <b>{turnedOff.length} off. They can’t read this page.</b>
+            </p>
+          </div>
+
           <div className={s.popup}>
             <p className={s.head}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
@@ -134,14 +193,29 @@ export function HeroDemo({ headline, scans, note }: { headline: string; scans: r
             })}
           </ul>
 
+          <div className={s.dialog}>
+            <p className={s.dialogHead}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
+              <img src="/_web/extension-shield-logo.svg" alt="" width={36} height={36} />
+              Add “ExtensionShield”?
+            </p>
+            <p>It can:</p>
+            {PERMISSIONS.map((e) => <p key={e.text} className={s.permission}><Icon name={e.icon} size={14} />{e.text}</p>)}
+            <p className={s.buttons}><span>Cancel</span><span>Add extension</span></p>
+          </div>
+
+          <svg aria-hidden="true" className={s.arrows} viewBox="0 0 600 416">
+            {CALLS.map((c) => <g key={c.id} data-call={c.id}><path d={c.line} pathLength={1} /><path d={c.head} /></g>)}
+          </svg>
+
           <svg aria-hidden="true" className={s.cursor} viewBox="0 0 16 22"><path d="M1 1v17l4.6-4.2 3 6.6 3.1-1.4-3-6.400H15Z" /></svg>
         </div>
       </HeroLoop>
 
       <figcaption className="visually-hidden">
-        {`${note} A pile of extensions is sorted into ExtensionShield's window, each with a switch and a result. They are made up. `}
+        {`${note} ExtensionShield is added to Chrome, and the other extensions are sorted into its window, each with a switch and a result. They are made up. `}
         {all.map((e) => `${e.name}: ${e.label}. `).join("")}
-        {`Pause all turns every one off with one click. Privacy shows the ones that can read every site and turns off all but the one you keep.`}
+        {`Pause all turns every one off with one click. Privacy shows the ones that can read every site and turns off all but the one you keep, before a bank and a shop are opened.`}
       </figcaption>
     </figure>
   );

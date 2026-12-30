@@ -1,8 +1,8 @@
 /*
  * The homepage's opening. The words use the site's own type; everything in the
- * stage is placed in units of --u, so the popup scales as one picture. A step
- * only sets the switches at the top of .window: every part reads those.
- * The switches as they stand are the resting picture: tidy and checked.
+ * stage is placed in units of --u, so it scales as one picture. A step only
+ * sets the switches at the top of .window: every part reads those. The
+ * switches as they stand are the resting picture: added, tidy and checked.
  */
 .figure {
   container: hero-demo / inline-size;
@@ -19,21 +19,29 @@
   --card-h: 116;
   --step-x: 143;
   --step-y: 128;
-  --top: 114;
+  --top: 120;
   --icon: 36;
-  /* Pause all, Privacy, Turn off */
+  /* Where the cursor presses: Add to Chrome, Add extension, Pause all, Privacy, Turn off */
+  --add-x: 566;
+  --add-y: 56;
+  --yes-x: 450;
+  --yes-y: 266;
   --a-x: 566;
   --a-y: 84;
-  --b-x: 170;
+  --b-x: 172;
   --b-y: 84;
   --c-x: 568;
-  --c-y: 132;
+  --c-y: 134;
 
+  --store: 0;
+  --asks: 0;
+  --have: 1;
   --messy: 0;
   --results: 1;
   --paused: 0;
   --private: 0;
   --down: 0;
+  --site: 0;
   --cx: calc(var(--a-x) - 60);
   --cy: calc(var(--a-y) + 130);
   --hand: 0;
@@ -58,13 +66,19 @@
 
 /* The steps. Without motion or scripts none of these apply, and the picture rests. */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window[data-step="messy"] { --messy: 1; --results: 0; }
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) { --store: 1; --messy: 1; --results: 0; }
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"]) { --have: 0; --hand: 1; }
+  .window[data-step="store"] { --cx: calc(var(--add-x) - 90); --cy: calc(var(--add-y) + 150); }
+  .window[data-step="to-add"] { --cx: var(--add-x); --cy: var(--add-y); }
+  .window[data-step="ask"] { --asks: 1; --cx: var(--yes-x); --cy: var(--yes-y); }
+  .window[data-step="added"] { --cx: var(--yes-x); --cy: var(--yes-y); }
   .window[data-step="tidy"] { --results: 0; }
   .window[data-step="to-pause"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); }
   .window[data-step="paused"] { --hand: 1; --cx: var(--a-x); --cy: var(--a-y); --paused: 1; --down: 32; }
   .window[data-step="to-privacy"] { --hand: 1; --cx: var(--b-x); --cy: var(--b-y); }
-  .window[data-step="privacy"] { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; }
-  .window[data-step="private"] { --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 40; }
+  .window[data-step="privacy"] { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; }
+  .window[data-step="private"] { --hand: 1; --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; }
+  .window:is([data-step="bank"], [data-step="shop"]) { --cx: var(--c-x); --cy: var(--c-y); --private: 1; --down: 42; --site: 1; }
 }
 
 .window p,
@@ -75,6 +89,8 @@
 
 /* The browser */
 .toolbar {
+  position: relative;
+  z-index: 1;
   display: flex;
   grid-column: 1 / -1;
   align-items: center;
@@ -85,15 +101,24 @@
   background: var(--es-surface-muted);
 }
 
-.toolbar img { margin-left: auto; }
+/* Our icon flies here from the store's button */
+.toolbar .pin {
+  margin-left: auto;
+  opacity: var(--have);
+  transform: translate(calc((1 - var(--have)) * -62 * var(--u)), calc((1 - var(--have)) * var(--fly, 72) * var(--u))) scale(calc(1.5 - 0.5 * var(--have)));
+  transition: opacity 160ms, transform 720ms var(--move);
+}
 
-.dots { display: flex; gap: 6px; }
+.window:is([data-step="store"], [data-step="to-add"]) .pin { transition: opacity 160ms; }
+
+.dots { display: flex; flex: none; gap: 6px; }
 .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--es-line-strong); }
 
 .address {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   height: 24px;
   padding: 0 12px;
   border: 1px solid var(--es-line);
@@ -104,76 +129,142 @@
   font-size: 11px;
 }
 
-/* The heading, and what the extension does */
+.address svg { flex: none; }
+.urls { display: grid; min-width: 0; }
+.urls > span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 200ms; }
+.urls > span:first-child { opacity: calc(1 - var(--site)); }
+.urls > [data-site] { opacity: 0; }
+
+/* The heading, and what is going on */
 .words {
-  align-self: center;
-  padding: 1.5rem 0 1.5rem clamp(1.25rem, 3.4cqi, 2.4rem);
+  position: relative;
+  padding: calc(44 * var(--u)) 0 0 clamp(1.25rem, 3.4cqi, 2.4rem);
 }
 
 .words p { text-wrap: balance; }
 
-.window .does {
+/* Level with the arrows' start, 215 units down the stage */
+.window .calls {
+  position: absolute;
+  top: calc(227 * var(--u) - 0.95rem);
+  right: calc(30 * var(--u));
+  left: clamp(1.25rem, 3.4cqi, 2.4rem);
   display: grid;
-  gap: 0.35rem;
-  margin: 1.6rem 0 0;
+  margin: 0;
 }
 
-.does li {
+.calls li {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 220ms;
+}
+
+.calls p { margin: 0; color: var(--es-ink-muted); font-size: 1rem; line-height: 1.5; }
+
+.calls p:first-child {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  color: var(--es-ink-muted);
-  font-size: 1rem;
-  line-height: 1.6;
+  gap: 0.75rem;
+  color: var(--es-ink);
+  font-size: 1.3125rem;
+  letter-spacing: -0.02em;
+  line-height: 1.9rem;
   white-space: nowrap;
-  transition: color 260ms;
 }
 
-.does li::before {
-  flex: none;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 1px;
-  background: var(--es-line-strong);
-  transform: rotate(45deg);
-  transition: background-color 260ms;
-  content: "";
-}
+.calls b { font-weight: var(--weight-semibold); }
 
-/* From the line being shown to the popup, ending in the page line's dot */
-.does i {
-  position: relative;
+/* The arrow's first stretch; .arrows takes over where it ends */
+.calls i {
   flex: 1;
   height: 2px;
-  margin-right: -1px;
   background: var(--brand-emerald);
   transform: scaleX(0);
   transform-origin: 0 50%;
-  transition: transform 460ms var(--move);
+  transition: transform 260ms ease-in;
 }
 
-.window[data-step="tidy"] .does li:nth-child(1),
-.window[data-step="checked"] .does li:nth-child(2),
-.window:is([data-step="to-pause"], [data-step="paused"]) .does li:nth-child(3),
-.window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .does li:nth-child(4) {
-  color: var(--es-ink);
+.arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.stage .arrows path { stroke: var(--brand-emerald); stroke-width: 2; }
+.stage .arrows path:first-child { stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt; }
+.arrows path:last-child { opacity: 0; }
+.arrows g { opacity: 0; transition: opacity 160ms; }
+
+/* The picture at rest shows the check */
+.window [data-call="check"] { opacity: 1; }
+.window [data-call="check"] i { transform: none; }
+.window [data-call="check"] path:first-child { stroke-dashoffset: 0; }
+.window [data-call="check"] path:last-child { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .window:not([data-step="checked"]) [data-call="check"] { opacity: 0; }
+  .window:not([data-step="checked"]) [data-call="check"] i { transform: scaleX(0); }
+  .window:not([data-step="checked"]) [data-call="check"] path:first-child { stroke-dashoffset: 1; }
+  .window:not([data-step="checked"]) [data-call="check"] path:last-child { opacity: 0; }
+
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"],
+  .window[data-step="tidy"] [data-call="everyday"],
+  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"],
+  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"],
+  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] { opacity: 1; }
+
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] i,
+  .window[data-step="tidy"] [data-call="everyday"] i,
+  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] i,
+  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] i,
+  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] i { transform: none; }
+
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] path:first-child,
+  .window[data-step="tidy"] [data-call="everyday"] path:first-child,
+  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] path:first-child,
+  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] path:first-child,
+  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] path:first-child,
+  .window[data-step="checked"] [data-call="check"] path:first-child { stroke-dashoffset: 0; transition: stroke-dashoffset 420ms ease-out 240ms; }
+
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) [data-call="add"] path:last-child,
+  .window[data-step="tidy"] [data-call="everyday"] path:last-child,
+  .window:is([data-step="to-pause"], [data-step="paused"]) [data-call="pause"] path:last-child,
+  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) [data-call="privacy"] path:last-child,
+  .window:is([data-step="bank"], [data-step="shop"]) [data-call="site"] path:last-child,
+  .window[data-step="checked"] [data-call="check"] path:last-child { opacity: 1; transition: opacity 120ms 600ms; }
 }
 
-.window[data-step="tidy"] .does li:nth-child(1)::before,
-.window[data-step="checked"] .does li:nth-child(2)::before,
-.window:is([data-step="to-pause"], [data-step="paused"]) .does li:nth-child(3)::before,
-.window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .does li:nth-child(4)::before {
-  background: var(--brand-emerald);
+/* What to turn it on for */
+.window .kinds {
+  position: absolute;
+  top: calc(227 * var(--u) + 3.4rem);
+  left: clamp(1.25rem, 3.4cqi, 2.4rem);
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 240ms, transform 420ms var(--move);
 }
 
-.window[data-step="tidy"] .does li:nth-child(1) i,
-.window[data-step="checked"] .does li:nth-child(2) i,
-.window:is([data-step="to-pause"], [data-step="paused"]) .does li:nth-child(3) i,
-.window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .does li:nth-child(4) i {
-  transform: none;
+.kinds span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.85rem 0.35rem 0.6rem;
+  border-radius: 10px;
+  background: var(--es-surface-muted);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-semibold);
+  transition: background-color 240ms, color 240ms;
 }
 
-/* Our popup, and the extensions over it */
+.kinds svg { width: 22px; height: 22px; fill: none; stroke: var(--brand-emerald); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke 240ms; }
+
+.window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .kinds { opacity: 1; transform: none; }
+
+.window[data-step="bank"] .kinds [data-site="bank"],
+.window[data-step="shop"] .kinds [data-site="shop"] { background: var(--brand-emerald); color: var(--brand-on-emerald); }
+
+.window[data-step="bank"] .kinds [data-site="bank"] svg,
+.window[data-step="shop"] .kinds [data-site="shop"] svg { stroke: currentcolor; }
+
+/* The store page, our popup and the private pages all fill the same frame */
 .stage {
   position: relative;
   width: calc(var(--pw) * var(--u));
@@ -188,6 +279,133 @@
 
 .stage svg { fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
+.store {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  height: calc(100 * var(--u));
+  padding: 0 calc(var(--pad) * var(--u));
+  border-bottom: 1px solid var(--es-line);
+  opacity: var(--store);
+  transition: opacity 260ms;
+}
+
+.store img { width: calc(52 * var(--u)); height: calc(52 * var(--u)); padding: calc(4 * var(--u)); border-radius: calc(13 * var(--u)); background: var(--brand-emerald-subtle); }
+.store b { display: block; font-size: calc(18 * var(--u)); letter-spacing: -0.01em; }
+.store p span { color: var(--es-ink-muted); }
+
+.add {
+  display: grid;
+  width: calc(114 * var(--u));
+  margin-left: auto;
+  border-radius: calc(9 * var(--u));
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+  font-weight: var(--weight-semibold);
+  line-height: calc(34 * var(--u));
+  text-align: center;
+}
+
+.add > span { display: flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: calc(6 * var(--u)); transition: opacity 200ms; }
+.add > span:first-child { opacity: calc(1 - var(--have)); }
+.add > span:last-child { opacity: var(--have); }
+
+.dialog {
+  --dialog-w: 364;
+
+  position: absolute;
+  top: calc(96 * var(--u));
+  left: calc((var(--pw) - var(--dialog-w)) / 2 * var(--u));
+  width: calc(var(--dialog-w) * var(--u));
+  height: calc(178 * var(--u));
+  padding: calc(16 * var(--u));
+  border: 1px solid var(--es-line);
+  border-radius: calc(12 * var(--u));
+  background: var(--bg);
+  box-shadow:
+    0 0 0 calc(900 * var(--u)) rgb(var(--shadow-ink) / 6%),
+    0 calc(28 * var(--u)) calc(56 * var(--u)) calc(-18 * var(--u)) rgb(var(--shadow-ink) / 45%);
+  opacity: var(--asks);
+  transform: scale(calc(0.94 + 0.06 * var(--asks)));
+  transition: opacity 200ms, transform 320ms var(--land);
+}
+
+.dialog > p { font-size: calc(12.5 * var(--u)); line-height: calc(22 * var(--u)); }
+.dialog .dialogHead { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-bottom: calc(6 * var(--u)); font-size: calc(16 * var(--u)); font-weight: var(--weight-semibold); }
+.dialogHead img { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.permission { display: flex; align-items: center; gap: calc(8 * var(--u)); white-space: nowrap; }
+.permission svg { flex: none; width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.buttons { position: absolute; right: calc(14 * var(--u)); bottom: calc(13 * var(--u)); display: flex; gap: calc(8 * var(--u)); }
+.buttons span { padding: 0 calc(13 * var(--u)); border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--es-line); font-weight: var(--weight-semibold); line-height: calc(32 * var(--u)); }
+.buttons span:last-child { background: var(--brand-emerald); box-shadow: none; color: var(--brand-on-emerald); }
+
+/* The private pages */
+.page {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(16 * var(--u));
+  background: #dcebe1;
+  opacity: var(--site);
+  transition: opacity 320ms;
+}
+
+.form {
+  position: absolute;
+  inset: calc(34 * var(--u)) calc(130 * var(--u)) auto;
+  padding: calc(24 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: var(--bg);
+  box-shadow: 0 calc(24 * var(--u)) calc(48 * var(--u)) calc(-26 * var(--u)) rgb(var(--shadow-ink) / 40%);
+  opacity: 0;
+  transform: translateY(calc(10 * var(--u)));
+  transition: opacity 260ms, transform 460ms var(--move);
+}
+
+.window[data-step="bank"] :is(.form, .urls > span)[data-site="bank"],
+.window[data-step="shop"] :is(.form, .urls > span)[data-site="shop"] { opacity: 1; transform: none; }
+
+.formHead { display: flex; align-items: center; gap: calc(12 * var(--u)); }
+.formHead span { display: grid; place-items: center; width: calc(46 * var(--u)); height: calc(46 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--brand-emerald-subtle); color: var(--brand-emerald); }
+.formHead svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.formHead b { font-size: calc(23 * var(--u)); letter-spacing: -0.02em; }
+
+.form .field { margin: calc(16 * var(--u)) 0 calc(14 * var(--u)); color: var(--es-ink-muted); }
+
+.field span {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(42 * var(--u));
+  margin-top: calc(6 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid var(--es-line-strong);
+  border-radius: calc(9 * var(--u));
+  color: var(--es-ink);
+  font-family: var(--font-mono);
+  font-size: calc(15 * var(--u));
+}
+
+.field i { font-style: normal; opacity: 0; }
+
+.window[data-step="bank"] [data-site="bank"] .field i,
+.window[data-step="shop"] [data-site="shop"] .field i { opacity: 1; transition: opacity 80ms calc(500ms + var(--i) * 240ms); }
+
+.go { border-radius: calc(9 * var(--u)); background: var(--es-ink); color: var(--bg); font-size: calc(14 * var(--u)); font-weight: var(--weight-semibold); line-height: calc(42 * var(--u)); text-align: center; }
+
+.asleep {
+  position: absolute;
+  inset: calc(336 * var(--u)) calc(100 * var(--u)) auto calc(130 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+
+.asleep svg { flex: none; width: calc(40 * var(--u)); height: calc(40 * var(--u)); stroke: none; }
+.asleep b { margin-left: calc(6 * var(--u)); font-size: calc(14 * var(--u)); text-wrap: balance; }
+
+/* Our popup, and the extensions over it */
 .popup {
   position: absolute;
   inset: 0;
@@ -197,10 +415,10 @@
   box-shadow:
     0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(var(--shadow-ink) / 7%),
     0 calc(28 * var(--u)) calc(56 * var(--u)) calc(-22 * var(--u)) rgb(var(--shadow-ink) / 40%);
-  opacity: calc(1 - var(--messy));
-  transform: scale(calc(1 - var(--messy) * 0.08));
+  opacity: calc((1 - var(--messy)) * (1 - var(--site)));
+  transform: scale(calc(1 - var(--messy) * 0.3 - var(--site) * 0.3));
   transform-origin: calc(100% - 12 * var(--u)) 0;
-  transition: opacity 300ms, transform 520ms var(--move);
+  transition: opacity 260ms, transform 480ms var(--move);
 }
 
 .head {
@@ -243,7 +461,7 @@
 .stage .pause svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: currentcolor; stroke: none; }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:is([data-step="paused"], [data-step="privacy"], [data-step="private"]) .everyday { background: var(--es-surface-muted); color: inherit; }
+  .window:is([data-step="paused"], [data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .everyday { background: var(--es-surface-muted); color: inherit; }
   .window[data-step="paused"] .pause,
   .window:is([data-step="privacy"], [data-step="private"]) .privacy { background: var(--es-ink); color: var(--bg); }
   .window[data-step="paused"] .saysPaused,
@@ -253,7 +471,7 @@
 
 .says {
   position: absolute;
-  inset: calc(106 * var(--u)) calc(var(--pad) * var(--u)) auto;
+  inset: calc(114 * var(--u)) calc(var(--pad) * var(--u)) auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -274,6 +492,8 @@
   line-height: calc(34 * var(--u));
 }
 
+.grid { opacity: calc(1 - var(--site)); transition: opacity 240ms; }
+
 /* The extensions. A card stays in its place in the grid; in the pile only its icon is there, bigger and somewhere else. */
 .grid li {
   --on: calc(1 - var(--paused));
@@ -291,9 +511,9 @@
 .grid li[data-tone="block"] { --on: calc((1 - var(--paused)) * (1 - var(--results))); }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .window:is([data-step="privacy"], [data-step="private"]) .grid li { --col: var(--px); --row: var(--py); }
-  .window:is([data-step="privacy"], [data-step="private"]) .grid li:not([data-every]) { opacity: 0; }
-  .window[data-step="private"] .grid li:not([data-stays]) { --on: 0; }
+  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li { --col: var(--px); --row: var(--py); }
+  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-every]) { opacity: 0; }
+  .window:is([data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li:not([data-stays]) { --on: 0; }
 }
 
 .card {
@@ -329,7 +549,7 @@
 .icon .face { opacity: var(--messy); transition: opacity 260ms calc((1 - var(--messy)) * (380ms + var(--i) * 45ms)); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .window[data-step="messy"] .icon > span { animation: fidget 900ms ease-in-out calc(var(--i) * -190ms) infinite alternate; }
+  .window:is([data-step="store"], [data-step="to-add"], [data-step="ask"], [data-step="added"]) .icon > span { animation: fidget 900ms ease-in-out calc(var(--i) * -190ms) infinite alternate; }
 }
 
 .name {
@@ -372,7 +592,7 @@
   font-size: calc(12 * var(--u));
   line-height: calc(20 * var(--u));
   opacity: var(--private);
-  transition: opacity 260ms;
+  transition: opacity 260ms calc(var(--private) * 180ms);
 }
 
 /* Green lies over grey, so a switch only fades and slides. */
@@ -422,9 +642,16 @@
   transition: transform 600ms var(--move), opacity 240ms;
 }
 
-.window:is([data-step="paused"], [data-step="privacy"]) .cursor path { animation: press 260ms var(--move); }
+/* Two names for one press, so that one can follow the other */
+.window:is([data-step="ask"], [data-step="paused"], [data-step="privacy"]) .cursor path { animation: press 260ms var(--move); }
+.window:is([data-step="added"], [data-step="private"]) .cursor path { animation: press-again 260ms var(--move); }
+.window:is([data-step="ask"], [data-step="privacy"]) .cursor { transition-delay: 260ms; }
 
 @keyframes press {
+  45% { transform: scale(0.84); }
+}
+
+@keyframes press-again {
   45% { transform: scale(0.84); }
 }
 
@@ -433,24 +660,30 @@
   to { transform: translateY(3%) rotate(3deg); }
 }
 
-/* Narrower: the words above, the popup below, and only the line being shown */
-@container hero-demo (max-width: 899px) {
+/* Narrower: the words above, the picture below. The thing itself is ringed, as there is no room for an arrow. */
+@container hero-demo (max-width: 1039px) {
   .window {
     --u: min(1.1px, (100cqi - 2.5rem) / 600);
+    --fly: 230;
 
     grid-template: auto auto auto / minmax(0, 1fr);
   }
 
   .words { padding: 1.4rem 1.25rem 0; }
-  .window .does { margin-top: 1rem; }
-  .does li { grid-area: 1 / 1; opacity: 0; transition: opacity 240ms; }
-
-  .window:is([data-step="messy"], [data-step="tidy"]) .does li:nth-child(1),
-  .window[data-step="checked"] .does li:nth-child(2),
-  .window:is([data-step="to-pause"], [data-step="paused"]) .does li:nth-child(3),
-  .window:is([data-step="to-privacy"], [data-step="privacy"], [data-step="private"]) .does li:nth-child(4) { opacity: 1; }
-
+  .window .calls { position: static; margin-top: 1rem; }
+  .calls p:first-child { font-size: 1.125rem; line-height: 1.6; }
+  .calls i { display: none; }
+  .window .kinds { inset: auto 1.25rem 0.1rem auto; }
+  .arrows { display: none; }
   .stage { justify-self: center; margin: 0.9rem 0 1.25rem; }
+
+  .add, .everyday, .pause, .privacy, .pill { outline: 2px solid transparent; outline-offset: 3px; }
+
+  .window:is([data-step="store"], [data-step="to-add"]) .add,
+  .window[data-step="tidy"] .everyday,
+  .window[data-step="checked"] .pill[data-tone="block"],
+  .window[data-step="to-pause"] .pause,
+  .window[data-step="to-privacy"] .privacy { outline-color: var(--brand-emerald); }
 }
 
 /* Phones: three in a row, and room for six */
@@ -466,6 +699,8 @@
     --step-y: 120;
     --icon: 34;
     --big: 1;
+    --add-x: 318;
+    --yes-x: 312;
     --a-x: 318;
     --b-x: 156;
     --c-x: 318;
@@ -473,6 +708,18 @@
 
   .toolbar { gap: 10px; padding-inline: 12px; }
   .words { padding-inline: 1rem; }
+  .window .kinds { display: none; }
+  .dialog { --dialog-w: 324; }
+  .dialog > p { font-size: calc(11.25 * var(--u)); }
+  .dialog .dialogHead { font-size: calc(15 * var(--u)); }
+  .store { gap: calc(9 * var(--u)); }
+  .store img { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
+  .store b { font-size: calc(15 * var(--u)); }
+  .add { width: calc(106 * var(--u)); }
+  .form { inset-inline: calc(20 * var(--u)); }
+  .asleep { inset-inline: calc(20 * var(--u)) calc(8 * var(--u)); }
+  .asleep svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+  .asleep b { font-size: calc(13 * var(--u)); }
   .stage { font-size: calc(12 * var(--u)); }
   .card .name { left: calc(9 * var(--u)); font-size: calc(11 * var(--u)); letter-spacing: -0.025em; }
   .pill, .stays { left: calc(8 * var(--u)); }
@@ -482,7 +729,7 @@
   .grid li { --col: var(--sx); --row: var(--sy); }
   .grid li:nth-child(n + 7) { visibility: hidden; }
 
-  .window:is([data-step="privacy"], [data-step="private"]) .grid li { --col: var(--spx); --row: var(--spy); }
+  .window:is([data-step="privacy"], [data-step="private"], [data-step="bank"], [data-step="shop"]) .grid li { --col: var(--spx); --row: var(--spy); }
 }
 
 @media (prefers-reduced-motion: reduce) {
