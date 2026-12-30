@@ -85,10 +85,11 @@
   --tracking-label: 0.04em;
 
   /* Layout rhythm */
-  --container: 1200px;
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
-  /* The frame of every page but the homepage, centered. The header and footer keep --container. */
+  /* One frame for the header, every page and the footer, centered, so their edges line up. */
   --page-width: min(100% - 2 * var(--gutter), 1100px);
+  /* Above a page's content. Under it only the footer's own margin (--section-space) adds space. */
+  --page-top: clamp(1.75rem, 5vw, 4rem);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
   --space-2: 0.5rem;
   --space-3: 1rem;

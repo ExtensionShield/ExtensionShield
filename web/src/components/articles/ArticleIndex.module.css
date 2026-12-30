@@ -1,7 +1,7 @@
 .index {
   width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(1.75rem, 5vw, 4rem);
+  padding-top: var(--page-top);
 }
 
 .header {

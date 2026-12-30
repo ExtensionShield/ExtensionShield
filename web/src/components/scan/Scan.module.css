@@ -6,12 +6,14 @@
   --block: #b91c1c;
   width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(1.75rem, 5vw, 4rem);
+  padding-top: var(--page-top);
 }
 
 /* /scan: the heading and the field on the homepage's green, with a sample report beside them. */
 .band {
   --block: #b91c1c;
+  /* The corners open wider than a tablet for a moment */
+  overflow-x: clip;
   background: #dcebe1;
 }
 
@@ -73,7 +75,7 @@
 .below {
   width: var(--page-width);
   margin-inline: auto;
-  padding-block: clamp(2.25rem, 5vw, 3.75rem) clamp(2.5rem, 6vw, 4.5rem);
+  padding-top: clamp(2.25rem, 5vw, 3.75rem);
 }
 
 .recent { scroll-margin-top: calc(var(--header-height) + 1.5rem); }

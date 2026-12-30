@@ -59,7 +59,7 @@ const FOOTER = [
 
 const DISCORD_URL = "https://discord.gg/mgR4skWB";
 
-/** The footer as on the current site, without its copyright line. Server component, like the header. */
+/** The footer, on the same frame as the header and the pages. Server component, like the header. */
 export async function SiteFooter() {
   const stars = await repoStars();
   return (
@@ -98,7 +98,7 @@ export async function SiteFooter() {
               </a>
             </div>
           </div>
-          <nav aria-label="Footer" className={styles.footerLinks}>
+          <nav aria-label="Footer">
             <div className={styles.footerGroups}>
               {FOOTER.map((col) => (
                 <div key={col.heading} className={styles.footerGroup}>
@@ -114,7 +114,6 @@ export async function SiteFooter() {
           </nav>
         </div>
         <div className={styles.footerBottom}>
-          <span className={styles.footerAccent} aria-hidden="true" />
           <p>
             Open source and not affiliated with Google. Verdicts are guidance, not a guarantee. <a href="/terms">Terms of Use</a>
           </p>

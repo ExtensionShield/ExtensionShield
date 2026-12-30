@@ -1,7 +1,7 @@
 .article {
   width: var(--page-width);
   margin-inline: auto;
-  padding-top: clamp(1.75rem, 5vw, 4rem);
+  padding-top: var(--page-top);
 }
 
 .crumbs {

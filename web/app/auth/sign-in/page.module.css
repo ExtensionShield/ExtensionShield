@@ -2,8 +2,10 @@
 .page {
   display: grid;
   justify-items: center;
+  /* The green runs down to the footer */
+  margin-bottom: calc(-1 * var(--section-space));
   padding: clamp(1.75rem, 4vw, 3.25rem) var(--gutter) clamp(2.5rem, 6vw, 4.5rem);
-  background: radial-gradient(rgb(23 32 28 / 10%) 1px, transparent 1.2px) center top / 20px 20px #dcebe1;
+  background: #dcebe1;
 }
 
 .card {
