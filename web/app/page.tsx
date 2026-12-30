@@ -53,10 +53,9 @@ export default async function HomePreview() {
       <PreviewBanner path="/" />
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroText}>
-          <h1 id="home-title" className="visually-hidden">{home.headline}</h1>
           <HeroActions />
         </div>
-        <HeroDemo scans={EXAMPLES} note={home.heroNote} />
+        <HeroDemo headline={home.headline} scans={EXAMPLES} note={home.heroNote} />
         <p className={styles.heroBeta}>
           <span className={styles.heroBetaTag}>Beta</span>
           <span>{home.beta} <a href={home.betaLink.href}>{home.betaLink.label}</a></span>

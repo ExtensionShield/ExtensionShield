@@ -211,15 +211,14 @@ for (const path of [
   const hero = main.match(/<section[^>]*aria-labelledby="home-title"[\s\S]*?<\/section>/)?.[0] ?? "";
   check("/ hero: a heading in the initial HTML, then named icons for the scanner and the store listing",
     decode(hero.match(/<h1[^>]*id="home-title"[^>]*>([^<]*)<\/h1>/)?.[1] ?? "") === homepage.headline &&
-    /<a [^>]*href="\/scan"[^>]*>/.test(hero) && hero.includes(">Scan now<") && hero.includes(">Add extension<") && hero.indexOf("</h1>") < hero.indexOf('href="/scan"') &&
+    /<a [^>]*href="\/scan"[^>]*>/.test(hero) && hero.includes(">Scan now<") && hero.includes(">Add extension<") &&
     hero.includes('href="https://chromewebstore.google.com/detail/extension-shield/lgfembekgpcfapeemgalpeefnlikpobd"') &&
     hero.indexOf(">Beta<") > hero.indexOf("</figure>") && hero.includes(`href="${homepage.betaLink.href}"`) && decode(hero).includes(homepage.beta));
-  check("/ the hero illustration follows the headline: labelled, finished in the HTML, told in text",
-    hero.indexOf("</h1>") < hero.indexOf("<figure") && hero.includes(homepage.heroNote) &&
-    /<div [^>]*data-step="everyday" aria-hidden="true">/.test(hero) && !/<button[\s>]/.test(hero) &&
-    ["Add “ExtensionShield”?", "Manage your apps, extensions, and themes", "Add extension", "Everyday", "Pause all",
-      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "New tab page is switched off.",
-      "can read every site", "All paused", "Paused extensions can’t read this page."]
+  check("/ the hero picture holds the headline: labelled, all in the HTML, told in text",
+    hero.indexOf("<figure") < hero.indexOf("</h1>") && hero.includes(homepage.heroNote) &&
+    /<div [^>]*data-step="messy">/.test(hero) && !/<button[\s>]/.test(hero) &&
+    ["See them all in one place", "Know which need a look", "Pause all with one click", "Turn off before you bank", "Everyday", "Pause all",
+      "each with a switch and a result", "They are made up.", "New tab page: Blocked.", "can read every site", "All paused"]
       .every((text) => decode(hero).includes(text)));
   check("/ the hero has no background video, video controls, or video artwork",
     !/<video[\s>]|Pause background animation|\/_web\/hero\//.test(html));
