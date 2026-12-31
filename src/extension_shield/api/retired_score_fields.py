@@ -44,6 +44,8 @@ STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
 STORED_ONLY_SAST_FIELDS = ("rule_timeouts",)
 # And inside the coverage of the data-flow rules: how far they read each script.
 STORED_ONLY_FLOW_FIELDS = ("traced",)
+# And inside the store listing: what the page's privacy section says.
+STORED_ONLY_LISTING_FIELDS = ("privacy_section",)
 
 
 # Each strip returns a stripped copy and never changes what it was given: a
@@ -102,6 +104,7 @@ def strip_bundle(bundle: Any, *, keep_decision: bool = True) -> Any:
     bundle = _strip_scoring(bundle, keep_decision=keep_decision)
     bundle = _with_child(bundle, "decision", lambda d: _without(d, BUNDLE_DECISION_FIELDS))
     bundle = _with_child(bundle, "signal_pack", lambda pack: _with_child(pack, "sast", _strip_sast))
+    bundle = _with_child(bundle, "store_listing", lambda listing: _without(listing, STORED_ONLY_LISTING_FIELDS))
     return _with_child(
         bundle,
         "facts",

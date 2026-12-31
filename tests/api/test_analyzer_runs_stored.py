@@ -170,6 +170,30 @@ def test_the_rules_that_ran_out_of_time_are_stored_and_not_served(api, tmp_path,
         assert '"traced"' not in text and "unread.marker" not in text
 
 
+def test_what_the_privacy_section_says_is_stored_and_not_served(api, tmp_path):
+    scan_id = _upload(api)
+
+    saved = json.loads((tmp_path / f"{scan_id}_results.json").read_text(encoding="utf-8"))
+    # An upload has no store page.
+    assert saved["governance_bundle"]["store_listing"]["privacy_section"] == {"state": "not_read", "data_types": []}
+
+    def served(path, **body):
+        response = api.request("POST" if body else "GET", path, headers=AUTH, **body)
+        assert response.status_code == 200, path
+        return response.text
+
+    answers = [
+        served(f"/api/scan/results/{scan_id}"),
+        served("/api/scan/batch-results", json={"extension_ids": [scan_id]}),
+        served(f"/api/scan/enforcement_bundle/{scan_id}"),
+    ]
+    main.scan_results.pop(scan_id)
+    answers.append(served(f"/api/scan/results/{scan_id}"))
+    assert '"store_listing"' in answers[2]
+    for text in answers:
+        assert '"privacy_section"' not in text
+
+
 def test_the_records_are_not_part_of_what_the_decision_stored(api):
     report = main.scan_results[_upload(api)]
 

@@ -308,6 +308,13 @@ class ExtractionStatus(BaseModel):
     extracted_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class PrivacySection(BaseModel):
+    """What the store page's privacy section says (governance/privacy_section.py)."""
+
+    state: Literal["types_declared", "no_collection_stated", "empty", "not_understood", "not_read"]
+    data_types: List[str] = Field(default_factory=list)
+
+
 class StoreListing(BaseModel):
     """
     Stage 5 Output: store_listing.json
@@ -322,6 +329,14 @@ class StoreListing(BaseModel):
     declared_third_parties: List[str] = Field(default_factory=list)
     privacy_policy_url: Optional[str] = None
     privacy_policy_hash: Optional[str] = None
+    privacy_section: Optional[PrivacySection] = Field(
+        default=None,
+        description=(
+            "What the page's privacy section says: the types of data it lists, that no data is "
+            "collected, that it is empty, or that its text was not understood. None means the "
+            "scan did not record it. A record: no rule and no verdict reads it."
+        ),
+    )
 
 
 # =============================================================================

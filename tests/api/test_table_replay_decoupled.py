@@ -7,7 +7,7 @@ import pytest
 from extension_shield.api import commercial_replay
 from extension_shield.api.payload_helpers import needs_rescan, refresh_governance_decision
 from extension_shield.governance.decision_refresh import DECISION_VERSION
-from tests.api.test_decision_table_fields import VERDICT_FIELDS, _row
+from tests.api.test_decision_table_fields import TABLE_FIELDS, VERDICT_FIELDS, _row
 from tests.scoring.test_evidence_bundles import BLOCK_STATE, REVIEW_STATE
 
 STATES = pytest.mark.parametrize("state", [REVIEW_STATE, BLOCK_STATE], ids=["review", "block"])
@@ -50,6 +50,19 @@ def test_a_rule_that_could_not_be_replayed_sends_the_scan_to_review(monkeypatch,
     assert decision["final_verdict"] in ("BLOCK", "NEEDS_REVIEW")
     assert not needs_rescan(served) and served["rescan_needed"] is True
     assert expected["final_verdict"] != "ALLOW"
+
+
+@STATES
+def test_a_report_saved_without_the_record_of_the_privacy_section_is_decided_the_same(state):
+    row = _row(state)
+    older = deepcopy(row)
+    assert older["governance_bundle"]["store_listing"].pop("privacy_section")["state"] == "empty"
+    served, before = _served(row), _served(older)
+
+    assert {k: served[k] for k in VERDICT_FIELDS} == {k: before[k] for k in VERDICT_FIELDS}
+    decisions = [report["governance_bundle"]["decision"] for report in (served, before)]
+    assert {k: decisions[0][k] for k in TABLE_FIELDS} == {k: decisions[1][k] for k in TABLE_FIELDS}
+    assert "replay_status" not in decisions[1] and not before.get("rescan_needed")
 
 
 @STATES

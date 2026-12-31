@@ -57,10 +57,11 @@ def test_how_far_one_script_was_read(run, read):
         ({"incomplete": {}, "timeouts": []}, ("full", [])),
         ({"incomplete": {}, "timeouts": [(FIXPOINT, "/x/a.js", RULE_IDS[0])]}, ("part", ["function_time"])),
         ({"incomplete": {"/x/a.js": "Timeout"}, "timeouts": ALL_OUT[:1]}, ("part", ["rule_time"])),
-        ({"incomplete": {"/x/a.js": "Out of memory"}, "timeouts": []}, ("part", ["rule_time"])),
+        ({"incomplete": {"/x/a.js": "Timeout"}, "timeouts": ALL_OUT}, ("none", ["rule_time"])),
+        ({"incomplete": {"/x/a.js": "Out of memory"}, "timeouts": []}, ("none", ["rule_time"])),
         (None, ("none", ["rule_time"])),
     ],
-    ids=["to its end", "one function left", "not to its end", "out of memory", "no second try"],
+    ids=["to its end", "one function left", "not to its end", "all rules late again", "out of memory", "no second try"],
 )
 def test_a_second_try_counts_when_it_read_the_script_to_its_end(again, read):
     assert _of_one(ALL_OUT, ["a.js"], again=again) == read
@@ -83,10 +84,10 @@ def test_every_script_of_the_package_counts_once(monkeypatch, tmp_path, runs):
     result, _ = _analyze(tmp_path, files, runs, flow_max_file_size_kb=1)
 
     assert result["flow_coverage"]["traced"] == {
-        "full": 2, "part": 2, "none": 2, "why": {"rule_time": 2, "too_large": 2},
+        "full": 2, "part": 1, "none": 3, "why": {"rule_time": 2, "too_large": 2},
         "examples": [
             {"file": "huge.js", "read": "none", "why": ["too_large"]},
-            {"file": "never.js", "read": "part", "why": ["rule_time"]},
+            {"file": "never.js", "read": "none", "why": ["rule_time"]},
             {"file": "slow.js", "read": "part", "why": ["rule_time"]},
             {"file": "wide.js", "read": "none", "why": ["too_large"]},
         ],

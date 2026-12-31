@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
+from . import privacy_section
 from .schemas import StoreListing, ExtractionStatus
 from extension_shield.utils.log_safety import describe
 
@@ -263,6 +264,7 @@ class StoreListingExtractor:
             declared_third_parties=third_parties,
             privacy_policy_url=privacy_url,
             privacy_policy_hash=privacy_hash,
+            privacy_section=privacy_section.read(privacy_text),
         )
     
     def _extract_privacy_policy_url(
@@ -482,6 +484,7 @@ class StoreListingExtractor:
                 declared_third_parties=third_parties,
                 privacy_policy_url=privacy_url,
                 privacy_policy_hash=privacy_hash,
+                privacy_section=privacy_section.read(privacy_text),
             )
             
         except Exception as e:
@@ -501,6 +504,7 @@ class StoreListingExtractor:
             declared_third_parties=[],
             privacy_policy_url=None,
             privacy_policy_hash=None,
+            privacy_section=privacy_section.not_read(),
         )
     
     def _create_failed_listing(self, reason: str) -> StoreListing:
@@ -516,6 +520,7 @@ class StoreListingExtractor:
             declared_third_parties=[],
             privacy_policy_url=None,
             privacy_policy_hash=None,
+            privacy_section=privacy_section.not_read(),
         )
     
     def save(self, store_listing: StoreListing, output_path: str) -> None:
