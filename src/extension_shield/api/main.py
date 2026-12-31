@@ -46,6 +46,7 @@ from extension_shield.core import intake, store_liveness, store_version
 
 from extension_shield.pipeline.select import build_pipeline, startup_line
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
+from extension_shield.api import addons
 from extension_shield.api.database import db, SupabaseDatabase, _is_extension_id
 from extension_shield.api.scan_attempts import INTERRUPTED, LEASE_DURATION, ScanAttemptSchemaMissing
 from extension_shield.utils.client_errors import (
@@ -1537,6 +1538,10 @@ def _persist_scan_failure(
         )
 
 
+# Optional packages that take part in a scan (api/addons.py). None unless a setting names them.
+_addons = addons.load(app, lambda: db, _require_admin_key)
+
+
 async def run_analysis_workflow(
     url: str, extension_id: str, *, attempt_id: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
@@ -1544,6 +1549,7 @@ async def run_analysis_workflow(
     workflow_start = datetime.now(timezone.utc)
     logger.info("[TIMELINE] scan_started")
     final_state: Dict[str, Any] = {}
+    started_addons: addons.Started = []
 
     try:
         # Update status
@@ -1554,6 +1560,7 @@ async def run_analysis_workflow(
         logger.info("[TIMELINE] building_workflow_graph")
         # The typed coordinator (pipeline/select.py)
         graph = build_pipeline()
+        started_addons = _addons.before_scan(graph, extension_id)
         logger.info("[TIMELINE] workflow_graph_built")
 
         initial_state: WorkflowState = {
@@ -1916,6 +1923,8 @@ async def run_analysis_workflow(
             extension_id, failed_payload, started_at=workflow_start, attempt_id=attempt_id
         )
         return failed_payload
+    finally:
+        _addons.after_scan(started_addons, final_state)
 
 
 def get_extracted_files(extracted_path: Optional[str]) -> list[str]:
