@@ -251,7 +251,7 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network, protected_exfil]
-      tests: [tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_one_script.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.exfil.generic_channels
     twin: matches
     status: live
@@ -431,7 +431,7 @@ rules:
     readers:
       gate_lists: [common_capability]
       labels: [title]
-      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_one_script.py, tests/test_purpose_mismatch_calibration.py, tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/cookie.theft.document_cookie_access
     twin: matches
     status: live
@@ -724,12 +724,13 @@ rules:
       governance: {external_code: block}
       security: {critical_code_pattern: block}
     readers:
-      gate_lists: [remote_code]
+      gate_lists: [remote_code, one_script_critical]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       labels: [title]
-      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_one_script.py, tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.dynamic_script_loading
     twin: quiet
+    changed_in: [2.15.0]
     status: live
 
   - id: c2.exfiltration.decoded_code_execution
@@ -748,11 +749,12 @@ rules:
       governance: {external_code: block}
       security: {critical_code_pattern: block}
     readers:
-      gate_lists: [decoded_code]
+      gate_lists: [decoded_code, one_script_critical]
       signals: [DATAFLOW_TRACE]
-      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_one_script.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.decoded_code_execution
     twin: quiet
+    changed_in: [2.15.0]
     status: live
 
   - id: c2.exfiltration.script_src_unresolved
