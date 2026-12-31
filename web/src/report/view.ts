@@ -176,10 +176,10 @@ export type ReportPageView =
       };
       banners: {
         /** The scan failed but a decision was saved from what was available. */
-        partial: { message: string; canRescan: boolean } | null;
-        /** Code coverage was recorded by an older inventory. */
-        outdatedCoverage: boolean;
+        partial: { message: string } | null;
       };
+      /** Why a new scan would say more: this one is from an older scanner, or failed part way. */
+      outdated: "older" | "incomplete" | null;
       layers: LayerView[];
       reputationNote: string;
       keyFindings: KeyFindingView[];
@@ -223,7 +223,7 @@ const dedupe = (findings: KeyFindingVM[]) => {
   });
 };
 
-function partialBanner(raw: Rec): { message: string; canRescan: boolean } | null {
+function partialBanner(raw: Rec): { message: string } | null {
   if (raw.status !== "failed" || !(raw.final_verdict || raw.report_view_model)) return null;
   const err = str(raw.error) ?? "Some analysis steps failed";
   const downloadFailed = err.includes("download") && (err.includes("failed") || err.includes("sources failed") || err.includes("returned no file"));
@@ -231,7 +231,6 @@ function partialBanner(raw: Rec): { message: string; canRescan: boolean } | null
     message: downloadFailed
       ? "Partial report: We couldn't download the extension package. The limited findings below are based on available data (e.g. store listing)."
       : `Partial report: ${err}. The limited findings below are based on available data (e.g. manifest, webstore).`,
-    canRescan: !raw.rescan_needed,
   };
 }
 
@@ -278,6 +277,7 @@ export function buildReportView(body: unknown, requestedId: string): ReportPageV
   }
 
   const lead = buildReportLead(raw);
+  const partial = partialBanner(raw);
   const display = resolveVerdictDisplay(lead.verdict);
   const scores = vm.scores;
   const limitations = readScanLimitations(raw);
@@ -390,15 +390,12 @@ export function buildReportView(body: unknown, requestedId: string): ReportPageV
       ],
       evidence: decisionEvidence(raw),
     },
-    banners: {
-      partial: partialBanner(raw),
-      outdatedCoverage:
-        raw.visibility !== "private" &&
-        raw.status === "completed" &&
-        !raw.rescan_needed &&
-        isRec(raw.code_coverage) &&
-        raw.code_coverage.status === "outdated",
-    },
+    banners: { partial },
+    outdated: partial
+      ? "incomplete"
+      : lead.state === "assessments_unavailable" || (isRec(raw.code_coverage) && raw.code_coverage.status === "outdated")
+        ? "older"
+        : null,
     layers,
     reputationNote: REPORT_DOMAINS.find((d) => d.id === REPORT_DOMAIN.REPUTATION_MAINTENANCE)?.note || "",
     keyFindings,

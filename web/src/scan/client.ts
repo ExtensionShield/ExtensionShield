@@ -29,7 +29,7 @@ export async function searchScanned(query: string, signal: AbortSignal): Promise
 
 type StartResult =
   | { kind: "ready" }
-  | { kind: "running" }
+  | { kind: "running"; attemptId?: string }
   | { kind: "limited"; message: string; retryAfterSeconds: number | null; resetAt: string | null }
   | { kind: "failed"; message: string };
 
@@ -37,21 +37,25 @@ const DEFAULT_FAILURE = "The scan could not be started. Please try again in a mo
 export const DOWN = "We’re down right now. We’ll be back soon.";
 const NO_CONNECTION = "Can’t connect. Check your internet and try again.";
 
-/** POST /api/scan/trigger. A report that already exists comes back as "ready" without a new scan. */
-export async function startScan(id: string): Promise<StartResult> {
+/**
+ * POST /api/scan/trigger. A report that already exists comes back as "ready" without a new scan.
+ * With `again`, a person asks for a new one: the API scans if the report is from an older scanner
+ * or the store has a newer version, and answers "ready" if not, which uses up none of the day's scans.
+ */
+export async function startScan(id: string, { again = false }: { again?: boolean } = {}): Promise<StartResult> {
   let res: Response;
   try {
     res = await fetch("/api/scan/trigger", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", ...(await authHeader()) },
-      body: JSON.stringify({ url: `https://chromewebstore.google.com/detail/${id}` }),
+      body: JSON.stringify({ url: `https://chromewebstore.google.com/detail/${id}`, ...(again && { refresh_coverage: true }) }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch (e) {
     return { kind: "failed", message: (e as Error)?.name === "TimeoutError" ? DOWN : NO_CONNECTION };
   }
   if (res.status >= 500) return { kind: "failed", message: DOWN };
-  const body = (await res.json().catch(() => null)) as { status?: unknown; detail?: unknown } | null;
+  const body = (await res.json().catch(() => null)) as { status?: unknown; attempt_id?: unknown; detail?: unknown } | null;
   if (res.status === 429) {
     const detail = typeof body?.detail === "object" && body.detail !== null ? (body.detail as Record<string, unknown>) : {};
     return {
@@ -62,7 +66,11 @@ export async function startScan(id: string): Promise<StartResult> {
     };
   }
   if (res.ok && body?.status === "completed") return { kind: "ready" };
-  if (res.ok && body?.status === "running") return { kind: "running" };
+  if (res.ok && body?.status === "running") {
+    return typeof body.attempt_id === "string" ? { kind: "running", attemptId: body.attempt_id } : { kind: "running" };
+  }
+  // The server says why it will not scan again now.
+  if (res.status === 409 && typeof body?.detail === "string") return { kind: "failed", message: body.detail };
   if (res.status === 400) return { kind: "failed", message: "That is not a Chrome Web Store extension." };
   return { kind: "failed", message: DEFAULT_FAILURE };
 }
@@ -70,8 +78,9 @@ export async function startScan(id: string): Promise<StartResult> {
 type ScanState = { kind: "running" } | { kind: "completed" } | { kind: "failed"; message: string } | { kind: "down" } | { kind: "unknown" };
 
 /** GET /api/scan/status/{id}. The API reports no stages, only running, completed or failed. */
-export async function scanState(id: string, signal: AbortSignal): Promise<ScanState> {
-  const res = await fetch(`/api/scan/status/${id}`, { signal, cache: "no-store", headers: { accept: "application/json" } });
+export async function scanState(id: string, signal: AbortSignal, attemptId?: string): Promise<ScanState> {
+  const attempt = attemptId ? `?attempt_id=${encodeURIComponent(attemptId)}` : "";
+  const res = await fetch(`/api/scan/status/${id}${attempt}`, { signal, cache: "no-store", headers: { accept: "application/json" } });
   if (res.status >= 500) return { kind: "down" };
   if (!res.ok) return { kind: "unknown" };
   const body = (await res.json()) as { status?: unknown; error?: unknown };

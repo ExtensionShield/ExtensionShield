@@ -120,6 +120,7 @@ function Verdict({ r }: { r: Report }) {
       <p className={s.headline}>{headline}</p>
       {lead.scopeNote && <p className={s.muted}>{lead.scopeNote}</p>}
       {buildNote && <p className={s.muted}>{buildNote}</p>}
+      <div className={s.verdictFoot}><Rescan id={r.extensionId} outdated={r.outdated} /></div>
       <NeedsReviewNote verdict={lead.verdict} />
 
       {(decisionBasis || decisionNotes.length > 0) && (
@@ -235,12 +236,6 @@ export function ReportPage({ r }: { r: Report }) {
       {r.banners.partial && (
         <div className={s.banner} role="note">
           <p>{r.banners.partial.message}</p>
-          {r.banners.partial.canRescan && <Rescan id={r.extensionId} mode="partial" className={s.rescan} />}
-        </div>
-      )}
-      {r.banners.outdatedCoverage && (
-        <div className={s.banner} role="note">
-          <Rescan id={r.extensionId} mode="coverage" className={s.rescan} />
         </div>
       )}
 
@@ -280,15 +275,10 @@ export function ReportPage({ r }: { r: Report }) {
           <div className={s.main}>
             <section id="layers" className={s.section} aria-labelledby="layers-heading">
               <h2 id="layers-heading" className={s.sectionTitle}>Security · Privacy · Governance</h2>
-              {lead.notice && (
+              {lead.reasons.length > 0 && (
                 <div className={s.notice} role="note">
-                  <p><strong>Rescan needed.</strong> {lead.notice}</p>
-                  {lead.reasons.length > 0 && (
-                    <>
-                      <p className={s.label}>Reasons recorded with this report</p>
-                      <ul>{lead.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
-                    </>
-                  )}
+                  <p className={s.label}>Reasons recorded with this report</p>
+                  <ul>{lead.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
                 </div>
               )}
               {lead.coverageNote && <p className={s.coverageNote} role="note">{lead.coverageNote}</p>}

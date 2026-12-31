@@ -620,9 +620,9 @@ for (const path of ["/open-source", "/research/methodology"]) {
         ["Security", "Privacy", "Governance"].every((t) => main.includes(`>${t}</h2>`)) && count(main, /<dialog/g) >= 3);
     }
     if (state === "older") {
-      check(`${path}: older report says rescan needed and shows no assessments`, text.includes("Rescan needed") && !main.includes(">Assessments</h2>"));
-      check(`${path}: older report's summary keeps the stored verdict beside "Rescan needed" and leaves out the checks`,
-        summaryText.includes("Rescan needed") && !summaryText.includes("What the scan found"));
+      check(`${path}: older report is marked as an older result and shows no assessments`, text.includes("Older result") && !main.includes(">Assessments</h2>"));
+      check(`${path}: older report's summary keeps the stored verdict, offers a rescan and leaves out the checks`,
+        summaryText.includes("Older result") && summaryText.includes("Rescan") && !summaryText.includes("What the scan found"));
     }
   }
   if (Object.keys(reports).length) {

@@ -42,9 +42,6 @@ export const ROW_SENTENCE = {
 /** ROW_SENTENCE looked up by any row id, as the record carries it. */
 const ROW_SENTENCE_BY_ID: Readonly<Record<string, string | undefined>> = ROW_SENTENCE;
 
-export const OLDER_REPORT_NOTICE =
-  'This report comes from an older scanner version. A fresh scan can provide the current assessments.';
-
 const NO_FINDINGS_PARTIAL = 'No findings in analyzed files';
 const NOT_ANALYZED = 'Not analyzed';
 
@@ -136,7 +133,6 @@ export interface ReportLead {
   sentence: string | null;
   reason: string | null;
   scopeNote: string | null;
-  notice: string | null;
   reasons: string[];
   coverageNote: string | null;
   tiles: ReportLeadTile[];
@@ -154,7 +150,7 @@ export function buildReportLead(raw: unknown): ReportLead {
   const decision = readScanDecision(raw);
   const verdict = decision?.verdict ?? null;
   if (!decision || !verdict) {
-    return { state: 'unavailable', verdict: null, verdictLabel: 'No verdict', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+    return { state: 'unavailable', verdict: null, verdictLabel: 'No verdict', row: null, sentence: null, reason: null, scopeNote: null, reasons: [], coverageNote: null, tiles: [] };
   }
   const table = readDecisionTable(raw);
   // Assessments are shown only from a deciding record that agrees with the served decision.
@@ -168,7 +164,6 @@ export function buildReportLead(raw: unknown): ReportLead {
       sentence: rowSentence,
       reason: rowSentence,
       scopeNote: verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
-      notice: null,
       reasons: [],
       coverageNote: coverageNote(raw, table.assessments),
       tiles: table.assessments.map((a) => {
@@ -200,7 +195,6 @@ export function buildReportLead(raw: unknown): ReportLead {
     sentence: null,
     reason: OLDER_SENTENCE[verdict] ?? null,
     scopeNote: null,
-    notice: OLDER_REPORT_NOTICE,
     reasons: recordedReasons(decision),
     coverageNote: null,
     tiles: DIMENSIONS.map((d) => ({

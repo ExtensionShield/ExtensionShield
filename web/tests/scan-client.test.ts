@@ -37,3 +37,36 @@ describe("a scan when the API has a problem", () => {
     expect(await scanState(ID, new AbortController().signal)).toEqual({ kind: "unknown" });
   });
 });
+
+describe("a rescan that somebody asks for", () => {
+  const sent = (status: number, body: unknown) => {
+    let asked = "";
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      asked = String(init.body);
+      return new Response(JSON.stringify(body), { status });
+    });
+    return () => JSON.parse(asked) as unknown;
+  };
+
+  it("asks for a new scan, and follows that one", async () => {
+    const body = sent(200, { status: "running", attempt_id: "a1" });
+    expect(await startScan(ID, { again: true })).toEqual({ kind: "running", attemptId: "a1" });
+    expect(body()).toMatchObject({ refresh_coverage: true });
+  });
+
+  it("is ready at once when the store has nothing newer", async () => {
+    sent(200, { status: "completed", already_scanned: true });
+    expect(await startScan(ID, { again: true })).toEqual({ kind: "ready" });
+  });
+
+  it("gives the server's reason for not scanning again", async () => {
+    sent(409, { detail: "The previous rescan failed. Try again after the refresh cooldown." });
+    expect(await startScan(ID, { again: true })).toMatchObject({ kind: "failed", message: expect.stringContaining("cooldown") });
+  });
+
+  it("is not asked for by an ordinary scan", async () => {
+    const body = sent(200, { status: "completed" });
+    await startScan(ID);
+    expect(body()).not.toHaveProperty("refresh_coverage");
+  });
+});

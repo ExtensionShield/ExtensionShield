@@ -428,6 +428,12 @@ a.chip:hover {
   margin: 0;
 }
 
+.verdictFoot {
+  margin-top: 0.5rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--line);
+}
+
 .disclosure {
   border-top: 1px solid var(--line);
 }
@@ -495,16 +501,6 @@ details[open] > summary .chevron {
 .notice ul {
   margin: 0.35rem 0 0;
   padding-left: 1.1rem;
-}
-
-.rescan {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-}
-
-.rescan p {
-  margin: 0;
 }
 
 .coverageNote {

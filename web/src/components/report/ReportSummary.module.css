@@ -23,23 +23,30 @@
   font-size: 0.9em;
 }
 
-/* Verdict */
+/* The verdict above, how current it is at the foot. */
 .verdict {
-  position: relative;
-  display: grid;
-  grid-template-columns: clamp(6.5rem, 14vw, 8.75rem) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(1.25rem, 4vw, 2.5rem);
-  padding: clamp(1.5rem, 4vw, 2.5rem);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--es-line));
-  border-radius: 22px;
-  background:
-    radial-gradient(120% 140% at 0% 50%, var(--tone-bg), transparent 62%),
-    var(--bg);
-  box-shadow:
-    0 1px 2px rgb(23 32 28 / 5%),
-    0 28px 60px -40px rgb(23 32 28 / 38%);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.verdictTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(6rem, 13vw, 8rem);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 2.5rem);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  background: var(--tone-bg);
+}
+
+.verdictTop > svg {
+  order: 1;
+}
+
+.verdictFoot {
+  padding: 1rem clamp(1.5rem, 4vw, 2.25rem);
+  border-top: 1px solid color-mix(in srgb, var(--tone) 18%, var(--es-line));
 }
 
 .verdictText {
@@ -49,24 +56,10 @@
 }
 
 .kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
   margin: 0;
-  color: var(--es-ink-subtle);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.kicker::before {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 1px;
-  background: var(--tone);
-  transform: rotate(45deg);
-  content: "";
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
 }
 
 .word {
@@ -91,16 +84,6 @@
   color: var(--es-ink-subtle);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
-}
-
-.rescan {
-  max-width: 34rem;
-  margin: 0.75rem 0 0;
-  color: var(--es-ink-muted);
-}
-
-.rescan strong {
-  color: var(--verdict-review-text);
 }
 
 /* The reading column, and next steps beside it on wide screens. */
@@ -341,6 +324,23 @@
   text-align: center;
 }
 
+.quietButton {
+  justify-self: stretch;
+  padding: 0.65rem 1.15rem;
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  text-decoration: none;
+}
+
+.quietButton:hover {
+  border-color: var(--es-ink-subtle);
+  color: var(--es-ink);
+}
+
 .actions a:not([class]) {
   font-weight: var(--weight-semibold);
 }
@@ -356,13 +356,9 @@
 }
 
 @media (max-width: 640px) {
-  .verdict {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
-
-  .verdict svg {
-    width: 5.5rem;
+  .verdictTop {
+    grid-template-columns: minmax(0, 1fr) 4.75rem;
+    align-items: start;
   }
 
   .check {

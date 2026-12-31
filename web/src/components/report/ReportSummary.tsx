@@ -3,6 +3,7 @@ import { LAYER_TEXT } from "@/report/layerText";
 import { plainReach } from "@/report/reach";
 import type { ReportPageView } from "@/report/view";
 import { NeedsReviewNote } from "./NeedsReviewNote";
+import { Rescan } from "./Rescan";
 import { Seal } from "./Seal";
 import s from "./ReportSummary.module.css";
 
@@ -69,7 +70,7 @@ export function ReportSummary({ r }: { r: Report }) {
   const advice = !lead.verdict
     ? "There is no verdict for this report."
     : !assessed
-      ? "Its checks can’t be shown because the scanner has changed since. Scan it again before you rely on this verdict."
+      ? "Rescan it before you rely on this verdict."
       : (lead.row && ADVICE[lead.row]) ?? null;
   const decided = decidedBy(lead);
 
@@ -78,18 +79,20 @@ export function ReportSummary({ r }: { r: Report }) {
       <div className={s.body}>
         <div className={s.main}>
           <section className={s.verdict} aria-labelledby="summary-verdict">
-            <Seal tiles={lead.tiles} tone={tone} verdict={lead.verdict} />
-            <div className={s.verdictText}>
-              <p className={s.kicker}>Our verdict</p>
-              <h2 id="summary-verdict" className={s.word}>{lead.verdictLabel}</h2>
-              <p className={s.sentence}>{headline}</p>
-              {(decided || lead.scopeNote) && <p className={s.decided}>{decided ?? lead.scopeNote}</p>}
-              {lead.notice && (
-                <p className={s.rescan}><strong>Rescan needed.</strong> {lead.notice}</p>
-              )}
-              <NeedsReviewNote verdict={lead.verdict} />
+            <div className={s.verdictTop}>
+              <Seal tiles={lead.tiles} tone={tone} verdict={lead.verdict} />
+              <div className={s.verdictText}>
+                <p className={s.kicker}>Our verdict</p>
+                <h2 id="summary-verdict" className={s.word}>{lead.verdictLabel}</h2>
+                <p className={s.sentence}>{headline}</p>
+                {(decided || lead.scopeNote) && <p className={s.decided}>{decided ?? lead.scopeNote}</p>}
+              </div>
+            </div>
+            <div className={s.verdictFoot}>
+              <Rescan id={r.extensionId} outdated={r.outdated} />
             </div>
           </section>
+          <NeedsReviewNote verdict={lead.verdict} />
 
           {assessed && (
             <section className={s.block} aria-labelledby="summary-found">
@@ -155,7 +158,7 @@ export function ReportSummary({ r }: { r: Report }) {
             <h2 id="summary-next">What you can do</h2>
             {advice && <p>{advice}</p>}
             <p className={s.actions}>
-              <a className="button" href="#full-report">See the full report</a>
+              <a className={r.outdated ? s.quietButton : "button"} href="#full-report">See the full report</a>
               <a href={`/api/scan/report/${r.extensionId}`} rel="nofollow">Download PDF</a>
               <a href="/scan">Scan another extension</a>
             </p>

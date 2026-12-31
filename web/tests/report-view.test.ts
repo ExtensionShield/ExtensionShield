@@ -111,7 +111,8 @@ describe("buildReportView", () => {
 
   it("treats a verdict without a deciding table as an older report", () => {
     const r = report(payload({ decision_table: undefined, governance_bundle: { decision: { final_verdict: "BLOCK", final_reasons: ["SAST coverage missing; score capped at 80"] } } }));
-    expect(r.verdict.lead).toMatchObject({ state: "assessments_unavailable", verdict: "BLOCK", notice: expect.stringContaining("older scanner version") });
+    expect(r.verdict.lead).toMatchObject({ state: "assessments_unavailable", verdict: "BLOCK" });
+    expect(r.outdated).toBe("older");
     expect(r.verdict.lead.reasons.join(" ")).not.toMatch(/score|\b80\b/);
     expect(r.layers.map((l) => l.levelLabel)).toEqual(["Assessments unavailable", "Assessments unavailable", "Assessments unavailable"]);
     expect(r.verdict.evidence).toBeNull();
@@ -131,9 +132,9 @@ describe("buildReportView", () => {
   it("flags a partial scan and outdated code coverage", () => {
     expect(report(payload({ status: "failed", error: "download failed: all sources failed", final_verdict: "NEEDS_REVIEW" })).banners.partial).toEqual({
       message: "Partial report: We couldn't download the extension package. The limited findings below are based on available data (e.g. store listing).",
-      canRescan: true,
     });
-    expect(report(payload({ code_coverage: { status: "outdated" } })).banners.outdatedCoverage).toBe(true);
+    expect(report(payload({ code_coverage: { status: "outdated" } })).outdated).toBe("older");
+    expect(report(payload()).outdated).toBeNull();
   });
 
   it("rejects responses that are not a public Chrome extension report", () => {
