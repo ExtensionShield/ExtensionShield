@@ -324,7 +324,7 @@ async function openPopup({ batch, cached = {}, cachedAt = Date.now() - 3600e3, r
   window.chrome = {
     runtime: {
       id: 'self',
-      getManifest: () => ({ version: '1.2.0' }),
+      getManifest: () => ({ version: '1.2.1' }),
       async sendMessage(msg) { messages.push(msg); return { queued: 0 }; },
     },
     permissions: { async contains() { return true; }, async request() { return true; } },

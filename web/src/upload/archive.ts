@@ -307,7 +307,7 @@ export const exportName = (name: string) => name.replace(/\.(crx|zip)$/i, "") + 
  * around in. For a new version: put its package in public/_web, change the name
  * here and delete the old file.
  */
-export const OUR_BUILD = "ExtensionShield-1.2.0.zip";
+export const OUR_BUILD = "ExtensionShield-1.2.1.zip";
 
 export async function fetchOurBuild(): Promise<File> {
   const res = await fetch(`/_web/${OUR_BUILD}`);
