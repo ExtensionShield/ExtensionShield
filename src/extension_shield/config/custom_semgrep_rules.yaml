@@ -47,7 +47,7 @@ rules:
     languages: [javascript, typescript]
     metadata:
       category: extension-hijack
-      mitre: [T1110, T1565]
+      mitre: [T1557, T1565]
     patterns:
     - pattern: |
         chrome.webRequest.onBeforeRequest.addListener(function($D){ ... return { redirectUrl: $U }; }, $F, $O);
@@ -74,7 +74,7 @@ rules:
     languages: [javascript, typescript]
     metadata:
       category: transaction-abuse
-      mitre: [T1566, T1499]
+      mitre: [T1657]
     patterns:
     - pattern: |
         fetch($URL, { ... });
@@ -119,7 +119,7 @@ rules:
     languages: [javascript, typescript]
     metadata:
       category: hardening-bypass
-      mitre: [T1518, T1562]
+      mitre: [T1685]
     pattern-either:
     - pattern: |
         $M.setAttribute('http-equiv', 'Content-Security-Policy');
@@ -570,7 +570,7 @@ rules:
     languages: [javascript, typescript]
     metadata:
       category: tracking
-      mitre: [T1082, T1592.004]
+      mitre: [T1592.004]
       cwe: [CWE-359, CWE-200]
       description: Persistent random user ids
     patterns:
@@ -584,7 +584,7 @@ rules:
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
-      mitre: [T1041, T1213]
+      mitre: [T1041, T1217]
       cwe: [CWE-359, CWE-319]
       description: Visited URLs sent with a user id
     patterns:
