@@ -98,9 +98,10 @@ def service(work, stub, package=None):
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_bytes(marked_package() if package is None else package)
 
-    def download(_url):
-        # Into the storage folder, as the store download writes it.
-        target = work / MARK["storage"] / f"{MARK['file']}.zip"
+    def download(url):
+        # Into the storage folder, one file per extension, as the store download writes it.
+        name = f"{MARK['file']}-{store_download.extract_extension_id_by_url(url)}.zip"
+        target = work / MARK["storage"] / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         return {"file_path": str(target), "file_hash": "unused"}
