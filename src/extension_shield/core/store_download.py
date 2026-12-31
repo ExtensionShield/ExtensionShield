@@ -54,10 +54,13 @@ def request_headers() -> Dict[str, str]:
     }
 
 
-def update_url(extension_id: str) -> str:
-    """The update-service request for one extension, accepting CRX2 and CRX3."""
+def update_url(extension_id: str, response: str = "redirect") -> str:
+    """The update-service request for one extension, accepting CRX2 and CRX3.
+
+    The service answers "redirect" with the package and "updatecheck" with its version.
+    """
     return (
-        f"{UPDATE_SERVICE}?response=redirect&prodversion={chrome_version()}"
+        f"{UPDATE_SERVICE}?response={response}&prodversion={chrome_version()}"
         f"&acceptformat=crx2%2Ccrx3&x=id%3D{extension_id}%26uc"
     )
 

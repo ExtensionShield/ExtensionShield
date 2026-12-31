@@ -42,7 +42,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from extension_shield.core.narration import STORE_SCAN
 from extension_shield.core.report_generator import ReportGenerator
-from extension_shield.core import intake, store_liveness
+from extension_shield.core import intake, store_liveness, store_version
 
 from extension_shield.pipeline.select import build_pipeline, startup_line
 from extension_shield.workflow.state import WorkflowState, WorkflowStatus
@@ -2222,7 +2222,9 @@ async def api_root():
 async def get_deep_scan_limit(http_request: Request):
     """Return daily deep-scan usage status for the current user/IP."""
     rate_limit_key = _get_rate_limit_key(http_request)
-    return _deep_scan_limit_status(rate_limit_key, _is_from_extension(http_request))
+    status = _deep_scan_limit_status(rate_limit_key, _is_from_extension(http_request))
+    # The extension offers "Rescan" when the server says that it scans a saved report again.
+    return {**status, "rescans": True}
 
 
 @app.post("/api/careers/apply", dependencies=[require_cloud_dep("careers")])
@@ -2512,8 +2514,14 @@ async def trigger_scan(
         # hold takes precedence over the freshness cutoff and failed-scan refresh.
         not_served, held = _rescan_state(cached_payload)
 
-        # A person asks for a new scan of a report that is older, or whose code was read by
-        # an older inventory. It counts as one of their scans of the day.
+        # The server's own refresh, which is free.
+        due = (cutoff_stale or failed_stale or not_served) and not held
+
+        # A person asks for a new scan: with refresh_coverage, or with any scan request from
+        # the extension, which sends one only when somebody presses a button. They get one if
+        # the report is older, if its code was read by an older inventory, or if the store has
+        # a newer version. It counts as one of their scans of the day.
+        asked = scan_request.refresh_coverage or _is_from_extension(request)
         may_be_asked = (
             cached_payload.get("status") == "completed"
             and cached_payload.get("visibility") != "private"
@@ -2521,18 +2529,31 @@ async def trigger_scan(
         if held and scan_request.refresh_coverage and not may_be_asked and not force_allowed:
             raise HTTPException(status_code=409, detail="Rescans for this older report are paused.")
         rescan_asked = (
-            scan_request.refresh_coverage
+            asked
             and may_be_asked
             and (held or code_coverage_view(cached_payload.get("governance_bundle"))["status"] == "outdated")
         )
-        stale = rescan_asked or ((cutoff_stale or failed_stale or not_served) and not held)
+        if (
+            asked
+            and may_be_asked
+            and not (due or rescan_asked or force_allowed)
+            and not _in_failed_refresh_cooldown(extension_id)
+        ):
+            manifest = cached_payload.get("manifest")
+            rescan_asked = await run_in_threadpool(
+                store_version.has_newer_version,
+                extension_id,
+                manifest.get("version") if isinstance(manifest, dict) else None,
+                _scan_payload_time(cached_payload),
+            )
+        stale = due or rescan_asked
         # Suppress a staleness rescan when we recently tried and failed to refresh
         # this extension (its preserved good report is still pre-cutoff) — serve the
         # cached report instead of rescanning an unfetchable extension on every lookup.
         suppressed_by_cooldown = (
             stale and not force_allowed and _in_failed_refresh_cooldown(extension_id)
         )
-        if rescan_asked and suppressed_by_cooldown:
+        if scan_request.refresh_coverage and rescan_asked and suppressed_by_cooldown:
             raise HTTPException(
                 status_code=409,
                 detail="The previous rescan failed. Try again after the refresh cooldown.",
@@ -2541,7 +2562,7 @@ async def trigger_scan(
         # A refresh that nobody asked for waits for a quieter time, if the report can be shown.
         postponed = (
             stale
-            and not (scan_request.refresh_coverage or failed_stale or not_served)
+            and not (asked or failed_stale or not_served)
             and _scan_line_is_full()
         )
 
@@ -2575,7 +2596,7 @@ async def trigger_scan(
             }
         # Staleness-driven refresh of an existing cached scan (not an admin force):
         # system-initiated, so it is exempt from the daily limit / credit consumption.
-        system_refresh = stale and not force_allowed and not scan_request.refresh_coverage
+        system_refresh = due and not force_allowed and not scan_request.refresh_coverage
         logger.info(
             "[CACHED_PATH] Rescan (cutoff_stale=%s, failed_stale=%s, force=%s, system_refresh=%s)",
             cutoff_stale,
