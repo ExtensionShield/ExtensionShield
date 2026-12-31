@@ -42,6 +42,8 @@ STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distrib
 STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
 # The same inside the code scan's result: which rule ran out of time on which file.
 STORED_ONLY_SAST_FIELDS = ("rule_timeouts",)
+# And inside the coverage of the data-flow rules: how far they read each script.
+STORED_ONLY_FLOW_FIELDS = ("traced",)
 
 
 # Each strip returns a stripped copy and never changes what it was given: a
@@ -87,12 +89,19 @@ def _strip_scoring(container: Any, *, keep_decision: bool) -> Any:
     return copied
 
 
+def _strip_sast(sast: Any) -> Any:
+    """The code scan's result, in a report or in the bundle's signals."""
+    sast = _without(sast, STORED_ONLY_SAST_FIELDS)
+    return _with_child(sast, "flow_coverage", lambda c: _without(c, STORED_ONLY_FLOW_FIELDS))
+
+
 def strip_bundle(bundle: Any, *, keep_decision: bool = True) -> Any:
     """A governance bundle, as served inside a report or the enforcement bundle."""
     if not isinstance(bundle, dict):
         return bundle
     bundle = _strip_scoring(bundle, keep_decision=keep_decision)
     bundle = _with_child(bundle, "decision", lambda d: _without(d, BUNDLE_DECISION_FIELDS))
+    bundle = _with_child(bundle, "signal_pack", lambda pack: _with_child(pack, "sast", _strip_sast))
     return _with_child(
         bundle,
         "facts",
@@ -129,9 +138,7 @@ def strip_report(payload: Any) -> Any:
     payload = _scrub_provider_errors(payload)
     payload = _without(payload, REPORT_FIELDS + STORED_ONLY_FIELDS)
     payload = _strip_scoring(payload, keep_decision=True)
-    payload = _with_child(
-        payload, "sast_results", lambda s: _without(s, STORED_ONLY_SAST_FIELDS)
-    )
+    payload = _with_child(payload, "sast_results", _strip_sast)
     payload = _with_child(
         payload, "risk_and_signals", lambda r: _without(r, RISK_AND_SIGNALS_FIELDS)
     )

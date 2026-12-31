@@ -261,9 +261,9 @@ class SastSignalPack(BaseModel):
             "did not finish or left out, and its error. When it found something, `roles` "
             "says where each script with a finding runs: background, content, page or "
             "unsaid. For a bundled script with matches of the bundled rules in more than one "
-            "module, `bundle_modules` says which module holds each match. None means the scan "
-            "predates the flow rules. The coverage above counts the files it left out as not "
-            "analyzed."
+            "module, `bundle_modules` says which module holds each match. `traced` says how far "
+            "each script was read; no verdict reads it. None means the scan predates the flow "
+            "rules. The coverage above counts the files it left out as not analyzed."
         ),
     )
 

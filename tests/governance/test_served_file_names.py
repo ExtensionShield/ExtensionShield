@@ -35,6 +35,7 @@ def test_the_coverage_of_the_data_flow_run_keeps_every_file_name(name):
     coverage = {"flow_coverage": {
         "roles": {name: ["content"]},
         "bundle_modules": {name: [[[1, 2], [0, 5]], [[7, 8], [6, 9]]]},
+        "traced": {"part": 1, "examples": [{"file": name, "read": "part", "why": ["rule_time"]}]},
     }}
     assert strip_retired_provider(coverage) == coverage
 

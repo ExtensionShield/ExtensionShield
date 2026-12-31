@@ -135,10 +135,15 @@ def test_the_rules_that_ran_out_of_time_are_stored_and_not_served(api, tmp_path,
     }
     slow["fixpoint"] = dict(slow)
     monkeypatch.setattr(sast.rule_timeouts, "record", lambda *_: slow)
+    unread = {"full": 0, "part": 1, "none": 0, "why": {"unread.marker": 1}, "examples": []}
+    monkeypatch.setattr(sast.trace_record, "record", lambda *_: unread)
     scan_id = _upload(api)
 
     saved = json.loads((tmp_path / f"{scan_id}_results.json").read_text(encoding="utf-8"))
     assert saved["sast_results"]["rule_timeouts"]["code"] == slow
+    signals = saved["governance_bundle"]["signal_pack"]["sast"]
+    for part in (saved["sast_results"], signals):
+        assert part["flow_coverage"]["traced"] == unread
     with sqlite3.connect(tmp_path / "scan.db") as connection:
         ((row,), (record,)) = (
             connection.execute("SELECT sast_results FROM scan_results").fetchone(),
@@ -162,6 +167,7 @@ def test_the_rules_that_ran_out_of_time_are_stored_and_not_served(api, tmp_path,
     assert '"sast_results"' in answers[0] and '"sast_results"' in answers[-1]
     for text in answers:
         assert "rule_timeouts" not in text and "slow.marker.rule" not in text
+        assert '"traced"' not in text and "unread.marker" not in text
 
 
 def test_the_records_are_not_part_of_what_the_decision_stored(api):

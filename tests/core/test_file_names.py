@@ -87,6 +87,7 @@ def test_findings_stay_with_a_script_of_any_name(monkeypatch, tmp_path, name, ru
     assert result["scan_error"] is False
     assert result["coverage"]["unanalyzed_examples"] == unfinished
     assert result["flow_coverage"]["incomplete"] == unfinished
+    assert [entry["file"] for entry in result["flow_coverage"]["traced"]["examples"]] == unfinished
     assert result["flow_coverage"]["error"] is None
     for run in result["rule_timeouts"].values():
         assert [entry["file"] for entry in run["examples"]] == unfinished
@@ -105,6 +106,7 @@ def test_a_harmless_script_of_any_name_is_a_clean_file(monkeypatch, tmp_path, na
     assert result["scan_error"] is False and result["coverage"]["state"] == "complete"
     assert result["flow_coverage"] == {
         "ran": True, "files": 3, "incomplete": [], "too_large": [], "error": None,
+        "traced": {"full": 3, "part": 0, "none": 0, "why": {}, "examples": []},
     }
     assert crafted_scan.scan(_declared(name), javascript=result).verdict == "ALLOW"
 

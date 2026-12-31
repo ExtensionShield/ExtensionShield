@@ -455,6 +455,10 @@ def test_a_flow_rule_timeout_never_makes_the_main_scan_incomplete(monkeypatch, t
         "incomplete": ["content.js"],
         "too_large": [],
         "error": None,
+        "traced": {
+            "full": 0, "part": 1, "none": 0, "why": {"unfinished": 1},
+            "examples": [{"file": "content.js", "read": "part", "why": ["unfinished"]}],
+        },
     }
     assert result["flow_findings"] == {}
 
