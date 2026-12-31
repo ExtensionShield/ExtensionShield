@@ -29,6 +29,7 @@ Prefer **Make** when possible: `make api`, `make web`, `make test`, etc.
 - **check_local_db_backend.py** - Reports whether the API is using SQLite or Supabase and where scan data is stored.
 - **verify_openai_api.py** - Validates `OPENAI_API_KEY` format and connectivity with a minimal OpenAI call.
 - **store_status.py** - Reads, probes or curates an extension's Chrome Web Store availability (`get`, `probe`, `set`). Availability only; it never changes a verdict.
+- **build_flow_rules.py** - Writes the patterns of `docs/rules/reads_and_sends.yaml` into the data-flow rule file. Run it after you change the table.
 - **refresh_governance_decisions.py** - Refreshes local persisted governance decisions after scoring/governance logic changes. Dry-run by default; pass `--apply` to write.
 
 ## Running scripts directly

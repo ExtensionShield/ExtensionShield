@@ -116,6 +116,9 @@ def test_a_second_try_adds_what_it_finds(monkeypatch, tmp_path, config, runs, fi
     left = {RULES[config][1]: 1, RULES[config][2]: 1}
     assert _seen(without, config) == ([0], ["slow.js"], (left, None))
     assert _seen(result, config) == ([0, 1], ["slow.js"], (left, {"files": 1, "finished": int(finished)}))
+    # The record of how far it was read takes a second try that ended (test_trace_record.py).
+    traced = [run["flow_coverage"].pop("traced")["full"] for run in (without, result)]
+    assert traced == ([3, 3] if config == CODE else [2, 2 + finished])
     # The file counts as before.
     for part in ("coverage", "flow_coverage"):
         assert result[part] == without[part]

@@ -19,7 +19,8 @@ more time for each rule. What this finds is added; the file still counts as not
 finished. All second tries of a scan together have a time limit.
 
 ``rule_timeouts`` says which rule ran out of time on which file, apart for the
-two runs. It is a record: coverage, the gates and the verdict do not read it.
+two runs, and ``flow_coverage["traced"]`` how far the data-flow rules read each
+script. Both are records: coverage, the gates and the verdict do not read them.
 """
 
 import atexit
@@ -46,6 +47,7 @@ from extension_shield.core.analyzers import (
     bundle_modules,
     outside_calls,
     rule_timeouts,
+    trace_record,
 )
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
@@ -919,9 +921,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
 
     def _second_try(
         self, found: Dict[str, List], files: List[str], extension_dir: str, as_script, config: str, seconds: float
-    ) -> Tuple[Dict[str, List], float]:
+    ) -> Tuple[Dict[str, List], float, Dict[str, Dict]]:
         """Read each file that a rule ran out of time on once more: what each of these
-        second tries finds, and the seconds left.
+        second tries finds, the seconds left, and Semgrep's answer for each that ended.
 
         The smallest file comes first. A file stays listed as incomplete, also when its
         second try reads it to the end. One that fails, that needs too much memory, or that
@@ -930,7 +932,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         slow = {rel for limit, rel, _ in found.get(TIMEOUTS_KEY, []) if limit == rule_timeouts.TIMEOUT}
         semgrep = self._resolve_semgrep_executable() if slow and seconds > 0 else None
         if not semgrep or ERROR_KEY in found:
-            return {}, seconds
+            return {}, seconds, {}
         paths = [path for path in files if self._get_relative_path(path, extension_dir) in slow]
         paths.sort(key=lambda path: (_file_size(path), path))
         limits = (*SECOND_TRY_ARGS, "--max-memory", str(self._second_try_memory_mb()))
@@ -957,7 +959,8 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         finished = [rel for rel, evidence in ended if not evidence["incomplete"]]
         found[SECOND_TRY_KEY] = [{"files": len(started), "finished": len(finished)}]
         logger.info("Second try: %d of %d files, %d finished", len(started), len(paths), len(finished))
-        return {rel: evidence["results"] for rel, evidence in ended}, max(0.0, end - time.monotonic())
+        more = {rel: evidence["results"] for rel, evidence in ended}
+        return more, max(0.0, end - time.monotonic()), dict(ended)
 
     def analyze(
         self, extension_dir: str, manifest: Optional[Dict] = None, metadata: Optional[Dict] = None
@@ -993,6 +996,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         ]
         scripts = sorted({os.path.normpath(path) for path in (*declared, *packaged)})
         files, skipped = self._filter_files(scripts, extension_dir)
+        too_large = [item["file"] for item in skipped]
         as_script = frozenset(os.path.normpath(os.path.join(extension_dir, rel)) for rel in inventory.text_only)
         error_detail = "Manifest contains invalid script references" if invalid_reference else None
 
@@ -1003,7 +1007,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             return {"sast_findings": {}, "coverage": coverage}
 
         findings = self._scan(files, extension_dir, as_script)
-        more, seconds = self._second_try(
+        more, seconds, _ = self._second_try(
             findings, files, extension_dir, as_script, self.semgrep_config, self._second_try_seconds()
         )
 
@@ -1027,7 +1031,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         _add_outside_call(findings, files, extension_dir)
         # Last, so that the text checks still find what they find without a second try.
         _add_findings(findings, more)
-        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(files, extension_dir, as_script, seconds)
+        flow_findings, flow_coverage, flow_timeouts = self._flow_scan(
+            files, extension_dir, as_script, seconds, too_large
+        )
         if flow_findings:
             flow_coverage["roles"] = _roles(inventory, findings, flow_findings)
         modules = _bundle_modules(findings, extension_dir)
@@ -1048,33 +1054,50 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "rule_timeouts": {"code": timeouts, "flow": flow_timeouts},
         }
 
-    def _flow_scan(self, files: List[str], extension_dir: str, as_script, seconds: float) -> tuple:
+    def _flow_scan(
+        self, files: List[str], extension_dir: str, as_script, seconds: float, left_out: Sequence[str] = ()
+    ) -> tuple:
         """The data-flow rules over ``files``: findings per file, their own coverage, and
         their own timeouts (None when they did not run).
 
         A file over the size cap is listed in ``too_large`` and not scanned, which
-        bounds the run's time. ``seconds`` is what is left for second tries.
+        bounds the run's time. ``seconds`` is what is left for second tries. ``left_out``
+        names the scripts that no run gets. ``traced`` says how far each script was read.
         Kept apart from the main scan: a flow rule that times out or fails is
         recorded here and nowhere else. Only flow rule ids are kept, so findings
         the batch scan adds from file text never enter this result.
         """
         scanning = self.sast_config.get("scanning", {})
+        names = {path: self._get_relative_path(path, extension_dir) for path in files}
+        read = trace_record.left_out(left_out, trace_record.TOO_LARGE)
+        off = None
         if not scanning.get("flow_rules_enabled", True):
-            return {}, {"ran": False, "reason": "data-flow rules are turned off"}, None
-        if not FLOW_RULES_PATH.is_file():
-            return {}, {"ran": False, "reason": "data-flow rules are missing"}, None
+            off = "data-flow rules are turned off"
+        elif not FLOW_RULES_PATH.is_file():
+            off = "data-flow rules are missing"
+        if off:
+            read.update(trace_record.left_out(names.values(), trace_record.NOT_RUN))
+            return {}, {"ran": False, "reason": off, "traced": trace_record.record(read)}, None
         cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
         sizes = {path: _file_size(path) for path in files}
-        too_large = sorted(self._get_relative_path(path, extension_dir) for path in files if sizes[path] > cap)
+        too_large = sorted(names[path] for path in files if sizes[path] > cap)
+        read.update(trace_record.left_out(too_large, trace_record.TOO_LARGE))
         files = [path for path in files if sizes[path] <= cap]
         if not files:
             reason = "every script is over the size cap"
-            return {}, {"ran": False, "reason": reason, "too_large": too_large}, None
-        found = self._scan(files, extension_dir, as_script, config=str(FLOW_RULES_PATH))
-        more, _ = self._second_try(found, files, extension_dir, as_script, str(FLOW_RULES_PATH), seconds)
+            return {}, {
+                "ran": False, "reason": reason, "too_large": too_large, "traced": trace_record.record(read),
+            }, None
+        config = str(FLOW_RULES_PATH)
+        found = self._scan(files, extension_dir, as_script, config=config)
+        more, _, second_tries = self._second_try(found, files, extension_dir, as_script, config, seconds)
         error = _flow_error(found.pop(ERROR_KEY, None))
         unfinished = sorted(item["file"] for item in found.pop(INCOMPLETE_KEY, []))
-        timeouts = rule_timeouts.record(found.pop(TIMEOUTS_KEY, []), found.pop(SECOND_TRY_KEY, None))
+        late = found.pop(TIMEOUTS_KEY, [])
+        timeouts = rule_timeouts.record(late, found.pop(SECOND_TRY_KEY, None))
+        read.update(trace_record.of_run(
+            [names[path] for path in files], found, late, unfinished, error is not None, second_tries, rule_ids(config)
+        ))
         _add_findings(found, more)
         flows = {}
         for rel, items in sorted(found.items()):
@@ -1087,6 +1110,7 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "incomplete": unfinished,
             "too_large": too_large,
             "error": error,
+            "traced": trace_record.record(read),
         }, timeouts
 
 

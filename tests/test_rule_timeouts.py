@@ -145,6 +145,13 @@ def test_the_two_kinds_are_kept_apart(monkeypatch, tmp_path, scanning, prefix):
             **_again(1),
         },
     }
+    # How far each script was read counts both kinds.
+    late = {"file": "a.js", "read": "part", "why": ["rule_time"]}
+    assert plain["flow_coverage"].pop("traced")["examples"] == [late]
+    assert result["flow_coverage"].pop("traced")["examples"] == [
+        {**late, "why": ["function_time", "rule_time"]},
+        {"file": "c.js", "read": "part", "why": ["function_time"]},
+    ]
     # Everything else in the result says what it said before.
     assert plain.pop("rule_timeouts")["flow"] == {**recorded["flow"], "fixpoint": NONE}
     assert result == plain
@@ -162,6 +169,10 @@ def test_the_two_runs_are_kept_apart(monkeypatch, tmp_path):
     assert result["coverage"]["unanalyzed_examples"] == ["a.js"]
     assert result["flow_coverage"] == {
         "ran": True, "files": 2, "incomplete": ["b.js"], "too_large": [], "error": None,
+        "traced": {
+            "full": 1, "part": 1, "none": 0, "why": {"rule_time": 1},
+            "examples": [{"file": "b.js", "read": "part", "why": ["rule_time"]}],
+        },
     }
 
 
