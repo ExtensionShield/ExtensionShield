@@ -1,0 +1,206 @@
+# What the data-flow rules read, and where they see it sent.
+#
+# The lists of patterns in config/flow_semgrep_rules.yaml are built from this table.
+# Change a pattern here and run scripts/build_flow_rules.py, which writes it into every
+# rule that uses it. tests/rules/test_reads_and_sends.py compares the two files.
+#
+#   reads         the data a rule follows, and the code that reads it.
+#   not_followed  a call whose result is not followed.
+#   sends         the calls that pass data on. to: network, a request that leaves the
+#                 browser, or extension, a message to another part of the extension.
+#   text_check    the text check for calls to another host (core/analyzers/outside_calls.py)
+#                 knows this call too, with patterns of its own.
+#   rules         which of these each rule follows. It takes every send of its kind, in
+#                 the order below.
+#
+# Patterns are written as Semgrep reads them.
+
+reads:
+  page_cookies:
+    what: The cookies of the page
+    patterns: |
+      - pattern: document.cookie
+  clipboard:
+    what: What is on the clipboard
+    patterns: |
+      - pattern: $NAV.clipboard.readText()
+      - pattern: $NAV.clipboard.read()
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $NAV.clipboard.readText().then(($T) => ...)
+          - pattern-inside: $NAV.clipboard.readText().then(function ($T) {...})
+          - pattern-inside: $NAV.clipboard.read().then(($T) => ...)
+          - pattern-inside: $NAV.clipboard.read().then(function ($T) {...})
+        - pattern: $T
+  page_text:
+    what: The text or the markup of the whole page
+    patterns: |
+      - pattern: document.body.innerText
+      - pattern: document.body.innerHTML
+      - pattern: document.body.outerHTML
+      - pattern: document.body.textContent
+      - pattern: document.documentElement.innerText
+      - pattern: document.documentElement.innerHTML
+      - pattern: document.documentElement.outerHTML
+      - pattern: document.documentElement.textContent
+  password_field:
+    what: What a person types into a password field, read by a listener on the field
+    patterns: |
+      # One field, used directly or saved in a variable first.
+      - patterns:
+        - pattern-either:
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, ($E, ...) => ..., ...)
+              - pattern-inside: $ROOT.querySelector($SELECTOR)?.addEventListener($EVENT, ($E, ...) => ..., ...)
+              - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, function ($E, ...) {...}, ...)
+              - pattern-inside: $ROOT.querySelector($SELECTOR)?.addEventListener($EVENT, function ($E, ...) {...}, ...)
+            - pattern-either:
+              - pattern: $E.target.value
+              - pattern: $E.currentTarget.value
+              - patterns:
+                - pattern: "({..., value: $TYPED, ...} = $E.target)"
+                - focus-metavariable: $TYPED
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, function (...) {...}, ...)
+              - pattern-inside: $ROOT.querySelector($SELECTOR)?.addEventListener($EVENT, function (...) {...}, ...)
+            - pattern-not-inside: |
+                $ROOT.querySelector($SELECTOR).addEventListener($EVENT, function (...) {
+                  ...
+                  $INNER.addEventListener($EVENT2, function (...) {...}, ...);
+                  ...
+                }, ...)
+            - pattern: this.value
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener(...)
+              - pattern-inside: $ROOT.querySelector($SELECTOR)?.addEventListener(...)
+            - pattern: $ROOT.querySelector($SELECTOR).value
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: (?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?\[\s*type\s*[~|^$*]?=\s*\\?["']?password\\?["']?\s*[is]?\s*\](?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)
+            constant-propagation: true
+      # Each field of a list.
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(($FIELD, ...) => ...)
+          - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(function ($FIELD, ...) {...})
+          - pattern-inside: Array.from($ROOT.querySelectorAll($SELECTOR)).forEach(($FIELD, ...) => ...)
+          - pattern-inside: Array.from($ROOT.querySelectorAll($SELECTOR)).forEach(function ($FIELD, ...) {...})
+          - pattern-inside: for (const $FIELD of $ROOT.querySelectorAll($SELECTOR)) ...
+        - pattern-either:
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $FIELD.addEventListener($EVENT, ($E, ...) => ..., ...)
+              - pattern-inside: $FIELD?.addEventListener($EVENT, ($E, ...) => ..., ...)
+              - pattern-inside: $FIELD.addEventListener($EVENT, function ($E, ...) {...}, ...)
+              - pattern-inside: $FIELD?.addEventListener($EVENT, function ($E, ...) {...}, ...)
+            - pattern-either:
+              - pattern: $E.target.value
+              - pattern: $E.currentTarget.value
+              - patterns:
+                - pattern: "({..., value: $TYPED, ...} = $E.target)"
+                - focus-metavariable: $TYPED
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $FIELD.addEventListener($EVENT, function (...) {...}, ...)
+              - pattern-inside: $FIELD?.addEventListener($EVENT, function (...) {...}, ...)
+            - pattern-not-inside: |
+                $FIELD.addEventListener($EVENT, function (...) {
+                  ...
+                  $INNER.addEventListener($EVENT2, function (...) {...}, ...);
+                  ...
+                }, ...)
+            - pattern: this.value
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $FIELD.addEventListener(...)
+              - pattern-inside: $FIELD?.addEventListener(...)
+            - pattern: $FIELD.value
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: (?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?\[\s*type\s*[~|^$*]?=\s*\\?["']?password\\?["']?\s*[is]?\s*\](?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)
+            constant-propagation: true
+
+not_followed:
+  own_file:
+    what: An address inside the extension's own package
+    patterns: |
+      - pattern: $RUNTIME.getURL(...)
+
+sends:
+  fetch:
+    what: A request with fetch
+    to: network
+    text_check: true
+    patterns: |
+      - pattern: fetch(...)
+  beacon:
+    what: A request that the browser sends in the background
+    to: network
+    text_check: true
+    patterns: |
+      - pattern: $NAV.sendBeacon(...)
+  request_object:
+    what: A request object, by its address or by what it sends
+    to: network
+    text_check: true
+    patterns: |
+      - pattern: $REQ.open($METHOD, $URL, ...)
+      - pattern: $REQ.send(...)
+  socket:
+    what: The address of a socket
+    to: network
+    patterns: |
+      - pattern: new WebSocket(...)
+  image_address:
+    what: The address of an image
+    to: network
+    patterns: |
+      - patterns:
+        - pattern: $IMG.src = $VALUE
+        - focus-metavariable: $VALUE
+  jquery:
+    what: A request with jQuery
+    to: network
+    patterns: |
+      - pattern: $.ajax(...)
+      - pattern: $.post(...)
+      - pattern: $.get(...)
+  axios:
+    what: A request with axios
+    to: network
+    patterns: |
+      - pattern: axios(...)
+      - pattern: axios.$METHOD(...)
+  message:
+    what: A message to another part of the extension
+    to: extension
+    patterns: |
+      - pattern: chrome.runtime.sendMessage(...)
+      - pattern: browser.runtime.sendMessage(...)
+  port:
+    what: A message through an open connection
+    to: extension
+    patterns: |
+      - patterns:
+        - pattern-inside: $PORT = chrome.runtime.connect(...); ...
+        - pattern: $PORT.postMessage(...)
+      - patterns:
+        - pattern-inside: $PORT = browser.runtime.connect(...); ...
+        - pattern: $PORT.postMessage(...)
+
+rules:
+  flow.page_data.sent_to_network:
+    reads: [page_cookies, clipboard, page_text]
+    not_followed: [own_file]
+    sent_to: network
+  flow.page_data.sent_to_extension:
+    reads: [page_cookies, clipboard, page_text]
+    not_followed: [own_file]
+    sent_to: extension
+  flow.password_field.typed_value_sent:
+    reads: [password_field]
+    not_followed: [own_file]
+    sent_to: network
