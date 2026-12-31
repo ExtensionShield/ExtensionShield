@@ -219,8 +219,8 @@ def test_a_cached_copy_of_such_a_report_is_replayed(route):
 
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))
 def test_a_scan_request_does_not_rescan_it_during_the_hold(scenario):
-    # Served with its baseline verdict and marked rescan_needed; production
-    # rescans of older reports are on hold (see test_older_report_rescan_hold).
+    # Served with its baseline verdict and marked rescan_needed; only a person who
+    # asks for a new scan gets one (see test_older_report_rescan_hold).
     assert main._report_needs_rescan(SCENARIOS[scenario]()) is False
 
 

@@ -39,7 +39,8 @@ class ScanRequest(BaseModel):
     # extension already in that user's history, in which case the rescan is a
     # system refresh (quota-exempt) rather than a brand-new user scan.
     history_refresh: Optional[bool] = False
-    # Request a fresh scan when the stored report's code inventory is outdated.
+    # A person asks for a new scan of a saved report that is older, or whose code
+    # inventory is outdated. It counts as one of their scans of the day.
     refresh_coverage: bool = False
 
 
