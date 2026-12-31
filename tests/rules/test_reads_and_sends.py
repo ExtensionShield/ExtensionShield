@@ -61,6 +61,33 @@ def test_a_pattern_changed_by_hand_in_the_rule_file_does_not_stay():
     assert build_flow_rules.build(changed, TABLE) == RULE_FILE
 
 
+def _lists(rule: dict) -> dict:
+    """The three lists of a rule, as the table gives them."""
+    asked = TABLE["rules"][rule["id"]]
+    entries = {
+        "pattern-sources": [TABLE["reads"][name] for name in asked["reads"]],
+        "pattern-sanitizers": [TABLE["not_followed"][name] for name in asked["not_followed"]],
+        "pattern-sinks": [send for send in TABLE["sends"].values() if send["to"] == asked["sent_to"]],
+    }
+    return {
+        key: [item for entry in found for item in yaml.safe_load(entry["patterns"])] for key, found in entries.items()
+    }
+
+
+def test_each_rule_has_the_patterns_of_the_table_and_no_other():
+    for rule in yaml.safe_load(RULE_FILE)["rules"]:
+        assert {key: rule[key] for key in _lists(rule)} == _lists(rule), rule["id"]
+
+
+@pytest.mark.parametrize("before", ["  - pattern: document.cookie\n", "  pattern-sinks:\n  - pattern: fetch(...)\n"])
+def test_a_pattern_added_by_hand_after_an_empty_line_is_found(before):
+    changed = RULE_FILE.replace(before, before + "\n  - pattern: another.read()\n", 1)
+    rule = next(
+        rule for rule, old in zip(yaml.safe_load(changed)["rules"], yaml.safe_load(RULE_FILE)["rules"]) if rule != old
+    )
+    assert {key: rule[key] for key in _lists(rule)} != _lists(rule)
+
+
 def test_every_rule_and_every_entry_is_in_use():
     assert list(TABLE["rules"]) == [rule["id"] for rule in yaml.safe_load(RULE_FILE)["rules"]]
     for part in ("reads", "not_followed"):
