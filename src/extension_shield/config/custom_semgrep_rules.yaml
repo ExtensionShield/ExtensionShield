@@ -71,7 +71,7 @@ rules:
   # The address may be written out or a variable. It matches when it begins with a
   # payment word, or holds one as a whole word: /pay, bankTransferUrl, PAYMENT_URL.
   - id: banking.auto_transfer.silent_payment
-    message: A payment or transfer may be started without the user confirming it.
+    message: Calls an address, or a variable for one, with a payment word in its name, as a web shop does. The match is the request only; whether money moves, and whether the user confirmed it, is not checked.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -554,7 +554,7 @@ rules:
   # A text pattern on purpose: the structural form compares every pair of
   # array elements and times out on long arrays.
   - id: c2.infrastructure.server_list
-    message: 'A hard-coded list of control-server domains: a sign of malware infrastructure.'
+    message: Holds a written-out list of servers with long names, as software with several servers does. The match is the list only; whether the servers are contacted is not checked.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
@@ -581,14 +581,14 @@ rules:
         chrome.storage.local.set({$KEY: $VALUE}, ...)
 
   - id: c2.exfiltration.url_and_userid
-    message: 'Sends the visited URL together with a user id to an external server: browsing is being watched.'
+    message: Sends a field named url in a request, as a save-for-later button does. The match is the request only; whether the field holds the address of the visited page, and whether an external server gets it, is not checked.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: c2-communication
       mitre: [T1041, T1217]
       cwe: [CWE-359, CWE-319]
-      description: Visited URLs sent with a user id
+      description: Requests with a field named url in their body
     patterns:
     - pattern: |
         fetch($URL, { ..., body: JSON.stringify({..., url: $BROWSING_URL, ...}), ... })
@@ -596,7 +596,7 @@ rules:
         async function $FUNC(...) { ... }
 
   - id: c2.infrastructure.fallback_loop
-    message: Tries a list of servers in turn until one answers, which keeps a control channel alive.
+    message: Tries a list in turn until one request is answered, as software with spare servers does. The match is the loop only; whether the list holds servers, and what they answer, is not checked.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:

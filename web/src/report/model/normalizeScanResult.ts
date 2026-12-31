@@ -148,11 +148,11 @@ const SAST_BEHAVIOR_TITLE: Record<string, string> = {
   periodic_beacon: 'Beacons to external servers',
   image_steganography: 'May hide data in images',
   base64_encoded_data: 'Encoded data pattern detected',
-  url_and_userid: 'Sends user id to a URL',
+  url_and_userid: 'Sends a field named url in a request',
   override_fetch_xhr: 'Intercepts network requests',
   cookie_exfiltration: 'Sends cookies externally',
   clipboard_hijack: 'Reads and replaces clipboard',
-  silent_payment: 'May trigger silent payments',
+  silent_payment: 'Calls an address with a payment word',
   random_domain_pattern: 'Contacts unusual-looking domains',
 };
 
