@@ -285,7 +285,7 @@ _PM_NOT_A_SEND = frozenset({
 # `import_scripts` is not here: the only rule with that suffix was the retired
 # `test.import_scripts`, which matched importScripts() of packaged files too.
 _PM_REMOTE_CODE = frozenset({
-    "dynamic_script_loading", "server_list", "fallback_loop",
+    "dynamic_script_loading", "server_list",
 })
 # The reason the remote-code class produces, and the retired rule that used to
 # reach it. Replay uses both to recognise a saved block that no longer stands.
@@ -310,10 +310,11 @@ _PM_STANDALONE_DANGEROUS = frozenset({
 # Credentialed / generic send channels: benign for a first-party or disclosed
 # backend (REVIEW on their own), but the exfiltration vector when the extension
 # ALSO reads secrets or captures keystrokes. A request with an address and a user
-# id counts like the others: saving a page for later sends the same.
+# id counts like the others: saving a page for later sends the same. So does one
+# that tries servers in turn, as a client with spare servers does.
 _PM_CREDENTIALED_SEND = frozenset({
     "fetch_credentials_include", "external_api_calls", "websocket_connection",
-    "url_and_userid",
+    "url_and_userid", "fallback_loop",
 })
 # Suspicious external destinations (hardcoded DGA-looking / C2-style domains).
 _PM_SUSPICIOUS_EXTERNAL = frozenset({"random_domain_pattern"})

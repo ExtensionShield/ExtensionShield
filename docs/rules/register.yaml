@@ -851,17 +851,18 @@ rules:
     evidence: pattern
     proves: the loop
     needs_network_check: the servers contacted
-    today: block
+    today: review
     strongest: note
     claims:
-      governance: {external_code: block}
-      security: {critical_code_pattern: block}
+      security: {unclassified_code_finding.error: review}
     readers:
-      gate_lists: [remote_code]
+      gate_lists: [credentialed_send]
       named_signals: [SENDS_TO_NETWORK]
-      tests: [tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_ordinary_requests.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.infrastructure.fallback_loop
     twin: matches
+    leftover_rule_only: true
+    changed_in: [2.12.0]
     status: live
 
   - id: suspicious.random_domain_pattern
