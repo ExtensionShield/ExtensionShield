@@ -17,6 +17,7 @@ Newest first. The version is [`DECISION_VERSION`](../../src/extension_shield/gov
 
 | Version | Policy | What changed | Merged | Change | Read more |
 | --- | --- | --- | --- | --- | --- |
+| 2.13.0 | 3 | A list of servers gives Needs review | 2026-12-31 | [#495](https://github.com/ExtensionShield/ExtensionShield/pull/495) | [Record](2026-12-server-list-diff.md) |
 | 2.12.0 | 3 | A loop that tries servers in turn gives Needs review | 2026-12-31 | [#493](https://github.com/ExtensionShield/ExtensionShield/pull/493) | [Record](2026-12-server-loop-diff.md) |
 | 2.11.0 | 3 | A request with an address and a user id gives Needs review | 2026-12-31 | [#491](https://github.com/ExtensionShield/ExtensionShield/pull/491) | [Record](2026-12-address-request-diff.md) |
 | 2.10.0 | 3 | A request close to typed keys counts as a send | 2026-12-29 | [#483](https://github.com/ExtensionShield/ExtensionShield/pull/483) | [Record](2026-12-requests-near-typed-keys-diff.md) |
