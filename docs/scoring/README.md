@@ -51,6 +51,7 @@ What a scan reads, checks or saves. The decision version stayed the same.
 
 | Merged | What changed | Change | Read more |
 | --- | --- | --- | --- |
+| 2026-12-31 | A scan records what the privacy section of the store page says | [#501](https://github.com/ExtensionShield/ExtensionShield/pull/501) | No separate record |
 | 2026-12-31 | A scan records how far the data-flow rules read each script, and their patterns come from one table | [#500](https://github.com/ExtensionShield/ExtensionShield/pull/500) | [Table](../rules/reads_and_sends.yaml) |
 | 2026-12-31 | The sentences of four code rules say only what a match shows | [#499](https://github.com/ExtensionShield/ExtensionShield/pull/499) | No separate record |
 | 2026-12-31 | Five code rules name the ATT&CK techniques that fit them | [#489](https://github.com/ExtensionShield/ExtensionShield/pull/489) | No separate record |
