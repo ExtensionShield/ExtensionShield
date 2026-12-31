@@ -27,6 +27,17 @@ RUN mkdir -p docs \
     && uv sync --frozen --no-dev \
     && .venv/bin/python scripts/install_semgrep.py
 
+# Optional add-ons (api/addons.py): what to install, as pip writes it, and a
+# GitHub token if fetching it needs one. Without them nothing is added.
+ARG SCAN_ADDONS_PACKAGE=""
+ARG SCAN_ADDONS_TOKEN=""
+RUN if [ -n "$SCAN_ADDONS_PACKAGE" ]; then \
+        GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="url.https://x-access-token:${SCAN_ADDONS_TOKEN}@github.com/.insteadOf" \
+        GIT_CONFIG_VALUE_0="https://github.com/" \
+        uv pip install --python .venv/bin/python --no-deps "$SCAN_ADDONS_PACKAGE"; \
+    fi
+
 # Use the environment's executables directly instead of `uv run`.
 ENV PATH="/app/.venv/bin:$PATH"
 
