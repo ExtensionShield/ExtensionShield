@@ -192,23 +192,24 @@ rules:
     area: security
     question: Does it post to a payment address?
     sources: [attack-T1657]
-    origin: {project: ThreatXtension, licence: MIT, pattern: theirs}
+    origin: {project: ThreatXtension, licence: MIT, pattern: changed}
     evidence: pattern
     proves: a POST whose address has a payment word
     needs_network_check: the request and its body
-    today: block
+    today: review
     strongest: note
     claims:
-      governance: {malicious_behavior_confirmed: block, malicious_behavior_pattern: note}
-      security: {critical_code_pattern: block}
+      security: {unclassified_code_finding.error: review}
     readers:
-      gate_lists: [standalone_dangerous]
+      gate_lists: [credentialed_send]
       signals: [DATAFLOW_TRACE]
       named_signals: [SENDS_TO_NETWORK]
       labels: [title]
-      tests: [tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_ordinary_requests.py, tests/scoring/test_payment_rule.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.auto_transfer.silent_payment
     twin: matches
+    leftover_rule_only: true
+    changed_in: [2.14.0]
     status: live
 
   - id: banking.mobserver.dynamic_dom_hook
@@ -881,7 +882,7 @@ rules:
     readers:
       gate_lists: [suspicious_external]
       labels: [title]
-      tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_payment_rule.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/suspicious.random_domain_pattern
     twin: matches
     status: live

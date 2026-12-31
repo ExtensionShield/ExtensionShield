@@ -68,9 +68,11 @@ rules:
     - pattern: |
         XMLHttpRequest.prototype.send = function(...){ ... };
 
+  # The address may be written out or a variable. It matches when it begins with a
+  # payment word, or holds one as a whole word: /pay, bankTransferUrl, PAYMENT_URL.
   - id: banking.auto_transfer.silent_payment
     message: A payment or transfer may be started without the user confirming it.
-    severity: CRITICAL
+    severity: ERROR
     languages: [javascript, typescript]
     metadata:
       category: transaction-abuse
@@ -80,7 +82,7 @@ rules:
         fetch($URL, { ... });
     - metavariable-regex:
         metavariable: $URL
-        regex: (transfer|payment|pay|wire|cashout|payout)
+        regex: '(?:transfer|payment|pay|wire|cashout|payout)|[\s\S]*?(?:(?<![A-Za-z])(?:transfer|payment|pay|wire|cashout|payout)s?(?![a-z])|(?<![A-Z])(?:Transfer|Payment|Pay|Wire|Cashout|Payout)s?(?![a-z])|(?<![A-Za-z])(?:TRANSFER|PAYMENT|PAY|WIRE|CASHOUT|PAYOUT)S?(?![A-Za-z]))'
     - pattern-not: |
         fetch($URL, { method: 'GET', ... });
 

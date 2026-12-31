@@ -265,6 +265,36 @@ def test_one_such_url_or_two_in_separate_arrays_does_not_fire(tmp_path):
     assert SL not in _rule_ids(NOT_A_SERVER_LIST, tmp_path)
 
 
+# --- payment words: at the start of the address, or as a whole word in it -------
+
+SP = "silent_payment"
+
+PAYMENT_ADDRESSES = """
+fetch("https://shop.example/payment", { method: "POST", body: order });
+fetch('https://shop.example/api/pay?id=7', { method: 'POST', body: order });
+fetch(`https://shop.example/payouts/${id}`, { method: 'POST', body: order });
+fetch(bankTransferUrl, { method: 'POST', body: order });
+fetch(BANK_TRANSFER_URL, { method: 'POST', body: order });
+"""
+
+OTHER_ADDRESSES = """
+fetch("https://shop.example/payload", { method: "POST", body: order });
+fetch('https://shop.example/wireless', { method: 'POST', body: order });
+fetch(displayUrl, { method: 'POST', body: order });
+fetch('https://shop.example/pay', { method: 'GET' });
+"""
+
+
+@requires_semgrep
+def test_a_payment_word_in_the_address_or_its_name_fires(tmp_path):
+    assert _findings(PAYMENT_ADDRESSES, tmp_path).count((SP, "ERROR")) == 5
+
+
+@requires_semgrep
+def test_a_longer_word_or_a_get_request_does_not_fire(tmp_path):
+    assert SP not in _rule_ids(OTHER_ADDRESSES, tmp_path)
+
+
 PB = "periodic_beacon"
 
 TIMER_THAT_SENDS = """
