@@ -189,6 +189,14 @@ HIGH_BLOCKING_SAST_BEHAVIORS = frozenset({
 # use. PURPOSE_MISMATCH still blocks it when the evidence is readable or
 # corroborated; a bare read lowers the score and is reviewed.
 
+# Critical rules that count in a package with one script too: what they match runs
+# code that the package does not show. They go by name, because a saved match keeps
+# the severity it had.
+ONE_SCRIPT_CRITICAL_RULES = frozenset({
+    "decoded_code_execution",  # decodes hidden text and runs it
+    "dynamic_script_loading",  # loads a script from another address
+})
+
 
 def is_high_blocking_sast_behavior(check_id: str) -> bool:
     """Whether a HIGH/ERROR finding's rule is one that blocks on its own."""
@@ -638,12 +646,20 @@ class HardGates:
         # HIGH/ERROR findings escalate to BLOCK only when at least one comes from
         # a rule in HIGH_BLOCKING_SAST_BEHAVIORS; otherwise they lower the
         # security score toward NEEDS_REVIEW instead of hard-blocking.
+        if sast.confidence < self.config.sast_confidence_threshold:
+            # One script: only the rules named above count.
+            critical_findings = [
+                f for f in critical_findings
+                if _pm_behavior_suffix(f.check_id) in ONE_SCRIPT_CRITICAL_RULES
+            ]
+            critical_count = len(critical_findings)
+            critical_high_hits, critical_high_example_ids = 0, []
         should_block = (
             critical_count >= self.config.sast_critical_block_count or
             critical_high_hits >= 1
         )
         
-        if should_block and sast.confidence >= self.config.sast_confidence_threshold:
+        if should_block:
             # Build evidence
             evidence_ids = []
             reasons = []

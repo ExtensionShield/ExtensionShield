@@ -56,6 +56,7 @@ GATE_LISTS = {
     "credentialed_send": gates._PM_CREDENTIALED_SEND,
     "suspicious_external": gates._PM_SUSPICIOUS_EXTERNAL,
     "high_blocking": gates.HIGH_BLOCKING_SAST_BEHAVIORS,
+    "one_script_critical": gates.ONE_SCRIPT_CRITICAL_RULES,
     "flow_to_network": gates._FLOW_TO_NETWORK,
     "flow_to_extension": frozenset({gates._FLOW_TO_EXTENSION}),
 }
