@@ -273,7 +273,7 @@ _PM_TYPED = _PM_KEY_CAPTURE | (_PM_SECRET_READ - {"form_serialization"})
 # Covert / external exfiltration of data.
 _PM_EXFIL = frozenset({
     "periodic_beacon", "image_steganography", "base64_encoded_data",
-    "url_and_userid", "override_fetch_xhr",
+    "override_fetch_xhr",
 })
 # Encoders and canvas reads. They prepare data but send nothing, so they
 # cannot be the "send" half of a read-and-send block.
@@ -309,9 +309,11 @@ _PM_STANDALONE_DANGEROUS = frozenset({
 })
 # Credentialed / generic send channels: benign for a first-party or disclosed
 # backend (REVIEW on their own), but the exfiltration vector when the extension
-# ALSO reads secrets or captures keystrokes.
+# ALSO reads secrets or captures keystrokes. A request with an address and a user
+# id counts like the others: saving a page for later sends the same.
 _PM_CREDENTIALED_SEND = frozenset({
     "fetch_credentials_include", "external_api_calls", "websocket_connection",
+    "url_and_userid",
 })
 # Suspicious external destinations (hardcoded DGA-looking / C2-style domains).
 _PM_SUSPICIOUS_EXTERNAL = frozenset({"random_domain_pattern"})
@@ -1085,12 +1087,12 @@ class HardGates:
             suffix = _pm_behavior_suffix(finding.check_id)
             if not suffix:
                 continue
+            if suffix in _PM_CREDENTIALED_SEND:
+                credentialed_send.append(suffix)
+                fallback_send_found.append(finding)
             if suffix in _PM_BENIGN_COMPATIBLE:
                 benign_compat.append(suffix)
                 rule_ids.setdefault("common_capability", []).append(finding.check_id)
-                if suffix in _PM_CREDENTIALED_SEND:
-                    credentialed_send.append(suffix)
-                    fallback_send_found.append(finding)
                 continue
             if suffix in _PM_SUSPICIOUS_EXTERNAL:
                 suspicious_external.append(suffix)

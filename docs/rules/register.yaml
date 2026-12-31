@@ -826,19 +826,20 @@ rules:
     evidence: pattern
     proves: a POST whose body has a key named url
     needs_network_check: what the values are and where they go
-    today: block
+    today: review
     strongest: note
     claims:
-      governance: {network_send: note}
-      security: {critical_code_pattern: block}
+      security: {unclassified_code_finding.error: review}
     readers:
-      gate_lists: [exfil]
+      gate_lists: [credentialed_send]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       labels: [title, pattern_only]
-      tests: [tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
+      tests: [tests/scoring/test_ordinary_requests.py, tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
     twin: matches
+    leftover_rule_only: true
+    changed_in: [2.11.0]
     status: live
 
   - id: c2.infrastructure.fallback_loop
