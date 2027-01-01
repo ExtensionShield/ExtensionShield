@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import { collectionIndexPath, type Collection } from "@/content/contract";
 import { getContentSource } from "@/content/source";
 import { OG_IMAGE, SITE, SITE_NAME, pageTitle } from "@/lib/site";
+import { PageArt } from "../PageArt";
 import { PageTop } from "../PageTop";
+import { Icon } from "../report/Icons";
+import { pageArt } from "../siteMenu";
 import page from "../pages/PageLayout.module.css";
+import { articleArt } from "./articleArt";
 import styles from "./ArticleIndex.module.css";
 
 export interface IndexCopy {
@@ -52,27 +56,34 @@ export async function ArticleIndex({
     : new Map<string, string | undefined>();
   return (
     <div className={styles.index}>
-      <PageTop kicker={copy.eyebrow} title={copy.heading} tab={collectionIndexPath(collection)}>
+      <PageTop kicker={copy.eyebrow} title={copy.heading} art={pageArt(collectionIndexPath(collection))} tab={collectionIndexPath(collection)}>
         <p className={page.intro}>{copy.intro}</p>
       </PageTop>
       <div className={styles.below}>
         {articles.length > 0 ? (
           <ul className={styles.list}>
-            {articles.map((a) => {
+            {articles.map((a, i) => {
               const card = cards[a.slug];
               const finding = findings.get(a.slug);
+              const art = articleArt(collection, a.slug);
+              // Up to three articles each take the full width; of a longer list, the newest does.
+              const wide = articles.length <= 3 || (i === 0 && articles.length % 2 === 1);
               return (
-                <li key={a.slug}>
+                <li key={a.slug} data-wide={wide || undefined}>
                   <a href={a.path} className={styles.card}>
-                    <span className={styles.meta}>
-                      {card?.label ?? a.category} · <time dateTime={a.datePublished}>{formatMonth(a.datePublished)}</time>
-                      {a.readingTimeMinutes ? <> · {a.readingTimeMinutes} min read</> : null}
+                    {wide && <span className={styles.art}><PageArt icons={art} /></span>}
+                    <span className={styles.icon} aria-hidden="true"><Icon name={art[1]} size={22} /></span>
+                    <span className={styles.text}>
+                      <span className={styles.meta}>
+                        {card?.label ?? a.category} · <time dateTime={a.datePublished}>{formatMonth(a.datePublished)}</time>
+                        {a.readingTimeMinutes ? <> · {a.readingTimeMinutes} min read</> : null}
+                      </span>
+                      <strong className={styles.title}>{card?.title ?? a.title}</strong>
+                      {card?.subtitle && <span className={styles.subtitle}>{card.subtitle}</span>}
+                      <span className={styles.description}>{card?.text ?? a.description}</span>
+                      {finding && <span className={styles.finding}>{finding}</span>}
                     </span>
-                    <strong className={styles.title}>{card?.title ?? a.title}</strong>
-                    {card?.subtitle && <span className={styles.subtitle}>{card.subtitle}</span>}
-                    <span className={styles.description}>{card?.text ?? a.description}</span>
-                    {finding && <span className={styles.finding}>{finding}</span>}
-                    <span className={styles.read} aria-hidden="true">Read →</span>
+                    <span className={styles.arrow} aria-hidden="true">→</span>
                   </a>
                 </li>
               );

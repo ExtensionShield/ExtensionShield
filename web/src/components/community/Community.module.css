@@ -8,7 +8,7 @@
 .tabs a {
   padding-inline: 1.15rem;
   border-radius: 0.7rem;
-  background: #dcebe1;
+  background: var(--es-green-light);
   color: var(--es-ink);
   font-size: var(--font-size-body);
   font-weight: var(--weight-semibold);
@@ -25,15 +25,21 @@
 
 .grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  align-items: start;
   gap: 1.5rem;
+}
+
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .panel {
   display: grid;
   gap: 0.75rem;
-  padding: 1.25rem;
+  padding: 1.4rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 1.1rem;
 }
 
 .panel h2 {
@@ -72,16 +78,13 @@
 }
 
 .cta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  justify-items: start;
   gap: 1rem;
-  margin-top: 1.5rem;
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-subtle);
+  margin-top: 1rem;
+  padding: 1.4rem;
+  border-radius: 1.1rem;
+  background: var(--es-green-light);
 }
 
 .cta p {

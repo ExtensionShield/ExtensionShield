@@ -1,0 +1,58 @@
+/* The answer: the seal on the left, the words on the right. */
+.verdict {
+  --tone: var(--es-ink-muted);
+  --tone-text: var(--es-ink);
+  --tone-bg: var(--es-surface);
+
+  display: grid;
+  grid-template-columns: clamp(4.5rem, 12vw, 6rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.1rem, 4vw, 1.75rem);
+  padding: clamp(1.25rem, 4vw, 1.75rem);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--es-line));
+  background: var(--tone-bg);
+}
+
+.verdict[data-tone="allow"] { --tone: var(--brand-emerald); --tone-text: var(--brand-emerald); --tone-bg: rgb(21 128 61 / 6%); }
+.verdict[data-tone="review"] { --tone: var(--verdict-review); --tone-text: var(--verdict-review-text); --tone-bg: var(--verdict-review-bg); }
+.verdict[data-tone="block"] { --tone: #b91c1c; --tone-text: #b91c1c; --tone-bg: rgb(185 28 28 / 5%); }
+
+.text {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.text p { margin: 0; }
+
+.word {
+  margin: 0;
+  color: var(--tone-text);
+  font-size: clamp(1.9rem, 1.5rem + 1.5vw, 2.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.sentence {
+  color: var(--es-ink);
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.foot {
+  grid-column: 1 / -1;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--tone) 22%, var(--es-line));
+}
+
+/* On a phone the seal sits beside the verdict word, and the sentences get the full width. */
+@media (max-width: 560px) {
+  .verdict {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    gap: 0.6rem 1rem;
+  }
+
+  .text { display: contents; }
+  .text > p { grid-column: 1 / -1; }
+}

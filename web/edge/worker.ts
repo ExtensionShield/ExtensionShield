@@ -36,8 +36,17 @@ export interface Env {
 const EDGE_AUTH_HEADER = "X-ES-Edge-Auth";
 const VISITOR_ADDRESS_HEADER = "X-ES-Visitor-IP";
 
+/** The icon of an extension in the store. Uploaded files have other ids, and their icons are never kept. */
+const STORE_ICON = /^\/api\/scan\/icon\/[a-p]{32}$/;
+/** How long Cloudflare keeps an icon. Visitors' browsers follow the API's own, shorter time. */
+const ICON_KEPT = "public, max-age=604800";
+const ICON_SENT = "public, max-age=86400";
+
+type EdgeCache = Pick<Cache, "match" | "put">;
+type Context = { waitUntil(work: Promise<unknown>): void };
+
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: Context): Promise<Response> {
     const url = new URL(request.url);
     const decision = decide(url.pathname, url.search, manifest as RoutingManifest);
     const preview = url.hostname === env.PREVIEW_HOST;
@@ -65,6 +74,14 @@ const worker = {
       });
     }
 
+    // Icons rarely change, and the API reads the database for each one: answer from here when we have it.
+    const icons = request.method === "GET" && !hidden && ctx && STORE_ICON.test(url.pathname)
+      ? (globalThis.caches as unknown as { default?: EdgeCache } | undefined)?.default
+      : undefined;
+    const iconKey = url.origin + url.pathname;
+    const kept = await icons?.match(iconKey).catch(() => undefined);
+    if (kept) return iconResponse(kept, ICON_SENT, "kept");
+
     const site = preview ? "next" : decision.site;
     const origin = new URL(site === "next" ? env.NEXT_ORIGIN : env.LEGACY_ORIGIN);
     const upstream = new URL(url.pathname + url.search, origin);
@@ -85,8 +102,21 @@ const worker = {
     headers.set("X-ES-Origin", site);
     if (hidden || decision.noindex) headers.set("X-Robots-Tag", "noindex");
     if (hidden) headers.set("Cache-Control", "private, no-store");
+    // The API marks its placeholder no-store, so a missing icon is asked for again.
+    if (icons && response.status === 200 && /^public\b/.test(headers.get("Cache-Control") ?? "") && headers.get("Content-Type")?.startsWith("image/")) {
+      ctx?.waitUntil(icons.put(iconKey, iconResponse(response.clone(), ICON_KEPT)).catch(() => undefined));
+    }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
+
+/** Without the first answer's age and date, or browsers would take a kept icon for an old one. */
+function iconResponse(from: Response, cacheControl: string, origin?: string): Response {
+  const headers = new Headers(from.headers);
+  for (const name of ["Age", "Date", "Expires", "Set-Cookie", "CF-Cache-Status"]) headers.delete(name);
+  headers.set("Cache-Control", cacheControl);
+  if (origin) headers.set("X-ES-Origin", origin);
+  return new Response(from.body, { status: 200, headers });
+}
 
 export default worker;

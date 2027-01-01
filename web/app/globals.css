@@ -9,6 +9,7 @@
   /* Palette */
   --es-surface: #f6f9f7;
   --es-surface-muted: #f0f5f2;
+  --es-green-light: #dcebe1;
   --es-line: #d2dbd6;
   --es-line-strong: #a7b3ad;
   --es-ink: #17201c;
@@ -34,7 +35,6 @@
   /* Brand green (light-mode values from Vite) */
   --brand-emerald: #15803d;
   --brand-emerald-hover: #166534;
-  --brand-emerald-bright: #16a34a;
   --brand-emerald-subtle: rgba(21, 128, 61, 0.1);
   --brand-on-emerald: #ffffff;
   --link: #15803d;
@@ -45,7 +45,6 @@
   --verdict-review-text: #b45309;
   --verdict-review-bg: rgba(217, 119, 6, 0.08);
   --verdict-block-text: #b91c1c;
-  --verdict-neutral: #6b7280;
 
   /* Verdict labels: the extension's tints, mixed with white so they keep AA on any background */
   --label-allow-bg: color-mix(in srgb, #15803d 8%, #ffffff);
@@ -87,18 +86,16 @@
 
   /* Layout rhythm */
   --gutter: clamp(1.25rem, 3.5vw, 3rem);
-  /* One frame for the header, every page and the footer, centered, so their edges line up. */
+  /* The header, the homepage and the footer, centered, so their edges line up. */
   --page-width: min(100% - 2 * var(--gutter), 1000px);
-  /* Pages to read: title, cards and text in one column, all from the same left edge */
-  --reading-width: min(100% - 2 * var(--gutter), 48rem);
+  /* What every other page shows, centered under the header with even space on both sides */
+  --content-width: min(100% - 2 * var(--gutter), 900px);
+  /* Lines of text stop here, so they stay easy to read inside the wider frame */
+  --text-width: 46rem;
   /* Above a page's content. Under it only the footer's own margin (--section-space) adds space. */
   --page-top: clamp(1.75rem, 5vw, 4rem);
   --section-space: clamp(3.5rem, 7vw, 5.5rem);
-  --space-2: 0.5rem;
   --space-3: 1rem;
-  --space-4: 1.5rem;
-  --space-5: 3.5rem;
-  --space: 1rem;
   --radius-sm: 4px;
   --radius: 8px;
   --header-height: 68px;
@@ -236,7 +233,7 @@ b {
   overflow-x: auto;
   overflow-wrap: break-word; /* columns stay as wide as their longest word */
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 1.1rem;
 }
 .a-table table {
   width: 100%;
@@ -330,14 +327,14 @@ figcaption {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 .a-stats div {
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+  border-radius: 1.1rem;
+  background: var(--es-green-light);
 }
 .a-stats dt {
   color: var(--text);
-  font-size: 1.625rem;
-  line-height: var(--leading-heading);
+  font-size: 2rem;
+  line-height: 1.15;
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-section);
 }
@@ -365,8 +362,9 @@ figcaption {
   height: 1.8rem;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--es-green-light);
+  color: var(--brand-emerald-hover);
   font-family: var(--font-mono);
   font-size: var(--font-size-label);
 }
@@ -385,10 +383,10 @@ figcaption {
   }
 }
 
-/* Card grid block: link cards, program and idea items. */
+/* Card grid block: link cards, program and idea items. Two in a row, or three when they fill it. */
 .a-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: 1rem;
   margin: 1.5rem 0;
   padding: 0;
@@ -397,95 +395,174 @@ figcaption {
 /* Two or four cards make even rows of two */
 .a-cards:has(> li:nth-child(2):last-child),
 .a-cards:has(> li:nth-child(4):last-child) {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+/* Five: two, two, and the last one takes the row */
+.a-cards:has(> li:nth-child(5):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+.a-cards > li:nth-child(5):last-child {
+  grid-column: 1 / -1;
 }
 .a-cards > li {
   display: flex;
+  min-width: 0;
 }
 .a-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
   width: 100%;
-  padding: 1.15rem 1.25rem;
+  padding: 1.4rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 1.1rem;
   background: var(--bg);
   color: inherit;
   text-decoration: none;
 }
+.a-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.a-card-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.35rem;
+  border-radius: 0.75rem;
+  background: var(--es-green-light);
+  color: var(--brand-emerald);
+}
 .a-card-link {
-  padding-right: 2.5rem;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  box-shadow: 0 18px 34px -28px rgb(23 32 28 / 45%);
+  transition: border-color 200ms, translate 260ms var(--ease);
+}
+.a-card-link .a-card-main {
+  padding-right: 1.75rem;
 }
 .a-card-link:hover {
-  border-color: var(--line-strong);
-  background: var(--bg-subtle);
+  border-color: var(--brand-emerald);
+  color: inherit;
+  translate: 0 -2px;
 }
 .a-card-link:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
+  border-radius: 1.1rem;
 }
 .a-card-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
 }
 .a-card-title {
-  font-size: var(--font-size-subheading);
+  font-size: 1.125rem;
   font-weight: var(--weight-semibold);
   line-height: var(--leading-subheading);
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 .a-card-tag {
-  padding: 0.1rem 0.5rem;
-  border: 1px solid var(--es-line);
+  padding: 0.1rem 0.6rem;
   border-radius: 999px;
-  color: var(--text-muted);
-  font: var(--weight-medium) var(--font-size-label)/var(--leading-ui) var(--font-mono);
+  background: var(--es-green-light);
+  color: var(--es-ink-soft);
+  font: var(--weight-medium) var(--font-size-label)/1.6 var(--font-mono);
 }
 .a-card-text {
   overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: var(--font-size-small);
   line-height: var(--leading-body);
+  text-wrap: pretty;
 }
 .a-card-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
 }
 .a-card-chips span {
-  padding: 0.1rem 0.45rem;
-  border-radius: 4px;
+  padding: 0.15rem 0.55rem;
+  border-radius: 6px;
   background: var(--bg-raised);
   color: var(--text-muted);
   font: var(--font-size-label)/var(--leading-ui) var(--font-mono);
 }
+/* Cards with goals: one wide card under the other, the goals at the side */
+ul.a-cards:has(> li:nth-child(n) .a-card-goals) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.a-card:has(.a-card-goals) {
+  gap: 2rem;
+  padding: 0.5rem;
+}
+.a-card:has(.a-card-goals) .a-card-main {
+  padding: 1.1rem 0 1.1rem 1.1rem;
+}
+.a-card-goals {
+  flex: 1;
+  min-width: 0;
+  padding: 1.1rem 1.35rem;
+  border-radius: 0.75rem;
+  background: var(--es-surface-muted);
+}
 .a-card-label {
-  margin-top: 0.25rem;
-  color: var(--text);
-  font-size: var(--font-size-label);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-label);
+  color: var(--es-ink-subtle);
+  font: var(--font-size-label)/1.6 var(--font-mono);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .a-card-points {
-  margin: 0.25rem 0 0;
-  padding-left: 1.1rem;
-  list-style: disc;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
   color: var(--text-body);
   font-size: var(--font-size-small);
-  line-height: var(--leading-body);
+  line-height: 1.5;
+}
+.a-card-points li {
+  position: relative;
+  padding-left: 1.35rem;
+}
+.a-card-points li::before {
+  position: absolute;
+  top: 0.5em;
+  left: 0.15rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 1px;
+  background: var(--brand-emerald);
+  rotate: 45deg;
+  content: "";
 }
 .a-card-arrow {
   position: absolute;
-  top: 1.1rem;
-  right: 1.1rem;
+  top: 1.35rem;
+  right: 1.4rem;
   color: var(--link);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  transition: translate 260ms var(--ease);
+}
+.a-card-link:hover .a-card-arrow {
+  translate: 3px 0;
+}
+@media (max-width: 760px) {
+  .a-card:has(.a-card-goals) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .a-card:has(.a-card-goals) .a-card-main {
+    padding: 0.9rem 0.9rem 1.1rem;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .a-card-link {

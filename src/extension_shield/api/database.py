@@ -1682,6 +1682,29 @@ class SupabaseDatabase:
             logger.warning("Error getting scan result (Supabase): %s", describe(e))
             return None
 
+    def get_icon_record(self, identifier: str) -> Optional[Dict[str, Any]]:
+        """Only a scan's icon columns: a page asks for a dozen icons, and a whole report is far larger."""
+        columns = ("extension_id",) if _is_extension_id(identifier) else ("extension_id", "slug")
+        try:
+            for column in columns:
+                resp = (
+                    self.client.table(self.table_scan_results)
+                    .select("extracted_path, icon_path, icon_base64, icon_media_type")
+                    .eq(column, identifier)
+                    .order("scanned_at", desc=True)
+                    .limit(1)
+                    .execute()
+                )
+                data = getattr(resp, "data", None) or []
+                if data:
+                    return data[0]
+            return None
+        except Exception as e:
+            logger.warning("Error getting an icon (Supabase): %s", describe(e))
+            # A database without one of these columns: read the row as it is. Any
+            # other error gets no second, larger read.
+            return self.get_scan_result(identifier) if "42703" in str(e) else None
+
     def get_scan_history(self, limit: int = 50) -> List[Dict[str, Any]]:
         try:
             resp = (

@@ -10,7 +10,6 @@ export default function IsThisChromeExtensionSafePage() {
   return (
     <PageView
       path={PATH}
-      toc
       anchorAliases={{ "/scan": "scan" }}
       picture={
         <Picture title="What a scan tells you" text="Three checks and one verdict: Allowed, Needs review or Blocked. This example is made up.">

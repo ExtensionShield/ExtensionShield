@@ -1,0 +1,45 @@
+/* `--art` is the size of the middle icon; everything else follows from it. */
+.art {
+  --art: 4.25rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--art) * 0.35);
+}
+
+.art::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.5px);
+  width: calc(var(--art) * 2.35);
+  height: 1px;
+  background: var(--es-line-strong);
+}
+
+.art > span {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--art) * 0.65);
+  height: calc(var(--art) * 0.65);
+  border: 1px solid var(--es-line);
+  border-radius: calc(var(--art) * 0.18);
+  background: var(--bg);
+  color: var(--brand-emerald);
+}
+
+.art > span:nth-child(2) {
+  width: var(--art);
+  height: var(--art);
+  border: 0;
+  border-radius: calc(var(--art) * 0.235);
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.art svg {
+  width: 46%;
+  height: 46%;
+}

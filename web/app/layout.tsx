@@ -61,7 +61,7 @@ const SITE_SCHEMA = {
       url: SITE,
       logo: OG_IMAGE,
       description:
-        "Open-source Chrome and browser extension security scanner. Analyzes permissions, code signals, and publisher disclosures, and gives each extension a verdict (Allow, Needs review, or Block) with evidence for every finding.",
+        "Open-source Chrome extension manager with built-in security and privacy checks. Scans an extension’s permissions, code and publisher disclosures, and gives a verdict (Allow, Needs review, or Block) with evidence for every finding.",
       sameAs: ["https://github.com/ExtensionShield/ExtensionShield"],
     },
     {

@@ -1190,7 +1190,7 @@ def _load_icon_record_from_db(extension_id: str) -> Dict[str, Optional[str]]:
                     for idx, col_name in enumerate(selected_columns):
                         record[col_name] = row[idx] if len(row) > idx else None
         else:
-            row = db.get_scan_result(extension_id)
+            row = db.get_icon_record(extension_id)
             if row:
                 record["extracted_path"] = row.get("extracted_path")
                 record["icon_path"] = row.get("icon_path")
@@ -1272,6 +1272,24 @@ def extract_extension_id(url: str) -> Optional[str]:
     return candidate if candidate and is_chrome_extension_id(candidate) else None
 
 
+def _icon_file(value: Any) -> Optional[str]:
+    """An icon path as the manifest gives it, relative to the extension: a leading / means its root."""
+    path = value.strip().lstrip("/") if isinstance(value, str) else ""
+    return path or None
+
+
+def _toolbar_icons(manifest: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The icons of the toolbar button, for extensions that list no others."""
+    for key in ("action", "browser_action", "page_action"):
+        action = (manifest or {}).get(key) if isinstance(manifest, dict) else None
+        icon = action.get("default_icon") if isinstance(action, dict) else None
+        if isinstance(icon, str) and icon:
+            return {"0": icon}
+        if isinstance(icon, dict) and icon:
+            return icon
+    return {}
+
+
 def extract_icon_path(manifest: Dict[str, Any], extracted_path: Optional[str]) -> Optional[str]:
     """
     Extract icon path from manifest.json.
@@ -1297,8 +1315,8 @@ def extract_icon_path(manifest: Dict[str, Any], extracted_path: Optional[str]) -
     icon_sizes = ["128", "64", "48", "32", "16", "96", "256", "38", "19"]
     for size in icon_sizes:
         if size in icons:
-            icon_path = icons[size]
-            if isinstance(icon_path, str):
+            icon_path = _icon_file(icons[size])
+            if icon_path:
                 # Validate path exists if extracted_path is available
                 if extracted_path:
                     full_path = os.path.join(extracted_path, icon_path)
@@ -1349,9 +1367,12 @@ def _find_icon_path_on_disk(
             return _relpath_from_extracted(ex, abs_path)
         return None
 
-    # 1) If manifest provides icon paths, try all of them (largest-first if keys are numeric).
-    icons = (manifest or {}).get("icons") if isinstance(manifest, dict) else None
-    if isinstance(icons, dict) and icons:
+    # 1) If manifest provides icon paths, try all of them (largest-first if keys are numeric),
+    #    then those of its toolbar button.
+    listed = (manifest or {}).get("icons") if isinstance(manifest, dict) else None
+    for icons in (listed, _toolbar_icons(manifest)):
+        if not isinstance(icons, dict) or not icons:
+            continue
 
         def _key_to_int(k: Any) -> int:
             try:
@@ -1365,7 +1386,8 @@ def _find_icon_path_on_disk(
             icon_items.sort(key=lambda kv: _key_to_int(kv[0]), reverse=True)
 
         for _, rel in icon_items:
-            if isinstance(rel, str) and rel:
+            rel = _icon_file(rel)
+            if rel:
                 found = _candidate([rel])
                 if found:
                     return found
@@ -4362,10 +4384,13 @@ async def database_health_check(request: Request):
 
 
 @app.get("/api/scan/icon/{extension_id}")
-async def get_extension_icon(extension_id: str):
+def get_extension_icon(extension_id: str):
     """
     Get extension icon from the extracted extension folder.
     Uses icon_path from storage when available, and falls back to persisted icon bytes.
+
+    Not async: it reads the database and the disk, so FastAPI runs it in a worker
+    thread and a page full of icons does not hold up other requests.
 
     Args:
         extension_id: Chrome extension ID
@@ -4456,7 +4481,8 @@ async def get_extension_icon(extension_id: str):
                     logger.debug("[ICON] Found the unpacked extension by id")
                     break
 
-    db_icon_checked = bool(icon_base64)
+    # Without a result in memory, the database was read above.
+    db_icon_checked = bool(icon_base64) or not results
 
     def _persisted_icon_response() -> Optional[Response]:
         nonlocal icon_base64, icon_media_type, db_icon_checked

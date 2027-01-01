@@ -49,7 +49,7 @@ export default async function ScanHistoryPage({ searchParams }: Props) {
       <PageTop kicker="Scan history" title="Your scans, in one place.">
         <p className={styles.intro}>Every extension you scan while signed in appears here.</p>
       </PageTop>
-      <div className={styles.body}>
+      <div className={`${styles.single} ${styles.body}`}>
         {result.kind === "error" && (
           <p className={a.empty} role="alert">
             Your scan history could not be loaded. Please try again in a moment.

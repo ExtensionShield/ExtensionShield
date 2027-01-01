@@ -1,4 +1,4 @@
-/* Shared header and footer. Both keep the page's frame, so all left and right edges line up. */
+/* Shared header and footer. The header keeps the page's frame, the footer the width of its text. */
 
 .headerBand {
   position: sticky;
@@ -9,22 +9,25 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Equal sides, so the menus are in the middle of the page. */
 .header {
+  position: relative;
   width: var(--page-width);
   margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-height: var(--header-height);
 }
 
 .brand {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.2rem;
   color: var(--text);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -41,17 +44,13 @@
   margin-left: -7px;
 }
 
-/* Navigation: disclosure menus on wide screens, one "Menu" panel below 900px. */
+/* Navigation: menus on wide screens, one panel at 960px and below. */
 .navPanel {
   display: contents;
 }
 
-.header > .brand {
-  justify-self: start;
-}
-
 .primaryNav,
-.menuPanel {
+.menuGroup ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -63,33 +62,29 @@
   gap: 0.25rem;
 }
 
-.navLink,
 .menuButton {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.4rem 0.7rem;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
   font: var(--weight-medium) var(--font-size-small)/var(--leading-ui) var(--font-sans);
-  text-decoration: none;
   cursor: pointer;
   transition: color var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease);
 }
 
-.navLink:hover,
-.menuButton:hover,
-.menuButton[aria-expanded="true"] {
-  color: var(--text);
-  background: var(--bg-subtle);
-}
-
-.navLink[aria-current="page"],
-.navLink[data-current],
 .menuButton[data-current] {
   color: var(--text);
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
+  background: var(--bg-raised);
+  color: var(--brand-emerald);
 }
 
 .menuButton svg {
@@ -106,60 +101,146 @@
   transform: rotate(180deg);
 }
 
-.menu {
-  position: relative;
-}
-
+/* An open menu: a card in the middle of the page, under the menus. */
 .menuPanel {
+  --column: 16.5rem;
+  --panel-width: calc((var(--columns) + 1) * var(--column) + 1rem + 2px);
   position: absolute;
-  top: calc(100% + 0.4rem);
-  left: 0;
-  min-width: 18rem;
-  padding: 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  top: calc(100% + 0.5rem);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: var(--panel-width);
+  display: flex;
+  padding: 0.5rem;
+  border: 1px solid var(--es-line);
+  border-radius: 14px;
   background: var(--bg);
-  box-shadow: 0 16px 40px -16px rgba(28, 26, 23, 0.25);
+  box-shadow: 0 24px 48px -24px rgb(23 32 28 / 30%), 0 2px 6px rgb(23 32 28 / 4%);
+  animation: menuIn 160ms var(--ease);
 }
 
 .menuPanel[hidden] {
   display: none;
 }
 
-.menuPanel a {
-  display: grid;
-  grid-template-columns: 1.6rem minmax(0, 1fr);
-  gap: 0.1rem 0.5rem;
-  padding: 0.55rem 0.7rem;
-  border-radius: var(--radius-sm);
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menuPanel {
+    animation: none;
+  }
+}
+
+.tile,
+.menuGroup {
+  flex: 0 0 var(--column);
+  min-width: 0;
+}
+
+.groupLabel {
+  margin: 0;
+  color: var(--text-subtle);
+  font: var(--weight-regular) var(--font-size-label)/1.5 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-height: 15.5rem;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-raised);
   color: var(--text);
   text-decoration: none;
 }
 
-.menuPanel a:hover,
-.menuPanel a[aria-current="page"] {
-  background: var(--bg-subtle);
+.tile > span:not(.tileIcons) {
+  padding-inline: 1.15rem;
+}
+
+.tile .groupLabel {
+  padding-top: 1.1rem;
+}
+
+.tileLabel {
+  margin-top: 0.85rem;
+  font-size: 1.125rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  transition: color var(--duration-fast) var(--ease);
+}
+
+.tile .menuNote {
+  text-wrap: balance;
+}
+
+.tile:hover .tileLabel {
+  color: var(--brand-emerald);
+}
+
+.tileIcons {
+  margin-block: auto;
+  padding-block: 1.25rem;
+}
+
+.menuGroup {
+  padding: 1.1rem 0.6rem 0.6rem;
+}
+
+.menuGroup .groupLabel {
+  margin-bottom: 0.4rem;
+  padding-inline: 0.6rem;
+}
+
+/* Between two columns. The tile's own color separates it from the first. */
+.menuGroup + .menuGroup {
+  border-left: 1px solid var(--line);
+}
+
+.menuLink {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  column-gap: 0.65rem;
+  padding: 0.6rem;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease);
+}
+
+.menuLink:hover,
+.menuLink[aria-current="page"] {
+  background: var(--bg-raised);
+  color: var(--brand-emerald);
 }
 
 .menuIcon {
-  grid-row: span 2;
-  display: flex;
-  padding-top: 0.15rem;
+  margin-top: 0.05rem;
   color: var(--brand-emerald);
 }
 
 .menuLabel {
-  display: inline-flex;
-  font-size: var(--font-size-small);
-  font-weight: var(--weight-semibold);
+  display: flex;
   align-items: center;
   gap: 0.45rem;
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1.45;
 }
 
 .menuBadge {
   padding: 0.05rem 0.4rem;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--bg-subtle);
+  background: var(--bg);
   color: var(--text-muted);
   font-size: 0.6875rem;
   font-weight: var(--weight-semibold);
@@ -167,13 +248,77 @@
 
 .menuNote {
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.menuLink .menuNote {
+  grid-column: 2;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.75rem;
+}
+
+/* GitHub and sign in, and the footer's two links: the site's light green */
+.github,
+.signIn,
+.socialLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.375rem;
+  border-radius: 999px;
+  background: var(--es-green-light);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.github:hover,
+.signIn:hover,
+.socialLink:hover {
+  background: color-mix(in srgb, var(--brand-emerald) 24%, var(--bg));
+  color: var(--text);
+}
+
+.github:focus-visible,
+.signIn:focus-visible,
+.socialLink:focus-visible {
+  border-radius: 999px;
+}
+
+.github,
+.socialLink {
+  padding-inline: 0.9rem 1.1rem;
+}
+
+/* Round like the account picture that takes its place */
+.signIn {
+  width: 2.375rem;
+}
+
+.github svg,
+.signIn svg,
+.socialLink svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+
+.signIn svg {
+  color: var(--brand-emerald);
+}
+
+.account {
+  --avatar-size: 2.375rem;
 }
 
 /* The account menu shares the last column with the actions, at its end. Both name the cell, or the grid puts one of them on a second row. */
@@ -183,70 +328,32 @@
   justify-self: end;
 }
 
-.navPanel[data-signed-in] .actions {
-  margin-inline-end: 2.85rem;
+.navPanel:has(~ .account) .actions {
+  margin-inline-end: calc(2.375rem + 0.75rem);
 }
 
-.github {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--text);
-  font-size: 0.8125rem;
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
+@media (min-width: 961px) {
+  .signIn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 
-.github:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
+  /* The menu of the page you are on. */
+  .menuButton[data-current]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.75rem calc((2.4rem - var(--header-height)) / 2);
+    height: 2px;
+    background: var(--brand-emerald);
+  }
 
-.github > svg {
-  width: 1rem;
-  height: 1rem;
-  fill: currentColor;
-}
-
-.stars {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  padding-inline-start: 0.45rem;
-  border-inline-start: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-}
-
-.stars svg {
-  width: 0.8rem;
-  height: 0.8rem;
-  fill: none;
-  stroke: var(--verdict-review-text);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-}
-
-.signIn {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--radius);
-  background: var(--brand-emerald);
-  color: var(--brand-on-emerald);
-  font-size: 0.875rem;
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-ui);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease);
-}
-
-.signIn:hover {
-  background: var(--brand-emerald-hover);
-  color: var(--brand-on-emerald);
+  /* Shown as the tile instead. */
+  .menuPanel [data-start] {
+    display: none;
+  }
 }
 
 .menuToggle {
@@ -259,160 +366,63 @@
  */
 .footer {
   margin-top: var(--section-space);
-  padding-block: clamp(2.5rem, 5vw, 4rem) 2.5rem;
+  padding-block: 2.25rem 1.75rem;
   background: var(--es-surface-muted);
 }
 
+/* One row as wide as the pages' text: who we are, then four groups, with the same space between all five. */
 .footerInner {
-  width: var(--page-width);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1.75rem 1.5rem;
+  width: var(--content-width);
   margin-inline: auto;
 }
 
-.footerGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2.5rem clamp(2.5rem, 8vw, 7rem);
-  align-items: start;
-  margin-bottom: clamp(2.25rem, 4vw, 3.25rem);
-}
+.footerBrand { width: 17.5rem; }
 
-.footerBrandCol {
-  min-width: 0;
-  max-width: 400px;
-}
-
-.footerBrand {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: fit-content;
-  margin-bottom: 1rem;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
-}
-
-.footerBrand:hover {
-  opacity: 0.92;
-}
-
-.footerLogo {
-  display: block;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  margin-inline: -10px -8px;
-  transition: transform 0.2s ease;
-}
-
-.footerBrand:hover .footerLogo {
-  transform: scale(1.06);
-}
-
-.footerName {
-  color: var(--es-ink);
-  font-size: 1.25rem;
-  font-weight: var(--weight-semibold);
-  line-height: 1.6;
-  letter-spacing: -0.02em;
-}
-
-.footerTagline {
-  margin: 0 0 0.75rem;
-  color: var(--brand-emerald);
-  font-size: 0.9375rem;
-  font-weight: var(--weight-medium);
-  line-height: 1.4;
-}
-
-.footerAbout {
-  margin: 0 0 1rem;
+.footerInner p {
+  margin: 0;
   color: var(--es-ink-muted);
-  font-size: 0.875rem;
-  font-weight: var(--weight-medium);
-  line-height: 1.6;
-  opacity: 0.95;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.footerInner .footerAbout {
+  margin: 0.4rem 0 1rem;
+  font-size: 0.9375rem;
+}
+
+.footerInner .footerNote {
+  flex: 0 0 100%;
+  font-size: 0.8125rem;
 }
 
 .footerSocial {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.625rem;
 }
 
-.socialLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--es-line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--es-ink-soft);
-  font-size: 0.8125rem;
-  font-weight: var(--weight-semibold);
-  line-height: 1.6;
-  text-decoration: none;
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
+/* The groups stand in the row themselves. */
+.footerGroups { display: contents; }
 
-.socialLink:hover {
-  border-color: color-mix(in srgb, var(--brand-emerald) 35%, var(--es-line));
-  color: var(--es-ink);
-}
+.footerGroup { min-width: 0; }
 
-.socialLink > svg {
-  width: 16px;
-  height: 16px;
-}
-
-.socialStars {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  margin-left: 0.15rem;
-  padding-left: 0.5rem;
-  border-left: 1px solid var(--es-line);
-  color: var(--es-ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.socialStars svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: var(--verdict-review-text);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-}
-
-.footerGroups {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  gap: 2rem clamp(2rem, 4.5vw, 4rem);
-}
-
-.footerGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
+/* On the line of the name beside them. */
 .footerGroup h2 {
-  margin: 0 0 0.25rem;
-  color: var(--es-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: var(--weight-regular);
-  line-height: 1.6;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin: 0 0 0.4rem;
+  color: var(--es-ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--weight-semibold);
+  line-height: 2rem;
+  letter-spacing: 0;
 }
 
 .footerGroup ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  display: grid;
+  gap: 0.4rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -420,9 +430,8 @@
 
 .footerGroup a {
   display: inline-block;
-  color: var(--es-ink-soft);
+  color: var(--es-ink-muted);
   font-size: 0.875rem;
-  font-weight: var(--weight-medium);
   line-height: 1.6;
   text-decoration: none;
   transition: color 0.2s ease;
@@ -432,127 +441,172 @@
   color: var(--brand-emerald);
 }
 
-.footerBottom p {
-  margin: 0;
-  color: var(--es-ink-muted);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-}
-
-.footerBottom a {
-  color: var(--es-ink);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .header {
-    position: relative;
     display: flex;
   }
 
   .menuToggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-inline-start: auto;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid var(--line);
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-inline: auto -0.6rem;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius);
-    background: var(--bg);
+    background: none;
     color: var(--text);
-    font: var(--weight-semibold) var(--font-size-small)/var(--leading-ui) var(--font-sans);
     cursor: pointer;
   }
 
+  /* The account picture is the last in the row, but the menu button belongs at the edge. */
+  .account {
+    order: -1;
+    margin-inline-start: auto;
+  }
+
+  .brand {
+    order: -2;
+  }
+
+  .menuToggle:has(~ .account) {
+    margin-inline-start: 0;
+  }
+
   .menuToggle svg {
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1.6rem;
+    height: 1.6rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.6;
+    stroke-width: 1.75;
     stroke-linecap: round;
   }
 
+  /* The three lines turn into a cross. */
+  .menuToggle path {
+    transform-origin: center;
+    transition: transform var(--duration-fast) var(--ease), opacity var(--duration-fast) var(--ease);
+  }
+
+  .menuToggle[aria-expanded="true"] path:nth-child(1) { transform: translateY(5px) rotate(45deg); }
+  .menuToggle[aria-expanded="true"] path:nth-child(2) { opacity: 0; }
+  .menuToggle[aria-expanded="true"] path:nth-child(3) { transform: translateY(-5px) rotate(-45deg); }
+
+  /* As wide as the screen, with its text on the page's edge. */
   .navPanel {
     position: absolute;
     top: 100%;
-    right: 0;
-    left: 0;
+    inset-inline: calc(-1 * var(--gutter));
     display: none;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
     max-height: calc(100dvh - var(--header-height));
     overflow-y: auto;
-    padding: var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: 0 0 var(--radius) var(--radius);
+    overscroll-behavior: contain;
+    border-block: 1px solid var(--line);
     background: var(--bg);
-    box-shadow: 0 20px 40px -20px rgba(28, 26, 23, 0.3);
+    box-shadow: 0 24px 40px -24px rgb(23 32 28 / 30%);
   }
 
   .navPanel[data-open] {
-    display: flex;
+    display: block;
   }
 
   .primaryNav {
-    flex-direction: column;
-    align-items: stretch;
-    margin: 0;
+    display: block;
   }
 
+  .primaryNav > li {
+    border-bottom: 1px solid var(--line);
+  }
 
-  .navLink,
   .menuButton {
     width: 100%;
     justify-content: space-between;
-    padding: 0.7rem 0.6rem;
+    padding: 0.9rem var(--gutter);
+    border-radius: 0;
+    color: var(--text);
     font-size: var(--font-size-body);
+    font-weight: var(--weight-semibold);
+  }
+
+  .menuButton:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .menuButton[data-current] {
+    color: var(--brand-emerald);
+  }
+
+  .menuButton[aria-expanded="true"],
+  .menuButton:hover {
+    background: none;
   }
 
   .menuPanel {
     position: static;
-    min-width: 0;
+    width: auto;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem calc(var(--gutter) - 0.6rem);
     border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--bg-subtle);
     box-shadow: none;
-    padding: 0 0 0 0.6rem;
   }
 
-  .navPanel[data-open] .actions {
-    margin: 0;
+  .tile {
+    display: none;
+  }
+
+  .menuLink:hover,
+  .menuLink[aria-current="page"] {
+    background: var(--bg);
+  }
+
+  .menuGroup,
+  .menuGroup + .menuGroup {
+    flex: none;
+    padding: 0;
+    border: 0;
+  }
+
+  .actions,
+  .navPanel:has(~ .account) .actions {
+    justify-self: stretch;
     justify-content: space-between;
+    margin: 1rem var(--gutter);
   }
+
+  .github,
+  .signIn,
+  .socialLink {
+    height: 2.75rem;
+  }
+
+  .signIn {
+    width: auto;
+    padding-inline: 0.9rem 1.15rem;
+  }
+
 }
 
-@media (max-width: 720px) {
-  .header {
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-    padding-block: 0.6rem 0.2rem;
+/* Too narrow for five beside each other: who we are goes above the groups, its two links at the end of that row. */
+@media (max-width: 880px) {
+  .footerBrand {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 2rem;
+    align-items: center;
+    width: 100%;
   }
 
-  .brand {
-    font-size: 1rem;
-  }
-}
-
-/* With the account menu there is no room for the word, so the button shows its icon alone. */
-@media (max-width: 359px) {
-  .menuToggle:has(~ .account) span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-@media (max-width: 900px) {
-  .footerGrid { grid-template-columns: minmax(0, 1fr); }
-  .footerGroups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .footerInner .footerAbout { grid-column: 1; margin-bottom: 0; }
+  .footerSocial { grid-area: 1 / 2 / span 2; }
 }
 
 @media (max-width: 600px) {
-  .footerGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footerBrand { display: block; }
+  .footerInner .footerAbout { margin-bottom: 1rem; }
+  .footerGroup { width: calc(50% - 0.75rem); }
 }

@@ -114,7 +114,6 @@ rules:
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE]
       named_signals: [SENDS_TO_NETWORK]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.form_hijack.submit_intercept
     twin: matches
@@ -138,7 +137,6 @@ rules:
       gate_lists: [secret_read, high_blocking]
       signals: [CREDENTIAL_CAPTURE]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.cred_sniff.password_input_hooks
     twin: matches
@@ -181,7 +179,6 @@ rules:
       gate_lists: [exfil]
       signals: [ENDPOINT_FOUND]
       words: [exposure_network]
-      labels: [title, pattern_only]
       tests: [tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.net_sniff.override_fetch_xhr
     twin: matches
@@ -204,7 +201,6 @@ rules:
       gate_lists: [credentialed_send]
       signals: [DATAFLOW_TRACE]
       named_signals: [SENDS_TO_NETWORK]
-      labels: [title]
       tests: [tests/scoring/test_ordinary_requests.py, tests/scoring/test_payment_rule.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.auto_transfer.silent_payment
     twin: matches
@@ -314,9 +310,9 @@ rules:
       signals: [ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network]
-      labels: [title]
-      tests: [tests/governance/test_endpoint_sentence_order.py, tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py,
-        tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py, web/tests/report-normalize.test.ts]
+      tests: [tests/governance/test_endpoint_sentence_order.py, tests/test_flow_rules.py,
+        tests/test_purpose_mismatch_calibration.py, tests/test_scoring_gates.py,
+        tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/banking.third_party.external_api_calls
     twin: quiet
     status: live
@@ -339,7 +335,6 @@ rules:
       signals: [ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network]
-      labels: [title]
     fixtures: tests/rules/pairs/banking.third_party.external_address
     twin: quiet
     status: live
@@ -361,7 +356,6 @@ rules:
       gate_lists: [common_capability]
       signals: [CREDENTIAL_CAPTURE]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.storage_access
     twin: quiet
@@ -385,7 +379,6 @@ rules:
       gate_lists: [secret_read]
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py,
         tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.password_extraction
@@ -409,7 +402,6 @@ rules:
       gate_lists: [secret_read]
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/scoring/test_protected_service_block.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.form_serialization
     twin: matches
@@ -430,7 +422,6 @@ rules:
       governance: {sensitive_common_capability: note}
     readers:
       gate_lists: [common_capability]
-      labels: [title]
       tests: [tests/scoring/test_one_script.py, tests/test_purpose_mismatch_calibration.py, tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/cookie.theft.document_cookie_access
     twin: matches
@@ -452,7 +443,6 @@ rules:
     readers:
       gate_lists: [standalone_dangerous]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/cookie.theft.cookie_exfiltration
     twin: matches
@@ -474,7 +464,6 @@ rules:
     readers:
       gate_lists: [common_capability]
       signals: [ENDPOINT_FOUND]
-      labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/cookie.theft.chrome_cookies_api
     twin: matches
@@ -498,7 +487,6 @@ rules:
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network]
-      labels: [title]
       tests: [tests/test_report_generator_sast.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.websocket_connection
     twin: matches
@@ -521,7 +509,6 @@ rules:
       gate_lists: [exfil]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
-      labels: [title, pattern_only]
       tests: [tests/test_flow_rules.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.periodic_beacon
     twin: matches
@@ -543,9 +530,8 @@ rules:
     readers:
       gate_lists: [exfil, not_a_send]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-      labels: [title, pattern_only]
-      tests: [tests/core/test_stable_rule_ids.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py,
-        web/tests/report-normalize.test.ts]
+      tests: [tests/core/test_stable_rule_ids.py, tests/test_purpose_mismatch_calibration.py,
+        tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.base64_encoded_data
     twin: matches
     status: live
@@ -566,7 +552,6 @@ rules:
     readers:
       gate_lists: [exfil, not_a_send]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-      labels: [title, pattern_only]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.image_steganography
     twin: matches
@@ -589,7 +574,6 @@ rules:
       gate_lists: [standalone_dangerous]
       signals: [CREDENTIAL_CAPTURE]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_scoring_gates.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.clipboard_hijack
     twin: matches
@@ -612,7 +596,6 @@ rules:
       gate_lists: [key_capture]
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.keylogger
     twin: matches
@@ -634,7 +617,6 @@ rules:
     readers:
       gate_lists: [common_capability]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.chrome_runtime_external
     twin: matches
@@ -655,7 +637,6 @@ rules:
       governance: {sensitive_common_capability: note}
     readers:
       gate_lists: [common_capability]
-      labels: [title]
       tests: [tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/cookie.theft.indexeddb_storage
     twin: matches
@@ -679,7 +660,6 @@ rules:
       signals: [CREDENTIAL_CAPTURE, DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
       words: [exposure_network, protected_credential, protected_exfil]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.fetch_credentials_include
     twin: matches
@@ -702,7 +682,6 @@ rules:
       gate_lists: [common_capability]
       signals: [CREDENTIAL_CAPTURE, ENDPOINT_FOUND]
       words: [protected_credential]
-      labels: [title]
       tests: [tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/credential.theft.chrome_identity_api
     twin: matches
@@ -726,7 +705,6 @@ rules:
     readers:
       gate_lists: [remote_code, one_script_critical]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
-      labels: [title]
       tests: [tests/scoring/test_one_script.py, tests/test_purpose_mismatch_calibration.py, tests/test_sast_rule_precision.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.dynamic_script_loading
     twin: quiet
@@ -792,7 +770,6 @@ rules:
     claims:
       security: {unclassified_code_finding.error: review}
     readers:
-      labels: [title]
       tests: [tests/scoring/test_server_list.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.infrastructure.server_list
     twin: matches
@@ -837,7 +814,6 @@ rules:
       gate_lists: [credentialed_send]
       signals: [DATAFLOW_TRACE, ENDPOINT_FOUND]
       named_signals: [SENDS_TO_NETWORK]
-      labels: [title, pattern_only]
       tests: [tests/scoring/test_ordinary_requests.py, tests/scoring/test_protected_service_block.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/c2.exfiltration.url_and_userid
     twin: matches
@@ -883,7 +859,6 @@ rules:
       governance: {unusual_domain: review}
     readers:
       gate_lists: [suspicious_external]
-      labels: [title]
       tests: [tests/scoring/test_payment_rule.py, tests/test_purpose_mismatch_calibration.py, tests/test_semgrep_message_keywords.py]
     fixtures: tests/rules/pairs/suspicious.random_domain_pattern
     twin: matches
@@ -1166,7 +1141,7 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R2': review}
     readers:
       signals: [SENSITIVE_API]
-      tests: [tests/governance/test_cws_limited_use_r2_review.py, web/tests/report-display.test.ts, web/tests/report-finding-evidence.test.ts]
+      tests: [tests/governance/test_cws_limited_use_r2_review.py]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1204,8 +1179,7 @@ rules:
     claims:
       governance: {'rulepack.review:CWS_LIMITED_USE::R5': review}
     readers:
-      tests: [tests/governance/test_report_generator.py, web/tests/report-display.test.ts,
-        web/tests/report-normalize.test.ts]
+      tests: [tests/governance/test_report_generator.py, web/tests/report-view.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1242,6 +1216,7 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R8': review}
     readers:
       signals: [ENDPOINT_FOUND]
+      tests: [web/tests/report-view.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1261,7 +1236,6 @@ rules:
       governance: {'rulepack.review:CWS_LIMITED_USE::R9': review}
     readers:
       signals: [SENSITIVE_API]
-      tests: [web/tests/report-finding-evidence.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1318,6 +1292,7 @@ rules:
       governance: {'rulepack.review:ENTERPRISE_GOV_BASELINE::R6': review}
     readers:
       signals: [ENDPOINT_FOUND]
+      tests: [web/tests/report-view.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: matches
     status: live
@@ -1373,7 +1348,7 @@ rules:
       governance: {'rulepack.advisory:ENTERPRISE_GOV_BASELINE::R11': note}
     readers:
       signals: [CHROMESTATS_RISK]
-      tests: [tests/governance/test_reputation_rulepack.py]
+      tests: [tests/governance/test_reputation_rulepack.py, web/tests/report-view.test.ts]
     fixtures: tests/rules/gate_cases.py
     twin: quiet
     status: live

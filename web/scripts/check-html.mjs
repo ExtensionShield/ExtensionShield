@@ -43,8 +43,9 @@ const check = (name, ok, detail = "") => {
   results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
 };
+// The marks in "Name: text" points sit in spans of their own, so tiles can leave them out.
 const decode = (s) =>
-  s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'");
+  s.replace(/<span class="a-sep">([^<]*)<\/span>(?:<span class="a-rest">)?/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'");
 const count = (html, re) => (html.match(re) || []).length;
 const attr = (html, re) => {
   const m = html.match(re);
@@ -183,7 +184,7 @@ for (const path of [
     !/<meta name="robots"[^>]*noindex/.test(head) && !/noindex/i.test(res.headers.get("x-robots-tag") ?? ""));
   check("/ has the public title, description and self canonical",
     decode(head.match(/<title>([^<]*)<\/title>/)?.[1] ?? "") === homeTitle &&
-    meta("name", "description").startsWith("Free, open-source Chrome extension scanner.") &&
+    meta("name", "description") === homepage.description &&
     // Next.js writes the root URL without its slash; both name the same page.
     count(head, /<link rel="canonical"/g) === 1 &&
     new URL(head.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? "x:").href === "https://extensionshield.com/");
@@ -434,14 +435,19 @@ for (const path of ["/open-source", "/research/methodology"]) {
   const { html } = await get("/open-source");
   const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
   const footer = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? "";
-  check("header: Scan and Research menus, Open source, About, GitHub, Sign In, as on the current site",
-    ["/scan", "/scan/upload", "/auth/sign-in?next=%2Fopen-source", "/research", "/research/case-studies", "/research/methodology", "/guides", "/open-source", "/about",
-      "https://github.com/ExtensionShield/ExtensionShield"].every((h) => header.includes(`href="${h}"`)) &&
-    count(header, /<button[^>]*aria-expanded="false"[^>]*aria-controls=/g) === 3 && />Sign In<\/a>/.test(header));
-  check("footer: the current site's destinations, without the retired Risk Score page",
-    ["/scan", "/scan/upload", "/is-this-chrome-extension-safe", "/chrome-extension-permissions", "/extension-governance", "/research",
-      "/research/case-studies", "/research/methodology", "/guides", "/about", "/open-source", "/challenge", "/community", "/careers",
-      "/privacy-policy", "/terms", "https://discord.gg/mgR4skWB"].every((h) => footer.includes(`href="${h}"`)) &&
+  const menuLinks = ["/scan", "/scan/upload", "/extension-governance", "/research", "/research/case-studies", "/research/methodology",
+    "/is-this-chrome-extension-safe", "/chrome-extension-permissions", "/extension-security", "/glossary", "/guides", "/open-source", "/contribute",
+    "/community", "/open-source/programs", "/gsoc/ideas", "/challenge", "/about", "/careers", "/privacy-policy"];
+  check("header: five menus with their 20 links, GitHub and Sign in",
+    [...menuLinks, "/auth/sign-in?next=%2Fopen-source", "https://github.com/ExtensionShield/ExtensionShield"].every((h) => header.includes(`href="${h}"`)) &&
+    ["Product", "Research", "Learn", "Community", "About"].every((m) => new RegExp(`<button[^>]*aria-expanded="false"[^>]*>${m}<`).test(header)) &&
+    // The sixth is the phone's menu button.
+    count(header, /<button[^>]*aria-expanded="false"[^>]*aria-controls=/g) === 6 && /<span>Sign in<\/span><\/a>/.test(header));
+  check("header: marks the page and its menu", /<a[^>]*href="\/open-source"[^>]*aria-current="page"/.test(header) &&
+    count(header, /<button[^>]*data-current=/g) === 1 && /<button[^>]*data-current=[^>]*>Community</.test(header));
+  check("footer: the main pages and the ones only linked there, not the whole menu",
+    ["/scan", "/guides", "/about", "/privacy-policy", "/free-extension-scanner", "/terms", "https://discord.gg/mgR4skWB"].every((h) => footer.includes(`href="${h}"`)) &&
+    (footer.match(/href="/g) ?? []).length <= 19 &&
     !footer.includes("extension-risk-score"));
 }
 
@@ -598,31 +604,28 @@ for (const path of ["/open-source", "/research/methodology"]) {
     const text = decode(main.replace(/<[^>]+>/g, " "));
     check(`${path} (${state}): 200, noindex, self canonical, one h1, verdict first`,
       r.status === 200 && /<meta name="robots" content="noindex/.test(h) && attr(h, /<link rel="canonical" href="([^"]+)"/) === `${SITE}${path}` &&
-      count(main, /<h1[\s>]/g) === 1 && /Verdict<\/h2>\s*<p[^>]*>(Allowed|Needs review|Blocked)<\/p>/.test(main));
-    check(`${path} (${state}): evidence & technical details with six tabs, PDF link, no score`,
-      main.includes(">Evidence &amp; Technical Details</h2>") &&
-      ["Permissions", "Manifest", "Code/SAST", "Network", "Governance", "Coverage"].every((t) => text.includes(t)) &&
-      count(main, /role="tab"/g) >= 6 &&
-      main.includes(`href="/api/scan/report/${id}"`) && !/score|\/\s*100\b|confidence/i.test(text));
+      count(main, /<h1[\s>]/g) === 1 && /<h2 id="summary-verdict"[^>]*>(Allowed|Needs review|Blocked)<\/h2>/.test(main));
+    check(`${path} (${state}): permissions, store facts, the scan's record and the PDF link, no score and no severity words`,
+      ["Evidence and technical details", "Permissions", "Manifest", "Coverage", "More details", "Extension ID"].every((x) => text.includes(x)) &&
+      main.includes(`href="/api/scan/report/${id}"`) && !/score|\/\s*100\b|confidence/i.test(text) && !/\b(HIGH|MEDIUM|LOW)\b|requires login/.test(text));
     const summary = main.match(/data-report-view="summary"[\s\S]*?data-report-view="full"/)?.[0] ?? "";
     const summaryText = decode(summary.replace(/<[^>]+>/g, " "));
     check(`${path} (${state}): opens on the summary, with a switch to the full report`,
       /<input(?=[^>]*name="report-view")(?=[^>]*value="summary")(?=[^>]*checked)[^>]*>/.test(main) &&
       /<input(?=[^>]*name="report-view")(?=[^>]*value="full")[^>]*>/.test(main) &&
       main.includes('data-report-view="full"') && main.includes('id="full-report"') &&
-      /id="summary-verdict"[^>]*>(Allowed|Needs review|Blocked)<\/h2>/.test(summary) &&
-      summaryText.includes("What it could reach") && summaryText.includes("What you can do") && !/score|\/\s*100\b|confidence/i.test(summaryText));
+      main.indexOf('id="summary-verdict"') < main.indexOf('data-report-view="summary"') &&
+      summaryText.includes("This is a static scan") && summaryText.includes("network traffic") && !/score|\/\s*100\b|confidence/i.test(summaryText));
     if (state === "assessed") {
-      check(`${path}: summary shows the three checks and how much was analyzed`,
-        ["What could the code do?", "What can it access?", "Does it match what the developer says?", "How much was analyzed"].every((t) => summaryText.includes(t)));
-      check(`${path}: decision details, evidence behind the verdict and three layer dialogs`,
-        text.includes("Decision details") && text.includes("Evidence behind this verdict") &&
-        ["Security", "Privacy", "Governance"].every((t) => main.includes(`>${t}</h2>`)) && count(main, /<dialog/g) >= 3);
+      check(`${path}: summary shows the three checks`,
+        ["What could the code do?", "What can it access?", "Does it match what the developer says?"].every((t) => summaryText.includes(t)));
+      check(`${path}: the full report keeps findings apart from what the scan could not check`,
+        text.includes("A code pattern shows what the code could do.") && text.includes("Not analyzed") && text.includes("Scan type"));
     }
     if (state === "older") {
-      check(`${path}: older report says rescan needed and shows no assessments`, text.includes("Rescan needed") && !main.includes(">Assessments</h2>"));
-      check(`${path}: older report's summary keeps the stored verdict beside "Rescan needed" and leaves out the checks`,
-        summaryText.includes("Rescan needed") && !summaryText.includes("What the scan found"));
+      check(`${path}: older report is marked as an older result and shows no assessments`, text.includes("Older result") && !main.includes(">Assessments</h2>"));
+      check(`${path}: older report keeps the stored verdict, offers a rescan and leaves out the checks`,
+        text.includes("Older result") && text.includes("Rescan") && !summaryText.includes("What the scan found"));
     }
   }
   if (Object.keys(reports).length) {

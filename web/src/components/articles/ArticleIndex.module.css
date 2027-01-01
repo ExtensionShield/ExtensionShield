@@ -1,4 +1,4 @@
-/* The lists of articles: equal cards, half on the green top. */
+/* The lists of articles: wide, short cards, the first ones half on the green top. */
 .index {
   --overlap: clamp(2.5rem, 5vw, 4rem);
 }
@@ -6,28 +6,27 @@
 .index > header { padding-bottom: calc(clamp(2.25rem, 4.5vw, 3.25rem) + var(--overlap)); }
 
 .below {
-  width: var(--reading-width);
+  width: var(--content-width);
   margin: calc(-1 * var(--overlap)) auto 0;
 }
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* An odd one out takes the whole row, so both sides stay even */
-.list > li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.list > li[data-wide] { grid-column: 1 / -1; }
 
 .card {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
+  gap: 1.1rem;
   height: 100%;
-  padding: clamp(1.35rem, 2.6vw, 1.9rem);
+  padding: 1.5rem;
   border: 1px solid var(--line);
   border-radius: 1.1rem;
   background: var(--bg);
@@ -45,6 +44,51 @@
 
 .card:focus-visible { border-radius: 1.1rem; }
 
+/* A full-width card: the drawing fills its left side */
+[data-wide] > .card {
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+.art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16.5rem;
+  margin: 0.5rem;
+  border-radius: 0.75rem;
+  background:
+    radial-gradient(circle, rgb(21 128 61 / 16%) 1px, transparent 1.4px) 0.5rem 0.5rem / 1rem 1rem,
+    var(--es-green-light);
+}
+
+[data-wide] .icon { display: none; }
+
+[data-wide] .text { padding: 1.6rem 4.5rem 1.7rem 1.35rem; }
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--es-green-light);
+  color: var(--brand-emerald);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+li:not([data-wide]) .text { justify-content: flex-start; }
+
 .meta {
   color: var(--text-muted);
   font: var(--weight-medium) var(--font-size-label)/var(--leading-ui) var(--font-mono);
@@ -52,12 +96,14 @@
 
 .title {
   color: var(--text);
-  font-size: 1.3125rem;
+  font-size: 1.1875rem;
   font-weight: var(--weight-semibold);
-  line-height: 1.25;
+  line-height: 1.28;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
+
+[data-wide] .title { font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); }
 
 .subtitle {
   color: var(--text);
@@ -66,25 +112,63 @@
 
 .description {
   color: var(--text-muted);
+  font-size: var(--font-size-small);
   line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
+/* What the article found, in one line at its side */
 .finding {
-  padding: 0.8rem 1rem;
-  margin-top: 0.4rem;
-  border-radius: 0.7rem;
-  background: var(--bg-raised);
+  margin-top: 0.5rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--brand-emerald);
   color: var(--text);
   font-size: var(--font-size-small);
+  line-height: var(--leading-body);
 }
 
-/* At the foot of every card, whatever its length */
-.read {
-  margin-top: auto;
-  padding-top: 0.7rem;
+.arrow {
   color: var(--link);
-  font-weight: var(--weight-semibold);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  transition: translate 260ms var(--ease);
+}
+
+[data-wide] .arrow {
+  position: absolute;
+  top: 1.6rem;
+  right: 1.6rem;
+}
+
+.card:hover .arrow { translate: 3px 0; }
+
+/* Too narrow for two: one wide, short card under the other */
+@media (max-width: 860px) {
+  .list { grid-template-columns: minmax(0, 1fr); }
+
+  .art { width: 12.5rem; }
+  .art > span { --art: 3.25rem; }
+}
+
+@media (max-width: 760px) {
+  /* One shape for every card: its icon on top, then the words */
+  .card,
+  [data-wide] > .card {
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.35rem;
+  }
+
+  .art { display: none; }
+  [data-wide] .icon { display: grid; }
+  [data-wide] .text { padding: 0; }
+
+  .arrow,
+  [data-wide] .arrow {
+    position: absolute;
+    top: 1.95rem;
+    right: 1.5rem;
+  }
 }
 
 .empty {
@@ -100,5 +184,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card:hover { translate: none; }
+  .card:hover,
+  .card:hover .arrow { translate: none; }
 }

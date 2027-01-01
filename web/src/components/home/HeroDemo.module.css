@@ -315,7 +315,7 @@
   position: absolute;
   inset: 0;
   border-radius: calc(16 * var(--u));
-  background: #dcebe1;
+  background: var(--es-green-light);
   opacity: var(--site);
   transition: opacity 320ms;
 }

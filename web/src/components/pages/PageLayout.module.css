@@ -1,4 +1,4 @@
-/* Every other page to read: the green top, then one column. */
+/* Every other page to read: the green top, then its sections on the same frame. */
 .image {
   display: block;
   flex: none;
@@ -33,16 +33,37 @@
   text-wrap: pretty;
 }
 
+.single,
+.columns {
+  width: var(--content-width);
+  margin-inline: auto;
+  padding-top: clamp(2rem, 4vw, 3rem);
+}
+
+/* The text, and the list of its sections beside it */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem;
+  align-items: start;
+  gap: clamp(2rem, 4vw, 2.75rem) 3.25rem;
+}
+
+.full { grid-column: 1 / -1; }
+
+.single > .full { margin-bottom: clamp(2rem, 4vw, 2.75rem); }
+
 .body {
   display: grid;
   gap: clamp(2rem, 4vw, 2.75rem);
-  width: var(--reading-width);
-  margin-inline: auto;
-  padding-top: clamp(2rem, 4vw, 3rem);
+  min-width: 0;
   font-size: 1.0625rem;
 }
 
 .body > * { min-width: 0; }
+
+@media (max-width: 960px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
 
 .section h2 {
   margin: 0;
@@ -52,12 +73,115 @@
 .section p,
 .section li { line-height: var(--leading-reading); }
 
+/* Text keeps a comfortable line; cards, tables and pictures use the whole frame */
+.content > :is(p, h3, ul, ol, aside):not([class~="a-cards"]) { max-width: var(--text-width); }
+
 .content > :last-child { margin-bottom: 0; }
 
-/* Cards in the column: two in a row, one left over takes the row, three go under each other */
-.content > ul[class~="a-cards"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
-.content > ul[class~="a-cards"] > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.content > ul[class~="a-cards"]:has(> li:nth-child(3):last-child) { grid-template-columns: minmax(0, 1fr); }
+/* Beside the contents list there is no room for three cards in a row */
+.columns .content > ul[class~="a-cards"]:has(> li:nth-child(3):last-child) { grid-template-columns: minmax(0, 1fr); }
+
+/* A list whose points each open with a name: one tile per point, numbered if the list is */
+.content:not([data-plain]) > [class~="a-leads"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  max-width: none;
+  padding: 0;
+  list-style: none;
+  counter-reset: lead;
+}
+
+.content:not([data-plain]) > [class~="a-leads"] > li {
+  margin: 0;
+  padding: 1.35rem;
+  border-radius: 1.1rem;
+  background: var(--es-surface-muted);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  line-height: var(--leading-body);
+}
+
+.content:not([data-plain]) > ol[class~="a-leads"] > li::before {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 0.9rem;
+  border-radius: 0.65rem;
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+  font-weight: var(--weight-semibold);
+  counter-increment: lead;
+  content: counter(lead);
+}
+
+.content:not([data-plain]) > [class~="a-leads"] > li > strong:first-child {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--text);
+  font-size: var(--font-size-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+
+.content:not([data-plain]) > [class~="a-leads"] [class~="a-rest"] { display: block; }
+.content:not([data-plain]) > [class~="a-leads"] [class~="a-rest"]::first-letter { text-transform: uppercase; }
+
+/* The mark between the name and the text has no place in a tile */
+.content:not([data-plain]) > [class~="a-leads"] [class~="a-sep"] { display: none; }
+
+/* Five: three, then two */
+@media (min-width: 920px) {
+  .single .content:not([data-plain]) > [class~="a-leads"]:has(> li:nth-child(5):last-child) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .single .content > [class~="a-leads"]:has(> li:nth-child(5):last-child) > li { grid-column: span 2; }
+  .single .content > [class~="a-leads"]:has(> li:nth-child(5):last-child) > li:nth-child(n + 4) { grid-column: span 3; }
+}
+
+/* In rows of two, a tile left over takes the whole row */
+.columns .content > [class~="a-leads"] > li:nth-child(odd):last-child { grid-column: 1 / -1; }
+
+@media (max-width: 919px) {
+  .content > [class~="a-leads"] > li:nth-child(odd):last-child { grid-column: 1 / -1; }
+}
+
+/* Short sections as cards, two in a row */
+.body[data-terms] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.body[data-terms] > .section {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+}
+
+.body[data-terms] > .section:target { border-color: var(--brand-emerald); }
+
+.body[data-terms] h2 { font-size: 1.1875rem; }
+
+.body[data-terms] p {
+  margin: 0.5rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  line-height: var(--leading-body);
+}
+
+/* The closing question, on the full row if it would stand alone */
+.body[data-terms] > .section:last-of-type {
+  border-color: transparent;
+  background: var(--es-green-light);
+}
+
+.body[data-terms] > .section:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
+
+.body[data-terms] > .related {
+  grid-column: 1 / -1;
+  margin-top: 1.25rem;
+}
 
 .related {
   display: flex;
@@ -68,7 +192,7 @@
 .related a {
   padding: 0.65rem 1.1rem;
   border-radius: 0.7rem;
-  background: #dcebe1;
+  background: var(--es-green-light);
   color: var(--es-ink);
   font-size: var(--font-size-small);
   font-weight: var(--weight-semibold);

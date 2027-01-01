@@ -1,0 +1,113 @@
+/* The way to scan again: under an older verdict, or a quiet button in the facts card. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.text {
+  display: grid;
+  flex: 1 1 15rem;
+  gap: 0.1rem;
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+}
+
+.text strong {
+  color: var(--es-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.15rem;
+  border: 1px solid var(--es-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--es-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease), background var(--duration-fast) var(--ease);
+}
+
+a.action {
+  color: var(--es-ink);
+}
+
+.action:hover:not(:disabled) {
+  border-color: var(--es-line-strong);
+}
+
+.action[data-main] {
+  border-color: var(--brand-emerald);
+  background: var(--brand-emerald);
+  color: var(--brand-on-emerald);
+}
+
+.action[data-main]:hover:not(:disabled) {
+  border-color: var(--brand-emerald-hover);
+  background: var(--brand-emerald-hover);
+}
+
+.action:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.action svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* In the facts card: the button, and its words above it once there are any. */
+.bar[data-compact] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+}
+
+.bar[data-compact] .text { flex: none; }
+.bar[data-compact] .action {
+  flex: 1 1 auto;
+  width: auto;
+  padding-inline: 0.75rem;
+}
+.bar[data-compact] .text:empty { display: none; }
+
+@media (max-width: 480px) {
+  .actions,
+  .action {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar[data-state="asking"] svg,
+  .bar[data-state="scanning"] svg {
+    animation: turn 1.1s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to { transform: rotate(360deg); }
+}

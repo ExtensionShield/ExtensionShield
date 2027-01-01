@@ -5,8 +5,8 @@
 
 .avatar {
   display: block;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--avatar-size, 2.25rem);
+  height: var(--avatar-size, 2.25rem);
   padding: 0;
   overflow: hidden;
   border: 0;

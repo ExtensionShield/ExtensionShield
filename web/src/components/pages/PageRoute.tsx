@@ -7,6 +7,8 @@ import type { PageContent, PublishedPage, Section } from "@/content/contract";
 import { previewFor } from "@/content/preview";
 import { getContentSource } from "@/content/source";
 import { isResearchTab, OnThisPage, PageTop } from "@/components/PageTop";
+import { SideToc } from "@/components/SideToc";
+import { pageArt, pageLabel } from "@/components/siteMenu";
 import { PreviewBanner } from "@/components/preview/PreviewBanner";
 import { serializeJsonLd } from "@/lib/jsonLd";
 import { OG_IMAGE, SITE, SITE_NAME, pageTitle } from "@/lib/site";
@@ -43,6 +45,12 @@ export function metadataFor(p: PageContent): Metadata {
 /** Pages that show their "Last updated" date under the heading, as the current site does. */
 const SHOWS_UPDATED = new Set(["/privacy-policy", "/terms"]);
 
+/** Legal text keeps its plain lists. */
+const PLAIN = SHOWS_UPDATED;
+
+/** From this many sections on, a page lists them beside the text. */
+const TOC_FROM = 5;
+
 const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
@@ -56,7 +64,7 @@ const PARENTS: Record<string, { label: string; href: string }[]> = {
   ],
   "/community": [{ label: "Open source", href: "/open-source" }],
   "/research/methodology": [{ label: "Research", href: "/research" }],
-  "/chrome-extension-permissions": [{ label: "Is this extension safe?", href: "/is-this-chrome-extension-safe" }],
+  "/chrome-extension-permissions": [{ label: pageLabel("/is-this-chrome-extension-safe"), href: "/is-this-chrome-extension-safe" }],
   "/challenge/nexus-spring-2026": [{ label: "Challenge", href: "/challenge" }],
   "/careers/apply": [{ label: "Careers", href: "/careers" }],
 };
@@ -66,7 +74,7 @@ export async function PageView({
   path,
   structuredData,
   anchorAliases,
-  toc = false,
+  terms = false,
   handle,
   picture,
   extraSections,
@@ -81,10 +89,10 @@ export async function PageView({
   extraSections?: Section[];
   /** Extra schema.org data built from the page, such as a glossary's terms. */
   structuredData?: (page: PageContent) => object;
+  /** Show the sections as a grid of short cards, as the glossary does. */
+  terms?: boolean;
   /** Older anchor names keyed by section ID or related link href. */
   anchorAliases?: Record<string, string>;
-  /** A folded "On this page" list of the sections. */
-  toc?: boolean;
   children?: ReactNode;
 }) {
   const loaded = await loadPage(path);
@@ -92,7 +100,7 @@ export async function PageView({
   return (
     <>
       <PreviewBanner path={p.path} />
-      <PageBody page={p} structuredData={structuredData} anchorAliases={anchorAliases} toc={toc} handle={handle} picture={picture}>
+      <PageBody page={p} structuredData={structuredData} anchorAliases={anchorAliases} terms={terms} handle={handle} picture={picture}>
         {children}
       </PageBody>
     </>
@@ -104,7 +112,7 @@ export function PageBody({
   page: p,
   structuredData,
   anchorAliases = {},
-  toc = false,
+  terms = false,
   handle,
   picture,
   children,
@@ -112,12 +120,13 @@ export function PageBody({
   page: PageContent;
   structuredData?: (page: PageContent) => object;
   anchorAliases?: Record<string, string>;
-  toc?: boolean;
+  terms?: boolean;
   handle?: string;
   picture?: ReactNode;
   children?: ReactNode;
 }) {
   const parents = PARENTS[p.path] ?? [];
+  const toc = !terms && p.sections.length >= TOC_FROM ? p.sections.map(({ id, heading }) => ({ id, heading })) : [];
   const tab = isResearchTab(p.path) ? p.path : undefined;
   // Every page's trail starts at Home, as on the current site.
   const trail = [{ label: "Home", href: "/" }, ...parents, { label: p.title, href: p.path }];
@@ -143,6 +152,7 @@ export function PageBody({
         crumbs={parents.length > 0 && !tab ? trail.slice(0, -1) : []}
         kicker={p.eyebrow}
         title={p.title}
+        art={pageArt(p.path)}
         tab={tab}
         image={
           p.image && (
@@ -171,28 +181,31 @@ export function PageBody({
           </p>
         ))}
       </PageTop>
-      <div className={styles.body}>
-        {picture}
-        {toc && p.sections.length > 1 && <OnThisPage sections={p.sections} />}
-        {p.sections.map((s) => (
-          <section key={s.id} id={s.id} className={styles.section}>
-            {anchorAliases[s.id] && <span id={anchorAliases[s.id]} aria-hidden="true" />}
-            <h2>{s.heading}</h2>
-            <div className={styles.content}>
-              <ArticleBlocks blocks={s.blocks} />
-            </div>
-          </section>
-        ))}
-        {children}
-        {p.internalLinks.length > 0 && (
-          <nav className={styles.related} aria-label="Related pages">
-            {p.internalLinks.map((l) => (
-              <a key={l.href} href={l.href} id={anchorAliases[l.href]}>
-                {l.label} <span aria-hidden="true">→</span>
-              </a>
-            ))}
-          </nav>
-        )}
+      <div className={toc.length > 0 ? styles.columns : styles.single}>
+        {picture && <div className={styles.full}>{picture}</div>}
+        <div className={styles.body} data-terms={terms || undefined}>
+          {toc.length > 0 && <OnThisPage sections={toc} />}
+          {p.sections.map((s) => (
+            <section key={s.id} id={s.id} className={styles.section}>
+              {anchorAliases[s.id] && <span id={anchorAliases[s.id]} aria-hidden="true" />}
+              <h2>{s.heading}</h2>
+              <div className={styles.content} data-plain={PLAIN.has(p.path) || undefined}>
+                <ArticleBlocks blocks={s.blocks} />
+              </div>
+            </section>
+          ))}
+          {children}
+          {p.internalLinks.length > 0 && (
+            <nav className={styles.related} aria-label="Related pages">
+              {p.internalLinks.map((l) => (
+                <a key={l.href} href={l.href} id={anchorAliases[l.href]}>
+                  {l.label} <span aria-hidden="true">→</span>
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+        {toc.length > 0 && <SideToc sections={toc} />}
       </div>
     </article>
   );

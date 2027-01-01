@@ -42,9 +42,6 @@ export const ROW_SENTENCE = {
 /** ROW_SENTENCE looked up by any row id, as the record carries it. */
 const ROW_SENTENCE_BY_ID: Readonly<Record<string, string | undefined>> = ROW_SENTENCE;
 
-export const OLDER_REPORT_NOTICE =
-  'This report comes from an older scanner version. A fresh scan can provide the current assessments.';
-
 const NO_FINDINGS_PARTIAL = 'No findings in analyzed files';
 const NOT_ANALYZED = 'Not analyzed';
 
@@ -79,6 +76,13 @@ const OLDER_SENTENCE: Partial<Record<Verdict, string>> = {
 };
 
 export const ASSESSMENTS_UNAVAILABLE = 'Assessments unavailable';
+
+/**
+ * The level that sets the verdict in each row. Every assessment lists the
+ * findings behind its own level, also at Note, so that list says nothing about
+ * the verdict. No single check decides a coverage gap (R5) or an Allow (R6).
+ */
+const DECIDING_LEVEL: Readonly<Record<string, Level | undefined>> = { R3: 'violation', R4: 'concern' };
 
 const RANK: Record<Level, number> = { violation: 3, concern: 2, note: 1, none: 0 };
 
@@ -125,6 +129,7 @@ interface ReportLeadTile {
   tone: Level | 'neutral';
   coverageLabel: string | null;
   topFindings: string[];
+  /** Whether this check set the verdict, by the row that decided it. */
   deciding: boolean;
 }
 
@@ -136,7 +141,6 @@ export interface ReportLead {
   sentence: string | null;
   reason: string | null;
   scopeNote: string | null;
-  notice: string | null;
   reasons: string[];
   coverageNote: string | null;
   tiles: ReportLeadTile[];
@@ -154,7 +158,7 @@ export function buildReportLead(raw: unknown): ReportLead {
   const decision = readScanDecision(raw);
   const verdict = decision?.verdict ?? null;
   if (!decision || !verdict) {
-    return { state: 'unavailable', verdict: null, verdictLabel: 'No verdict', row: null, sentence: null, reason: null, scopeNote: null, notice: null, reasons: [], coverageNote: null, tiles: [] };
+    return { state: 'unavailable', verdict: null, verdictLabel: 'No verdict', row: null, sentence: null, reason: null, scopeNote: null, reasons: [], coverageNote: null, tiles: [] };
   }
   const table = readDecisionTable(raw);
   // Assessments are shown only from a deciding record that agrees with the served decision.
@@ -168,7 +172,6 @@ export function buildReportLead(raw: unknown): ReportLead {
       sentence: rowSentence,
       reason: rowSentence,
       scopeNote: verdict === 'ALLOW' ? 'Allowed covers only the checks performed.' : null,
-      notice: null,
       reasons: [],
       coverageNote: coverageNote(raw, table.assessments),
       tiles: table.assessments.map((a) => {
@@ -187,7 +190,7 @@ export function buildReportLead(raw: unknown): ReportLead {
           coverage: a.coverage,
           ...tileLabel(a.level, a.coverage),
           topFindings: top,
-          deciding: a.deciding.length > 0,
+          deciding: a.level === DECIDING_LEVEL[String(table.decidingRow)],
         };
       }),
     };
@@ -200,7 +203,6 @@ export function buildReportLead(raw: unknown): ReportLead {
     sentence: null,
     reason: OLDER_SENTENCE[verdict] ?? null,
     scopeNote: null,
-    notice: OLDER_REPORT_NOTICE,
     reasons: recordedReasons(decision),
     coverageNote: null,
     tiles: DIMENSIONS.map((d) => ({

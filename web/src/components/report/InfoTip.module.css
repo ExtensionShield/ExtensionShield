@@ -1,0 +1,53 @@
+.info { position: relative; display: inline-flex; }
+
+/* A small mark with a finger-sized target around it. */
+.info button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--es-ink-subtle);
+  cursor: help;
+}
+
+.info button::before { position: absolute; inset: -0.5rem; content: ""; }
+.info button:hover,
+.info button:focus { color: var(--brand-emerald); }
+.info button:focus-visible { outline: 2px solid var(--brand-emerald); outline-offset: 0; }
+
+.tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 0.35rem);
+  left: 50%;
+  width: max-content;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--es-line);
+  background: var(--bg);
+  box-shadow: 0 8px 20px -10px rgb(23 32 28 / 35%);
+  color: var(--es-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity var(--duration-fast) var(--ease);
+}
+
+.info button:hover + .tip,
+.info button:focus + .tip,
+.tip:hover { visibility: visible; opacity: 1; }
+
+/* Near the left edge of a small screen the text starts further left, so that it stays in sight. */
+@media (max-width: 560px) {
+  .tip { left: auto; right: -7.5rem; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip { transition: none; }
+}

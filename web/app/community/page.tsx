@@ -51,8 +51,9 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
         </>
       ) : (
         <div className={s.grid}>
-          <div>
-            <Leaderboard />
+          <Leaderboard />
+          <aside>
+            <QueuePreview rows={rows} />
             <div className={s.cta}>
               <div>
                 <p><strong>Help review extension findings</strong></p>
@@ -62,9 +63,6 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
                 Start reviewing <span aria-hidden="true">→</span>
               </a>
             </div>
-          </div>
-          <aside>
-            <QueuePreview rows={rows} />
           </aside>
         </div>
       )}

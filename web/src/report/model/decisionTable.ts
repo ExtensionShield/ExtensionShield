@@ -63,6 +63,8 @@ export interface DecisionFinding {
   byGrant: boolean;
   examples: string[];
   facts: Fact[];
+  /** Ids of the findings this one joins. */
+  derivedFrom: string[];
 }
 
 export interface DecisionTable {
@@ -130,25 +132,6 @@ function readFacts(value: unknown): Fact[] {
   });
 }
 
-// Listing facts a gate records by the thing that is missing.
-const MISSING_LISTING_ITEM: Record<string, string> = { "privacy policy": "no privacy policy link" };
-
-/**
- * One line naming a finding's facts: "manifest: tabs, broad host access", or
- * what a policy rule matched. Null when the finding has none.
- */
-export function factsLabel(facts: unknown): string | null {
-  const groups = new Map<string, string[]>();
-  for (const { source, item } of readFacts(facts)) {
-    const shown = source === "store listing" ? MISSING_LISTING_ITEM[item] ?? item : item;
-    groups.set(source, [...(groups.get(source) ?? []), shown]);
-  }
-  const parts = [...groups].map(([source, items]) =>
-    source === "policy rule" ? items.join("; ") : `${source}: ${items.join(", ")}`
-  );
-  return parts.length ? parts.join("; ") : null;
-}
-
 /** The record in display form, or null when the response has no usable record. */
 export function readDecisionTable(raw: unknown): DecisionTable | null {
   const record = isRecord(raw) ? raw.decision_table : null;
@@ -191,6 +174,7 @@ export function readDecisionTable(raw: unknown): DecisionTable | null {
           byGrant: f.grant === true,
           examples: texts(f.examples),
           facts: readFacts(f.facts),
+          derivedFrom: texts(f.derived_from),
         },
       ];
     })

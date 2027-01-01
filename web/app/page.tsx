@@ -17,7 +17,7 @@ import { previewFor } from "@/content/preview";
 import { getContentSource } from "@/content/source";
 import { PreviewBanner } from "@/components/preview/PreviewBanner";
 import { serializeJsonLd } from "@/lib/jsonLd";
-import { OG_IMAGE, SITE, SITE_NAME } from "@/lib/site";
+import { EXTENSION_LISTING, OG_IMAGE, SITE, SITE_NAME } from "@/lib/site";
 import { getShowcase, SHOWCASE_ID } from "@/scan/server";
 import styles from "./HomePreview.module.css";
 
@@ -107,17 +107,18 @@ export default async function HomePreview() {
   );
 }
 
-/** As on the former Vite homepage (frontend/src/pages/HomePage.jsx, softwareAppSchema; since removed). */
+/** The extension people install. The scanner has its own data on /free-extension-scanner. */
 const APPLICATION = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: SITE_NAME,
-  applicationCategory: "SecurityApplication",
-  operatingSystem: "Web",
-  offers: [{ "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free public extension scan by Chrome Web Store URL" }],
+  applicationCategory: "BrowserApplication",
+  operatingSystem: "Chrome",
+  offers: [{ "@type": "Offer", price: "0", priceCurrency: "USD" }],
   description:
-    "Open-source scanner for browser extension security, privacy, and governance. Scan Chrome Web Store extensions and generate evidence-backed Security, Privacy, and Governance reports.",
-  url: `${SITE}/scan`,
+    "Chrome extension manager with built-in security and privacy checks. See what your extensions can access, turn them on or off, and scan new ones before you install.",
+  url: `${SITE}/`,
+  installUrl: EXTENSION_LISTING.url,
 };
 
 function faqSchema(faq: Faq[]) {

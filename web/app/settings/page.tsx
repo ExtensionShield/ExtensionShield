@@ -33,7 +33,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageTop kicker="Settings" title="Your account." />
-      <div className={styles.body}>
+      <div className={`${styles.single} ${styles.body}`}>
         <div className={a.card}>
           <dl style={{ margin: 0 }}>
             <div className={a.row}>

@@ -1,12 +1,42 @@
-/* The homepage's green. The title starts where the text under it starts. */
+/* The homepage's green, full width; the words and the drawing on the content's frame. */
 .band {
-  padding-block: clamp(2.5rem, 5.5vw, 4.25rem);
-  background: #dcebe1;
+  overflow-x: clip;
+  padding-block: clamp(2.25rem, 4.5vw, 3.5rem);
+  background: var(--es-green-light);
 }
 
 .inner {
-  width: var(--reading-width);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3rem;
+  width: var(--content-width);
   margin-inline: auto;
+}
+
+.words {
+  min-width: 0;
+  max-width: var(--text-width);
+}
+
+/* On dots that fade out, like the picture of how a scan works */
+.art {
+  --art: 5.25rem;
+  flex: none;
+  isolation: isolate;
+}
+
+.art::after {
+  position: absolute;
+  z-index: -1;
+  inset: -3.5rem -2.5rem;
+  background: radial-gradient(circle, rgb(21 128 61 / 26%) 1px, transparent 1.4px) 0 0 / 1rem 1rem;
+  mask: radial-gradient(closest-side, #000 20%, transparent);
+  content: "";
+}
+
+@media (max-width: 960px) {
+  .art { display: none; }
 }
 
 .band h1 {
@@ -83,6 +113,58 @@
   /* Two by two */
   .tabs { display: grid; grid-template-columns: 1fr 1fr; }
   .tabs a { padding-inline: 0.5rem; }
+}
+
+/* Beside the text on wide screens; the folded list takes over below that */
+.side {
+  position: sticky;
+  top: calc(var(--header-height) + 1.75rem);
+  max-height: calc(100vh - var(--header-height) - 3.5rem);
+  overflow-y: auto;
+  font-size: 0.875rem;
+  line-height: var(--leading-ui);
+}
+
+.side p {
+  margin: 0 0 0.6rem;
+  color: var(--es-ink-subtle);
+  font: 0.75rem/1.6 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.side ol {
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--es-line);
+  list-style: none;
+}
+
+.side a {
+  display: block;
+  margin-left: -1px;
+  padding: 0.35rem 0 0.35rem 0.95rem;
+  border-left: 2px solid transparent;
+  color: var(--text-muted);
+  transition: color 200ms, border-color 200ms;
+}
+
+.side a:hover { color: var(--text); }
+
+.side a:focus-visible { outline-offset: -2px; }
+
+.side a[aria-current] {
+  border-left-color: var(--brand-emerald);
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 960px) {
+  .side { display: none; }
+}
+
+@media (min-width: 961px) {
+  .toc { display: none; }
 }
 
 .toc {
