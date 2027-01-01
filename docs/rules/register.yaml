@@ -1608,3 +1608,51 @@ rules:
     fixtures: tests/rules/note_cases.py
     twin: quiet
     status: trial
+
+  - id: trial.password.sent_out
+    kind: fact
+    area: governance
+    question: Is the value of a password field passed to a network request or into the page address?
+    sources: [attack-T1056, attack-T1041, cws-limited-use]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
+    evidence: flow
+    proves: the read of the field, the send, and the value passed between them in one function
+    needs_network_check: the destination and the real payload
+    today: none
+    strongest: review
+    claims: {}
+    fixtures: tests/rules/trial_pairs/trial.password.sent_out
+    twin: quiet
+    status: trial
+
+  - id: trial.typed_keys.sent_out
+    kind: fact
+    area: governance
+    question: Is a key that a person presses passed to a network request or into the page address?
+    sources: [attack-T1056.001, attack-T1041, cws-limited-use]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
+    evidence: flow
+    proves: the listener for keys, the read, the send, and the key passed between them in one function
+    needs_network_check: the destination and the real payload
+    today: none
+    strongest: review
+    claims: {}
+    fixtures: tests/rules/trial_pairs/trial.typed_keys.sent_out
+    twin: quiet
+    status: trial
+
+  - id: trial.form_values.sent_out
+    kind: fact
+    area: governance
+    question: Are the values of a form passed to a network request or into the page address?
+    sources: [attack-T1056, attack-T1041, cws-limited-use]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
+    evidence: flow
+    proves: the read of the form, the send, and the values passed between them in one function
+    needs_network_check: the destination and the real payload
+    today: none
+    strongest: review
+    claims: {}
+    fixtures: tests/rules/trial_pairs/trial.form_values.sent_out
+    twin: quiet
+    status: trial
