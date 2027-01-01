@@ -202,6 +202,9 @@ an owner decision.
    warning severity, and its id and message set no keyword signal, so the
    leftover rule grades it a note. Its row names the area where that note lands
    (§2.17).
+   A data-flow rule on trial is kept apart from the findings altogether: it has a
+   rule file and a Semgrep run of its own (`core/analyzers/trial_run.py`), and what
+   it matches is noted with the scan and graded nowhere.
 4. Run it on the frozen sets. The run must also show that the rule adds no
    unfinished file (§2.15). For a Semgrep rule this is a live run that needs the
    owner's yes.

@@ -1,8 +1,9 @@
-"""Each rule on trial against a harmful example and a harmless twin.
+"""Each rule on trial of the manifest step against a harmful example and a harmless twin.
 
 ADR 0008, §2.6 and §2.10. The pairs are small packages (tests/rules/note_cases.py),
 read by the manifest step and decided by the governance step a scan uses. A rule on
-trial is recorded, and nothing it records may move a result.
+trial is recorded, and nothing it records may move a result. The data-flow rules on
+trial have their pairs in tests/rules/trial_pairs (test_trial_flow_pairs.py).
 """
 
 import json
@@ -15,8 +16,11 @@ from tests.rules.crafted_scan import MANIFEST, scan
 from tests.rules.note_cases import NOTES
 
 ROWS = {row["id"]: row for row in code_map.load_register()["rules"]}
-# What fills the notes in, carries them and stores them. Nothing else may name them.
+# What fills the notes in, carries them, stores them and leaves some out of served reports.
+# Nothing else may name them.
 CARRIERS = {
+    "api/retired_score_fields.py",
+    "core/analyzers/trial_run.py",
     "core/package_notes.py",
     "governance/facts_builder.py",
     "governance/schemas.py",
@@ -40,7 +44,8 @@ def _noted(outcome):
 
 def test_every_rule_on_trial_has_a_pair():
     on_trial = {rule_id for rule_id, row in ROWS.items() if row["status"] == "trial"}
-    assert set(NOTES) == set(code_map.TRIAL_RULES) == on_trial
+    assert set(code_map.TRIAL_RULES) == on_trial
+    assert set(NOTES) == on_trial - set(code_map.TRIAL_FLOW_RULES)
     for rule_id in NOTES:
         assert ROWS[rule_id]["fixtures"] == "tests/rules/note_cases.py", rule_id
 

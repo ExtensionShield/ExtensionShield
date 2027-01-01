@@ -138,7 +138,7 @@ def test_a_result_above_the_standard_is_on_the_exception_list(rule_id):
 
 def test_every_code_rule_names_the_origin_of_its_pattern():
     with_origin = {rule_id for rule_id, row in ROWS.items() if "origin" in row}
-    assert with_origin == set(code_map.code_rules())
+    assert with_origin == set(code_map.code_rules()) | set(code_map.TRIAL_FLOW_RULES)
     for rule_id in with_origin:
         origin = ROWS[rule_id]["origin"]
         assert set(origin) == {"project", "licence", "pattern"} and all(origin.values()), rule_id

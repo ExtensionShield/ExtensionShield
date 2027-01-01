@@ -21,6 +21,7 @@ from extension_shield.worker.profile import library_folders
 CONFIG = Path(__file__).resolve().parent.parent / "config"
 BUNDLED_RULES = CONFIG / "custom_semgrep_rules.yaml"
 FLOW_RULES = CONFIG / "flow_semgrep_rules.yaml"
+TRIAL_FLOW_RULES = CONFIG / "trial_flow_semgrep_rules.yaml"
 
 # As sast.py passes them (SEMGREP_TARGET_ARGS, SEMGREP_ENV_SET).
 TARGET_ARGS = ("--max-target-bytes", "0", "--disable-nosem")
@@ -139,6 +140,8 @@ def semgrep_runtime(semgrep: str) -> list:
             break
     paths.append(("read_only_file", str(BUNDLED_RULES)))
     paths.append(("read_only_file", str(FLOW_RULES)))
+    # The data-flow rules on trial, which a scan runs only where its settings turn them on.
+    paths.append(("read_only_file", str(TRIAL_FLOW_RULES)))
     return paths
 
 

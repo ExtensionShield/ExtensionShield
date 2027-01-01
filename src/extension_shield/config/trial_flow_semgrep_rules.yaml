@@ -1,0 +1,322 @@
+# Data-flow rules on trial for ExtensionShield's JavaScript scan (core/analyzers/trial_run.py).
+#
+# A rule on trial is recorded and not judged (ADR 0008, §2.10). Each rule here traces
+# data that a person enters, a password, the keys they press or the values of a form,
+# to a place that sends it: a network request or the address of the page. A match means
+# the code passes the read data to the send, not only that both exist.
+#
+# These rules run in a Semgrep run of their own, after the rules of
+# flow_semgrep_rules.yaml, and only when sast_config.json turns them on
+# (trial_flow_rules_enabled). What they match is noted with the scan, by file and line.
+# No finding, gate or verdict reads it, and no served report holds it.
+#
+# Every id starts with "trial.", and none ends like the id of a rule that counts.
+#
+# The lists of patterns are built from docs/rules/reads_and_sends.yaml by
+# scripts/build_flow_rules.py. Change a pattern there, not here.
+#
+# How long a value is, and a hash of a password, are not followed. A trace stays inside
+# one function.
+
+rules:
+- id: trial.password.sent_out
+  message: The value of a password field is read and passed to a request or into the page address in this file.
+  severity: WARNING
+  languages:
+  - javascript
+  - typescript
+  metadata:
+    category: data-flow
+  options:
+    symbolic_propagation: true
+    taint_assume_safe_comparisons: true
+  mode: taint
+  pattern-sources:
+  # One field, found by a selector: by its type, its autocomplete word, its name or its id.
+  - patterns:
+    - pattern-either:
+      - pattern: $ROOT.querySelector($SELECTOR).value
+      - pattern: $ROOT.querySelector($SELECTOR)?.value
+      - patterns:
+        - pattern: "({..., value: $TYPED, ...} = $ROOT.querySelector($SELECTOR))"
+        - focus-metavariable: $TYPED
+    - metavariable-regex:
+        metavariable: $SELECTOR
+        regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+        constant-propagation: true
+  # One field, found by its id or its name alone.
+  - patterns:
+    - pattern-either:
+      - pattern: $ROOT.getElementById($NAME).value
+      - pattern: $ROOT.getElementById($NAME)?.value
+      - pattern: $ROOT.getElementsByName($NAME)[$N].value
+      - pattern: $FORM.elements[$NAME].value
+      - pattern: $FORM.elements.$NAME.value
+      - patterns:
+        - pattern: "({..., value: $TYPED, ...} = $ROOT.getElementById($NAME))"
+        - focus-metavariable: $TYPED
+    - metavariable-regex:
+        metavariable: $NAME
+        regex: '(?i)^["''`]?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?["''`]?$'
+        constant-propagation: true
+  # One field, read with jQuery.
+  - patterns:
+    - pattern: $($SELECTOR).val()
+    - metavariable-regex:
+        metavariable: $SELECTOR
+        regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+        constant-propagation: true
+  # What a listener on one field reads from its event.
+  - patterns:
+    - pattern-either:
+      - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, ($E, ...) => ..., ...)
+      - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, function ($E, ...) {...}, ...)
+    - pattern-either:
+      - pattern: $E.target.value
+      - pattern: $E.currentTarget.value
+    - metavariable-regex:
+        metavariable: $SELECTOR
+        regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+        constant-propagation: true
+  # Each field of a list.
+  - patterns:
+    - pattern-either:
+      - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(($FIELD, ...) => ...)
+      - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(function ($FIELD, ...) {...})
+      - pattern-inside: for (const $FIELD of $ROOT.querySelectorAll($SELECTOR)) ...
+    - pattern: $FIELD.value
+    - metavariable-regex:
+        metavariable: $SELECTOR
+        regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+        constant-propagation: true
+  pattern-propagators:
+  - pattern: $LIST.append($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.set($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.push($VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $URL.searchParams.set($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - pattern: $URL.searchParams.append($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - patterns:
+    - pattern: $URL.$PART = $VALUE
+    - metavariable-regex:
+        metavariable: $PART
+        regex: ^(search|pathname|host|hostname)$
+    from: $VALUE
+    to: $URL
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
+  - pattern: $VALUE.length
+  - pattern: $CRYPTO.subtle.digest(...)
+  pattern-sinks:
+  - pattern: fetch(...)
+  - pattern: $NAV.sendBeacon(...)
+  - pattern: $REQ.open($METHOD, $URL, ...)
+  - pattern: $REQ.send(...)
+  - pattern: new WebSocket(...)
+  - patterns:
+    - pattern: $IMG.src = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: $.ajax(...)
+  - pattern: $.post(...)
+  - pattern: $.get(...)
+  - pattern: axios(...)
+  - pattern: axios.$METHOD(...)
+  - pattern: window.fetch(...)
+  - pattern: globalThis.fetch(...)
+  - pattern: self.fetch(...)
+  - pattern: new EventSource(...)
+  - pattern: $ELEMENT.setAttribute('src', $VALUE)
+  - patterns:
+    - pattern-either:
+      - pattern: location = $VALUE
+      - pattern: location.href = $VALUE
+      - pattern: $WINDOW.location = $VALUE
+      - pattern: $WINDOW.location.href = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: location.assign(...)
+  - pattern: location.replace(...)
+  - pattern: $WINDOW.location.assign(...)
+  - pattern: $WINDOW.location.replace(...)
+- id: trial.typed_keys.sent_out
+  message: A key that a person presses is read and passed to a request or into the page address in this file.
+  severity: WARNING
+  languages:
+  - javascript
+  - typescript
+  metadata:
+    category: data-flow
+  options:
+    symbolic_propagation: true
+    taint_assume_safe_comparisons: true
+  mode: taint
+  pattern-sources:
+  # A property of the event in a listener for keys.
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $ROOT.addEventListener($EVENT, ($E, ...) => ..., ...)
+          - pattern-inside: $ROOT.addEventListener($EVENT, function ($E, ...) {...}, ...)
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: '^["''`]?key(down|up|press)["''`]?$'
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $ROOT.$ON = ($E, ...) => ...
+          - pattern-inside: $ROOT.$ON = function ($E, ...) {...}
+        - metavariable-regex:
+            metavariable: $ON
+            regex: ^onkey(down|up|press)$
+    - pattern-either:
+      - pattern: $E.key
+      - pattern: $E.code
+      - pattern: $E.keyCode
+      - pattern: $E.which
+      - pattern: $E.charCode
+  # The key, taken out of the event where the listener names its parameter.
+  - patterns:
+    - pattern-either:
+      - pattern: "$ROOT.addEventListener($EVENT, ({..., key: $KEY, ...}, ...) => ..., ...)"
+      - pattern: "$ROOT.addEventListener($EVENT, function ({..., key: $KEY, ...}, ...) {...}, ...)"
+    - metavariable-regex:
+        metavariable: $EVENT
+        regex: '^["''`]?key(down|up|press)["''`]?$'
+    - focus-metavariable: $KEY
+  pattern-propagators:
+  - pattern: $LIST.append($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.set($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.push($VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $URL.searchParams.set($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - pattern: $URL.searchParams.append($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - patterns:
+    - pattern: $URL.$PART = $VALUE
+    - metavariable-regex:
+        metavariable: $PART
+        regex: ^(search|pathname|host|hostname)$
+    from: $VALUE
+    to: $URL
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
+  - pattern: $VALUE.length
+  pattern-sinks:
+  - pattern: fetch(...)
+  - pattern: $NAV.sendBeacon(...)
+  - pattern: $REQ.open($METHOD, $URL, ...)
+  - pattern: $REQ.send(...)
+  - pattern: new WebSocket(...)
+  - patterns:
+    - pattern: $IMG.src = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: $.ajax(...)
+  - pattern: $.post(...)
+  - pattern: $.get(...)
+  - pattern: axios(...)
+  - pattern: axios.$METHOD(...)
+  - pattern: window.fetch(...)
+  - pattern: globalThis.fetch(...)
+  - pattern: self.fetch(...)
+  - pattern: new EventSource(...)
+  - pattern: $ELEMENT.setAttribute('src', $VALUE)
+  - patterns:
+    - pattern-either:
+      - pattern: location = $VALUE
+      - pattern: location.href = $VALUE
+      - pattern: $WINDOW.location = $VALUE
+      - pattern: $WINDOW.location.href = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: location.assign(...)
+  - pattern: location.replace(...)
+  - pattern: $WINDOW.location.assign(...)
+  - pattern: $WINDOW.location.replace(...)
+- id: trial.form_values.sent_out
+  message: The values of a form are read and passed to a request or into the page address in this file.
+  severity: WARNING
+  languages:
+  - javascript
+  - typescript
+  metadata:
+    category: data-flow
+  options:
+    symbolic_propagation: true
+    taint_assume_safe_comparisons: true
+  mode: taint
+  pattern-sources:
+  - pattern: new FormData($FORM)
+  - pattern: new FormData($FORM, $BUTTON)
+  - pattern: $FORM.elements[$FIELD].value
+  - pattern: $FORM.elements.$FIELD.value
+  pattern-propagators:
+  - pattern: $LIST.append($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.set($KEY, $VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $LIST.push($VALUE)
+    from: $VALUE
+    to: $LIST
+  - pattern: $URL.searchParams.set($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - pattern: $URL.searchParams.append($KEY, $VALUE)
+    from: $VALUE
+    to: $URL
+  - patterns:
+    - pattern: $URL.$PART = $VALUE
+    - metavariable-regex:
+        metavariable: $PART
+        regex: ^(search|pathname|host|hostname)$
+    from: $VALUE
+    to: $URL
+  pattern-sanitizers:
+  - pattern: $RUNTIME.getURL(...)
+  - pattern: $VALUE.length
+  pattern-sinks:
+  - pattern: fetch(...)
+  - pattern: $NAV.sendBeacon(...)
+  - pattern: $REQ.open($METHOD, $URL, ...)
+  - pattern: $REQ.send(...)
+  - pattern: new WebSocket(...)
+  - patterns:
+    - pattern: $IMG.src = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: $.ajax(...)
+  - pattern: $.post(...)
+  - pattern: $.get(...)
+  - pattern: axios(...)
+  - pattern: axios.$METHOD(...)
+  - pattern: window.fetch(...)
+  - pattern: globalThis.fetch(...)
+  - pattern: self.fetch(...)
+  - pattern: new EventSource(...)
+  - pattern: $ELEMENT.setAttribute('src', $VALUE)
+  - patterns:
+    - pattern-either:
+      - pattern: location = $VALUE
+      - pattern: location.href = $VALUE
+      - pattern: $WINDOW.location = $VALUE
+      - pattern: $WINDOW.location.href = $VALUE
+    - focus-metavariable: $VALUE
+  - pattern: location.assign(...)
+  - pattern: location.replace(...)
+  - pattern: $WINDOW.location.assign(...)
+  - pattern: $WINDOW.location.replace(...)

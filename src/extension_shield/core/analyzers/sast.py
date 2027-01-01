@@ -21,6 +21,10 @@ finished. All second tries of a scan together have a time limit.
 ``rule_timeouts`` says which rule ran out of time on which file, apart for the
 two runs, and ``flow_coverage["traced"]`` how far the data-flow rules read each
 script. Both are records: coverage, the gates and the verdict do not read them.
+
+Data-flow rules on trial (core/analyzers/trial_run.py) get a last run of their own when
+the settings turn them on. What they match is noted in ``flow_coverage["on_trial"]`` and
+nowhere else.
 """
 
 import atexit
@@ -48,6 +52,7 @@ from extension_shield.core.analyzers import (
     outside_calls,
     rule_timeouts,
     trace_record,
+    trial_run,
 )
 from extension_shield.core.analyzers.code_inventory import (
     INVENTORY_VERSION,
@@ -1039,6 +1044,11 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         modules = _bundle_modules(findings, extension_dir)
         if modules:
             flow_coverage["bundle_modules"] = modules
+        # Last of all, so that the rules on trial take no time and no match from a run that
+        # counts.
+        on_trial = self._trial_scan(files, extension_dir, as_script)
+        if on_trial is not None:
+            flow_coverage[trial_run.KEY] = on_trial
         # A script they left out keeps its findings but counts as not analyzed.
         untraced = flow_coverage.get("too_large", [])
         return {
@@ -1112,6 +1122,39 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "error": error,
             "traced": trace_record.record(read),
         }, timeouts
+
+    def _trial_scan(self, files: List[str], extension_dir: str, as_script) -> Optional[Dict]:
+        """The data-flow rules on trial over the scripts that the data-flow rules get: what
+        they noted and how their run ended. None when they are turned off or missing.
+
+        One run, without a second try. A run that fails or does not finish says so in its
+        own record, and nothing else in the scan's result changes with it.
+        """
+        if not trial_run.enabled(self.sast_config) or not trial_run.RULES_PATH.is_file():
+            return None
+        config, started = str(trial_run.RULES_PATH), time.monotonic()
+        found: Dict[str, List] = {}
+        known: frozenset = frozenset()
+        try:
+            known = rule_ids(config)
+            scanning = self.sast_config["scanning"]
+            cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
+            files = [path for path in files if _file_size(path) <= cap]
+            if files:
+                found = self._scan(files, extension_dir, as_script, config=config)
+            failed = ERROR_KEY in found
+        except Exception as exc:  # a rule on trial must never fail a scan
+            logger.error("The run of the rules on trial failed: %s", describe(exc))
+            found, failed = {}, True
+        incomplete = [item["file"] for item in found.get(INCOMPLETE_KEY, [])] if not failed else []
+        return trial_run.record(
+            found,
+            known,
+            files=len(files),
+            seconds=time.monotonic() - started,
+            failed=failed,
+            incomplete=incomplete,
+        )
 
 
 def _file_size(path: str) -> int:

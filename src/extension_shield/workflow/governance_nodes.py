@@ -28,6 +28,7 @@ from extension_shield.governance import (
     SignalPackBuilder,
     StoreListing,
 )
+from extension_shield.core.analyzers import trial_run
 from extension_shield.core.analyzers.sast import semgrep_version_seen
 from extension_shield.governance import evidence_record
 from extension_shield.scoring.coverage import evaluate_coverage
@@ -128,7 +129,7 @@ def governance_node(state: dict) -> Step:
             # record falls back to the hash read with the package's identity.
             artifact_hash=(state.get("intake") or {}).get("subject_id")
             or (state.get("artifact_identity") or {}).get("artifact_id"),
-            package_notes=state.get("package_notes"),
+            package_notes=_with_trial_notes(state.get("package_notes"), analysis_results),
         )
         facts_dict = facts.model_dump(mode="json")
 
@@ -365,6 +366,16 @@ def governance_node(state: dict) -> Step:
                 "governance_error": str(exc),
             },
         )
+
+
+def _with_trial_notes(package_notes: Optional[list], analysis_results: Optional[dict]):
+    """The notes of the manifest step, and after them those of the data-flow rules on trial.
+
+    Where the manifest step recorded no notes at all, none are added: the record then says
+    that the package's notes are not known.
+    """
+    more = trial_run.notes((analysis_results or {}).get("javascript_analysis"))
+    return package_notes + more if more and isinstance(package_notes, list) else package_notes
 
 
 def _looked_up_listing(state: dict, extractor: StoreListingExtractor) -> StoreListing:

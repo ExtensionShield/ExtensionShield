@@ -13,6 +13,7 @@ holds the score's own reasons.
 from typing import Any, Callable, Dict, Iterable
 
 from extension_shield.api.served_errors import scrub as _scrub_provider_errors
+from extension_shield.core.analyzers import trial_run
 
 # Top-level fields of a report row (detail, batch, list and history).
 REPORT_FIELDS = (
@@ -42,8 +43,9 @@ STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distrib
 STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
 # The same inside the code scan's result: which rule ran out of time on which file.
 STORED_ONLY_SAST_FIELDS = ("rule_timeouts",)
-# And inside the coverage of the data-flow rules: how far they read each script.
-STORED_ONLY_FLOW_FIELDS = ("traced",)
+# And inside the coverage of the data-flow rules: how far they read each script, and
+# what the rules on trial noted.
+STORED_ONLY_FLOW_FIELDS = ("traced", trial_run.KEY)
 # And inside the store listing: what the page's privacy section says.
 STORED_ONLY_LISTING_FIELDS = ("privacy_section",)
 
@@ -91,6 +93,13 @@ def _strip_scoring(container: Any, *, keep_decision: bool) -> Any:
     return copied
 
 
+def _served_notes(notes: Any) -> Any:
+    """The notes of a package without those of the data-flow rules on trial."""
+    if not isinstance(notes, list) or not any(trial_run.is_note(note) for note in notes):
+        return notes
+    return [note for note in notes if not trial_run.is_note(note)]
+
+
 def _strip_sast(sast: Any) -> Any:
     """The code scan's result, in a report or in the bundle's signals."""
     sast = _without(sast, STORED_ONLY_SAST_FIELDS)
@@ -105,6 +114,7 @@ def strip_bundle(bundle: Any, *, keep_decision: bool = True) -> Any:
     bundle = _with_child(bundle, "decision", lambda d: _without(d, BUNDLE_DECISION_FIELDS))
     bundle = _with_child(bundle, "signal_pack", lambda pack: _with_child(pack, "sast", _strip_sast))
     bundle = _with_child(bundle, "store_listing", lambda listing: _without(listing, STORED_ONLY_LISTING_FIELDS))
+    bundle = _with_child(bundle, "facts", lambda f: _with_child(f, "package_notes", _served_notes))
     return _with_child(
         bundle,
         "facts",

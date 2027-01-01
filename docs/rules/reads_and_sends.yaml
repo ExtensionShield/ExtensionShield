@@ -1,16 +1,19 @@
 # What the data-flow rules read, and where they see it sent.
 #
-# The lists of patterns in config/flow_semgrep_rules.yaml are built from this table.
+# The lists of patterns in config/flow_semgrep_rules.yaml and in
+# config/trial_flow_semgrep_rules.yaml, the rules on trial, are built from this table.
 # Change a pattern here and run scripts/build_flow_rules.py, which writes it into every
-# rule that uses it. tests/rules/test_reads_and_sends.py compares the two files.
+# rule that uses it. tests/rules/test_reads_and_sends.py compares the table and the files.
 #
 #   reads         the data a rule follows, and the code that reads it.
+#   passed_on     a call that puts a value into another one, which is followed from there.
 #   not_followed  a call whose result is not followed.
 #   sends         the calls that pass data on. to: network, a request that leaves the
-#                 browser, or extension, a message to another part of the extension.
+#                 browser, extension, a message to another part of the extension, or
+#                 on_trial, a send that the rules on trial follow.
 #   text_check    the text check for calls to another host (core/analyzers/outside_calls.py)
 #                 knows this call too, with patterns of its own.
-#   rules         which of these each rule follows. It takes every send of its kind, in
+#   rules         which of these each rule follows. It takes every send of its kinds, in
 #                 the order below.
 #
 # Patterns are written as Semgrep reads them.
@@ -122,12 +125,152 @@ reads:
             metavariable: $SELECTOR
             regex: (?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?\[\s*type\s*[~|^$*]?=\s*\\?["']?password\\?["']?\s*[is]?\s*\](?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)
             constant-propagation: true
+  password_value:
+    what: The value of a password field, found by its type, its autocomplete word, its name or its id
+    patterns: |
+      # One field, found by a selector: by its type, its autocomplete word, its name or its id.
+      - patterns:
+        - pattern-either:
+          - pattern: $ROOT.querySelector($SELECTOR).value
+          - pattern: $ROOT.querySelector($SELECTOR)?.value
+          - patterns:
+            - pattern: "({..., value: $TYPED, ...} = $ROOT.querySelector($SELECTOR))"
+            - focus-metavariable: $TYPED
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+            constant-propagation: true
+      # One field, found by its id or its name alone.
+      - patterns:
+        - pattern-either:
+          - pattern: $ROOT.getElementById($NAME).value
+          - pattern: $ROOT.getElementById($NAME)?.value
+          - pattern: $ROOT.getElementsByName($NAME)[$N].value
+          - pattern: $FORM.elements[$NAME].value
+          - pattern: $FORM.elements.$NAME.value
+          - patterns:
+            - pattern: "({..., value: $TYPED, ...} = $ROOT.getElementById($NAME))"
+            - focus-metavariable: $TYPED
+        - metavariable-regex:
+            metavariable: $NAME
+            regex: '(?i)^["''`]?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?["''`]?$'
+            constant-propagation: true
+      # One field, read with jQuery.
+      - patterns:
+        - pattern: $($SELECTOR).val()
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+            constant-propagation: true
+      # What a listener on one field reads from its event.
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, ($E, ...) => ..., ...)
+          - pattern-inside: $ROOT.querySelector($SELECTOR).addEventListener($EVENT, function ($E, ...) {...}, ...)
+        - pattern-either:
+          - pattern: $E.target.value
+          - pattern: $E.currentTarget.value
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+            constant-propagation: true
+      # Each field of a list.
+      - patterns:
+        - pattern-either:
+          - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(($FIELD, ...) => ...)
+          - pattern-inside: $ROOT.querySelectorAll($SELECTOR).forEach(function ($FIELD, ...) {...})
+          - pattern-inside: for (const $FIELD of $ROOT.querySelectorAll($SELECTOR)) ...
+        - pattern: $FIELD.value
+        - metavariable-regex:
+            metavariable: $SELECTOR
+            regex: '(?is)^(?:[^:]|:(?!(?:not|has)\()|:(?:not|has)\((?:[^()]|\([^()]*\))*\))*?(?:\[\s*type\s*[~|^$*]?=\s*\\?["'']?password\\?["'']?\s*[is]?\s*\]|\[\s*autocomplete\s*[~|^$*]?=\s*\\?["'']?(?:current|new)-password\\?["'']?\s*[is]?\s*\]|\[\s*(?:name|id)\s*[~|^$*]?=\s*\\?["'']?(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?\\?["'']?\s*[is]?\s*\]|#(?!(?:show|hide|toggle|view|see|forgot|lost|reset|remember|save|copy|generate|has|no)[-_]?(?:pass|pwd))(?:[\w-]*(?:password|passwd|passphrase|pwd)|(?:(?:user|login|account|current|old|new)[-_]?)?pass)(?:[-_]?(?:\d+|field|input|box|confirm|confirmation|again|repeat|new|old|current))?(?![\w-]))(?:[^\s>+~,(]|\((?:[^()]|\([^()]*\))*\))*\s*(?:,|$)'
+            constant-propagation: true
+  typed_keys:
+    what: A key that a person presses, read in a listener for keys
+    patterns: |
+      # A property of the event in a listener for keys.
+      - patterns:
+        - pattern-either:
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $ROOT.addEventListener($EVENT, ($E, ...) => ..., ...)
+              - pattern-inside: $ROOT.addEventListener($EVENT, function ($E, ...) {...}, ...)
+            - metavariable-regex:
+                metavariable: $EVENT
+                regex: '^["''`]?key(down|up|press)["''`]?$'
+          - patterns:
+            - pattern-either:
+              - pattern-inside: $ROOT.$ON = ($E, ...) => ...
+              - pattern-inside: $ROOT.$ON = function ($E, ...) {...}
+            - metavariable-regex:
+                metavariable: $ON
+                regex: ^onkey(down|up|press)$
+        - pattern-either:
+          - pattern: $E.key
+          - pattern: $E.code
+          - pattern: $E.keyCode
+          - pattern: $E.which
+          - pattern: $E.charCode
+      # The key, taken out of the event where the listener names its parameter.
+      - patterns:
+        - pattern-either:
+          - pattern: "$ROOT.addEventListener($EVENT, ({..., key: $KEY, ...}, ...) => ..., ...)"
+          - pattern: "$ROOT.addEventListener($EVENT, function ({..., key: $KEY, ...}, ...) {...}, ...)"
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: '^["''`]?key(down|up|press)["''`]?$'
+        - focus-metavariable: $KEY
+  form_values:
+    what: The values of a form, all of them or one field
+    patterns: |
+      - pattern: new FormData($FORM)
+      - pattern: new FormData($FORM, $BUTTON)
+      - pattern: $FORM.elements[$FIELD].value
+      - pattern: $FORM.elements.$FIELD.value
+
+passed_on:
+  collected:
+    what: A value put into a list or into a set of fields goes where that goes
+    patterns: |
+      - pattern: $LIST.append($KEY, $VALUE)
+        from: $VALUE
+        to: $LIST
+      - pattern: $LIST.set($KEY, $VALUE)
+        from: $VALUE
+        to: $LIST
+      - pattern: $LIST.push($VALUE)
+        from: $VALUE
+        to: $LIST
+  url_object:
+    what: A value put into the address of a URL object goes where the object goes
+    patterns: |
+      - pattern: $URL.searchParams.set($KEY, $VALUE)
+        from: $VALUE
+        to: $URL
+      - pattern: $URL.searchParams.append($KEY, $VALUE)
+        from: $VALUE
+        to: $URL
+      - patterns:
+        - pattern: $URL.$PART = $VALUE
+        - metavariable-regex:
+            metavariable: $PART
+            regex: ^(search|pathname|host|hostname)$
+        from: $VALUE
+        to: $URL
 
 not_followed:
   own_file:
     what: An address inside the extension's own package
     patterns: |
       - pattern: $RUNTIME.getURL(...)
+  length:
+    what: How long a value is
+    patterns: |
+      - pattern: $VALUE.length
+  digest:
+    what: A hash of a value
+    patterns: |
+      - pattern: $CRYPTO.subtle.digest(...)
 
 sends:
   fetch:
@@ -190,6 +333,38 @@ sends:
       - patterns:
         - pattern-inside: $PORT = browser.runtime.connect(...); ...
         - pattern: $PORT.postMessage(...)
+  fetch_by_owner:
+    what: A request with fetch, called on the window
+    to: on_trial
+    patterns: |
+      - pattern: window.fetch(...)
+      - pattern: globalThis.fetch(...)
+      - pattern: self.fetch(...)
+  event_source:
+    what: The address of a stream of events from a server
+    to: on_trial
+    patterns: |
+      - pattern: new EventSource(...)
+  address_attribute:
+    what: The address of an element, set as an attribute
+    to: on_trial
+    patterns: |
+      - pattern: $ELEMENT.setAttribute('src', $VALUE)
+  page_address:
+    what: The address of the page
+    to: on_trial
+    patterns: |
+      - patterns:
+        - pattern-either:
+          - pattern: location = $VALUE
+          - pattern: location.href = $VALUE
+          - pattern: $WINDOW.location = $VALUE
+          - pattern: $WINDOW.location.href = $VALUE
+        - focus-metavariable: $VALUE
+      - pattern: location.assign(...)
+      - pattern: location.replace(...)
+      - pattern: $WINDOW.location.assign(...)
+      - pattern: $WINDOW.location.replace(...)
 
 rules:
   flow.page_data.sent_to_network:
@@ -204,3 +379,19 @@ rules:
     reads: [password_field]
     not_followed: [own_file]
     sent_to: network
+  # On trial (config/trial_flow_semgrep_rules.yaml).
+  trial.password.sent_out:
+    reads: [password_value]
+    passed_on: [collected, url_object]
+    not_followed: [own_file, length, digest]
+    sent_to: [network, on_trial]
+  trial.typed_keys.sent_out:
+    reads: [typed_keys]
+    passed_on: [collected, url_object]
+    not_followed: [own_file, length]
+    sent_to: [network, on_trial]
+  trial.form_values.sent_out:
+    reads: [form_values]
+    passed_on: [collected, url_object]
+    not_followed: [own_file, length]
+    sent_to: [network, on_trial]

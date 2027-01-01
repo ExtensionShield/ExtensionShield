@@ -1,7 +1,8 @@
 """The table of reads and sends (docs/rules/reads_and_sends.yaml).
 
-The data-flow rule file is what the table builds, to the byte, and the text check for
-calls to another host has no call that the table lacks.
+Both data-flow rule files, the rules that count and the rules on trial, are what the
+table builds, to the byte, and the text check for calls to another host has no call that
+the table lacks.
 """
 
 import re
@@ -14,7 +15,11 @@ from scripts import build_flow_rules
 from tests.core.test_semgrep_arguments import _analyze, requires_semgrep
 
 RULE_FILE = build_flow_rules.RULE_FILE.read_text(encoding="utf-8")
+TRIAL_RULE_FILE = build_flow_rules.TRIAL_RULE_FILE.read_text(encoding="utf-8")
+RULE_FILES = {"the rules that count": RULE_FILE, "the rules on trial": TRIAL_RULE_FILE}
 TABLE = yaml.safe_load(build_flow_rules.TABLE.read_text(encoding="utf-8"))
+# The sends that the rules that count follow.
+COUNTED_SENDS = {name: send for name, send in TABLE["sends"].items() if send["to"] != "on_trial"}
 BOTH_KNOW = {name for name, send in TABLE["sends"].items() if send.get("text_check")}
 
 # For each send that both know, scripts that pass ``data`` to another host with it.
@@ -41,8 +46,23 @@ request.send(data);""",
 ALL_SCRIPTS = [script for scripts in SCRIPTS.values() for script in scripts]
 
 
-def test_the_rule_file_is_what_the_table_builds():
-    assert build_flow_rules.build(RULE_FILE, TABLE) == RULE_FILE
+@pytest.mark.parametrize("which", RULE_FILES)
+def test_the_rule_file_is_what_the_table_builds(which):
+    assert build_flow_rules.build(RULE_FILES[which], TABLE) == RULE_FILES[which]
+
+
+def test_the_script_writes_both_rule_files():
+    assert [path.read_text(encoding="utf-8") for path in build_flow_rules.RULE_FILES] == list(RULE_FILES.values())
+
+
+def test_a_send_on_trial_reaches_no_rule_that_counts():
+    more = "- pattern: another.send(...)\n"
+    sends = {**TABLE["sends"], "another": {"to": "on_trial", "patterns": more}}
+    table = {**TABLE, "sends": sends}
+    assert build_flow_rules.build(RULE_FILE, table) == RULE_FILE
+    assert build_flow_rules.build(TRIAL_RULE_FILE, table).count(more) == len(yaml.safe_load(TRIAL_RULE_FILE)["rules"])
+    for rule in yaml.safe_load(RULE_FILE)["rules"]:
+        assert "on_trial" not in build_flow_rules.kinds(TABLE["rules"][rule["id"]]), rule["id"]
 
 
 def test_a_change_in_the_table_reaches_every_rule_that_uses_it():
@@ -67,16 +87,20 @@ def _lists(rule: dict) -> dict:
     entries = {
         "pattern-sources": [TABLE["reads"][name] for name in asked["reads"]],
         "pattern-sanitizers": [TABLE["not_followed"][name] for name in asked["not_followed"]],
-        "pattern-sinks": [send for send in TABLE["sends"].values() if send["to"] == asked["sent_to"]],
+        "pattern-sinks": [send for send in TABLE["sends"].values() if send["to"] in build_flow_rules.kinds(asked)],
     }
+    if "passed_on" in asked:
+        entries["pattern-propagators"] = [TABLE["passed_on"][name] for name in asked["passed_on"]]
     return {
         key: [item for entry in found for item in yaml.safe_load(entry["patterns"])] for key, found in entries.items()
     }
 
 
-def test_each_rule_has_the_patterns_of_the_table_and_no_other():
-    for rule in yaml.safe_load(RULE_FILE)["rules"]:
+@pytest.mark.parametrize("which", RULE_FILES)
+def test_each_rule_has_the_patterns_of_the_table_and_no_other(which):
+    for rule in yaml.safe_load(RULE_FILES[which])["rules"]:
         assert {key: rule[key] for key in _lists(rule)} == _lists(rule), rule["id"]
+        assert ("pattern-propagators" in rule) == ("passed_on" in TABLE["rules"][rule["id"]]), rule["id"]
 
 
 @pytest.mark.parametrize("before", ["  - pattern: document.cookie\n", "  pattern-sinks:\n  - pattern: fetch(...)\n"])
@@ -89,10 +113,12 @@ def test_a_pattern_added_by_hand_after_an_empty_line_is_found(before):
 
 
 def test_every_rule_and_every_entry_is_in_use():
-    assert list(TABLE["rules"]) == [rule["id"] for rule in yaml.safe_load(RULE_FILE)["rules"]]
-    for part in ("reads", "not_followed"):
-        assert set(TABLE[part]) == {name for rule in TABLE["rules"].values() for name in rule[part]}
-    assert {send["to"] for send in TABLE["sends"].values()} == {r["sent_to"] for r in TABLE["rules"].values()}
+    assert list(TABLE["rules"]) == [rule["id"] for text in RULE_FILES.values() for rule in yaml.safe_load(text)["rules"]]
+    for part in ("reads", "passed_on", "not_followed"):
+        assert set(TABLE[part]) == {name for rule in TABLE["rules"].values() for name in rule.get(part, [])}
+    assert {send["to"] for send in TABLE["sends"].values()} == {
+        kind for rule in TABLE["rules"].values() for kind in build_flow_rules.kinds(rule)
+    }
 
 
 def test_the_text_check_has_no_call_that_the_table_lacks():
@@ -100,7 +126,7 @@ def test_the_text_check_has_no_call_that_the_table_lacks():
     # An address can stand in a URL or a Request of its own. Neither sends anything.
     calls = set(re.findall(r"[a-zA-Z]{2,}", pattern)) - {"new", "URL", "Request"}
     held = {
-        name: {call for call in calls if f"{call}(" in send["patterns"]} for name, send in TABLE["sends"].items()
+        name: {call for call in calls if f"{call}(" in send["patterns"]} for name, send in COUNTED_SENDS.items()
     }
     assert set().union(*held.values()) == calls
     assert {name for name, found in held.items() if found} == BOTH_KNOW == set(SCRIPTS)

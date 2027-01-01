@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from extension_shield.core.analyzers import outside_calls
-from extension_shield.core.package_notes import TRIAL_RULES
+from extension_shield.core import package_notes
 from extension_shield.governance import protected_services as ps
 from extension_shield.governance.signal_extractor import NAMED_SIGNAL_RULES
 from extension_shield.governance.signal_pack import (
@@ -34,6 +34,13 @@ RULE_FILES = {
     "code": SRC / "config" / "custom_semgrep_rules.yaml",
     "flow": SRC / "config" / "flow_semgrep_rules.yaml",
 }
+# The data-flow rules on trial. Their matches are noted and are no findings.
+TRIAL_RULE_FILE = SRC / "config" / "trial_flow_semgrep_rules.yaml"
+TRIAL_FLOW_RULES = {
+    rule["id"]: rule for rule in yaml.safe_load(TRIAL_RULE_FILE.read_text(encoding="utf-8"))["rules"]
+}
+# Every rule on trial: the notes of the manifest step, and the data-flow rules on trial.
+TRIAL_RULES = (*package_notes.TRIAL_RULES, *TRIAL_FLOW_RULES)
 RULEPACKS = SRC / "governance" / "rulepacks"
 REPORT_LABELS = ROOT / "web" / "src" / "report" / "model" / "normalizeScanResult.ts"
 REGISTER = ROOT / "docs" / "rules" / "register.yaml"
