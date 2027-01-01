@@ -102,8 +102,8 @@ const worker = {
     headers.set("X-ES-Origin", site);
     if (hidden || decision.noindex) headers.set("X-Robots-Tag", "noindex");
     if (hidden) headers.set("Cache-Control", "private, no-store");
-    // The API marks its placeholder no-store, so a missing icon is asked for again.
-    if (icons && response.status === 200 && /^public\b/.test(headers.get("Cache-Control") ?? "") && headers.get("Content-Type")?.startsWith("image/")) {
+    // Only an icon saved with its report. A placeholder, or a file read during a scan, is asked for again.
+    if (icons && response.status === 200 && headers.get("X-Extension-Icon-Source") === "db_blob" && /^public\b/.test(headers.get("Cache-Control") ?? "") && headers.get("Content-Type")?.startsWith("image/")) {
       ctx?.waitUntil(icons.put(iconKey, iconResponse(response.clone(), ICON_KEPT)).catch(() => undefined));
     }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
