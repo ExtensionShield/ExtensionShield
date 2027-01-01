@@ -33,7 +33,11 @@ SRC = ROOT / "src" / "extension_shield"
 RULE_FILES = {
     "code": SRC / "config" / "custom_semgrep_rules.yaml",
     "flow": SRC / "config" / "flow_semgrep_rules.yaml",
+    # The data-flow rule for the value of a password field, in a rule file of its own.
+    "password_flow": SRC / "config" / "password_flow_semgrep_rules.yaml",
 }
+# What kind of rule each file holds: "code", or "flow" for a data-flow rule.
+KINDS = {"code": "code", "flow": "flow", "password_flow": "flow"}
 # The data-flow rules on trial. Their matches are noted and are no findings.
 TRIAL_RULE_FILE = SRC / "config" / "trial_flow_semgrep_rules.yaml"
 TRIAL_FLOW_RULES = {
@@ -83,7 +87,7 @@ def code_rules():
     }}
     for kind, path in RULE_FILES.items():
         for rule in yaml.safe_load(path.read_text(encoding="utf-8"))["rules"]:
-            found[rule["id"]] = {**rule, "file": kind}
+            found[rule["id"]] = {**rule, "file": KINDS[kind]}
     return found
 
 

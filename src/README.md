@@ -176,7 +176,7 @@ Each topic opens the right part of a document, next to the code it describes.
 | To change | Look in |
 | --- | --- |
 | What the scanner looks for in code | [`config/custom_semgrep_rules.yaml`](extension_shield/config/custom_semgrep_rules.yaml) |
-| Rules that follow data through the code | [`docs/rules/reads_and_sends.yaml`](../docs/rules/reads_and_sends.yaml) for what they read and where it goes, [`config/flow_semgrep_rules.yaml`](extension_shield/config/flow_semgrep_rules.yaml) for the rest, [`config/trial_flow_semgrep_rules.yaml`](extension_shield/config/trial_flow_semgrep_rules.yaml) for the rules on trial |
+| Rules that follow data through the code | [`docs/rules/reads_and_sends.yaml`](../docs/rules/reads_and_sends.yaml) for what they read and where it goes, [`config/flow_semgrep_rules.yaml`](extension_shield/config/flow_semgrep_rules.yaml) for the rest, [`config/password_flow_semgrep_rules.yaml`](extension_shield/config/password_flow_semgrep_rules.yaml) for the rule for the value of a password field, [`config/trial_flow_semgrep_rules.yaml`](extension_shield/config/trial_flow_semgrep_rules.yaml) for the rules on trial |
 | Rules about store policy and declarations | [`governance/rulepacks/`](extension_shield/governance/rulepacks) |
 | Checks that put several findings together | [`scoring/gates.py`](extension_shield/scoring/gates.py) |
 | How much a finding counts | [`scoring/decision_table.py`](extension_shield/scoring/decision_table.py) |

@@ -926,6 +926,26 @@ rules:
     status: live
     changed_in: [2.8.0]
 
+  - id: flow.password_value.sent_to_network
+    kind: fact
+    area: governance
+    question: Is the value of a password field passed to a network request or into the page address?
+    sources: [attack-T1056, attack-T1041, cws-limited-use]
+    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
+    evidence: flow
+    proves: the read of the field, the send, and the value passed between them in one function
+    needs_network_check: the destination and the real payload
+    today: review
+    strongest: review
+    claims:
+      governance: {page_data_sent_out: review}
+    readers:
+      gate_lists: [flow_to_network]
+    fixtures: tests/rules/pairs/flow.password_value.sent_to_network
+    twin: quiet
+    status: live
+    changed_in: [2.16.0]
+
   - id: CRITICAL_SAST.critical_match
     kind: question
     area: security
@@ -1581,22 +1601,6 @@ rules:
     strongest: note
     claims: {}
     fixtures: tests/rules/note_cases.py
-    twin: quiet
-    status: trial
-
-  - id: trial.password.sent_out
-    kind: fact
-    area: governance
-    question: Is the value of a password field passed to a network request or into the page address?
-    sources: [attack-T1056, attack-T1041, cws-limited-use]
-    origin: {project: ExtensionShield, licence: MIT, pattern: ours}
-    evidence: flow
-    proves: the read of the field, the send, and the value passed between them in one function
-    needs_network_check: the destination and the real payload
-    today: none
-    strongest: review
-    claims: {}
-    fixtures: tests/rules/trial_pairs/trial.password.sent_out
     twin: quiet
     status: trial
 

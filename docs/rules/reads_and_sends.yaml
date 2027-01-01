@@ -1,19 +1,22 @@
 # What the data-flow rules read, and where they see it sent.
 #
-# The lists of patterns in config/flow_semgrep_rules.yaml and in
-# config/trial_flow_semgrep_rules.yaml, the rules on trial, are built from this table.
+# The lists of patterns in config/flow_semgrep_rules.yaml, in
+# config/password_flow_semgrep_rules.yaml, the rule for the value of a password field,
+# and in config/trial_flow_semgrep_rules.yaml, the rules on trial, are built from this
+# table.
 # Change a pattern here and run scripts/build_flow_rules.py, which writes it into every
 # rule that uses it. tests/rules/test_reads_and_sends.py compares the table and the files.
 #
 #   reads         the data a rule follows, and the code that reads it. A read can have
-#                 words: a rule on trial with such a read is run only on the scripts
-#                 that hold one of the words and the names that its patterns need. The
-#                 script writes both under "scripts" in the metadata of the rule.
+#                 words: a rule with such a read is run only on the scripts that hold
+#                 one of the words and the names that its patterns need. The script
+#                 writes both under "scripts" in the metadata of the rule.
 #   passed_on     a call that puts a value into another one, which is followed from there.
 #   not_followed  a call whose result is not followed.
 #   sends         the calls that pass data on. to: network, a request that leaves the
 #                 browser, extension, a message to another part of the extension, or
-#                 on_trial, a send that the rules on trial follow.
+#                 more, a send that only the rule for the value of a password field and
+#                 the rules on trial follow.
 #   text_check    the text check for calls to another host (core/analyzers/outside_calls.py)
 #                 knows this call too, with patterns of its own.
 #   rules         which of these each rule follows. It takes every send of its kinds, in
@@ -131,9 +134,11 @@ reads:
   password_value:
     what: The value of a password field, found by its type, its autocomplete word, its name or its id
     # A rule with this read is run on a script only when the script holds one of these
-    # words, in upper or lower case: a word for a password, or "pass" where a name of a
-    # field can end or go on with one of its last words.
-    words: password|passwd|passphrase|pwd|pass(?![a-z])|pass(?=field|input|box|confirm|confirmation|again|repeat|new|old|current)|pass(?=[is]\s*\])
+    # words, in upper or lower case: a word for a password, "pass" where a name of a
+    # field can end or go on with one of its last words, or a piece of such a name at
+    # the end or at the start of a text in quotes, where a name can be joined from pieces:
+    # its first letters, "pass" with the first letters of a last word, or its last letters.
+    words: 'password|passwd|passphrase|pwd|pass(?![a-z])|pass(?=field|input|box|confirm|confirmation|again|repeat|new|old|current)|pass(?=[is]\s*\])|(?:(?<![a-z])(?:pa|pas|pw)|pass(?:confirmatio|confirmati|confirmat|confirma|confirm|confir|curren|confi|curre|phras|repea|agai|conf|curr|fiel|inpu|phra|repe|aga|con|cur|fie|inp|phr|rep|wor|ag|bo|co|cu|fi|in|ne|ol|ph|re|wo|a|b|c|f|i|n|o|p|r|w))(?=[''"`]|\$\{)|[''"`}](?:assword|ssword|sword|assphrase|asswd|ass[''"`]|wd[''"`\]])'
     patterns: |
       # One field, found by a selector: by its type, its autocomplete word, its name or its id.
       - patterns:
@@ -342,24 +347,24 @@ sends:
         - pattern: $PORT.postMessage(...)
   fetch_by_owner:
     what: A request with fetch, called on the window
-    to: on_trial
+    to: more
     patterns: |
       - pattern: window.fetch(...)
       - pattern: globalThis.fetch(...)
       - pattern: self.fetch(...)
   event_source:
     what: The address of a stream of events from a server
-    to: on_trial
+    to: more
     patterns: |
       - pattern: new EventSource(...)
   address_attribute:
     what: The address of an element, set as an attribute
-    to: on_trial
+    to: more
     patterns: |
       - pattern: $ELEMENT.setAttribute('src', $VALUE)
   page_address:
     what: The address of the page
-    to: on_trial
+    to: more
     patterns: |
       - patterns:
         - pattern-either:
@@ -386,19 +391,20 @@ rules:
     reads: [password_field]
     not_followed: [own_file]
     sent_to: network
-  # On trial (config/trial_flow_semgrep_rules.yaml).
-  trial.password.sent_out:
+  # The value of a password field (config/password_flow_semgrep_rules.yaml).
+  flow.password_value.sent_to_network:
     reads: [password_value]
     passed_on: [collected, url_object]
     not_followed: [own_file, length, digest]
-    sent_to: [network, on_trial]
+    sent_to: [network, more]
+  # On trial (config/trial_flow_semgrep_rules.yaml).
   trial.typed_keys.sent_out:
     reads: [typed_keys]
     passed_on: [collected, url_object]
     not_followed: [own_file, length]
-    sent_to: [network, on_trial]
+    sent_to: [network, more]
   trial.form_values.sent_out:
     reads: [form_values]
     passed_on: [collected, url_object]
     not_followed: [own_file, length]
-    sent_to: [network, on_trial]
+    sent_to: [network, more]

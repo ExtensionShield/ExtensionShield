@@ -5,8 +5,9 @@ from the table, so two rules that share a read or a send always share its patter
 A read can name the words that a script must hold to be given to a rule. A rule with such
 a read gets, under ``scripts`` in its metadata, those words and the names that the
 patterns of each of its reads need (core/analyzers/trial_run.py reads them). Everything
-else in a rule file is written there by hand. There are two rule files: the rules that
-count, and the rules on trial.
+else in a rule file is written there by hand. There are three rule files: the rules that
+count, the rule for the value of a password field, which counts too and has a file of its
+own, and the rules on trial.
 
 Usage:
     uv run python scripts/build_flow_rules.py
@@ -22,8 +23,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs" / "rules" / "reads_and_sends.yaml"
 RULE_FILE = ROOT / "src" / "extension_shield" / "config" / "flow_semgrep_rules.yaml"
+PASSWORD_RULE_FILE = RULE_FILE.with_name("password_flow_semgrep_rules.yaml")
 TRIAL_RULE_FILE = RULE_FILE.with_name("trial_flow_semgrep_rules.yaml")
-RULE_FILES = (RULE_FILE, TRIAL_RULE_FILE)
+RULE_FILES = (RULE_FILE, PASSWORD_RULE_FILE, TRIAL_RULE_FILE)
 
 _RULE = re.compile(r"^- id: (\S+)\n", re.MULTILINE)
 # A list of patterns in a rule: its key, and every line under it.

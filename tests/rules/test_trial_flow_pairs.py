@@ -144,8 +144,10 @@ def test_a_rule_notes_in_the_scripts_it_needs_what_it_notes_in_all_of_them(scans
 
     assert trial_run.CHECK not in every and (every["failed"], every["incomplete"]) == (False, [])
     assert asked["notes"] == every["notes"] and asked["notes"]
-    assert [entry["rule_id"] for entry in asked[trial_run.CHECK]["rules"]] == ASKING
-    for entry in asked[trial_run.CHECK]["rules"]:
+    # The record names the rules that say which scripts they need, when there is one.
+    told = asked.get(trial_run.CHECK, {"rules": []})["rules"]
+    assert [entry["rule_id"] for entry in told] == ASKING
+    for entry in told:
         own = len(list((PAIRS / entry["rule_id"]).glob("*.js")))
         # Its own examples, and not the examples of every other rule.
         assert own <= entry["given"] < len(SCRIPTS) and entry["given"] + entry["left_out"] == len(SCRIPTS)

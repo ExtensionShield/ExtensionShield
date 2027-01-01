@@ -107,6 +107,10 @@ def test_a_harmless_script_of_any_name_is_a_clean_file(monkeypatch, tmp_path, na
     assert result["flow_coverage"] == {
         "ran": True, "files": 3, "incomplete": [], "too_large": [], "error": None,
         "traced": {"full": 3, "part": 0, "none": 0, "why": {}, "examples": []},
+        # No script holds what the rule for the value of a password field needs.
+        "password_run": {
+            "failed": False, "files": 3, "given": 0, "left_out": 3, "incomplete_files": 0, "incomplete": [],
+        },
     }
     assert crafted_scan.scan(_declared(name), javascript=result).verdict == "ALLOW"
 

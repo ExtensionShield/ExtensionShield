@@ -459,6 +459,10 @@ def test_a_flow_rule_timeout_never_makes_the_main_scan_incomplete(monkeypatch, t
             "full": 0, "part": 1, "none": 0, "why": {"unfinished": 1},
             "examples": [{"file": "content.js", "read": "part", "why": ["unfinished"]}],
         },
+        # No script holds what the rule for the value of a password field needs.
+        "password_run": {
+            "failed": False, "files": 1, "given": 0, "left_out": 1, "incomplete_files": 0, "incomplete": [],
+        },
     }
     assert result["flow_findings"] == {}
 

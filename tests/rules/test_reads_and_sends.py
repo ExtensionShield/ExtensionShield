@@ -1,9 +1,10 @@
 """The table of reads and sends (docs/rules/reads_and_sends.yaml).
 
-Both data-flow rule files, the rules that count and the rules on trial, are what the
-table builds, to the byte, and the text check for calls to another host has no call that
-the table lacks. A rule on trial whose read has words says which scripts it needs: those
-words, and the names that the patterns of its reads need.
+The three data-flow rule files, the rules that count, the rule for the value of a
+password field and the rules on trial, are what the table builds, to the byte, and the
+text check for calls to another host has no call that the table lacks. A rule whose read
+has words says which scripts it needs: those words, and the names that the patterns of
+its reads need.
 """
 
 import itertools
@@ -17,11 +18,16 @@ from scripts import build_flow_rules
 from tests.core.test_semgrep_arguments import _analyze, requires_semgrep
 
 RULE_FILE = build_flow_rules.RULE_FILE.read_text(encoding="utf-8")
+PASSWORD_RULE_FILE = build_flow_rules.PASSWORD_RULE_FILE.read_text(encoding="utf-8")
 TRIAL_RULE_FILE = build_flow_rules.TRIAL_RULE_FILE.read_text(encoding="utf-8")
-RULE_FILES = {"the rules that count": RULE_FILE, "the rules on trial": TRIAL_RULE_FILE}
+RULE_FILES = {
+    "the rules that count": RULE_FILE,
+    "the rule for a password value": PASSWORD_RULE_FILE,
+    "the rules on trial": TRIAL_RULE_FILE,
+}
 TABLE = yaml.safe_load(build_flow_rules.TABLE.read_text(encoding="utf-8"))
-# The sends that the rules that count follow.
-COUNTED_SENDS = {name: send for name, send in TABLE["sends"].items() if send["to"] != "on_trial"}
+# The sends that the rules of flow_semgrep_rules.yaml follow.
+COUNTED_SENDS = {name: send for name, send in TABLE["sends"].items() if send["to"] != "more"}
 BOTH_KNOW = {name for name, send in TABLE["sends"].items() if send.get("text_check")}
 
 # For each send that both know, scripts that pass ``data`` to another host with it.
@@ -53,18 +59,19 @@ def test_the_rule_file_is_what_the_table_builds(which):
     assert build_flow_rules.build(RULE_FILES[which], TABLE) == RULE_FILES[which]
 
 
-def test_the_script_writes_both_rule_files():
+def test_the_script_writes_every_rule_file():
     assert [path.read_text(encoding="utf-8") for path in build_flow_rules.RULE_FILES] == list(RULE_FILES.values())
 
 
-def test_a_send_on_trial_reaches_no_rule_that_counts():
+def test_one_more_send_of_the_other_rule_files_reaches_no_rule_of_the_first():
     more = "- pattern: another.send(...)\n"
-    sends = {**TABLE["sends"], "another": {"to": "on_trial", "patterns": more}}
+    sends = {**TABLE["sends"], "another": {"to": "more", "patterns": more}}
     table = {**TABLE, "sends": sends}
     assert build_flow_rules.build(RULE_FILE, table) == RULE_FILE
-    assert build_flow_rules.build(TRIAL_RULE_FILE, table).count(more) == len(yaml.safe_load(TRIAL_RULE_FILE)["rules"])
+    for rule_file in (PASSWORD_RULE_FILE, TRIAL_RULE_FILE):
+        assert build_flow_rules.build(rule_file, table).count(more) == len(yaml.safe_load(rule_file)["rules"])
     for rule in yaml.safe_load(RULE_FILE)["rules"]:
-        assert "on_trial" not in build_flow_rules.kinds(TABLE["rules"][rule["id"]]), rule["id"]
+        assert "more" not in build_flow_rules.kinds(TABLE["rules"][rule["id"]]), rule["id"]
 
 
 def test_a_change_in_the_table_reaches_every_rule_that_uses_it():
@@ -166,29 +173,35 @@ def test_a_rule_whose_read_has_words_says_which_scripts_it_needs_and_no_other_ru
         said = RULES[rule_id]["metadata"][trial_run.CHECK]
         assert said == build_flow_rules.scripts(TABLE["rules"][rule_id], TABLE)
         assert all(way["words"] and way["names"] for way in said) and trial_run.check(RULES[rule_id])
-        # A rule that counts gets every script.
-        assert rule_id.startswith(trial_run.RULE_PREFIX)
+    # A rule of flow_semgrep_rules.yaml gets every script.
     assert trial_run.CHECK + ":" not in RULE_FILE
+    assert ASKING == {rule["id"] for rule in yaml.safe_load(PASSWORD_RULE_FILE)["rules"]}
 
 
 def test_what_is_written_by_hand_about_the_scripts_of_a_rule_does_not_stay():
-    (first,) = re.findall(r"^      - \[.*\]\n", TRIAL_RULE_FILE, re.MULTILINE)[:1]
-    without = TRIAL_RULE_FILE.replace(first, "", 1)
+    (first,) = re.findall(r"^      - \[.*\]\n", PASSWORD_RULE_FILE, re.MULTILINE)[:1]
+    without = PASSWORD_RULE_FILE.replace(first, "", 1)
+    assert without != PASSWORD_RULE_FILE and build_flow_rules.build(without, TABLE) == PASSWORD_RULE_FILE
+    # And a rule whose reads have no words says nothing about its scripts.
     category = "    category: data-flow\n"
     more = TRIAL_RULE_FILE.replace(category, category + "    scripts:\n    - words: 'x'\n")
-    assert without != TRIAL_RULE_FILE and more.count("scripts:") > TRIAL_RULE_FILE.count("scripts:")
-    assert build_flow_rules.build(without, TABLE) == build_flow_rules.build(more, TABLE) == TRIAL_RULE_FILE
+    assert more.count("scripts:") > TRIAL_RULE_FILE.count("scripts:") == 0
+    assert build_flow_rules.build(more, TABLE) == TRIAL_RULE_FILE
 
 
-def test_words_added_to_a_read_reach_the_rules_on_trial_that_use_it_and_no_rule_that_counts():
+@pytest.mark.parametrize("which", ["the rule for a password value", "the rules on trial"])
+def test_words_added_to_a_read_reach_the_rules_that_use_it(which):
     reads = {name: {**read, "words": "cookie"} for name, read in TABLE["reads"].items()}
     table = {**TABLE, "reads": reads}
-    built = yaml.safe_load(build_flow_rules.build(TRIAL_RULE_FILE, table))["rules"]
+    built = yaml.safe_load(build_flow_rules.build(RULE_FILES[which], table))["rules"]
     assert all(trial_run.check(rule) for rule in built)
-    for rule, before in zip(built, yaml.safe_load(TRIAL_RULE_FILE)["rules"], strict=True):
+    for rule, before in zip(built, yaml.safe_load(RULE_FILES[which])["rules"], strict=True):
         rule["metadata"].pop(trial_run.CHECK), before["metadata"].pop(trial_run.CHECK, None)
         assert rule == before
-    # No read of a rule that counts has words, so the script writes nothing into their file.
+
+
+def test_no_read_of_a_rule_of_the_first_rule_file_has_words():
+    # So the script writes nothing about scripts into that file.
     assert not ASKING & {rule["id"] for rule in yaml.safe_load(RULE_FILE)["rules"]}
 
 
@@ -284,6 +297,11 @@ BY_TYPE = (
 )
 
 
+# The words of the read: whole words first, then the pieces of a name at the end and at
+# the start of a text in quotes.
+WHOLE_WORDS, PIECES = PASSWORD["words"].split("|(?:(?<!", 1)
+
+
 def _has_the_words(text):
     ways = trial_run.check({"metadata": {trial_run.CHECK: [{"words": PASSWORD["words"]}]}})
     return trial_run.keeps(ways, text.encode())
@@ -313,11 +331,38 @@ def test_the_lists_of_the_test_are_the_words_of_the_patterns():
     in_a_selector = {"not", "has", "type", "autocomplete", "name", "id", "is"}
     assert set(re.findall(r"[a-z]{2,}", BY_SELECTOR)) == words | in_a_selector
     # Each last word of a name stands in the words of the read, so that "pass" can go on with it.
-    assert set(re.findall(r"[a-z]{2,}", PASSWORD["words"])) == {*A_PASSWORD, *LAST, "pass", "is"}
+    assert set(re.findall(r"[a-z]{2,}", WHOLE_WORDS)) == {*A_PASSWORD, *LAST, "pass", "is"}
+    # After "pass", a piece is the first letters of a last word or of the rest of a word for a password.
+    whole = [*LAST, "word", "wd", "phrase"]
+    starts = {word[:n] for word in whole for n in range(1, len(word))}
+    assert set(re.search(r"pass\(\?:([a-z|]+)\)", PIECES).group(1).split("|")) == starts
 
 
 @pytest.mark.parametrize(
     "text", ["passage", "compassion", "bypassed", "a passenger", "Passport", "pw", "word"]
 )
 def test_a_longer_word_with_pass_in_it_is_none_of_the_words(text):
+    assert not _has_the_words(text)
+
+
+# A name of a field that is joined from two pieces, each a text in quotes.
+JOINED = [
+    "'pa' + 'ssword'", "'#pas' + 'sword'", '"input[name=passw" + "ord]"', "'passwor' + 'd'", "'userPassw' + 'd'",
+    "'p' + 'assword'", "'#p' + 'asswd'", "'p' + 'assphrase'", "'txtP' + 'WD'", "'pw' + 'd'", "'passconf' + 'irm'",
+    "'new_p' + 'ass'", "`${form}-pa` + end", "`#pas${end}`", "`#${first}assword`", "start + 'ssword'",
+]
+
+
+@pytest.mark.parametrize("text", JOINED)
+def test_a_piece_of_a_name_at_the_end_or_the_start_of_a_text_in_quotes_is_one_of_the_words(text):
+    assert _has_the_words(text)
+    # And it is a piece that makes it one, not a whole word.
+    assert not re.search(WHOLE_WORDS, text, re.IGNORECASE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["'spa'", "'compas'", "'sunpw'", "'lass'", "'assets'", "'wdiff'", "'crossword'", "'passenger'", "'forwd'", "pa + ssword", "'pat'"],
+)
+def test_a_longer_word_with_a_piece_in_it_is_none_of_the_words(text):
     assert not _has_the_words(text)
