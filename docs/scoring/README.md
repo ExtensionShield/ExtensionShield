@@ -51,6 +51,7 @@ What a scan reads, checks or saves. The decision version stayed the same.
 
 | Merged | What changed | Change | Read more |
 | --- | --- | --- | --- |
+| 2026-12-31 | A data-flow rule on trial can say which scripts it needs, and is then run only on those, in a Semgrep call of its own. The rule for a password says it: scripts that hold a word for a password and the names that its patterns read | [#506](https://github.com/ExtensionShield/ExtensionShield/pull/506) | No separate record |
 | 2026-12-31 | Data-flow rules on trial get a Semgrep run of their own, which is off unless the settings turn it on. Three rules on trial: a password, the keys a person presses or the values of a form, passed to a request or into the page address | [#503](https://github.com/ExtensionShield/ExtensionShield/pull/503) | No separate record |
 | 2026-12-31 | A scan records what the privacy section of the store page says | [#501](https://github.com/ExtensionShield/ExtensionShield/pull/501) | No separate record |
 | 2026-12-31 | A scan records how far the data-flow rules read each script, and their patterns come from one table | [#500](https://github.com/ExtensionShield/ExtensionShield/pull/500) | [Table](../rules/reads_and_sends.yaml) |

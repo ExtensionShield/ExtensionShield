@@ -5,7 +5,10 @@
 # Change a pattern here and run scripts/build_flow_rules.py, which writes it into every
 # rule that uses it. tests/rules/test_reads_and_sends.py compares the table and the files.
 #
-#   reads         the data a rule follows, and the code that reads it.
+#   reads         the data a rule follows, and the code that reads it. A read can have
+#                 words: a rule on trial with such a read is run only on the scripts
+#                 that hold one of the words and the names that its patterns need. The
+#                 script writes both under "scripts" in the metadata of the rule.
 #   passed_on     a call that puts a value into another one, which is followed from there.
 #   not_followed  a call whose result is not followed.
 #   sends         the calls that pass data on. to: network, a request that leaves the
@@ -127,6 +130,10 @@ reads:
             constant-propagation: true
   password_value:
     what: The value of a password field, found by its type, its autocomplete word, its name or its id
+    # A rule with this read is run on a script only when the script holds one of these
+    # words, in upper or lower case: a word for a password, or "pass" where a name of a
+    # field can end or go on with one of its last words.
+    words: password|passwd|passphrase|pwd|pass(?![a-z])|pass(?=field|input|box|confirm|confirmation|again|repeat|new|old|current)|pass(?=[is]\s*\])
     patterns: |
       # One field, found by a selector: by its type, its autocomplete word, its name or its id.
       - patterns:

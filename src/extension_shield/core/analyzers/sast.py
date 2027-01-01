@@ -1127,26 +1127,33 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         """The data-flow rules on trial over the scripts that the data-flow rules get: what
         they noted and how their run ended. None when they are turned off or missing.
 
-        One run, without a second try. A run that fails or does not finish says so in its
-        own record, and nothing else in the scan's result changes with it.
+        One run, without a second try: one Semgrep call, or one for each part of the run
+        when a rule says which scripts it needs (trial_run.parts). A run that fails or does
+        not finish says so in its own record, and nothing else in the scan's result changes
+        with it.
         """
         if not trial_run.enabled(self.sast_config) or not trial_run.RULES_PATH.is_file():
             return None
         config, started = str(trial_run.RULES_PATH), time.monotonic()
         found: Dict[str, List] = {}
         known: frozenset = frozenset()
+        asked: Optional[List[trial_run.Part]] = None
+        told_apart = 0.0
         try:
             known = rule_ids(config)
             scanning = self.sast_config["scanning"]
             cap = scanning.get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
             files = [path for path in files if _file_size(path) <= cap]
             if files:
-                found = self._scan(files, extension_dir, as_script, config=config)
+                asked = trial_run.parts(config, files)
+                told_apart = time.monotonic() - started
+                found = self._trial_calls(asked, files, extension_dir, as_script, config)
             failed = ERROR_KEY in found
         except Exception as exc:  # a rule on trial must never fail a scan
             logger.error("The run of the rules on trial failed: %s", describe(exc))
             found, failed = {}, True
-        incomplete = [item["file"] for item in found.get(INCOMPLETE_KEY, [])] if not failed else []
+        unfinished = found.get(INCOMPLETE_KEY, []) if not failed else []
+        incomplete = sorted({item["file"] for item in unfinished})
         return trial_run.record(
             found,
             known,
@@ -1154,7 +1161,31 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             seconds=time.monotonic() - started,
             failed=failed,
             incomplete=incomplete,
+            asked=asked,
+            check_seconds=told_apart,
         )
+
+    def _trial_calls(
+        self,
+        asked: Optional[List[trial_run.Part]],
+        files: List[str],
+        extension_dir: str,
+        as_script,
+        config: str,
+    ) -> Dict[str, List]:
+        """What Semgrep finds with the rules on trial: in one call with the rule file, or,
+        when a rule says which scripts it needs, in one call for each part of the run. A
+        part without scripts starts no call, as any scan without scripts."""
+        if asked is None:
+            return self._scan(files, extension_dir, as_script, config=config)
+        found: Dict[str, List] = {}
+        with tempfile.TemporaryDirectory(prefix="sast-trial-rules-") as folder:
+            for number, part in enumerate(asked):
+                rules = trial_run.write(part.rules, Path(folder) / f"part-{number}.yaml")
+                ended = self._scan(part.files, extension_dir, as_script, config=rules)
+                for key, items in ended.items():
+                    found.setdefault(key, []).extend(items or [])
+        return found
 
 
 def _file_size(path: str) -> int:
