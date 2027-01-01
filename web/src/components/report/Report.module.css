@@ -483,8 +483,6 @@ details[open] > summary .chevron {
   padding-left: 1.1rem;
 }
 
-/* Banners */
-.banner,
 .notice {
   margin-bottom: 1.25rem;
   padding: 1rem 1.25rem;
@@ -493,7 +491,6 @@ details[open] > summary .chevron {
   background: var(--verdict-review-bg);
 }
 
-.banner p,
 .notice p {
   margin: 0 0 0.5rem;
 }

@@ -121,6 +121,7 @@ function Verdict({ r }: { r: Report }) {
       {lead.scopeNote && <p className={s.muted}>{lead.scopeNote}</p>}
       {buildNote && <p className={s.muted}>{buildNote}</p>}
       <div className={s.verdictFoot}><Rescan id={r.extensionId} outdated={r.outdated} /></div>
+      {r.banners.partial && <p className={s.muted}>{r.banners.partial.message}</p>}
       <NeedsReviewNote verdict={lead.verdict} />
 
       {(decisionBasis || decisionNotes.length > 0) && (
@@ -134,7 +135,7 @@ function Verdict({ r }: { r: Report }) {
         <details className={s.disclosure}>
           <summary>Evidence behind this verdict <Icon name="chevronDown" size={16} /></summary>
           <ul aria-label="Assessments">{evidence.assessments.map((a) => <li key={a}>{a}</li>)}</ul>
-          {evidence.findings.length > 0 && <ul aria-label="Findings">{evidence.findings.map((f) => <li key={f}>{f}</li>)}</ul>}
+          {evidence.findings.length > 0 && <ul aria-label="Findings">{evidence.findings.map((f, i) => <li key={i}>{f}</li>)}</ul>}
           {evidence.notes > 0 && <p>{evidence.notes} lower-level {evidence.notes === 1 ? "note" : "notes"} not listed.</p>}
           {evidence.policyVersion && <p className={s.muted}>Policy version <code>{evidence.policyVersion}</code></p>}
         </details>
@@ -232,12 +233,6 @@ export function ReportPage({ r }: { r: Report }) {
   return (
     <article className={s.page} aria-labelledby="report-title">
       <Crumbs name={r.name} />
-
-      {r.banners.partial && (
-        <div className={s.banner} role="note">
-          <p>{r.banners.partial.message}</p>
-        </div>
-      )}
 
       <header className={s.hero} id="overview">
         <div className={s.identity}>

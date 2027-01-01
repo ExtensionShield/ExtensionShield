@@ -41,6 +41,10 @@
   transition: border-color var(--duration-fast) var(--ease), background var(--duration-fast) var(--ease);
 }
 
+a.action {
+  color: var(--es-ink);
+}
+
 .action:hover:not(:disabled) {
   border-color: var(--es-line-strong);
 }

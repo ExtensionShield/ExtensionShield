@@ -92,6 +92,7 @@ export function ReportSummary({ r }: { r: Report }) {
               <Rescan id={r.extensionId} outdated={r.outdated} />
             </div>
           </section>
+          {r.banners.partial && <p className={s.note}>{r.banners.partial.message}</p>}
           <NeedsReviewNote verdict={lead.verdict} />
 
           {assessed && (

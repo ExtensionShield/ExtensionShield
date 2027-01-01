@@ -32,6 +32,19 @@ describe("a scan when the API has a problem", () => {
     expect(await startScan(ID)).toMatchObject({ kind: "limited", message: "You've reached your daily scan limit (1 scan)." });
   });
 
+  it("offers to sign in only to somebody who is not signed in", async () => {
+    const daily = { error_code: "DAILY_DEEP_SCAN_LIMIT", message: "No more today." };
+    answer(429, { detail: { ...daily, requires_login: true } });
+    expect(await startScan(ID)).toMatchObject({ kind: "limited", today: true, signIn: true });
+    answer(429, { detail: { ...daily, requires_login: false } });
+    expect(await startScan(ID)).toMatchObject({ kind: "limited", today: true, signIn: false });
+  });
+
+  it("does not take too many requests at once for the daily limit", async () => {
+    answer(429, { detail: "Rate limit exceeded" });
+    expect(await startScan(ID)).toMatchObject({ kind: "limited", today: false, signIn: false });
+  });
+
   it("does not take a scan it cannot find for a server that is down", async () => {
     answer(404);
     expect(await scanState(ID, new AbortController().signal)).toEqual({ kind: "unknown" });
@@ -59,9 +72,11 @@ describe("a rescan that somebody asks for", () => {
     expect(await startScan(ID, { again: true })).toEqual({ kind: "ready" });
   });
 
-  it("gives the server's reason for not scanning again", async () => {
+  it("says why the server will not scan again now", async () => {
+    sent(409, { detail: "Rescans for this older report are paused." });
+    expect(await startScan(ID, { again: true })).toEqual({ kind: "failed", message: "Rescans for this older report are paused." });
     sent(409, { detail: "The previous rescan failed. Try again after the refresh cooldown." });
-    expect(await startScan(ID, { again: true })).toMatchObject({ kind: "failed", message: expect.stringContaining("cooldown") });
+    expect(await startScan(ID, { again: true })).toEqual({ kind: "failed", message: "The last try failed. Please try again later." });
   });
 
   it("is not asked for by an ordinary scan", async () => {

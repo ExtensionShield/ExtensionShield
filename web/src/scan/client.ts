@@ -30,7 +30,7 @@ export async function searchScanned(query: string, signal: AbortSignal): Promise
 type StartResult =
   | { kind: "ready" }
   | { kind: "running"; attemptId?: string }
-  | { kind: "limited"; message: string; retryAfterSeconds: number | null; resetAt: string | null }
+  | { kind: "limited"; message: string; today: boolean; signIn: boolean; retryAfterSeconds: number | null; resetAt: string | null }
   | { kind: "failed"; message: string };
 
 const DEFAULT_FAILURE = "The scan could not be started. Please try again in a moment.";
@@ -61,6 +61,9 @@ export async function startScan(id: string, { again = false }: { again?: boolean
     return {
       kind: "limited",
       message: typeof detail.message === "string" ? detail.message : "Too many scans from this connection. Please wait a minute and try again.",
+      // No scans left today, or only too many at once. Signing in helps only somebody who isn't signed in.
+      today: detail.error_code === "DAILY_DEEP_SCAN_LIMIT",
+      signIn: detail.requires_login === true,
       retryAfterSeconds: Number.isInteger(detail.retry_after_seconds) ? (detail.retry_after_seconds as number) : null,
       resetAt: typeof detail.reset_at === "string" ? detail.reset_at : null,
     };
@@ -70,7 +73,9 @@ export async function startScan(id: string, { again = false }: { again?: boolean
     return typeof body.attempt_id === "string" ? { kind: "running", attemptId: body.attempt_id } : { kind: "running" };
   }
   // The server says why it will not scan again now.
-  if (res.status === 409 && typeof body?.detail === "string") return { kind: "failed", message: body.detail };
+  if (res.status === 409 && typeof body?.detail === "string") {
+    return { kind: "failed", message: body.detail.includes("cooldown") ? "The last try failed. Please try again later." : body.detail };
+  }
   if (res.status === 400) return { kind: "failed", message: "That is not a Chrome Web Store extension." };
   return { kind: "failed", message: DEFAULT_FAILURE };
 }

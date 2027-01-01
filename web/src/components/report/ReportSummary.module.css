@@ -133,6 +133,14 @@
   color: var(--es-ink-muted);
 }
 
+.note {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--es-ink-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.55;
+}
+
 /* What the scan found */
 .checks {
   margin: 0;
