@@ -59,8 +59,21 @@ def noted(scans):
     return found
 
 
+@pytest.fixture(scope="module")
+def every_script(tmp_path_factory):
+    """The package scanned with the rules on trial, each of them over every script."""
+    root = tmp_path_factory.mktemp("trial-pairs-every-script") / "package"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(trial_run, "check", lambda rule: None)
+        return _analyze(root, on_trial=True)
+
+
 def _sides(rule_id, side):
     return sorted(path.name for path in (PAIRS / rule_id).glob(f"{side}*.js"))
+
+
+# The rules on trial that say which scripts they need.
+ASKING = sorted(rule_id for rule_id, rule in code_map.TRIAL_FLOW_RULES.items() if trial_run.check(rule))
 
 
 def test_every_data_flow_rule_on_trial_has_a_row_and_a_pair():
@@ -84,7 +97,8 @@ def test_a_rule_on_trial_is_no_rule_that_counts():
     assert code_map.TRIAL_RULE_FILE == trial_run.RULES_PATH
     for rule_id, rule in code_map.TRIAL_FLOW_RULES.items():
         assert rule_id.startswith(trial_run.RULE_PREFIX)
-        assert rule["mode"] == "taint" and rule["metadata"] == {"category": "data-flow"}
+        assert rule["mode"] == "taint" and rule["metadata"]["category"] == "data-flow"
+        assert set(rule["metadata"]) <= {"category", trial_run.CHECK}
 
 
 def test_the_bundled_settings_leave_the_rules_on_trial_off():
@@ -115,6 +129,26 @@ def test_each_harmless_twin_does_what_the_register_says(noted, rule_id):
 @requires_semgrep
 def test_no_example_is_noted_under_the_rule_of_another_pair(noted):
     assert all(rules == {name.split("/")[0]} for name, rules in noted.items()), noted
+
+
+@pytest.mark.parametrize("rule_id", ASKING)
+def test_a_rule_that_says_which_scripts_it_needs_asks_for_each_of_its_harmful_examples(rule_id):
+    ways = trial_run.check(code_map.TRIAL_FLOW_RULES[rule_id])
+    texts = {name: SCRIPTS[f"{rule_id}/{name}"].read_bytes() for name in _sides(rule_id, "bad")}
+    assert texts and [name for name, text in texts.items() if not trial_run.keeps(ways, text)] == []
+
+
+@requires_semgrep
+def test_a_rule_notes_in_the_scripts_it_needs_what_it_notes_in_all_of_them(scans, every_script):
+    asked, every = scans[1]["flow_coverage"][trial_run.KEY], every_script["flow_coverage"][trial_run.KEY]
+
+    assert trial_run.CHECK not in every and (every["failed"], every["incomplete"]) == (False, [])
+    assert asked["notes"] == every["notes"] and asked["notes"]
+    assert [entry["rule_id"] for entry in asked[trial_run.CHECK]["rules"]] == ASKING
+    for entry in asked[trial_run.CHECK]["rules"]:
+        own = len(list((PAIRS / entry["rule_id"]).glob("*.js")))
+        # Its own examples, and not the examples of every other rule.
+        assert own <= entry["given"] < len(SCRIPTS) and entry["given"] + entry["left_out"] == len(SCRIPTS)
 
 
 def _places(findings):

@@ -2,15 +2,17 @@
 
 Both data-flow rule files, the rules that count and the rules on trial, are what the
 table builds, to the byte, and the text check for calls to another host has no call that
-the table lacks.
+the table lacks. A rule on trial whose read has words says which scripts it needs: those
+words, and the names that the patterns of its reads need.
 """
 
+import itertools
 import re
 
 import pytest
 import yaml
 
-from extension_shield.core.analyzers import outside_calls
+from extension_shield.core.analyzers import outside_calls, trial_run
 from scripts import build_flow_rules
 from tests.core.test_semgrep_arguments import _analyze, requires_semgrep
 
@@ -145,3 +147,177 @@ def test_the_trace_follows_data_into_each_call_that_both_know(tmp_path):
 
     assert result["flow_coverage"]["incomplete"] == [] and result["flow_coverage"]["error"] is None
     assert set(result["flow_findings"]) == set(sent)
+
+
+# --- the scripts that a rule needs ---------------------------------------------------
+
+RULES = {rule["id"]: rule for text in RULE_FILES.values() for rule in yaml.safe_load(text)["rules"]}
+ASKING = {rule_id for rule_id, asked in TABLE["rules"].items() if build_flow_rules.scripts(asked, TABLE)}
+
+
+def _needed(patterns):
+    return [sorted(one) for one in build_flow_rules.names(yaml.safe_load(patterns))]
+
+
+def test_a_rule_whose_read_has_words_says_which_scripts_it_needs_and_no_other_rule_does():
+    assert ASKING
+    assert ASKING == {rule_id for rule_id, rule in RULES.items() if trial_run.CHECK in rule.get("metadata", {})}
+    for rule_id in ASKING:
+        said = RULES[rule_id]["metadata"][trial_run.CHECK]
+        assert said == build_flow_rules.scripts(TABLE["rules"][rule_id], TABLE)
+        assert all(way["words"] and way["names"] for way in said) and trial_run.check(RULES[rule_id])
+        # A rule that counts gets every script.
+        assert rule_id.startswith(trial_run.RULE_PREFIX)
+    assert trial_run.CHECK + ":" not in RULE_FILE
+
+
+def test_what_is_written_by_hand_about_the_scripts_of_a_rule_does_not_stay():
+    (first,) = re.findall(r"^      - \[.*\]\n", TRIAL_RULE_FILE, re.MULTILINE)[:1]
+    without = TRIAL_RULE_FILE.replace(first, "", 1)
+    category = "    category: data-flow\n"
+    more = TRIAL_RULE_FILE.replace(category, category + "    scripts:\n    - words: 'x'\n")
+    assert without != TRIAL_RULE_FILE and more.count("scripts:") > TRIAL_RULE_FILE.count("scripts:")
+    assert build_flow_rules.build(without, TABLE) == build_flow_rules.build(more, TABLE) == TRIAL_RULE_FILE
+
+
+def test_words_added_to_a_read_reach_the_rules_on_trial_that_use_it_and_no_rule_that_counts():
+    reads = {name: {**read, "words": "cookie"} for name, read in TABLE["reads"].items()}
+    table = {**TABLE, "reads": reads}
+    built = yaml.safe_load(build_flow_rules.build(TRIAL_RULE_FILE, table))["rules"]
+    assert all(trial_run.check(rule) for rule in built)
+    for rule, before in zip(built, yaml.safe_load(TRIAL_RULE_FILE)["rules"], strict=True):
+        rule["metadata"].pop(trial_run.CHECK), before["metadata"].pop(trial_run.CHECK, None)
+        assert rule == before
+    # No read of a rule that counts has words, so the script writes nothing into their file.
+    assert not ASKING & {rule["id"] for rule in yaml.safe_load(RULE_FILE)["rules"]}
+
+
+NEEDED = [
+    ("- pattern: $FIELD.value", [["value"]]),
+    ("- pattern: $($SELECTOR).val()", [["val"]]),
+    ("- pattern: document.cookie", [["cookie", "document"]]),
+    # A text in quotes can be written in pieces, and a name that stands for any code is no name.
+    ("- pattern: $X.send('value', \"other\", `third`)", [["send"]]),
+    ("- pattern: $F(...)", [[]]),
+    ("- pattern: new $C($...ARGS, $A_1)", [[]]),
+    ("- pattern: for (const $FIELD of $LIST.items()) ...", [["items"]]),
+    ("- pattern: \"({..., value: $TYPED, ...} = $ROOT.querySelector($SELECTOR))\"", [["querySelector", "value"]]),
+    # One of two, and one of them with all that the other needs.
+    ("- pattern-either:\n  - pattern: a.b\n  - pattern: c.d\n  - pattern: c.d.e", [["a", "b"], ["c", "d"]]),
+    # All of them, and what must not be there needs no name.
+    (
+        "- patterns:\n  - pattern-inside: a($X)\n  - pattern: $X.b\n  - pattern-not: c.d\n"
+        "  - pattern-not-inside: e(...)\n  - metavariable-regex: {metavariable: $X, regex: f}\n"
+        "  - focus-metavariable: $X",
+        [["a", "b"]],
+    ),
+    (
+        "- patterns:\n  - pattern-either:\n    - pattern-inside: a(...)\n    - pattern-inside: b(...)\n"
+        "  - pattern-either:\n    - pattern: $E.c\n    - pattern: $E.d",
+        [["a", "c"], ["a", "d"], ["b", "c"], ["b", "d"]],
+    ),
+    ("- pattern-either:\n  - pattern: a.b\n  - pattern: $X", [[]]),
+    ("- pattern-regex: password", [[]]),
+]
+
+
+@pytest.mark.parametrize("patterns, needed", NEEDED, ids=[str(n) for n in range(len(NEEDED))])
+def test_the_names_that_a_pattern_needs(patterns, needed):
+    assert _needed(patterns) == needed
+
+
+def test_a_read_whose_patterns_need_no_name_asks_for_its_words_alone():
+    reads = {
+        "a": {"words": "key", "patterns": "- pattern: $E.key\n- pattern: $E\n"},
+        "b": {"patterns": "- pattern: a.b\n"},
+    }
+    said = build_flow_rules.scripts({"reads": ["a", "b"]}, {"reads": reads})
+    assert said == [{"words": "key"}, {"names": [["a", "b"]]}]
+    assert build_flow_rules.scripts({"reads": ["b"]}, {"reads": reads}) == []
+
+
+@pytest.mark.parametrize("rule_id", sorted(ASKING))
+def test_every_source_of_a_rule_needs_one_list_of_the_names_that_the_rule_asks_for(rule_id):
+    asked = TABLE["rules"][rule_id]
+    for name, way in zip(asked["reads"], RULES[rule_id]["metadata"][trial_run.CHECK], strict=True):
+        lists = [set(one) for one in way["names"]]
+        for source in yaml.safe_load(TABLE["reads"][name]["patterns"]):
+            for needed in build_flow_rules.names([source]):
+                assert any(one <= needed for one in lists), source
+
+
+# The words of the read of a password, and the names of fields that its patterns take.
+PASSWORD = TABLE["reads"]["password_value"]
+NOT_A_FIELD = "show hide toggle view see forgot lost reset remember save copy generate has no".split()
+BEFORE_PASS = "user login account current old new".split()
+A_PASSWORD = "password passwd passphrase pwd".split()
+LAST = "field input box confirm confirmation again repeat new old current".split()
+BY_NAME, BY_SELECTOR = sorted(
+    {
+        entry["metavariable-regex"]["regex"]
+        for source in yaml.safe_load(PASSWORD["patterns"])
+        for entry in source["patterns"]
+        if "metavariable-regex" in entry
+    },
+    key=len,
+)
+
+
+def _field_names():
+    ends = ["", *(join + last for join in ("", "-", "_") for last in (*LAST, "1", "22"))]
+    for end in ends:
+        for word in A_PASSWORD:
+            for before in ("", "x", "txt", "my-", "user_", "a1_", "show", "no_"):
+                yield before + word + end
+        for before in ("", *(word + join for word in (*BEFORE_PASS, *NOT_A_FIELD[:2]) for join in ("", "-", "_"))):
+            yield before + "pass" + end
+
+
+FIELD_NAMES = sorted({cased for name in _field_names() for cased in (name, name.upper(), name.capitalize())})
+IN_A_SELECTOR = (
+    "#{}", "input#{}.big", "form #{}:focus", "[name={}]", '[name="{}"]', "[id='{}' i]", "[name={}i]", "[name={}s ]",
+    "[id^={}]", "[name={} S], .other", 'input[name=\\"{}\\"]',
+)
+BY_TYPE = (
+    "[type=password]", 'input[type="password"]', "[type='password' i]", "[type=passwordi]", "[TYPE=PASSWORD]",
+    "[autocomplete=current-password]", "[autocomplete='new-password']", "[autocomplete=new-passwords]",
+)
+
+
+def _has_the_words(text):
+    ways = trial_run.check({"metadata": {trial_run.CHECK: [{"words": PASSWORD["words"]}]}})
+    return trial_run.keeps(ways, text.encode())
+
+
+def test_the_words_of_the_password_read_are_in_every_name_of_a_field_that_its_patterns_take():
+    by_name = [name for name in FIELD_NAMES if re.search(BY_NAME, name)]
+    selectors = [form.format(name) for name in FIELD_NAMES for form in IN_A_SELECTOR]
+    by_selector = [selector for selector in (*selectors, *BY_TYPE) if re.search(BY_SELECTOR, selector)]
+
+    assert len(by_name) > 1000 and len(by_selector) > 8000 and set(BY_TYPE) <= set(by_selector)
+    assert {"userpass", "login_pass", "pass1", "txtPWD".upper(), "passfield", "newpass"} <= set(by_name)
+    assert {"[name=passi]", "[name=userpasss ]", "#Pass", "[id^=PASSWD-22]"} <= set(by_selector)
+    for quote in ("'", '"', "`", ""):
+        quoted = [quote + name + quote for name in by_name if re.search(BY_NAME, quote + name + quote)]
+        assert len(quoted) == len(by_name)
+        assert [name for name in quoted if not _has_the_words(f"f({name})")] == []
+    assert [selector for selector in by_selector if not _has_the_words(f"$('{selector}').val()")] == []
+    # A name that the patterns do not take, so that the lists above are tried on both sides.
+    assert "showpassword" in FIELD_NAMES and not re.search(BY_NAME, "showpassword")
+    assert not re.search(BY_SELECTOR, "#no_pass")
+
+
+def test_the_lists_of_the_test_are_the_words_of_the_patterns():
+    words = {*NOT_A_FIELD, *BEFORE_PASS, *A_PASSWORD, *LAST, "pass"}
+    assert set(re.findall(r"[a-z]{2,}", BY_NAME)) == words
+    in_a_selector = {"not", "has", "type", "autocomplete", "name", "id", "is"}
+    assert set(re.findall(r"[a-z]{2,}", BY_SELECTOR)) == words | in_a_selector
+    # Each last word of a name stands in the words of the read, so that "pass" can go on with it.
+    assert set(re.findall(r"[a-z]{2,}", PASSWORD["words"])) == {*A_PASSWORD, *LAST, "pass", "is"}
+
+
+@pytest.mark.parametrize(
+    "text", ["passage", "compassion", "bypassed", "a passenger", "Passport", "pw", "word"]
+)
+def test_a_longer_word_with_pass_in_it_is_none_of_the_words(text):
+    assert not _has_the_words(text)

@@ -15,6 +15,10 @@
 # The lists of patterns are built from docs/rules/reads_and_sends.yaml by
 # scripts/build_flow_rules.py. Change a pattern there, not here.
 #
+# A rule with "scripts" in its metadata is run only on the scripts that hold one of its
+# words, in upper or lower case, and one of its lists of names in full. The script
+# writes them from the table too.
+#
 # How long a value is, and a hash of a password, are not followed. A trace stays inside
 # one function.
 
@@ -27,6 +31,15 @@ rules:
   - typescript
   metadata:
     category: data-flow
+    scripts:
+    - words: 'password|passwd|passphrase|pwd|pass(?![a-z])|pass(?=field|input|box|confirm|confirmation|again|repeat|new|old|current)|pass(?=[is]\s*\])'
+      names:
+      - ["elements", "value"]
+      - ["getElementById", "value"]
+      - ["getElementsByName", "value"]
+      - ["querySelector", "value"]
+      - ["querySelectorAll", "value"]
+      - ["val"]
   options:
     symbolic_propagation: true
     taint_assume_safe_comparisons: true
