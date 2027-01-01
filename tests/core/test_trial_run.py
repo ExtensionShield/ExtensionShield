@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from extension_shield.api.retired_score_fields import strip_batch, strip_enforcement, strip_report, strip_rows
-from extension_shield.core.analyzers import outside_calls, sast, trial_run
+from extension_shield.core.analyzers import outside_calls, password_run, sast, trial_run
 from extension_shield.core.analyzers.sast import (
     BUNDLED_RULES_PATH,
     FLOW_RULES_PATH,
@@ -48,6 +48,9 @@ def rule_file(monkeypatch, tmp_path):
              for rule_id in ON_TRIAL + MISPLACED]
     path.write_text(json.dumps({"rules": rules}), encoding="utf-8")
     monkeypatch.setattr(trial_run, "RULES_PATH", path)
+    # The call of the rule for the value of a password field has tests of its own
+    # (test_password_run.py). Here it gets no script.
+    monkeypatch.setattr(password_run, "given", lambda config, files: [])
     return str(path)
 
 
@@ -504,6 +507,8 @@ def test_only_the_code_that_makes_carries_and_leaves_out_the_record_names_it():
     }
     assert named == {
         "core/analyzers/trial_run.py",
+        # The rule for the value of a password field says in the same way which scripts it needs.
+        "core/analyzers/password_run.py",
         "core/analyzers/sast.py",
         "workflow/governance_nodes.py",
         "api/retired_score_fields.py",

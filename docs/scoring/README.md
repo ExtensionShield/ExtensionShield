@@ -17,6 +17,7 @@ Newest first. The version is [`DECISION_VERSION`](../../src/extension_shield/gov
 
 | Version | Policy | What changed | Merged | Change | Read more |
 | --- | --- | --- | --- | --- | --- |
+| 2.16.0 | 3 | The value of a password field passed to a request gives Needs review | 2027-01-01 | [#507](https://github.com/ExtensionShield/ExtensionShield/pull/507) | [Record](2027-01-password-value-diff.md) |
 | 2.15.0 | 3 | Two critical rules count for Security with one script too | 2026-12-31 | [#498](https://github.com/ExtensionShield/ExtensionShield/pull/498) | [Record](2026-12-one-script-diff.md) |
 | 2.14.0 | 3 | A payment address gives Needs review | 2026-12-31 | [#497](https://github.com/ExtensionShield/ExtensionShield/pull/497) | [Record](2026-12-payment-address-diff.md) |
 | 2.13.0 | 3 | A list of servers gives Needs review | 2026-12-31 | [#495](https://github.com/ExtensionShield/ExtensionShield/pull/495) | [Record](2026-12-server-list-diff.md) |

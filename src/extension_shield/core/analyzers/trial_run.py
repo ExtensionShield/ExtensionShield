@@ -15,6 +15,9 @@ names that a script must hold to be given to the rule. Such a rule gets a Semgre
 its own, over the scripts that hold them. The other rules of the file get every script in
 one call, as does a rule that says it in a way that cannot be read. When no rule says it,
 the run is one call with the rule file itself.
+
+The data-flow rule for the value of a password field, which counts, says in the same way
+which scripts it needs (core/analyzers/password_run.py).
 """
 
 import json
@@ -106,9 +109,10 @@ def check(rule: Any) -> Optional[List[Way]]:
 
 def keeps(ways: Sequence[Way], text: bytes) -> bool:
     """Whether a script with this text is one that a rule with these ways needs."""
+    # The names first: they are quicker to look for than the words.
     return any(
-        (words is None or words.search(text) is not None)
-        and (not names or any(all(name.search(text) for name in group) for group in names))
+        (not names or any(all(name.search(text) for name in group) for group in names))
+        and (words is None or words.search(text) is not None)
         for words, names in ways
     )
 

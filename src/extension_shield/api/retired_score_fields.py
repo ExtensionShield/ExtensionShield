@@ -13,7 +13,7 @@ holds the score's own reasons.
 from typing import Any, Callable, Dict, Iterable
 
 from extension_shield.api.served_errors import scrub as _scrub_provider_errors
-from extension_shield.core.analyzers import trial_run
+from extension_shield.core.analyzers import password_run, trial_run
 
 # Top-level fields of a report row (detail, batch, list and history).
 REPORT_FIELDS = (
@@ -43,9 +43,10 @@ STATISTICS_FIELDS = ("avg_security_score", "high_risk_extensions", "risk_distrib
 STORED_ONLY_FIELDS = ("analyzer_runs", "intake", "evidence_record")
 # The same inside the code scan's result: which rule ran out of time on which file.
 STORED_ONLY_SAST_FIELDS = ("rule_timeouts",)
-# And inside the coverage of the data-flow rules: how far they read each script, and
-# what the rules on trial noted.
-STORED_ONLY_FLOW_FIELDS = ("traced", trial_run.KEY)
+# And inside the coverage of the data-flow rules: how far they read each script, how
+# the call of the rule for the value of a password field ended, and what the rules on
+# trial noted.
+STORED_ONLY_FLOW_FIELDS = ("traced", password_run.KEY, trial_run.KEY)
 # And inside the store listing: what the page's privacy section says.
 STORED_ONLY_LISTING_FIELDS = ("privacy_section",)
 

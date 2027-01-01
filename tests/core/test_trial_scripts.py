@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from extension_shield.core.analyzers import sast, trial_run
+from extension_shield.core.analyzers import password_run, sast, trial_run
 from extension_shield.core.analyzers.sast import BUNDLED_RULES_PATH, FLOW_RULES_PATH, JavaScriptAnalyzer
 from tests.core import test_trial_run
 from tests.core.test_second_try import _at, _out_of_time
@@ -51,6 +51,9 @@ def rule_file(monkeypatch, tmp_path):
     path = tmp_path / "rules-on-trial.yaml"
     _write(path, {ASKING: ASKS})
     monkeypatch.setattr(trial_run, "RULES_PATH", path)
+    # The call of the rule for the value of a password field has tests of its own
+    # (test_password_run.py). Here it gets no script.
+    monkeypatch.setattr(password_run, "given", lambda config, files: [])
     return path
 
 

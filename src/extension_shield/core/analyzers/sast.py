@@ -22,6 +22,11 @@ finished. All second tries of a scan together have a time limit.
 two runs, and ``flow_coverage["traced"]`` how far the data-flow rules read each
 script. Both are records: coverage, the gates and the verdict do not read them.
 
+The data-flow rule for the value of a password field (core/analyzers/password_run.py)
+has a rule file and a Semgrep call of its own, after the data-flow rules and over the
+scripts that it needs. Its matches join theirs. How its call ended is recorded in
+``flow_coverage["password_run"]`` and changes nothing else.
+
 Data-flow rules on trial (core/analyzers/trial_run.py) get a last run of their own when
 the settings turn them on. What they match is noted in ``flow_coverage["on_trial"]`` and
 nowhere else.
@@ -50,6 +55,7 @@ from extension_shield.core.analyzers import (
     BaseAnalyzer,
     bundle_modules,
     outside_calls,
+    password_run,
     rule_timeouts,
     trace_record,
     trial_run,
@@ -1039,6 +1045,12 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         flow_findings, flow_coverage, flow_timeouts = self._flow_scan(
             files, extension_dir, as_script, seconds, too_large
         )
+        # Before the scan says where each script with a finding runs, so that a script
+        # with a match of this rule alone is among them.
+        password_findings, password_record = self._password_scan(files, extension_dir, as_script, flow_coverage)
+        if password_record is not None:
+            flow_coverage[password_run.KEY] = password_record
+        flow_findings = password_run.joined(flow_findings, password_findings)
         if flow_findings:
             flow_coverage["roles"] = _roles(inventory, findings, flow_findings)
         modules = _bundle_modules(findings, extension_dir)
@@ -1122,6 +1134,51 @@ class JavaScriptAnalyzer(BaseAnalyzer):
             "error": error,
             "traced": trace_record.record(read),
         }, timeouts
+
+    def _password_scan(self, files: List[str], extension_dir: str, as_script, flow_coverage: Dict) -> tuple:
+        """The data-flow rule for the value of a password field over the scripts that it
+        needs: its matches per file, and the record of its call (None when the data-flow
+        rules did not run).
+
+        One call with the rule file, without a second try, and none when the rule needs no
+        script of the package. A call that fails or does not finish says so in its own
+        record, and nothing else in the scan's result changes with it.
+        """
+        if not flow_coverage.get("ran"):
+            return {}, None
+        config = str(password_run.RULES_PATH)
+        found: Dict[str, List] = {}
+        known: frozenset = frozenset()
+        scripts: List[str] = []
+        try:
+            known = rule_ids(config)
+            cap = self.sast_config.get("scanning", {}).get("flow_max_file_size_kb", FLOW_MAX_FILE_SIZE_KB) * 1024
+            files = [path for path in files if _file_size(path) <= cap]
+            scripts = password_run.given(config, files)
+            if scripts:
+                found = self._scan(scripts, extension_dir, as_script, config=config)
+            failed = ERROR_KEY in found
+        except Exception as exc:  # whatever happens in this call, the rest of the scan stands
+            logger.error("The call of the rule for a password value failed: %s", describe(exc))
+            found, failed = {}, True
+        unfinished = found.get(INCOMPLETE_KEY, []) if not failed else []
+        flows = {}
+        for rel, items in sorted(found.items()):
+            if rel in (ERROR_KEY, INCOMPLETE_KEY, TIMEOUTS_KEY, SECOND_TRY_KEY):
+                continue
+            kept = [
+                password_run.finding(f) for f in items or []
+                if isinstance(f, dict) and f.get("check_id") in known
+                and str(f["check_id"]).startswith(FLOW_RULE_PREFIX)
+            ]
+            if kept:
+                flows[rel] = kept
+        return flows, password_run.record(
+            files=len(files),
+            scripts=len(scripts),
+            incomplete=sorted({item["file"] for item in unfinished}),
+            failed=failed,
+        )
 
     def _trial_scan(self, files: List[str], extension_dir: str, as_script) -> Optional[Dict]:
         """The data-flow rules on trial over the scripts that the data-flow rules get: what

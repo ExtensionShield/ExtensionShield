@@ -173,6 +173,10 @@ def test_the_two_runs_are_kept_apart(monkeypatch, tmp_path):
             "full": 1, "part": 1, "none": 0, "why": {"rule_time": 1},
             "examples": [{"file": "b.js", "read": "part", "why": ["rule_time"]}],
         },
+        # No script holds what the rule for the value of a password field needs.
+        "password_run": {
+            "failed": False, "files": 2, "given": 0, "left_out": 2, "incomplete_files": 0, "incomplete": [],
+        },
     }
 
 

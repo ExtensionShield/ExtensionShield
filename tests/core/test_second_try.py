@@ -290,7 +290,8 @@ def test_the_second_try_finds_what_a_first_try_that_finished_finds(monkeypatch, 
 
     def run(command, **kwargs):
         """The first try runs out of time with nothing found; the second is the real one."""
-        if "--json" not in command or "--timeout" in command:
+        # A call with another rule file, as the one for the value of a password field, is real too.
+        if "--json" not in command or "--timeout" in command or command[2] not in RULES:
             return real(command, **kwargs)
         path = command[-1]
         errors = [_out_of_time(RULES[command[2]][0], path)]
