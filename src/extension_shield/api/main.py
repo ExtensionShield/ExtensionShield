@@ -1201,6 +1201,23 @@ def _load_icon_record_from_db(extension_id: str) -> Dict[str, Optional[str]]:
     return record
 
 
+def _unpacked_folder(extension_id: str) -> Optional[str]:
+    """The folder this extension was unpacked into, if it is still there.
+
+    Found by the folder's own name only, which starts with the scan's id
+    (extract_extension_crx). What another package says about itself never counts.
+    """
+    storage_path = Path(get_settings().extension_storage_path)
+    if not storage_path.exists():
+        return None
+    own = (f"extracted_{extension_id}.", f"extracted_{extension_id}_")
+    for item in storage_path.iterdir():
+        if item.name.startswith(own) and item.is_dir():
+            logger.debug("[ICON] Found the unpacked extension by id")
+            return str(item)
+    return None
+
+
 def _extract_icon_blob_for_storage(
     icon_path: Optional[str], extracted_path: Optional[str]
 ) -> tuple[Optional[str], Optional[str]]:
@@ -4420,44 +4437,6 @@ def get_extension_icon(extension_id: str):
         if icon_path:
             logger.debug("[ICON] Loaded the icon path from the database")
 
-        # Scan might still be running - try to find extracted extension in storage
-        # Check if extension is being scanned
-        status = scan_status.get(extension_id)
-        if status in ("running", "pending"):
-            # Try to find the extracted extension in the storage directory
-            # Each scan has its own extracted directory, so search by manifest identity.
-            settings = get_settings()
-            storage_path = Path(settings.extension_storage_path)
-
-            # Search for extracted directories that might contain this extension
-            if storage_path.exists():
-                try:
-                    # Look for directories starting with "extracted_"
-                    for item in storage_path.iterdir():
-                        if item.is_dir() and item.name.startswith("extracted_"):
-                            manifest_path = item / "manifest.json"
-                            if manifest_path.exists():
-                                # Check if manifest has matching extension_id
-                                try:
-                                    with open(manifest_path, "r", encoding="utf-8") as f:
-                                        manifest = json.load(f)
-                                        # Check manifest key (MV2) or extension_id from metadata
-                                        manifest_id = manifest.get("key") or manifest.get(
-                                            "extension_id"
-                                        )
-                                        # Also check if extension_id matches (for MV3)
-                                        if manifest_id == extension_id or extension_id in str(
-                                            manifest
-                                        ):
-                                            extracted_path = str(item)
-                                            logger.debug("[ICON] Found the extension unpacked during its scan")
-                                            break
-                                except Exception:
-                                    # Skip if we can't read manifest
-                                    continue
-                except Exception as e:
-                    logger.debug("[ICON] Error searching for the unpacked extension: %s", describe(e))
-
     # Best practice: if we have a persisted icon blob, serve it immediately.
     # This avoids relying on filesystem state (ephemeral/persistent) and prevents slow fallbacks.
     persisted = _extension_icon_response_from_base64(icon_base64, icon_media_type)
@@ -4465,21 +4444,7 @@ def get_extension_icon(extension_id: str):
         return persisted
 
     if not extracted_path:
-        # Search for extracted extension directory by extension_id in storage
-        settings = get_settings()
-        storage_path = Path(settings.extension_storage_path)
-
-        if storage_path.exists():
-            # Look for directories containing the extension_id
-            for item in storage_path.iterdir():
-                if (
-                    item.is_dir()
-                    and extension_id in item.name
-                    and item.name.startswith("extracted_")
-                ):
-                    extracted_path = str(item)
-                    logger.debug("[ICON] Found the unpacked extension by id")
-                    break
+        extracted_path = _unpacked_folder(extension_id)
 
     # Without a result in memory, the database was read above.
     db_icon_checked = bool(icon_base64) or not results

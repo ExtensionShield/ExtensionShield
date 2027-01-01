@@ -281,8 +281,8 @@ describe("worker", () => {
 
   describe("store icons", () => {
     const icon = `https://extensionshield.com/api/scan/icon/${"a".repeat(32)}`;
-    const answer = (cacheControl: string, status = 200) => async () =>
-      new Response("icon", { status, headers: { "Content-Type": "image/png", "Cache-Control": cacheControl, Age: "9", Date: "Thu, 01 Jan 2026 00:00:00 GMT" } });
+    const answer = (cacheControl: string, status = 200, source = "db_blob") => async () =>
+      new Response("icon", { status, headers: { "Content-Type": "image/png", "Cache-Control": cacheControl, "X-Extension-Icon-Source": source, Age: "9", Date: "Thu, 01 Jan 2026 00:00:00 GMT" } });
     const setup = (upstream: () => Promise<Response>) => {
       const held = new Map<string, Response>();
       vi.stubGlobal("caches", { default: {
@@ -311,10 +311,14 @@ describe("worker", () => {
       expect(held.get(icon)?.headers.get("cache-control")).toBe("public, max-age=604800");
     });
 
-    it("never keeps a placeholder, an error, an uploaded file's icon, another address or anything on staging", async () => {
+    it("never keeps a placeholder, a file read during a scan, an error, an uploaded file's icon, another address or anything on staging", async () => {
       const shown = setup(answer("no-store, max-age=0"));
       await shown.ask(icon);
       expect(shown.held.size).toBe(0);
+      vi.restoreAllMocks();
+      const scanning = setup(answer("public, max-age=86400", 200, "filesystem"));
+      await scanning.ask(icon);
+      expect(scanning.held.size).toBe(0);
       vi.restoreAllMocks();
       const broken = setup(answer("public, max-age=86400", 500));
       await broken.ask(icon);

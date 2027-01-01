@@ -2,6 +2,7 @@
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -129,3 +130,27 @@ def test_never_takes_an_icon_from_outside_the_extension(tmp_path, path):
     found = main.extract_icon_path(manifest, str(root))
     assert main._find_icon_path_on_disk(str(root), manifest) is None
     assert main._extract_icon_blob_for_storage(found, str(root)) == (None, None)
+
+
+@pytest.mark.parametrize("status", ["running", "completed"])
+@pytest.mark.parametrize(
+    ("folder", "icon"),
+    [
+        (f"extracted_{EXTENSION_ID}.crx_x1", b"own"),
+        (f"extracted_0b8f8a52-3a0e-4c39-9f5e-0c6f0c8f3b11_{EXTENSION_ID}.zip_x1", None),
+        ("extracted_0b8f8a52-3a0e-4c39-9f5e-0c6f0c8f3b11_mine.zip_x1", None),
+    ],
+)
+def test_shows_an_icon_only_from_the_extensions_own_folder(monkeypatch, tmp_path, status, folder, icon):
+    """Another package may name this extension in its manifest or its file name; its icon is not this one's."""
+    (tmp_path / folder / "icons").mkdir(parents=True)
+    (tmp_path / folder / "icons" / "128.png").write_bytes(b"own" if icon else b"other")
+    (tmp_path / folder / "manifest.json").write_text('{"externally_connectable": {"ids": ["%s"]}}' % EXTENSION_ID)
+    monkeypatch.setattr(main, "get_settings", lambda: SimpleNamespace(extension_storage_path=str(tmp_path)))
+    monkeypatch.setattr(main, "_load_icon_record_from_db", lambda _id: {})
+    monkeypatch.setitem(main.scan_status, EXTENSION_ID, status)
+    response = main.get_extension_icon(EXTENSION_ID)
+    if icon:
+        assert open(response.path, "rb").read() == icon
+    else:
+        assert response.headers["X-Extension-Icon-Source"] == "placeholder"
