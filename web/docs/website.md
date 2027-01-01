@@ -52,6 +52,8 @@ It writes `edge/routing-manifest.json`, which both the router and the website re
 
 The router (`edge/worker.ts`) answers redirects and removed pages itself. It sends `/api` and `/health` to the scan API, except `/api/preview` and `/api/drupal`, and everything else to the website. An address nobody knows gets the website's 404 page.
 
+It also keeps the icons of store extensions for a week, so most visitors get them without waiting for the scan API. Placeholders and the icons of uploaded files are never kept.
+
 ## Search engines
 
 `/sitemap.xml` lists only published pages. Drafts, withdrawn pages and pages marked "noindex" are left out.

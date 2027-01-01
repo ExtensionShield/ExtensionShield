@@ -278,4 +278,54 @@ describe("worker", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("x-robots-tag")).toBe("noindex");
   });
+
+  describe("store icons", () => {
+    const icon = `https://extensionshield.com/api/scan/icon/${"a".repeat(32)}`;
+    const answer = (cacheControl: string, status = 200) => async () =>
+      new Response("icon", { status, headers: { "Content-Type": "image/png", "Cache-Control": cacheControl, Age: "9", Date: "Thu, 01 Jan 2026 00:00:00 GMT" } });
+    const setup = (upstream: () => Promise<Response>) => {
+      const held = new Map<string, Response>();
+      vi.stubGlobal("caches", { default: {
+        match: async (key: string) => held.get(key)?.clone(),
+        put: async (key: string, value: Response) => void held.set(key, value),
+      } });
+      const work: Promise<unknown>[] = [];
+      const api = vi.spyOn(globalThis, "fetch").mockImplementation(upstream);
+      const ask = async (url: string, init?: RequestInit, e: Parameters<typeof worker.fetch>[1] = env) => {
+        const r = await worker.fetch(new Request(url, init), e, { waitUntil: (p) => void work.push(p) });
+        await Promise.all(work);
+        return r;
+      };
+      return { api, held, ask };
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("asks the API once, then answers from the kept copy, fresh for the browser", async () => {
+      const { api, held, ask } = setup(answer("public, max-age=86400"));
+      expect(await (await ask(icon)).text()).toBe("icon");
+      const again = await ask(`${icon}?x=1`);
+      expect(await again.text()).toBe("icon");
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(again.headers.get("cache-control")).toBe("public, max-age=86400");
+      expect([again.headers.get("age"), again.headers.get("date"), again.headers.get("content-type")]).toEqual([null, null, "image/png"]);
+      expect(held.get(icon)?.headers.get("cache-control")).toBe("public, max-age=604800");
+    });
+
+    it("never keeps a placeholder, an error, an uploaded file's icon, another address or anything on staging", async () => {
+      const shown = setup(answer("no-store, max-age=0"));
+      await shown.ask(icon);
+      expect(shown.held.size).toBe(0);
+      vi.restoreAllMocks();
+      const broken = setup(answer("public, max-age=86400", 500));
+      await broken.ask(icon);
+      expect(broken.held.size).toBe(0);
+      vi.restoreAllMocks();
+      const { held, ask } = setup(answer("public, max-age=86400"));
+      await ask("https://extensionshield.com/api/scan/icon/0b8f8a52-3a0e-4c39-9f5e-0c6f0c8f3b11");
+      await ask(`https://extensionshield.com/api/scan/results/${"a".repeat(32)}`);
+      await ask(icon, { method: "HEAD" });
+      await ask(icon.replace("extensionshield.com", "staging.test"), undefined, { ...env, STAGING_HOST: "staging.test" });
+      expect(held.size).toBe(0);
+    });
+  });
 });
