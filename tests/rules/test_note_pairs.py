@@ -15,8 +15,11 @@ from tests.rules.crafted_scan import MANIFEST, scan
 from tests.rules.note_cases import NOTES
 
 ROWS = {row["id"]: row for row in code_map.load_register()["rules"]}
-# What fills the notes in, carries them and stores them. Nothing else may name them.
+# What fills the notes in, carries them, stores them and leaves some out of served reports.
+# Nothing else may name them.
 CARRIERS = {
+    "api/retired_score_fields.py",
+    "core/analyzers/trial_run.py",
     "core/package_notes.py",
     "governance/facts_builder.py",
     "governance/schemas.py",
