@@ -1,50 +1,27 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import { browserClient } from "@/auth/browser";
 import { profileOf, type Profile } from "@/auth/profile";
 import { GITHUB_URL } from "@/lib/site";
 import { isLive } from "../../edge/routes.config";
 import { UserMenu } from "./account/UserMenu";
-import { GitHubMark, StarOutline } from "./BrandIcons";
-import { Icon, type IconName } from "./report/Icons";
+import { GitHubMark } from "./BrandIcons";
+import { PageArt } from "./PageArt";
+import { Icon } from "./report/Icons";
+import { linksOf, menuOf, MENUS, type Menu, type MenuLink } from "./siteMenu";
 import styles from "./SiteShell.module.css";
-import { useDisclosure } from "./useDisclosure";
+import { useDisclosureGroup } from "./useDisclosure";
 
 /**
- * The header's navigation, item for item as on the current site
- * (frontend/src/nav/navigation.js): Scan and Research menus, Open Source,
- * About, GitHub and Sign In. Signed in, the account menu takes Sign In's
- * place and holds scan history, settings and Log out.
+ * The header's navigation: the menus of siteMenu.ts, GitHub, and a round
+ * Sign in button. Signed in, the account menu takes that button's place and
+ * holds scan history, settings and Log out.
  * Menus are disclosure buttons, not ARIA menus: Tab moves through the links,
  * Escape closes and returns focus to the button, and a click outside closes.
- * Below 900px everything moves into one "Menu" panel.
+ * At 960px and below everything moves into the panel of one menu button.
  */
-type Link = { icon: IconName; label: string; description: string; href: string; signIn?: boolean };
-/** `also`: pages that belong to this item but have their own address. */
-type Item = { label: string; href: string; also?: string[] } | { label: string; links: Link[] };
-
-const NAV: Item[] = [
-  {
-    label: "Scan",
-    links: [
-      { icon: "search", label: "Scan an extension", description: "Check any Chrome extension by URL", href: "/scan" },
-      { icon: "file", label: "Inspect a CRX or ZIP", description: "Open a local archive and inspect its files", href: "/scan/upload", signIn: true },
-    ],
-  },
-  {
-    label: "Research",
-    links: [
-      { icon: "chart", label: "Findings", description: "What our own scans show", href: "/research" },
-      { icon: "scroll", label: "Case Studies", description: "Real-world analysis", href: "/research/case-studies" },
-      { icon: "list", label: "How We Decide", description: "How a verdict is decided", href: "/research/methodology" },
-      { icon: "book", label: "Guides", description: "Extension security reference", href: "/guides" },
-    ],
-  },
-  { label: "Open Source", href: "/open-source", also: ["/contribute", "/community", "/gsoc"] },
-  { label: "About", href: "/about" },
-];
 
 /**
  * Until sign-in moves here, it is the current site's modal; `?signin` opens it
@@ -56,35 +33,50 @@ const AUTH_HERE = isLive("auth");
 const signInHref = (pathname: string) =>
   AUTH_HERE ? `/auth/sign-in?next=${encodeURIComponent(pathname)}` : "/scan/history?signin";
 
-const isCurrent = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+type ItemProps = { link: MenuLink; pathname: string; signedIn: boolean; start: boolean };
 
-function Dropdown({ label, links, pathname, signedIn }: { label: string; links: Link[]; pathname: string; signedIn: boolean }) {
-  const { rootProps, buttonProps, panelProps } = useDisclosure<HTMLLIElement>();
+function MenuItem({ link, pathname, signedIn, start }: ItemProps) {
   return (
-    <li {...rootProps} className={styles.menu}>
-      <button
-        {...buttonProps}
-        className={styles.menuButton}
-        data-current={links.some((l) => isCurrent(pathname, l.href)) || undefined}
-      >
-        {label}
-        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
-      </button>
-      <ul {...panelProps} className={styles.menuPanel}>
-        {links.map((l) => (
-          <li key={l.href}>
-            <a href={l.href} aria-current={pathname === l.href ? "page" : undefined}>
-              <span className={styles.menuIcon}><Icon name={l.icon} size={18} /></span>
-              <span className={styles.menuLabel}>
-                {l.label}
-                {l.signIn && !signedIn && <span className={styles.menuBadge}>Sign in</span>}
-              </span>
-              <span className={styles.menuNote}>{l.description}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
+    <li data-start={start || undefined}>
+      <a className={styles.menuLink} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
+        <Icon name={link.icon} size={20} className={styles.menuIcon} />
+        <span className={styles.menuLabel}>
+          {link.label}
+          {link.signIn && !signedIn && <span className={styles.menuBadge}>Sign in</span>}
+        </span>
+        <span className={styles.menuNote}>{link.note}</span>
+      </a>
     </li>
+  );
+}
+
+/**
+ * An open menu: on wide screens the "Start here" tile and a column for each
+ * group; in the phone panel only the groups, with the tile's link among them.
+ */
+function MenuPanel({ menu, pathname, signedIn, ...panel }: { menu: Menu; pathname: string; signedIn: boolean; id: string; hidden: boolean }) {
+  const start = linksOf(menu).find((l) => l.href === menu.start)!;
+  const onlyStart = (links: MenuLink[]) => links.every((l) => l === start);
+  const columns = menu.groups.filter((g) => !onlyStart(g.links)).length;
+  return (
+    <div {...panel} className={styles.menuPanel} style={{ "--columns": columns } as CSSProperties}>
+      <a className={styles.tile} href={start.href} aria-current={pathname === start.href ? "page" : undefined}>
+        <span className={styles.groupLabel}>Start here</span>
+        <span className={styles.tileLabel}>{start.label}</span>
+        <span className={styles.menuNote}>{start.note}</span>
+        <PageArt className={styles.tileIcons} icons={[menu.around[0], start.icon, menu.around[1]]} />
+      </a>
+      {menu.groups.map((g, i) => (
+        <div key={g.label} className={styles.menuGroup} data-start={onlyStart(g.links) || undefined}>
+          <p id={`${panel.id}-${i}`} className={styles.groupLabel}>{g.label}</p>
+          <ul aria-labelledby={`${panel.id}-${i}`}>
+            {g.links.map((l) => (
+              <MenuItem key={l.href} link={l} pathname={pathname} signedIn={signedIn} start={l === start} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -96,12 +88,7 @@ function GitHubLink({ stars }: { stars: number | null }) {
       aria-label={stars === null ? "ExtensionShield on GitHub" : `ExtensionShield on GitHub, ${stars} stars`}
     >
       <GitHubMark />
-      {stars !== null && (
-        <span className={styles.stars} aria-hidden="true">
-          <StarOutline />
-          {stars}
-        </span>
-      )}
+      {stars !== null && <span aria-hidden="true">{stars}</span>}
     </a>
   );
 }
@@ -133,6 +120,17 @@ export function HeaderNav({ stars }: { stars: number | null }) {
   const panelId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const navPanel = useRef<HTMLDivElement>(null);
+  const { open, rootProps, buttonProps, panelProps } = useDisclosureGroup<HTMLUListElement>();
+  const current = menuOf(pathname);
+
+  // In the phone panel, opening a menu closes the one above it, which can move
+  // the pressed button out of view.
+  useEffect(() => {
+    const panel = navPanel.current;
+    const button = open === null ? null : panel?.querySelector<HTMLElement>('button[aria-expanded="true"]');
+    if (panel && button && button.offsetTop < panel.scrollTop) panel.scrollTop = button.offsetTop;
+  }, [open]);
 
   // A page change closes the mobile menu.
   const [shownFor, setShownFor] = useState(pathname);
@@ -149,18 +147,16 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         className={styles.menuToggle}
         aria-expanded={menuOpen}
         aria-controls={panelId}
+        aria-label="Menu"
         onClick={() => setMenuOpen((o) => !o)}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          {menuOpen ? <path d="m5 5 10 10M15 5 5 15" /> : <path d="M3 6h14M3 10h14M3 14h14" />}
-        </svg>
-        <span>Menu</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18" /><path d="M3 12h18" /><path d="M3 17h18" /></svg>
       </button>
       <div
+        ref={navPanel}
         id={panelId}
         className={styles.navPanel}
         data-open={menuOpen || undefined}
-        data-signed-in={profile ? "" : undefined}
         onKeyDown={(e) => {
           if (e.key === "Escape" && menuOpen) {
             setMenuOpen(false);
@@ -169,23 +165,26 @@ export function HeaderNav({ stars }: { stars: number | null }) {
         }}
       >
         <nav aria-label="Primary">
-          <ul className={styles.primaryNav}>
-            {NAV.map((item) =>
-              "links" in item ? (
-                <Dropdown key={item.label} label={item.label} links={item.links} pathname={pathname} signedIn={profile !== null} />
-              ) : (
-                <li key={item.href}>
-                  <a className={styles.navLink} href={item.href} aria-current={isCurrent(pathname, item.href) ? "page" : undefined} data-current={item.also?.some((h) => isCurrent(pathname, h)) || undefined}>
-                    {item.label}
-                  </a>
-                </li>
-              ),
-            )}
+          <ul {...rootProps} className={styles.primaryNav}>
+            {MENUS.map((m) => (
+              <li key={m.label}>
+                <button {...buttonProps(m.label)} className={styles.menuButton} data-current={m === current || undefined}>
+                  {m.label}
+                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
+                </button>
+                <MenuPanel {...panelProps(m.label)} menu={m} pathname={pathname} signedIn={profile !== null} />
+              </li>
+            ))}
           </ul>
         </nav>
         <div className={styles.actions}>
           <GitHubLink stars={stars} />
-          {!profile && <a className={styles.signIn} href={signInHref(pathname)}>Sign In</a>}
+          {!profile && (
+            <a className={styles.signIn} href={signInHref(pathname)} title="Sign in">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4Z" /></svg>
+              <span>Sign in</span>
+            </a>
+          )}
         </div>
       </div>
       {profile && (

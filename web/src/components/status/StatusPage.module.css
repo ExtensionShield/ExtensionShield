@@ -1,5 +1,5 @@
 .page {
-  width: var(--reading-width);
+  width: var(--content-width);
   margin-inline: auto;
   padding-block: clamp(4rem, 14vh, 9rem) clamp(0rem, 6vh, 4rem);
 }

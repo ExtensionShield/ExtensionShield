@@ -8,24 +8,6 @@ export function GitHubMark() {
   );
 }
 
-/** The GitHub cat drawn as an outline, as the footer shows it. */
-export function GitHubOutline() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M15 22v-3.5c0-1.2-.4-2.2-1.1-2.9 3.3-.4 6.1-2 6.1-6.1 0-1.2-.4-2.2-1.1-3.1.3-1 .3-2.3-.1-3.4 0 0-1.1-.2-3.2 1.3a11.4 11.4 0 0 0-5.4 0C8.1 2.8 7 3 7 3c-.4 1.1-.4 2.4-.1 3.4C6.4 7.3 6 8.3 6 9.5c0 4.1 2.8 5.7 4.1 6.1-.7.7-1.1 1.7-1.1 2.9V22" />
-      <path d="M9 18.6c-4 1.8-4.6-1.7-6.6-1.9" />
-    </svg>
-  );
-}
-
-export function StarOutline() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m8 1.5 1.9 4 4.4.5-3.3 3 .9 4.3L8 11.1l-3.9 2.2.9-4.3-3.3-3 4.4-.5Z" />
-    </svg>
-  );
-}
-
 export function DiscordMark() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">

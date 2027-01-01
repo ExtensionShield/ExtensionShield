@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useRouter } from "next/navigation";
 import { extensionIdFrom } from "@/lib/extension-id";
 import { searchScanned, type Suggestion } from "@/scan/client";
+import { ExtensionIcon } from "@/components/report/ExtensionIcon";
 import styles from "./ScanBox.module.css";
 
 /**
@@ -195,8 +196,8 @@ export function ScanBox({ label, placeholder, submitLabel, search = false, initi
                 open(s);
               }}
             >
-              <span>{s.name}</span>
-              <span className={styles.mono}>{s.id}</span>
+              <ExtensionIcon src={`/api/scan/icon/${s.id}`} className={styles.icon} />
+              <span className={styles.name}>{s.name}</span>
             </li>
           ))}
         </ul>

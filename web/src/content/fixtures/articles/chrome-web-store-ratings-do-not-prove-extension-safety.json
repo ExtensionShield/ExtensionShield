@@ -67,7 +67,7 @@
       "blocks": [
         {
           "type": "p",
-          "text": "Hsu, Tran, and Fass analysed the Chrome Web Store using historical ChromeStats data, covering metadata for 226,762 benign extensions and over 26,000 security-noteworthy ones, those containing malware, violating data policy, or carrying known vulnerabilities. They reported that users do not rate security-noteworthy extensions lower than benign ones."
+          "text": "Hsu, Tran, and Fass analysed the Chrome Web Store using historical store data, covering metadata for 226,762 benign extensions and over 26,000 security-noteworthy ones, those containing malware, violating data policy, or carrying known vulnerabilities. They reported that users do not rate security-noteworthy extensions lower than benign ones."
         },
         {
           "type": "p",

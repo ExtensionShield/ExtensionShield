@@ -1,0 +1,177 @@
+/*
+ * The full report. The decision's details sit beside the facts; everything
+ * after them uses the whole page: the three checks with their findings, one
+ * box of evidence and one list of details. Square corners, hairlines.
+ */
+.full {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2.25rem, 4.5vw, 3rem);
+  margin-top: clamp(2.25rem, 4.5vw, 3rem);
+}
+
+.full code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.full summary { list-style: none; cursor: pointer; }
+.full summary::-webkit-details-marker { display: none; }
+.full summary:focus-visible { outline: 2px solid var(--brand-emerald); outline-offset: 2px; border-radius: 6px; }
+
+.chevron { flex: 0 0 auto; color: var(--es-ink-subtle); transition: transform var(--duration-fast) var(--ease); }
+details[open] > summary > .chevron { transform: rotate(180deg); }
+
+/* How the verdict was reached */
+.decision h2 {
+  margin: 0;
+  padding-bottom: 0.7rem;
+  color: var(--es-ink);
+  font-size: 1.0625rem;
+  letter-spacing: -0.015em;
+}
+
+.decision a { font-weight: var(--weight-semibold); white-space: nowrap; }
+
+/* Sections */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+
+.head { display: grid; gap: 0.25rem; }
+
+.head h2 {
+  margin: 0;
+  color: var(--es-ink);
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.head p,
+.quiet { margin: 0; color: var(--es-ink-subtle); }
+.plainList { display: grid; gap: 0.5rem; margin: 0; padding: 0; color: var(--es-ink-muted); list-style: none; }
+
+/* The three checks: one panel. The chosen check opens into its findings below. */
+.checks { border: 1px solid var(--es-line); background: var(--bg); }
+.checkTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.checkTab {
+  padding: 1rem 1.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--es-line);
+  border-left: 1px solid var(--es-line);
+  background: var(--es-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease);
+}
+
+.checkTab:first-child { border-left: 0; }
+.checkTab:hover { background: color-mix(in srgb, var(--es-surface) 50%, var(--bg)); }
+.checkTab[aria-selected="true"] { border-bottom-color: transparent; background: var(--bg); box-shadow: inset 0 2px 0 var(--brand-emerald); }
+.checkTab:focus-visible,
+.checkPanel:focus-visible { outline: 2px solid var(--brand-emerald); outline-offset: -2px; }
+
+.check { --c: var(--brand-emerald); display: grid; align-content: start; height: 100%; }
+.check[data-level="concern"] { --c: var(--verdict-review); }
+.check[data-level="violation"] { --c: #b91c1c; }
+.check[data-level="unknown"] { --c: var(--es-line-strong); }
+
+.checkName { color: var(--es-ink); font-size: 1.0625rem; font-weight: var(--weight-semibold); }
+.coverage { color: var(--es-ink-subtle); font-size: 0.8125rem; line-height: 1.45; }
+
+.level {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+  color: color-mix(in srgb, var(--c) 78%, var(--es-ink));
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+
+.check[data-level="none"] .level,
+.check[data-level="note"] .level { color: var(--brand-emerald); }
+.mark { flex: 0 0 auto; width: 10px; height: 10px; border: 2px solid var(--c); border-radius: 3px; background: var(--c); }
+.mark[data-partial] { background: transparent; }
+
+.checkPanel { padding: 1.25rem 1.4rem 0.35rem; }
+.checkPanel h3 { margin: 0 0 0.35rem; color: var(--es-ink-subtle); font-size: 0.8125rem; font-weight: var(--weight-semibold); }
+.checkPanel .quiet { padding-bottom: 1rem; }
+
+/* Findings: one line each until opened */
+.findings { margin: 0; padding: 0; list-style: none; }
+.findings > li + li { border-top: 1px solid var(--es-line); }
+
+.finding summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 2.9rem;
+  padding: 0.5rem 0;
+}
+
+.findingTitle { color: var(--es-ink); font-weight: var(--weight-medium); line-height: 1.4; text-wrap: pretty; }
+.meta { color: var(--es-ink-subtle); font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+.notes { border-top: 1px solid var(--es-line); }
+.notes > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; color: var(--es-ink-muted); font-size: var(--font-size-small); font-weight: var(--weight-semibold); }
+.notes small { margin-left: 0.4rem; color: var(--es-ink-subtle); font-size: 0.8125rem; font-weight: var(--weight-regular, 400); }
+.notes .findingTitle { color: var(--es-ink-muted); font-size: var(--font-size-small); }
+.notes .findings { padding-bottom: 0.5rem; }
+
+.evidence { display: grid; gap: 0.5rem; margin: 0; font-size: var(--font-size-small); line-height: 1.5; }
+.finding .evidence { padding: 0.1rem 0 1rem; }
+.evidence > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.1rem 1rem; }
+.evidence dt { color: var(--es-ink-subtle); }
+.evidence dd { min-width: 0; margin: 0; color: var(--es-ink); overflow-wrap: anywhere; }
+.evidence p { margin: 0; }
+.places { display: flex; flex-wrap: wrap; gap: 0.15rem 1.1rem; margin: 0; padding: 0; list-style: none; }
+
+/* A name and its value, one row each */
+.rows { margin: 0; border-top: 1px solid var(--es-line); }
+.rows > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.25rem 1rem; padding: 0.8rem 0; border-bottom: 1px solid var(--es-line); font-size: var(--font-size-small); }
+/* Nothing follows the last list but the question about the report. */
+.rows[data-last] > div:last-child { border-bottom: 0; }
+.rows dt { color: var(--es-ink); font-weight: var(--weight-semibold); }
+.rows dd { min-width: 0; margin: 0; color: var(--es-ink-muted); overflow-wrap: anywhere; }
+.links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.rows small { display: block; margin-top: 0.2rem; color: var(--es-ink-subtle); font-size: 0.8125rem; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .checkTab { padding: 1rem 0.85rem; }
+  .checkPanel { padding: 1rem 1rem 0.25rem; }
+}
+
+/* On a phone the three checks stay side by side, by name and result only. */
+@media (max-width: 560px) {
+  .checkTab { padding: 0.85rem 0.6rem; }
+  .coverage { display: none; }
+  .checkName { font-size: 0.9375rem; }
+  .level { gap: 0.35rem; margin-top: 0.3rem; font-size: 0.8125rem; }
+  .mark { width: 8px; height: 8px; }
+  .finding summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .finding .meta { grid-column: 1; grid-row: 2; }
+  .evidence > div,
+  .rows > div { grid-template-columns: minmax(0, 1fr); }
+  .notes > summary { min-height: 3.75rem; }
+  .notes small { display: block; margin: 0; }
+}
+
+@media (max-width: 360px) {
+  .checkTab { padding-inline: 0.5rem; }
+  .checkName { font-size: 0.875rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkTab,
+  .chevron { transition: none; }
+}

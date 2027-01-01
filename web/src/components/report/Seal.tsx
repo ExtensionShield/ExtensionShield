@@ -25,9 +25,8 @@ const MARK: Record<Verdict, string> = {
 
 /**
  * The verdict as a seal: a shield inside a ring of three arcs, one per check,
- * coloured by what that check found. A partly analyzed check is dashed. The
- * arcs draw in one after another, then the mark. Decorative: the verdict and
- * the checks are written out beside it.
+ * coloured by what that check found. A partly analyzed check is dashed.
+ * Decorative: the verdict and the checks are written out beside it.
  */
 export function Seal({ tiles, tone, verdict }: { tiles: Tile[]; tone: string; verdict: Verdict | null }) {
   const span = 360 / 3;
@@ -42,11 +41,10 @@ export function Seal({ tiles, tone, verdict }: { tiles: Tile[]; tone: string; ve
           pathLength={1}
           data-level={t?.level ?? "unknown"}
           data-partial={t && t.coverage !== null && t.coverage !== "complete" ? "" : undefined}
-          style={{ ["--i" as string]: i }}
         />
       ))}
       <path className={s.shield} d="M60 31 L83 39.5 V57 C83 73 73.5 84 60 89.5 C46.5 84 37 73 37 57 V39.5 Z" />
-      {verdict && <path className={s.mark} d={MARK[verdict]} pathLength={1} />}
+      {verdict && <path className={s.mark} d={MARK[verdict]} />}
     </svg>
   );
 }

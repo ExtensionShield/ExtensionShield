@@ -1,7 +1,7 @@
 """The register names every reader of a rule and the claims it reaches.
 
 ADR 0008, §2.17. tests/rules/code_map.py works the same map out from the code.
-A change to a rule, a gate list, a word search or a label that moves the map
+A change to a rule, a gate list or a word search that moves the map
 fails here until the register row says so.
 """
 
@@ -62,9 +62,9 @@ def test_a_rule_held_only_by_the_leftover_rule_says_so(rule_id):
     assert ROWS[rule_id].get("leftover_rule_only", False) == leftover
 
 
-def test_gate_lists_and_labels_name_known_rules():
+def test_gate_lists_name_known_rules():
     known = {code_map.suffix(rule_id) for rule_id in CODE_ROWS}
-    named = set().union(*code_map.GATE_LISTS.values(), *code_map.report_labels().values())
+    named = set().union(*code_map.GATE_LISTS.values())
     assert named <= known
 
 

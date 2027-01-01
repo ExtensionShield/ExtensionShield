@@ -42,7 +42,6 @@ TRIAL_FLOW_RULES = {
 # Every rule on trial: the notes of the manifest step, and the data-flow rules on trial.
 TRIAL_RULES = (*package_notes.TRIAL_RULES, *TRIAL_FLOW_RULES)
 RULEPACKS = SRC / "governance" / "rulepacks"
-REPORT_LABELS = ROOT / "web" / "src" / "report" / "model" / "normalizeScanResult.ts"
 REGISTER = ROOT / "docs" / "rules" / "register.yaml"
 EXCEPTIONS = ROOT / "docs" / "rules" / "exceptions.yaml"
 
@@ -215,18 +214,6 @@ def _words(rule_id):
 
 
 @lru_cache(maxsize=None)
-def report_labels():
-    """The rule names the web report has its own words for."""
-    text = REPORT_LABELS.read_text(encoding="utf-8")
-    titles = re.search(r"SAST_BEHAVIOR_TITLE[^{]*\{(.*?)\n\};", text, re.S).group(1)
-    pattern_only = re.search(r"PATTERN_ONLY_EXFIL = new Set\(\[(.*?)\]\)", text, re.S).group(1)
-    return {
-        "title": frozenset(re.findall(r"^\s*(\w+):", titles, re.M)),
-        "pattern_only": frozenset(re.findall(r"'(\w+)'", pattern_only)),
-    }
-
-
-@lru_cache(maxsize=None)
 def test_texts():
     here = Path(__file__).resolve().parent
     files = [p for p in (ROOT / "tests").rglob("*.py") if here not in p.parents]
@@ -261,7 +248,6 @@ def readers(rule_id):
             "signals": [] if flow else _signals(rule_id),
             "named_signals": [key for key, rules in NAMED_SIGNAL_RULES.items() if rule_id in rules],
             "words": [] if flow else _words(rule_id),
-            "labels": [key for key, names in report_labels().items() if name in names],
             "tests": tests_naming(rule_id),
         }
     elif rule_id in TRIAL_RULES:

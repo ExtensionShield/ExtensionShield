@@ -21,7 +21,7 @@ import s from "./HeroDemo.module.css";
 
 /** What we are, above and under the heading, set like the sections below. */
 const LABEL = "Free for Chrome";
-const LINE = "Manage them in one place, with security built in.";
+const LINE = "Your Chrome extension manager, with security and privacy built in.";
 /** What each step says, and where its line ends in the window, which is 760 by 440. The notes sit level with 230. */
 const NOTES = [
   { id: "add", to: 740, y: 90, title: "Add it to Chrome", text: "Free, without an account." },

@@ -32,5 +32,5 @@ const OLD_ANCHORS = {
 };
 
 export default function GlossaryPage() {
-  return <PageView path={PATH} structuredData={terms} anchorAliases={OLD_ANCHORS} />;
+  return <PageView path={PATH} structuredData={terms} terms anchorAliases={OLD_ANCHORS} />;
 }

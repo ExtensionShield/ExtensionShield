@@ -13,20 +13,9 @@
  */
 
 export const REDIRECTS = [
-  // --- Competitor comparison pages, retired entirely (2026-07) ---
-  // ExtensionShield publishes its own extension research; it does not publish
-  // competitor comparisons. Every page that named, described or linked a
-  // competitor is gone, and no redirect target names one either.
-  //
-  // These pages also carried claims that can no longer be verified:
-  // /compare/crxcavator and /crxcavator-alternative described CRXcavator in the
-  // present tense and cited "public docs as of June 2026", but the service is
-  // gone — crxcavator.io has no A record, its API returns 502, and both Cisco's
-  // product page and the duo-labs GitHub repo 404 (checked 2026-07-28).
-  //
-  // Everything lands on /extension-security: the topical home for extension
-  // security tooling, and substantial enough (~1,450 words) to be a legitimate
-  // destination rather than a soft-404 risk.
+  // --- Retired comparison pages (2026-07) ---
+  // ExtensionShield publishes its own research and no comparisons. Everything
+  // lands on /extension-security, the topical home for these questions.
   { from: "/compare", to: "/extension-security" },
   { from: "/compare/spin-ai", to: "/extension-security" },
   { from: "/compare/crxcavator", to: "/extension-security" },
@@ -34,10 +23,8 @@ export const REDIRECTS = [
   { from: "/compare/extension-auditor", to: "/extension-security" },
   { from: "/crxcavator-alternative", to: "/extension-security" },
 
-  // --- Retired competitor-comparison blog stubs ---
-  // 61-83 words each, named a competitor, concluded we win. These pointed at
-  // the /compare pages until those were retired too; they now go straight to
-  // the final destination, because a 301 into another 301 dilutes the signal.
+  // --- Retired comparison posts ---
+  // Straight to the final destination: a 301 into another 301 dilutes the signal.
   { from: "/blog/spin-ai-vs-extensionshield", to: "/extension-security" },
   { from: "/blog/crxcavator-vs-extensionshield-2026", to: "/extension-security" },
   { from: "/blog/extension-auditor-vs-extensionshield", to: "/extension-security" },
@@ -107,20 +94,9 @@ export const REDIRECTS = [
   { from: "/browser-extension-risk-assessment", to: "/research/methodology" },
 
   // --- Retired case study (2026-07) ---
-  // /research/case-studies/pdf-converters asserted that PDF converter
-  // extensions are a documented document-harvesting category. Fact-checking on
-  // 2026-07-30 found no published source establishing that: Palant's
-  // 34-extension network contains exactly one PDF tool, and the Secure Annex,
-  // DomainTools and 7ai clusters contain none. The page also named a live
-  // listed product ("Flexi PDF Reader") as enabling surveillance, credential
-  // harvesting and document exfiltration, while the single report behind it
-  // concluded "No evidence of data exfiltration, backdoors, or malicious code
-  // execution was found". Its two headline stats were unsourceable, and one
-  // restated a single 11-extension network as "10+ extension networks".
-  //
-  // Reader intent here is "can this extension read my documents", which the
-  // data-theft guide answers directly — and its thesis, that capability is not
-  // conduct, is the exact correction this page needed.
+  // Its claims about a whole category had no published source. The reader's
+  // question, "can this extension read my documents", is answered by the
+  // data-theft guide.
   { from: "/research/case-studies/pdf-converters", to: "/guides/can-chrome-extensions-steal-data" },
 
   // --- Retired benchmarks page (2026-08) ---

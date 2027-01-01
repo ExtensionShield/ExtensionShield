@@ -1,4 +1,4 @@
-/* An article: the green top, then one column. */
+/* An article: the green top, then the text with its contents beside it. */
 .meta {
   margin: 1.1rem 0 0;
   color: var(--es-ink-muted);
@@ -8,16 +8,13 @@
 .body {
   display: grid;
   gap: 1rem;
-  width: var(--reading-width);
-  margin-inline: auto;
-  padding-top: clamp(2rem, 4vw, 3rem);
   font-size: 1.0625rem;
 }
 
 .body > * { min-width: 0; }
 
 .body h2 {
-  margin: 2.75rem 0 0.8rem;
+  margin: 2.5rem 0 0.8rem;
   font-size: var(--font-size-reading-heading);
 }
 
@@ -95,6 +92,6 @@
   transition: background-color 200ms;
 }
 
-.related a:hover { background: #dcebe1; }
+.related a:hover { background: var(--es-green-light); }
 
 .related a > span { color: var(--link); }

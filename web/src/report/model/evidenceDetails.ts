@@ -1,32 +1,21 @@
 /**
- * "Evidence & Technical Details": the scan inputs and analyzer outputs behind a
- * report, in six groups. Ported row for row from the current site's
- * EvidenceTechnicalDetails.jsx so both show the same rows, counts and wording.
+ * "Evidence and technical details": what the scan read and what each of its
+ * parts recorded, as rows for the full report. Every row is a value from the
+ * API's answer. Nothing here is rated: a mark or a level is the scanner's own.
  */
-import { readScanDecision, readScanLimitations } from "./scanDecision";
+import { buildGaps, factText, OUTSIDE_OPINION, type FindingView, type Place } from "../findings";
 import { toRelativeEvidencePath } from "./normalizeScanResult";
-import { resolveAnalyzerCoverage } from "./reportDisplay";
-import type { ReportViewModel } from "./reportTypes";
 
 type Rec = Record<string, unknown>;
-export type Tone = "good" | "warn" | "bad" | "info" | "neutral";
-
-export const EVIDENCE_TABS = [
-  { key: "permissions", label: "Permissions" },
-  { key: "manifest", label: "Manifest" },
-  { key: "code", label: "Code/SAST" },
-  { key: "network", label: "Network" },
-  { key: "governance", label: "Governance" },
-  { key: "coverage", label: "Coverage" },
-] as const;
-export type EvidenceTab = (typeof EVIDENCE_TABS)[number]["key"];
 
 const LOCAL_PATH_RE = /(?:\/Users\/|\/home\/|\b[A-Za-z]:\/(?!\/)|extensions_storage\/|extracted_[^/\s]+\/)\S+/g;
-const HIGH_RISK_PERMISSIONS = new Set(["cookies", "debugger", "downloads", "history", "management", "nativeMessaging", "proxy", "webRequest", "webRequestBlocking"]);
-const MEDIUM_RISK_PERMISSIONS = new Set(["tabs", "webNavigation", "activeTab", "scripting", "clipboardRead", "clipboardWrite", "identity", "tabCapture", "desktopCapture"]);
 
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === "object" && !Array.isArray(v);
 const rec = (v: unknown): Rec => (isRec(v) ? v : {});
+const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+const count = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x !== "") : []);
+const files = (v: unknown): string[] => names(v).map(toRelativeEvidencePath).filter(Boolean);
 
 function asArray(value: unknown): unknown[] {
   if (!value) return [];
@@ -38,11 +27,7 @@ function cleanText(value: unknown): string {
   return String(value).replace(LOCAL_PATH_RE, (match) => toRelativeEvidencePath(match));
 }
 
-function cleanPath(value: unknown): string {
-  return cleanText(toRelativeEvidencePath(value));
-}
-
-function compactList(items: unknown, limit = 3): string {
+function compactList(items: unknown, limit = 12): string {
   const clean = asArray(items).map(cleanText).filter(Boolean);
   if (!clean.length) return "Not declared";
   const head = clean.slice(0, limit).join(", ");
@@ -50,70 +35,109 @@ function compactList(items: unknown, limit = 3): string {
   return `${head}${extra}`;
 }
 
-export function severityTone(value: unknown): Tone {
-  const s = String(value || "").toLowerCase();
-  if (["critical", "error", "high", "block", "blocked", "fail", "failed", "malicious"].includes(s)) return "bad";
-  if (["medium", "warning", "warn", "review", "needs_review", "partial", "caution", "suspicious"].includes(s)) return "warn";
-  if (["low", "info", "clean", "pass", "passed", "allow", "full", "scanned", "ok"].includes(s)) return "good";
-  return "neutral";
-}
-
 const PERMISSION_EXPLANATION: Record<string, string> = {
-  tabs: "Read browser tab metadata and interact with tab state.",
-  storage: "Store and retrieve extension data locally.",
-  cookies: "Read or modify browser cookies where allowed.",
-  webnavigation: "Observe browser navigation events.",
-  webrequest: "Observe or intercept network requests.",
-  webrequestblocking: "Block or modify network requests.",
-  scripting: "Inject scripts into allowed pages.",
-  activetab: "Access the active tab after user interaction.",
-  tabcapture: "Capture audio or video from a browser tab when the extension invokes the capture flow.",
-  desktopcapture: "Request capture of a screen, window, or tab through Chrome’s desktop capture flow.",
-  debugger: "Attach to a browser target through the DevTools protocol. Powerful capability; review whether it matches the extension purpose.",
-  history: "Read browsing history.",
-  downloads: "Manage browser downloads.",
+  tabs: "See the address and title of your open tabs.",
+  storage: "Keep its own data on your computer.",
+  cookies: "Read and change cookies on the sites it can reach.",
+  webnavigation: "See which pages you go to.",
+  webrequest: "See the network requests your browser makes.",
+  webrequestblocking: "Block or change network requests.",
+  scripting: "Run scripts in the pages it can reach.",
+  activetab: "Use the current tab after you click the extension.",
+  tabcapture: "Capture the sound or picture of a tab.",
+  desktopcapture: "Ask to record a screen, window or tab.",
+  debugger: "Attach Chrome’s developer tools to a page and control it.",
+  history: "Read and change your browsing history.",
+  downloads: "Start and manage downloads.",
+  identity: "Ask Chrome for your sign-in, such as a Google account.",
+  declarativenetrequest: "Block or change network requests by set rules.",
+  declarativenetrequestwithhostaccess: "Block or change requests on the sites it can reach.",
+  idle: "See when you are away from the computer.",
+  unlimitedstorage: "Keep more data than the usual limit.",
+  notifications: "Show notifications.",
+  alarms: "Run its code at set times.",
+  contextmenus: "Add items to the right-click menu.",
+  topsites: "See the sites you visit most.",
+  bookmarks: "Read and change your bookmarks.",
+  management: "See and manage your other extensions.",
+  nativemessaging: "Talk to a program installed on your computer.",
+  proxy: "Change your proxy settings.",
+  clipboardread: "Read what you copy and paste.",
+  clipboardwrite: "Change what you copy and paste.",
+  geolocation: "See where you are.",
+  sidepanel: "Show a panel beside the page.",
+  offscreen: "Use a hidden page for work in the background.",
+  sessions: "See and restore recently closed tabs and windows.",
+  tabgroups: "Read and change your tab groups.",
 };
 
 const isBroadHost = (name: string) => name.includes("<all_urls>") || name.includes("*://*/*");
 
-function permissionExplanation(name: string, type: "API" | "Host"): string {
-  if (type === "Host") {
-    return isBroadHost(name)
-      ? "Allows access to all matching web pages. This broad capability increases review scope, but is not proof of misuse."
-      : "Allows access to pages matching this host pattern.";
-  }
-  return PERMISSION_EXPLANATION[name.toLowerCase()] || "Requested browser capability declared by the extension.";
+/** What the permission allows, in a sentence, or null for one without a text. */
+function permissionExplanation(name: string, type: PermissionRow["type"]): string | null {
+  if (type === "Site access") return isBroadHost(name) ? "Read and change the pages you visit, on any site." : "Read and change pages at this address.";
+  return PERMISSION_EXPLANATION[name.toLowerCase()] ?? null;
 }
 
-type Sensitivity = "High" | "Medium" | "Low";
+export interface PermissionRow {
+  id: string;
+  name: string;
+  type: "Permission" | "Site access";
+  /** Asked for when it is installed, or only later. */
+  when: "On install" | "Optional";
+  /** How the scanner marked it, if it did. */
+  mark: "Sensitive" | "Broad access" | null;
+  why: string | null;
+}
+export interface ManifestRow { id: string; label: string; value: string }
+export interface CodeRow {
+  id: string;
+  title: string;
+  text: string | null;
+  matches: number;
+  files: { name: string; lines: number[] }[];
+}
+export interface NetworkRow { id: string; target: string; kind: string; status: "Declared" | "Matched" | "Recorded" | "Not done yet"; evidence: string }
+export interface RuleRow { id: string; title: string; book: string; status: "Blocks it" | "Needs a human review" | "Good to know" | "Not evaluated"; facts: string[] }
+export interface CoverageRow { id: string; name: string; what: string; status: "Complete" | "Partial" | "Read" | "Not read" | "Not run" | "Did not finish" | "Not done yet"; detail: string; files: { name: string; reason: string | null }[] }
 
-function permissionRisk(name: string, type: "API" | "Host", vm: Partial<ReportViewModel["permissions"]>): Sensitivity {
-  const highRisk = new Set([...(vm.highRiskPermissions || []), ...(vm.unreasonablePermissions || []), ...(vm.broadHostPatterns || [])]);
-  if (highRisk.has(name)) return "High";
-  if (type === "Host") return isBroadHost(name) ? "High" : "Medium";
-  if (HIGH_RISK_PERMISSIONS.has(name)) return "High";
-  if (MEDIUM_RISK_PERMISSIONS.has(name)) return "Medium";
-  return "Low";
+export interface EvidenceDetails {
+  permissions: PermissionRow[];
+  manifest: ManifestRow[];
+  code: CodeRow[];
+  network: NetworkRow[];
+  rules: RuleRow[];
+  /** Titles of the rules that were checked and did not match. */
+  unmatchedRules: string[];
+  coverage: CoverageRow[];
 }
 
-export interface PermissionRow { id: string; name: string; type: "API" | "Host"; risk: Sensitivity; why: string; source: string }
-export interface ManifestRow { id: string; label: string; value: string; status: string }
-export interface CodeRow { id: string; rule: string; severity: string; file: string; line: number | null; endLine: number | null; snippet: string }
-export interface NetworkRow { id: string; target: string; kind: string; status: string; evidence: string }
-export interface GovernanceRow { id: string; rulepack: string; ruleId: string; verdict: string; reason: string; matched: boolean; action: string }
-export type CoverageRow = ReturnType<typeof resolveAnalyzerCoverage>[number];
-
-function buildPermissionsRows(vm: Partial<ReportViewModel> | null): PermissionRow[] {
-  const permissions: Partial<ReportViewModel["permissions"]> = vm?.permissions || {};
-  const row = (type: "API" | "Host") => (name: string): PermissionRow => ({
-    id: `${type === "API" ? "api" : "host"}:${name}`,
+function buildPermissionsRows(raw: Rec): PermissionRow[] {
+  const manifest = getManifest(raw);
+  const marks = rec(rec(rec(raw.governance_bundle).signal_pack).permissions);
+  const sensitive = new Set(names(marks.high_risk_permissions));
+  const broad = new Set(names(marks.broad_host_patterns));
+  const row = (type: PermissionRow["type"], when: PermissionRow["when"]) => (name: string): PermissionRow => ({
+    id: `${type}:${when}:${name}`,
     name: cleanText(name),
     type,
-    risk: permissionRisk(name, type, permissions),
+    when,
+    mark: broad.has(name) ? "Broad access" : sensitive.has(name) ? "Sensitive" : null,
     why: permissionExplanation(name, type),
-    source: "manifest.json",
   });
-  return [...(permissions.apiPermissions || []).map(row("API")), ...(permissions.hostPermissions || []).map(row("Host"))];
+  // Older manifests (version 2) list site access among the permissions.
+  const isSite = (name: string) => name === "<all_urls>" || name.includes("://");
+  const split = (list: string[], when: PermissionRow["when"]) => [
+    ...list.filter((n) => !isSite(n)).map(row("Permission", when)),
+    ...list.filter(isSite).map(row("Site access", when)),
+  ];
+  const rows = [
+    ...split([...names(manifest.permissions), ...names(manifest.host_permissions)], "On install"),
+    ...split([...names(manifest.optional_permissions), ...names(manifest.optional_host_permissions)], "Optional"),
+  ];
+  // What the scanner marked comes first, then what is asked for on install, then the optional ones.
+  const unique = [...new Map(rows.map((r) => [r.id, r])).values()];
+  return [...unique.filter((r) => r.mark === "Broad access"), ...unique.filter((r) => r.mark === "Sensitive"), ...unique.filter((r) => !r.mark)];
 }
 
 function getManifest(raw: Rec): Rec {
@@ -122,193 +146,193 @@ function getManifest(raw: Rec): Rec {
 }
 
 function buildManifestRows(raw: Rec): ManifestRow[] {
-  const manifest = getManifest(raw);
-  if (!Object.keys(manifest).length) return [];
-  const csp = manifest.content_security_policy;
-  const war = manifest.web_accessible_resources;
-  const warItems = Array.isArray(war)
-    ? war.flatMap((r) => (isRec(r) ? (r.resources || r.matches || r) : r))
-    : war;
-  return [
-    { id: "manifest-version", label: "Manifest version", value: manifest.manifest_version ? `Manifest V${manifest.manifest_version}` : "Not declared", status: manifest.manifest_version ? "Present" : "Missing" },
-    { id: "csp", label: "Content Security Policy", value: csp ? cleanText(typeof csp === "string" ? csp : JSON.stringify(csp)) : "Not declared", status: csp ? "Present" : "Missing" },
-    { id: "host-permissions", label: "Host permissions", value: compactList(manifest.host_permissions), status: `${asArray(manifest.host_permissions).length}` },
-    { id: "optional-permissions", label: "Optional permissions", value: compactList(manifest.optional_permissions), status: `${asArray(manifest.optional_permissions).length}` },
-    {
-      id: "content-scripts",
-      label: "Content scripts",
-      value: asArray(manifest.content_scripts).length
-        ? asArray(manifest.content_scripts).map((script) => `${compactList(rec(script).matches, 2)} -> ${compactList(rec(script).js, 2)}`).join("; ")
-        : "Not declared",
-      status: `${asArray(manifest.content_scripts).length}`,
-    },
-    { id: "web-accessible", label: "Web accessible resources", value: compactList(warItems || war), status: `${asArray(war).length}` },
-    { id: "externally-connectable", label: "Externally connectable", value: manifest.externally_connectable ? cleanText(JSON.stringify(manifest.externally_connectable)) : "Not declared", status: manifest.externally_connectable ? "Present" : "None" },
+  const m = getManifest(raw);
+  if (!Object.keys(m).length) return [];
+  const json = (v: unknown) => (v ? cleanText(typeof v === "string" ? v : JSON.stringify(v)) : null);
+  const list = (v: unknown) => (names(v).length ? compactList(names(v)) : null);
+  const background = rec(m.background);
+  const scripts = asArray(m.content_scripts).map(rec).map((c) => `${compactList([...names(c.js), ...names(c.css)])} on ${compactList(c.matches)}`);
+  const resources = asArray(m.web_accessible_resources).flatMap((r) => (isRec(r) ? names(r.resources) : names([r])));
+  const rows: [string, string, string | null][] = [
+    ["version", "Extension version", text(m.version)],
+    ["manifest-version", "Manifest version", m.manifest_version ? `Version ${String(m.manifest_version)}` : null],
+    ["background", "Runs in the background", text(background.service_worker) ?? text(background.page) ?? list(background.scripts)],
+    ["content-scripts", "Scripts it adds to pages", scripts.length ? scripts.join("; ") : null],
+    ["web-accessible", "Files pages can open", list([...new Set(resources)])],
+    ["externally-connectable", "Who can talk to it", json(m.externally_connectable)],
+    ["csp", "Content security policy", json(m.content_security_policy)],
+    ["overrides", "Chrome pages it replaces", json(m.chrome_url_overrides)],
+    ["settings", "Chrome settings it changes", json(m.chrome_settings_overrides)],
+    ["update-url", "Updates come from", text(m.update_url)],
   ];
+  return rows.map(([id, label, value]) => ({ id, label, value: value ?? NOT_DECLARED }));
 }
 
-const positive = (v: unknown): number | null => (typeof v === "number" && v ? v : null);
+export const NOT_DECLARED = "Not declared";
 
-function extractSastRows(raw: Rec, vm: Partial<ReportViewModel> | null): CodeRow[] {
-  const rows: CodeRow[] = [];
-  const sast = rec(raw.sast_results || rec(rec(raw.governance_bundle).signal_pack).sast);
-  const findings = sast.sast_findings || sast.sastFindings || {};
-  if (isRec(findings)) {
-    Object.entries(findings).forEach(([filePath, fileFindings]) => {
-      asArray(fileFindings).forEach((item, index) => {
-        const finding = rec(item);
-        const extra = rec(finding.extra);
-        const path = cleanPath(finding.path || filePath);
-        rows.push({
-          id: `sast:${filePath}:${index}`,
-          rule: cleanText(finding.check_id || extra.message || "SAST finding"),
-          severity: cleanText(extra.severity || finding.severity || "Info"),
-          file: path || "File not provided",
-          line: positive(rec(finding.start).line) ?? positive(finding.line_number),
-          endLine: positive(rec(finding.end).line),
-          snippet: cleanText(extra.lines || finding.code_snippet || ""),
-        });
-      });
-    });
+interface Match { title: string; text: string | null; place: Place }
+
+/** The code scan's matches. Our rule names and the code itself are left out: a match is told by the rule's description. */
+function codeMatches(raw: Rec): Match[] {
+  return Object.entries(rec(rec(raw.sast_results).sast_findings)).flatMap(([file, found]) =>
+    asArray(found).map(rec).map((f): Match => {
+      const extra = rec(f.extra);
+      const message = text(extra.message);
+      const described = text(rec(extra.metadata).description);
+      // Without a description the message's first sentence is the title, and the rest its text.
+      const [first, ...rest] = message?.split(/\.\s+/) ?? [];
+      return { title: described ?? first ?? "Known code pattern", text: described ? message : rest.join(". ") || null, place: { file: toRelativeEvidencePath(file), line: count(rec(f.start).line) } };
+    }),
+  );
+}
+
+function buildCodeRows(matches: Match[]): CodeRow[] {
+  const rows = new Map<string, CodeRow>();
+  for (const m of matches) {
+    const id = `${m.title}|${m.text}`;
+    const row = rows.get(id) ?? { id, title: m.title, text: m.text, matches: 0, files: [] };
+    rows.set(id, row);
+    row.matches += 1;
+    const file = row.files.find((f) => f.name === m.place.file) ?? row.files[row.files.push({ name: m.place.file, lines: [] }) - 1]!;
+    if (m.place.line !== null && !file.lines.includes(m.place.line)) file.lines.push(m.place.line);
   }
-
-  Object.entries(vm?.evidenceIndex || {}).forEach(([id, evidence]) => {
-    if (!evidence?.filePath || !String(evidence.toolName || "").toLowerCase().includes("sast")) return;
-    if (rows.some((row) => row.file === cleanPath(evidence.filePath) && row.line === evidence.lineStart)) return;
-    rows.push({
-      id: `evidence:${id}`,
-      rule: cleanText(evidence.toolName || "SAST evidence"),
-      severity: "Info",
-      file: cleanPath(evidence.filePath),
-      line: positive(evidence.lineStart),
-      endLine: positive(evidence.lineEnd),
-      snippet: cleanText(evidence.snippet || ""),
-    });
-  });
-
-  return rows;
+  for (const row of rows.values()) for (const f of row.files) f.lines.sort((a, b) => a - b);
+  return [...rows.values()].sort((a, b) => b.matches - a.matches || a.title.localeCompare(b.title));
 }
 
-function extractNetworkRows(raw: Rec, vm: Partial<ReportViewModel> | null): NetworkRow[] {
-  const rows: NetworkRow[] = [];
-  const na = rec(raw.network_analysis);
-  const nr = rec(raw.network_results);
-  const ne = rec(raw.network_evidence);
-  const candidates = [na.domains, na.urls, na.endpoints, na.requests, nr.domains, nr.urls, nr.endpoints, ne.domains, ne.urls].flatMap(asArray);
+const where = (p: Place) => (p.line === null ? p.file : `${p.file} line ${p.line}`);
 
-  candidates.forEach((entry, index) => {
-    const e = rec(entry);
-    const target = typeof entry === "string" ? entry : (e.domain || e.url || e.endpoint || e.host);
-    if (!target) return;
-    rows.push({
-      id: `network:${index}`,
-      target: cleanText(target),
-      kind: cleanText(typeof entry === "string" ? "Observed endpoint" : (e.type || e.kind || "Observed endpoint")),
-      status: "Observed",
-      evidence: cleanText(typeof entry === "string" ? "" : (e.reason || e.source || e.sink || e.file || "")),
-    });
-  });
-
-  if (!rows.length) {
-    (vm?.permissions?.hostPermissions || []).slice(0, 8).forEach((host, index) => {
-      rows.push({
-        id: `network-capability:${index}`,
-        target: cleanText(host),
-        kind: "Capability",
-        status: "Declared access",
-        evidence: "Host permission capability; not proof of network exfiltration.",
-      });
-    });
+function buildNetworkRows(raw: Rec, permissions: PermissionRow[], findings: FindingView[]): NetworkRow[] {
+  const network = rec(rec(rec(raw.governance_bundle).signal_pack).network);
+  const rows: NetworkRow[] = permissions
+    .filter((p) => p.type === "Site access")
+    .map((p) => ({ id: p.id, target: p.name, kind: "Site access", status: "Declared", evidence: p.when === "Optional" ? "In its manifest, asked for later" : "In its manifest" }));
+  for (const f of findings) {
+    if (!f.claims.some((c) => c === "network_send" || c === "network_code_pattern") || !f.places.length) continue;
+    rows.push({ id: f.id, target: "Code linked to sending data", kind: "Code pattern", status: "Matched", evidence: [f.places.map(where).join(", "), f.matches.join(", ")].filter(Boolean).join(". ") });
   }
-
-  return rows;
-}
-
-function extractGovernanceRows(raw: Rec): GovernanceRow[] {
-  if (readScanLimitations(raw).scoped) return [];
-  const bundle = rec(raw.governance_bundle);
-  const ruleResults = [
-    ...asArray(rec(bundle.rule_results).rule_results),
-    ...asArray(rec(bundle.report).rule_results),
-    ...asArray(rec(raw.rule_results).rule_results),
-    ...asArray(raw.rule_results),
-  ];
-  const rows: GovernanceRow[] = ruleResults
-    .filter(isRec)
-    .map((rule, index) => ({
-      id: `gov:${rule.rulepack || "rule"}:${rule.rule_id || index}`,
-      rulepack: cleanText(rule.rulepack || "Governance"),
-      ruleId: cleanText(rule.rule_id || rule.id || "Rule"),
-      verdict: cleanText(rule.verdict || "Review"),
-      reason: cleanText(rule.explanation || rule.reason || ""),
-      matched: String(rule.verdict || "").toUpperCase() !== "ALLOW",
-      action: cleanText(rule.recommended_action || rule.action_required || ""),
-    }));
-
-  // Rules that matched first; the rest are listed as evaluated.
-  rows.sort((a, b) => Number(b.matched) - Number(a.matched));
-
-  const decision = readScanDecision(raw);
-  if (!rows.length && decision) {
-    rows.push({
-      id: "gov:decision",
-      rulepack: cleanText(decision.authority || "Decision"),
-      ruleId: "Final verdict",
-      verdict: decision.verdict,
-      reason: cleanText(decision.reasons.join(" · ")),
-      action: "",
-      matched: true,
-    });
+  if (network.enabled === true) {
+    for (const d of names(network.domains)) rows.push({ id: `domain:${d}`, target: cleanText(d), kind: "Outside address", status: "Recorded", evidence: "By the network check" });
+  } else {
+    rows.push({ id: "runtime", target: "Network traffic", kind: "Traffic", status: "Not done yet", evidence: "We read the files and don’t run the extension." });
   }
   return rows;
 }
 
-export interface EvidenceDetails {
-  permissions: PermissionRow[];
-  manifest: ManifestRow[];
-  code: CodeRow[];
-  /** The SAST coverage row, which words the Code/SAST empty state. */
-  codeStatus: CoverageRow | null;
-  network: NetworkRow[];
-  governance: GovernanceRow[];
-  coverage: CoverageRow[];
-  counts: Record<EvidenceTab, number>;
-}
+const RULE_BOOK: Record<string, string> = {
+  CWS_LIMITED_USE: "Chrome Web Store rules",
+  ENTERPRISE_GOV_BASELINE: "Our baseline",
+  PROTECTED_SERVICE_AUTOMATION: "Protected government sites",
+};
 
-export function buildEvidenceDetails(raw: unknown, vm: ReportViewModel | null): EvidenceDetails {
-  const r = rec(raw);
-  const coverage = resolveAnalyzerCoverage(r);
-  const data = {
-    permissions: buildPermissionsRows(vm),
-    manifest: buildManifestRows(r),
-    code: extractSastRows(r, vm),
-    codeStatus: coverage.find((row) => row.key === "sast") || null,
-    network: extractNetworkRows(r, vm),
-    governance: extractGovernanceRows(r),
-    coverage,
-  };
+/** Policy rules that matched, in words, and the titles of those that did not. */
+function buildRules(raw: Rec): { rules: RuleRow[]; unmatchedRules: string[] } {
+  const rules = new Map<string, RuleRow>();
+  const unmatched = new Set<string>();
+  for (const r of asArray(rec(rec(raw.governance_bundle).rule_results).rule_results).map(rec)) {
+    const title = text(r.finding);
+    const id = text(r.rule_id) ?? "";
+    // Another service's opinion is not one of our checks.
+    if (!title || id === OUTSIDE_OPINION) continue;
+    if (r.verdict === "ALLOW") {
+      unmatched.add(title);
+      continue;
+    }
+    const matched = names(r.matched);
+    const status = !matched.length ? "Not evaluated" : r.advisory === true ? "Good to know" : r.verdict === "BLOCK" ? "Blocks it" : "Needs a human review";
+    const facts = matched.flatMap((m) => factText("policy rule", m) ?? []);
+    const key = `${title}|${status}`;
+    const book = RULE_BOOK[text(r.rulepack) ?? ""] ?? "Policy rule";
+    const seen = rules.get(key);
+    if (seen) {
+      seen.facts = [...new Set([...seen.facts, ...facts])];
+      if (!seen.book.split(" · ").includes(book)) seen.book += ` · ${book}`;
+    } else rules.set(key, { id: id || key, title, book, status, facts });
+  }
+  const order = ["Blocks it", "Needs a human review", "Not evaluated", "Good to know"];
   return {
-    ...data,
-    counts: {
-      permissions: data.permissions.length,
-      manifest: data.manifest.filter((row) => row.value && row.value !== "Not declared").length,
-      code: data.code.length,
-      network: data.network.length,
-      // Rules that matched, not every rule evaluated.
-      governance: data.governance.filter((row) => row.matched).length,
-      coverage: data.coverage.length,
-    },
+    rules: [...rules.values()].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)),
+    unmatchedRules: [...unmatched].filter((t) => ![...rules.values()].some((r) => r.title === t)),
   };
 }
 
-/** The Code/SAST tab's empty-state sentence for the SAST coverage state. */
-export function codeEmptyMessage(status: CoverageRow | null): string {
-  switch (status?.state) {
-    case "failed": return "Code/SAST did not complete. No SAST findings are available from this scan.";
-    case "no_code_scanned": return "Code/SAST analyzed 0 files. The extension code was not statically analyzed; this is not a clean result.";
-    case "not_run": return "Code/SAST did not run for this scan. No code evidence is available.";
-    case "scanned":
-    case "full": return "Code/SAST ran and reported no code findings in the scan payload.";
-    default: return "No SAST findings or code evidence were included in the scan payload.";
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+function buildCoverageRows(raw: Rec, coverageNote: string | null): CoverageRow[] {
+  const sast = rec(raw.sast_results);
+  const bundle = rec(raw.governance_bundle);
+  const pack = rec(bundle.signal_pack);
+  const rows: CoverageRow[] = [];
+
+  const coverage = Object.keys(rec(sast.coverage)).length ? rec(sast.coverage) : rec(raw.code_coverage);
+  const total = count(coverage.code_files);
+  const missed = count(coverage.unanalyzed_files);
+  if (total !== null && missed !== null && missed <= total) {
+    const gap = buildGaps(raw, coverageNote).find((g) => g.title === "Part of the code");
+    const partial = missed > 0 || (coverage.state ?? coverage.status) !== "complete";
+    rows.push({
+      id: "code", name: "Code patterns", what: "Looks for known patterns in the extension’s code.", status: partial ? "Partial" : "Complete",
+      detail: `${total - missed} of ${plural(total, "code file")} analyzed.`, files: partial ? gap?.files ?? [] : [],
+    });
   }
+
+  const flow = rec(sast.flow_coverage);
+  if (typeof flow.ran === "boolean") {
+    const large = files(flow.too_large);
+    const open = files(flow.incomplete);
+    const n = count(flow.files);
+    rows.push({
+      id: "flow", name: "Data flow in code", what: "Follows data from where the code reads it to where it could send it.",
+      status: !flow.ran ? "Not run" : flow.error ? "Did not finish" : large.length || open.length ? "Partial" : "Complete",
+      detail: flow.ran && n !== null ? `${plural(n, "file")} followed.` : "",
+      files: [...large.map((name) => ({ name, reason: "Too large to follow." })), ...open.map((name) => ({ name, reason: "Not finished." }))],
+    });
+  }
+
+  const scrambled = rec(pack.entropy);
+  const read = count(scrambled.files_analyzed);
+  if (read) {
+    const flagged = files(scrambled.suspected_obfuscation_files);
+    rows.push({
+      id: "readability", name: "Hidden code", what: "Looks for code that is scrambled so that nobody can read it.", status: "Complete",
+      detail: `${plural(read, "file")} checked, ${flagged.length || "none"} flagged.`, files: flagged.map((name) => ({ name, reason: "Flagged." })),
+    });
+  }
+
+  const extraction = rec(rec(bundle.store_listing).extraction);
+  if (text(extraction.status)) {
+    const ok = extraction.status === "ok";
+    rows.push({ id: "listing", name: "Store listing", what: "Reads what the developer says in the Chrome Web Store.", status: ok ? "Read" : "Not read", detail: "", files: [] });
+  }
+  if (Object.keys(getManifest(raw)).length) {
+    rows.push({ id: "manifest", name: "Manifest", what: "Reads the permissions and settings the extension declares.", status: "Read", detail: "", files: [] });
+  }
+  if (rec(pack.network).enabled !== true) {
+    rows.push({ id: "runtime", name: "Runtime and network analysis", what: "Running the extension and watching its traffic. This is a static scan, which only reads the files.", status: "Not done yet", detail: "", files: [] });
+  }
+  return rows;
+}
+
+/** What the code scan matched at a file and line. */
+export function matchesAt(raw: unknown): (p: Place) => string[] {
+  const at = new Map<string, string[]>();
+  for (const m of codeMatches(rec(raw))) at.set(where(m.place), [...(at.get(where(m.place)) ?? []), m.title]);
+  return (p) => (p.line === null ? [] : at.get(where(p)) ?? []);
+}
+
+/**
+ * `current` is false for a report from an older scanner. Its rules and code
+ * matches are left out, because their wording has changed since.
+ */
+export function buildEvidenceDetails(raw: unknown, findings: FindingView[], coverageNote: string | null, current: boolean): EvidenceDetails {
+  const r = rec(raw);
+  const permissions = buildPermissionsRows(r);
+  return {
+    permissions,
+    manifest: buildManifestRows(r),
+    code: current ? buildCodeRows(codeMatches(r)) : [],
+    network: buildNetworkRows(r, permissions, findings),
+    ...(current ? buildRules(r) : { rules: [], unmatchedRules: [] }),
+    coverage: buildCoverageRows(r, coverageNote),
+  };
 }

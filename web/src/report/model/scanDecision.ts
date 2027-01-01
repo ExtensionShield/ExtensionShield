@@ -35,19 +35,6 @@ export function readCoverageStatus(raw: unknown, sast: unknown): string | null {
   return recorded === 'complete' ? 'outdated' : recorded;
 }
 
-/**
- * Coverage reasons, as the API words them (scoring/coverage.py and the replay of
- * saved reports). A reason that starts with one of these says what could not be
- * analyzed; it is not a finding about the extension.
- */
-const COVERAGE_REASON_PREFIXES = [
-  'SAST ',
-  'Limited threat coverage',
-  'Analysis coverage was limited',
-  'Insufficient analysis coverage',
-  'Saved independent analysis could not be verified',
-];
-
 /** The retired score wording for missing SAST coverage, and what replaces it. */
 const CAPPED_REASON = 'SAST coverage missing; score capped at 80';
 const NOT_ANALYZED_REASON = 'SAST coverage missing; code was not analyzed';
@@ -55,10 +42,6 @@ const NOT_ANALYZED_REASON = 'SAST coverage missing; code was not analyzed';
 /** A reason as it is shown: the retired score wording is never displayed. */
 export function displayReason(reason: string): string {
   return reason === CAPPED_REASON ? NOT_ANALYZED_REASON : reason;
-}
-
-function isCoverageReason(reason: string): boolean {
-  return COVERAGE_REASON_PREFIXES.some((prefix) => reason.startsWith(prefix));
 }
 
 function texts(value: unknown): string[] {
@@ -121,35 +104,4 @@ export function readScanDecision(raw: unknown): Decision | null {
     if (selected) return selected;
   }
   return select(payload, 'decision_v2', payload.decision_authority, payload.decision_reasons_v2);
-}
-
-export function readScanLimitations(raw: unknown) {
-  const { payload, summary, bundles, decisions, scoring } = sources(raw);
-  if (isScoped([payload, summary, ...decisions, ...scoring])) {
-    return { scoped: true, incomplete: true, insufficient: false, coverageLimited: false, sastRan: false, reasons: [] as string[] };
-  }
-  const sast = [payload.sast_results, ...bundles.map((bundle) => record(bundle.signal_pack).sast)].map(record);
-  const sastRan = !sast.some((report) => report.scan_error)
-    && sast.some((report) => Number(report.files_scanned ?? report.filesScanned) > 0
-      || Object.keys(record(report.sast_findings ?? report.sastFindings)).length > 0);
-  // Coverage the decision table recorded, per dimension.
-  const assessments = [record(payload.decision_table).assessments, ...decisions.map((decision) => decision.assessments)]
-    .flatMap((list) => (Array.isArray(list) ? list.map(record) : []));
-  // Coverage reasons among the served reasons, in the order the API gave them.
-  const served = [
-    ...decisions.flatMap((decision) => texts(decision.final_reasons)),
-    ...texts(payload.final_reasons),
-    ...scoring.flatMap((source) => texts(source.reasons)),
-  ].filter(isCoverageReason);
-  return {
-    scoped: false,
-    sastRan,
-    incomplete: decisions.some((decision) => decision.replay_status === 'incomplete'),
-    insufficient: [payload, summary, ...decisions].some((source) => source.insufficient_data === true),
-    coverageLimited: assessments.some((assessment) => assessment.coverage === 'partial' || assessment.coverage === 'none'),
-    reasons: [...new Set([
-      ...assessments.flatMap((assessment) => texts(assessment.missing)),
-      ...served,
-    ].map(displayReason))],
-  };
 }

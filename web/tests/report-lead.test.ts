@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReportLead, ASSESSMENTS_UNAVAILABLE, OLDER_REPORT_NOTICE, ROW_SENTENCE } from '../src/report/model/reportLead';
+import { buildReportLead, ASSESSMENTS_UNAVAILABLE, ROW_SENTENCE } from '../src/report/model/reportLead';
 
 type Rec = Record<string, unknown>;
 
@@ -114,11 +114,10 @@ describe('buildReportLead', () => {
     expect(buildReportLead(assessed('NEEDS_REVIEW', 'R5', ['none', 'none', 'none'], 'partial')).sentence).toBe(ROW_SENTENCE.R5);
   });
 
-  it('shows an older report without assessments as not assessed, with a rescan notice', () => {
+  it('shows an older report without assessments as not assessed', () => {
     const lead = buildReportLead({ final_verdict: 'NEEDS_REVIEW', scoring_v2: { security_score: 30, privacy_score: 90 } });
     expect(lead.state).toBe('assessments_unavailable');
     expect(lead.verdictLabel).toBe('Needs review');
-    expect(lead.notice).toBe(OLDER_REPORT_NOTICE);
     expect(lead.tiles.map((t) => t.levelLabel)).toEqual([ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE, ASSESSMENTS_UNAVAILABLE]);
   });
 

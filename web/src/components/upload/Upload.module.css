@@ -13,7 +13,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 1.5rem 3rem;
-  width: var(--page-width);
+  width: var(--content-width);
   margin-inline: auto;
 }
 
@@ -108,7 +108,7 @@
 /* The viewer, half on the green and half on white */
 .workspace {
   position: relative;
-  width: var(--page-width);
+  width: var(--content-width);
   margin: -7rem auto 0;
   border-radius: 14px;
   overflow: hidden;

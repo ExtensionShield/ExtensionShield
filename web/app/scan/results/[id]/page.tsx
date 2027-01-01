@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { RecentReports } from "@/components/report/RecentReports";
 import { ReportPage, UnavailableReport } from "@/components/report/ReportPage";
 import { ScanProgress } from "@/components/scan/ScanProgress";
 import { VerdictNotice } from "@/components/scan/VerdictNotice";
@@ -41,7 +43,7 @@ export default async function ScanResultPage({ params }: Props) {
 
   if (result.kind === "report") {
     const { report } = result;
-    return report.kind === "report" ? <><VerdictNotice /><ReportPage r={report} /></> : <UnavailableReport r={report} />;
+    return report.kind === "report" ? <><VerdictNotice /><ReportPage r={report} more={<Suspense fallback={null}><RecentReports id={id} /></Suspense>} /></> : <UnavailableReport r={report} />;
   }
 
   if (result.kind === "error") {

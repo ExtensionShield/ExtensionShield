@@ -1,0 +1,29 @@
+.copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.copy button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.75rem;
+  margin: -0.15rem 0;
+  padding: 0 0.6rem;
+  border: 1px solid var(--es-line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--es-ink-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.copy button:hover { border-color: var(--brand-emerald); color: var(--brand-emerald); }
+.copy button:focus-visible { outline: 2px solid var(--brand-emerald); outline-offset: 2px; }
+
+@media (pointer: coarse) {
+  .copy button { min-height: 2.5rem; padding-inline: 0.85rem; }
+}

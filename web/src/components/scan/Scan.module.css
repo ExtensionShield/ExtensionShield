@@ -1,10 +1,8 @@
 /* /scan and the extension report. Light theme; verdict colours keep AA on white. */
 
 .page {
-  --allow: #15803d;
-  --review: var(--verdict-review-text);
   --block: #b91c1c;
-  width: var(--page-width);
+  width: var(--content-width);
   margin-inline: auto;
   padding-top: var(--page-top);
 }
@@ -22,7 +20,7 @@
   display: grid;
   grid-template: 1fr auto auto 1fr / minmax(0, 1fr) 22rem;
   column-gap: clamp(2.5rem, 8vw, 7rem);
-  width: var(--page-width);
+  width: var(--content-width);
   margin-inline: auto;
   padding-block: clamp(3.25rem, 7vw, 5.5rem);
 }
@@ -73,7 +71,7 @@
 
 /* The latest reports, on white under it */
 .below {
-  width: var(--page-width);
+  width: var(--content-width);
   margin-inline: auto;
   padding-top: clamp(2.25rem, 5vw, 3.75rem);
 }
@@ -86,18 +84,6 @@
   margin: 1.75rem 0 0;
   color: var(--es-ink-muted);
   font-size: 0.9375rem;
-}
-
-@media (max-width: 600px) {
-  .subject { display: none; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .subject > :last-child { animation: focus 700ms var(--ease) 250ms both; }
-}
-
-@keyframes focus {
-  from { opacity: 0; transform: scale(1.25); }
 }
 
 .wrong {
@@ -114,16 +100,6 @@
 .intro p {
   color: var(--text-muted);
   font-size: var(--font-size-lead);
-}
-
-.headline {
-  max-width: 15em;
-  margin: 0 0 1rem;
-  color: var(--es-ink);
-  font-size: var(--font-size-display);
-  line-height: 1.05;
-  letter-spacing: -0.045em;
-  text-wrap: balance;
 }
 
 .eyebrow {
